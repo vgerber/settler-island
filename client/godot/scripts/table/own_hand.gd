@@ -338,19 +338,23 @@ func _show_development(own: SiOwnView, playable: Dictionary[String, bool]) -> vo
 		total += entry[2]
 	for card in SiDevelopmentCard.VALUES:
 		_dev_controls[card].visible = false
+	var lifted := 0
 	for index in entries.size():
-		_place_development(entries[index], index, entries.size(), playable)
+		_place_development(entries[index], index, entries.size(), playable, lifted)
+		lifted += mini(entries[index][2], MAX_LAYERS)
 	_show_chip(_dev_chip, OwnSideArt.hand_slot(DEV_SLOT), total, SeatStationArt.dev_count_chip(), FAN_REACH * 0.5)
 	if changed:
 		_life.kick(_dev_chip)
 
 
-func _place_development(entry: Array, index: int, entry_count: int, playable: Dictionary[String, bool]) -> void:
+## The fanned stacks overlap, so each one lies above all the cards of the stacks before it (`lifted` layers): at one
+## height two overlapping cards share a plane and z-fight.
+func _place_development(entry: Array, index: int, entry_count: int, playable: Dictionary[String, bool], lifted: int) -> void:
 	var card: String = entry[0]
 	var is_fresh: bool = entry[1]
 	var count: int = entry[2]
 	var pitch := minf(FAN_PITCH, FAN_REACH / maxf(1.0, entry_count - 1.0))
-	var fan := Transform3D(Basis.IDENTITY, Vector3((index - (entry_count - 1) * 0.5) * pitch, 0.0, FRESH_SETBACK if is_fresh else 0.0))
+	var fan := Transform3D(Basis.IDENTITY, Vector3((index - (entry_count - 1) * 0.5) * pitch, lifted * CardArt.STACK_STEP, FRESH_SETBACK if is_fresh else 0.0))
 	var base := OwnSideArt.hand_slot(DEV_SLOT) * fan
 	if is_fresh:
 		for layer in mini(count, MAX_LAYERS):
