@@ -1,13 +1,15 @@
 extends SceneTree
 ## Runs inside a copy of the game project: the player status cards of the 3D table. Checks that the own card comes
 ## first and the others follow in seat order, that every card shows the values of the shown view (points toward the win,
-## hand, development cards, knights, pieces, awards, status) and that the column fits a 1280x720 window.
+## hand, development cards, knights, pieces, awards, status), that only the own card carries a Roll dice or End
+## turn button, shown only while that action is legal, and sending it when pressed, and that the column fits a 1280x720 window.
 ## Usage: godot --headless --path <copy of client/godot> -s status_cards_test.gd -- <fixtures.json>
 
 var _fixtures: Dictionary = {}
 var _started := false
 var _nodes: Array[Node] = []
 var _player: EventPlayer = null
+var _client: SiRecordingClient = null
 
 
 func _init() -> void:
@@ -28,7 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_order_failure, _values_failure, _status_failure, _fit_failure]:
+	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _fit_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -113,8 +115,30 @@ func _status_failure() -> String:
 	return ""
 
 
+func _turn_button_failure() -> String:
+	var cases := [[[], ""], [[{"type": "EndTurn"}], "End turn"], [[{"type": "RollDice"}], "Roll dice"]]
+	for entry: Array in cases:
+		var message := _message(1)
+		message["legal_actions"] = entry[0]
+		var column := await _column(message)
+		for card: PlayerStatusCard in column.get_children():
+			var wanted: String = entry[1] if card.seat == 1 else ""
+			var shown := card.turn_button.text if card.turn_button.visible else ""
+			if shown != wanted:
+				return "seat %d shows the turn button '%s' for legal %s, expected '%s'" % [card.seat, shown, entry[0], wanted]
+	var message := _message(1)
+	message["legal_actions"] = [{"type": "EndTurn"}]
+	var own := (await _column(message)).get_child(0) as PlayerStatusCard
+	own.turn_button.pressed.emit()
+	if _client.sent.size() != 1 or not _client.sent[0] is SiActionEndTurn:
+		return "pressing End turn sent %s" % [_client.sent]
+	return ""
+
+
 func _fit_failure() -> String:
-	var column := await _column(_message(0))
+	var message := _message(0)
+	message["legal_actions"] = [{"type": "EndTurn"}]
+	var column := await _column(message)
 	if column.size.y > 720.0 - 16.0 or column.size.x > 1280.0 * 0.25:
 		return "the column is %s in a window of 1280x720" % column.size
 	return ""
@@ -134,6 +158,7 @@ func _message(own: int) -> Dictionary:
 func _column(message: Dictionary) -> PlayerStatusCards:
 	var started := SiServerMessage.from_dict(message) as SiServerMessageGameStarted
 	var client := SiRecordingClient.new()
+	_client = client
 	_player = EventPlayer.new()
 	_player.speed_factor = 0.0
 	_nodes.append(client)

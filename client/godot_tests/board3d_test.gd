@@ -5,8 +5,8 @@ extends SceneTree
 ## second commit builds no node twice and that a camera drag sends no action.
 ## Projection is the rig's own camera formula, so everything runs headless; one check compares it with
 ## `Camera3D.unproject_position`.
-## The table controls: picking by projected disc (nearest wins, resting pose only), the bell enabled exactly when
-## ending the turn is legal and sending that action when clicked, `clickables()` listing only shown enabled controls
+## The table controls: picking by projected disc (nearest wins, resting pose only), the trade token enabled exactly when
+## a trade may start, `clickables()` listing only shown enabled controls
 ## plus the board targets, build targets winning over a control only while a kind is armed, and the plate.
 ## Usage: godot --headless --path <copy of client/godot> -s board3d_test.gd -- <fixtures.json>
 
@@ -363,25 +363,24 @@ func _table_clickables_failure() -> String:
 	var client := bound[1] as SiRecordingClient
 	await _settle()
 	var listed := _labels(board)
-	if listed != ["End turn", "Trade"]:
-		return "an own Main turn lists %s, wanted the bell and the trade token" % [listed]
-	var bell := board.table_hud.bell
+	if listed != ["Trade"]:
+		return "an own Main turn lists %s, wanted only the trade token (End turn is on the status card)" % [listed]
+	var token := board.table_hud.bank.token
 	var point: Vector2 = board.clickables()[0]["screen_point"]
-	if not Rect2(Vector2.ZERO, board.size).has_point(point) or board.table_controls.pick(point) != bell:
-		return "the bell's clickable point %s does not pick the bell" % point
+	if not Rect2(Vector2.ZERO, board.size).has_point(point) or board.table_controls.pick(point) != token:
+		return "the token's clickable point %s does not pick the token" % point
 	if board.table_hud.prompt_text() != "Build or trade, then end the turn":
 		return "the sign says '%s' on an own Main turn" % board.table_hud.prompt_text()
-	_mouse_button(board, MOUSE_BUTTON_LEFT, true, point)
-	if client.sent.size() != 1 or not client.sent[0] is SiActionEndTurn:
-		return "clicking the bell sent %d actions" % client.sent.size()
+	if not client.sent.is_empty():
+		return "listing the controls sent %d actions" % client.sent.size()
 	return await _covered_and_priority_failure()
 
 
 func _covered_and_priority_failure() -> String:
 	var waiting := _table_board(_turn_message([]))[0] as Board3D
 	await _settle()
-	if not _labels(waiting).is_empty() or waiting.table_hud.bell.enabled:
-		return "the bell is not covered while ending the turn is illegal"
+	if not _labels(waiting).is_empty() or waiting.table_hud.bank.token.enabled:
+		return "the trade token is not covered while trading is illegal"
 	var setup := _table_board(_fixtures["setup"])[0] as Board3D
 	await _settle()
 	var targets := setup.targets().size()
@@ -390,7 +389,7 @@ func _covered_and_priority_failure() -> String:
 	return await _armed_priority_failure()
 
 
-## With a road armed (Main phase, targets shown) a click on a target that lies over the bell places the road.
+## With a road armed (Main phase, targets shown) a click on a target that lies over the trade token places the road.
 func _armed_priority_failure() -> String:
 	var message := _turn_message([{"type": "EndTurn"}, {"type": "BuildRoad", "edge": 0}])
 	var bound := _bound_board(message, SLOT_SIZES[0])
@@ -399,11 +398,11 @@ func _armed_priority_failure() -> String:
 	await _settle()
 	board.set_target_filter([SiActionBuildRoad])
 	var target := board.targets()[0]
-	board.table_hud.bell.position = Picking.surface_point(target.point)
+	board.table_hud.bank.token.position = Picking.surface_point(target.point)
 	var point := board.camera_rig.project(Picking.surface_point(target.point))
 	_mouse_button(board, MOUSE_BUTTON_LEFT, true, point)
 	if client.sent.size() != 1 or not client.sent[0] is SiActionBuildRoad:
-		return "an armed road lost the click to the bell: %d actions" % client.sent.size()
+		return "an armed road lost the click to the token: %d actions" % client.sent.size()
 	return ""
 
 

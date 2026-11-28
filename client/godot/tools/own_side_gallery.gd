@@ -1,7 +1,6 @@
 extends SceneTree
 ## Renders stills of the own-side fixtures of the 3D table UI (`OwnSideArt`): a small island with the supply rack
-## of one seat (some pieces used, so empty sockets show), the hand tray with placeholder cards, the bell with and
-## without its cover, and the prompt sign. Prints the triangle count of every mesh. The stills go to
+## of one seat (some pieces used, so empty sockets show), the hand tray with placeholder cards, and the prompt sign. Prints the triangle count of every mesh. The stills go to
 ## `<output directory>/own_side_<renderer>_<shot>.png` at 1600x900. Needs a window, quits by itself.
 ## Usage: godot --path client/godot --position 200,200 --rendering-method gl_compatibility \
 ##   -s tools/own_side_gallery.gd -- <output directory>
@@ -26,8 +25,6 @@ const SUPPLY_LEFT := {"road": 10, "settlement": 3, "city": 3}
 const HAND_COUNTS := [3, 1, 2, 4, 2, 2]
 const RACK_ORIGIN := Vector3(-4.2, WaterArt.HEIGHT, 3.6)
 const HAND_ORIGIN := Vector3(0.0, 0.0, 5.7)
-const BELL_ORIGIN := Vector3(3.8, WaterArt.HEIGHT, 4.4)
-const COVERED_BELL_ORIGIN := Vector3(5.2, WaterArt.HEIGHT, 4.4)
 const SIGN_ORIGIN := Vector3(-4.6, WaterArt.HEIGHT, -2.4)
 const SIGN_TEXT := "Place a road"
 const TEXT_COLOR := Color("#F3EADB")
@@ -59,7 +56,6 @@ func _initialize() -> void:
 		_shot("rack", RACK_ORIGIN + Vector3(0.0, 0.1, -0.1), 3.9, PITCH),
 		_shot("rack_close", RACK_ORIGIN + Vector3(0.0, 0.1, 0.4), 2.3, deg_to_rad(40.0)),
 		_shot("hand", HAND_ORIGIN + Vector3(0.0, 0.1, 0.0), 3.8, PITCH),
-		_shot("bell", (BELL_ORIGIN + COVERED_BELL_ORIGIN) * 0.5 + Vector3(0.0, 0.2, 0.0), 2.8, PITCH),
 		_shot("sign", SIGN_ORIGIN + Vector3(0.0, 0.5, 0.0), 3.0, PITCH),
 	]
 
@@ -108,8 +104,6 @@ func _print_triangles() -> void:
 	var meshes := {
 		"supply_rack": OwnSideArt.supply_rack(),
 		"hand_tray": OwnSideArt.hand_tray(),
-		"bell": OwnSideArt.bell(),
-		"bell_cover": OwnSideArt.bell_cover(),
 		"prompt_sign": OwnSideArt.prompt_sign(),
 		"prompt_sign_tab": OwnSideArt.prompt_sign_tab(),
 	}
@@ -141,7 +135,6 @@ func _build_scene() -> void:
 		_add_tile(tile[0], tile[1], tile[2], tile[3])
 	_add_rack()
 	_add_hand()
-	_add_bells()
 	_add_sign()
 
 
@@ -211,14 +204,6 @@ func _add_hand() -> void:
 		for layer in int(HAND_COUNTS[slot]):
 			var card := _add_mesh(CardArt.development_card("Knight") if slot > 4 else CardArt.resource_card(SiResource.VALUES[slot]), ClayMaterials.stock(), Vector3.ZERO, tray)
 			card.transform = OwnSideArt.hand_slot(slot) * Transform3D(Basis.IDENTITY, Vector3(0.012 * layer, 0.016 * layer, 0.0))
-
-
-func _add_bells() -> void:
-	var bell := _add_mesh(OwnSideArt.bell(), ClayMaterials.terrain(), BELL_ORIGIN)
-	_add_shadow(bell, 0.5)
-	var covered := _add_mesh(OwnSideArt.bell(), ClayMaterials.terrain(), COVERED_BELL_ORIGIN)
-	_add_shadow(covered, 0.5)
-	_add_mesh(OwnSideArt.bell_cover(), ClayMaterials.terrain(), Vector3(0.0, OwnSideArt.BELL_BASE_HEIGHT, 0.0), covered)
 
 
 func _add_sign() -> void:

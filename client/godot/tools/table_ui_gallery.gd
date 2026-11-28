@@ -43,7 +43,6 @@ const ANCHORS := {
 	"awards": Vector2(1490.0, 140.0),
 	"bank": Vector2(1484.0, 612.0),
 	"token": Vector2(1400.0, 520.0),
-	"bell": Vector2(1525.0, 800.0),
 	"mat": Vector2(190.0, 665.0),
 	"settings": Vector2(190.0, 665.0),
 	"ledger": Vector2(1290.0, 105.0),
@@ -297,13 +296,12 @@ func _chip_label(parent: Node3D, chip: Transform3D, text: String) -> void:
 	_label(parent, text, transform, 0.085, INK)
 
 
-# Own side: hand tray, supply rack, plate, bell, prompt sign.
+# Own side: hand tray, supply rack, plate, prompt sign.
 
 func _build_own_side(state: String) -> void:
 	_build_hand()
 	_build_supply_rack()
 	_build_own_plate()
-	_build_bell(state == "trade")
 	_build_prompt_sign(state)
 
 
@@ -363,17 +361,6 @@ func _add_cost_cards(rack: Node3D, kind: String) -> void:
 func _build_own_plate() -> void:
 	var frame := _frame(_anchor_point("plate"), 0.0, 1.25)
 	_add_plate(frame, OWN_SEAT, "Lin", "7", "")
-
-
-func _build_bell(covered: bool) -> void:
-	var bell := _frame(_anchor_point("bell"))
-	_mesh(bell, OwnSideArt.bell(), ClayMaterials.terrain())
-	_shadow(bell, Vector2(0.4, 0.4))
-	if covered:
-		_mesh(bell, OwnSideArt.bell_cover(), ClayMaterials.terrain(), Transform3D(Basis.IDENTITY, Vector3(0.0, OwnSideArt.BELL_BASE_HEIGHT, 0.0)))
-		return
-	var plate := Transform3D(Basis(Vector3.RIGHT, SeatStationArt.PLATE_TILT), Vector3(0.0, 0.0, 0.5))
-	_label(bell, "End turn", plate * _flat(Vector3(0.0, 0.01, 0.0)), 0.1)
 
 
 func _build_prompt_sign(state: String) -> void:

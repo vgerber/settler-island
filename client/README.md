@@ -34,9 +34,9 @@ In the default 3D view the board fills the window and the HUD is the table itsel
   every seat's points, cards, dev cards, knights, pieces, awards and status from the view. The island is fitted to the
   space right of it.
 - Table fixtures (`scripts/table/`, art in `scripts/board3d/art/`) are `TableControl`s picked in the 3D scene: the prompt
-  sign, the bell (end turn), the hand tray with the dev cards, the own supply rack (a row arms a build; costs stand as
+  sign, the hand tray with the dev cards, the own supply rack (a row arms a build; costs stand as
   cards with counts), the bank rack and dev deck, the trade mat, the "Rob" buttons at the seats, and the opponents'
-  stations. `Board3D.clickables()` lists them with the board targets for the mouse-only playtest.
+  stations. Roll dice and End turn are a button on the own status card (Space and Enter work too). `Board3D.clickables()` lists them with the board targets for the mouse-only playtest.
 - Board targets are translucent ghost pieces in the seat colour (`TargetMarkers`); robber tiles get a gold ring.
 - Menus held up over the table: the ticker (messages), the ledger (log), the settings board and the game-over sign
   (`scripts/table/table_menus.gd`); an open menu takes every click away from the board.

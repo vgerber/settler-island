@@ -1,7 +1,7 @@
 class_name OwnSideArt
 extends RefCounted
 ## The fixtures at the own seat of the 3D table UI (doc/design/table-ui-style.md): the supply rack, the hand
-## tray, the end-turn bell with its cover, and the prompt sign. All are walnut and brass vertex colours for
+## tray and the prompt sign. All are walnut and brass vertex colours for
 ## `ClayMaterials.terrain()`, except `prompt_sign_tab` (white clay for `ClayMaterials.piece(seat)`). Cards are `CardArt`. Origin at the base centre, resting on y = 0, front toward +z.
 
 const WALNUT := Color("#5A3E2A")
@@ -9,8 +9,6 @@ const WALNUT_TOP := Color("#7B5634")
 const WALNUT_GROOVE := Color("#3F2B1A")
 const LIGHT_WOOD := Color("#B58A5A")
 const BRASS := Color("#C9A46A")
-const BRASS_LIGHT := Color("#E8C77C")
-const BRASS_DARK := Color("#8E6A28")
 const DEV_PLUM := Color("#5B4378")
 const TAB_CLAY := Color(0.92, 0.92, 0.92)
 const BEVEL := 0.012
@@ -46,7 +44,6 @@ const HAND_DEV_SLOT := 1.15
 const HAND_FRONT_Z := 0.38
 const HAND_BACK_Z := -0.30
 
-const BELL_BASE_HEIGHT := 0.09
 
 ## Prompt sign: the board leans back by `SIGN_TILT`; the text field is right of the seat tab.
 const SIGN_HALF_WIDTH := 1.3
@@ -68,15 +65,6 @@ static func supply_rack() -> ArrayMesh:
 
 static func hand_tray() -> ArrayMesh:
 	return _mesh("hand_tray", _build_hand_tray)
-
-
-static func bell() -> ArrayMesh:
-	return _mesh("bell", _build_bell)
-
-
-## Place at y = `BELL_BASE_HEIGHT` over the bell's base.
-static func bell_cover() -> ArrayMesh:
-	return _mesh("bell_cover", _build_bell_cover)
 
 
 static func prompt_sign() -> ArrayMesh:
@@ -228,33 +216,6 @@ static func _add_dividers(result: ClayBuilder, slope: Basis) -> void:
 		var last: bool = gap == 4
 		var half := Vector3(0.016 if last else 0.011, 0.022, half_length)
 		_bar(result, Vector3(slot_x, centre.y, centre.z), half, DEV_PLUM if last else WALNUT_TOP, 0.008, slope)
-
-
-static func _octagon(radius: float) -> PackedVector2Array:
-	var outline := PackedVector2Array()
-	for corner in 8:
-		var angle := PI / 8.0 + TAU * corner / 8.0
-		outline.append(Vector2(cos(angle), sin(angle)) * radius)
-	return outline
-
-
-static func _build_bell(result: ClayBuilder) -> void:
-	result.add_prism(Transform3D.IDENTITY, _octagon(0.36), 0.06, WALNUT, 0.6)
-	result.add_prism(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.06, 0.0)), _octagon(0.31), 0.03, WALNUT_TOP, 0.7)
-	var lift := Transform3D(Basis.IDENTITY, Vector3(0.0, BELL_BASE_HEIGHT, 0.0))
-	var dome := PackedVector2Array([Vector2(0.28, 0.0), Vector2(0.25, 0.045), Vector2(0.2, 0.11), Vector2(0.15, 0.2), Vector2(0.09, 0.27), Vector2(0.0, 0.3)])
-	result.add_lathe(dome, lift, BRASS, 0.6, 8)
-	var lip := PackedVector2Array([Vector2(0.295, 0.0), Vector2(0.295, 0.02), Vector2(0.27, 0.03)])
-	result.add_lathe(lip, lift, BRASS_DARK, 0.6, 8)
-	var knob := Transform3D(Basis.IDENTITY.scaled(Vector3(0.05, 0.04, 0.05)), Vector3(0.0, BELL_BASE_HEIGHT + 0.325, 0.0))
-	result.add_sphere(knob, BRASS_LIGHT, 0.9, 6)
-
-
-static func _build_bell_cover(result: ClayBuilder) -> void:
-	_bar(result, Vector3(0.0, 0.2, 0.0), Vector3(0.33, 0.2, 0.33), WALNUT)
-	_bar(result, Vector3(0.0, 0.24, 0.0), Vector3(0.337, 0.012, 0.337), WALNUT_GROOVE, 0.0)
-	result.add_pyramid(Transform3D(Basis.IDENTITY, Vector3(0.0, 0.4, 0.0)), 0.33, 0.33, 0.1, WALNUT_TOP, 0.9)
-	_bar(result, Vector3(0.0, 0.53, 0.0), Vector3(0.04, 0.03, 0.04), BRASS, 0.01)
 
 
 ## Walnut board on two leaning posts with feet; a brass line frames the dark text field.

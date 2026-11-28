@@ -77,7 +77,7 @@ func _menus_failure() -> String:
 		if not failure.is_empty():
 			return failure
 		for clickable in board.clickables():
-			if str(clickable["label"]).begins_with("target") or clickable["label"] == "End turn":
+			if str(clickable["label"]).begins_with("target") or clickable["label"] == "Trade":
 				return "%s is open and still lists '%s'" % [entry[0], clickable["label"]]
 		entry[1].activated.emit()
 	if menus.is_open():
