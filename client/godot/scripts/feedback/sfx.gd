@@ -11,8 +11,7 @@ const MAX_VARIANTS := 9
 ## Per-hook overrides of `window` (minimum milliseconds between two plays, so a burst of cards is not machine-gunned),
 ## `pitch` (spread around 1.0) and `volume_db`; hooks not listed use the defaults above.
 const CUES := {
-	&"sfx_card_land": {"window": 70, "pitch": 0.08, "volume_db": -2.0},
-	&"sfx_card_leave": {"window": 90, "pitch": 0.08, "volume_db": -4.0},
+	&"sfx_card_land": {"window": 110, "pitch": 0.03, "volume_db": 0.0},
 	&"sfx_ui_hover": {"window": 120, "pitch": 0.06, "volume_db": -12.0},
 	&"sfx_status_tick": {"window": 150, "volume_db": -10.0},
 }
@@ -25,7 +24,7 @@ const HOOKS: Array[StringName] = [
 	&"sfx_dev_play_road_building", &"sfx_dev_play_year_of_plenty", &"sfx_dev_play_monopoly",
 	&"sfx_dev_play_victory_point", &"sfx_monopoly", &"sfx_dev_gain", &"sfx_award_road", &"sfx_award_army",
 	&"sfx_turn_start", &"sfx_attention", &"sfx_error", &"sfx_victory", &"sfx_game_over", &"sfx_ui_click",
-	&"sfx_ui_hover", &"sfx_ui_disabled", &"sfx_status_tick", &"sfx_card_land", &"sfx_card_leave", &"sfx_card_flip",
+	&"sfx_ui_hover", &"sfx_ui_disabled", &"sfx_status_tick", &"sfx_card_land", &"sfx_card_flip",
 	&"sfx_robber_lift", &"sfx_trade_sent", &"sfx_award_gain", &"sfx_award_loss", &"sfx_win_fanfare",
 	&"sfx_lose_sting",
 ]
@@ -58,8 +57,9 @@ func _exit_tree() -> void:
 	_streams.clear()
 
 
-## Starts the sound of `hook`; false when it is unknown, missing or a repeat within the duplicate window.
-func play(hook: StringName) -> bool:
+## Starts the sound of `hook`, `volume_offset_db` quieter or louder than its cue; false when it is unknown, missing or a
+## repeat within the duplicate window.
+func play(hook: StringName, volume_offset_db := 0.0) -> bool:
 	var variants := _variants_of(hook)
 	if variants.is_empty():
 		return false
@@ -73,7 +73,7 @@ func play(hook: StringName) -> bool:
 	player.stream = variants[_pick_variant(hook, variants.size())]
 	var spread: float = cue.get("pitch", PITCH_SPREAD)
 	player.pitch_scale = randf_range(1.0 - spread, 1.0 + spread)
-	player.volume_db = cue.get("volume_db", 0.0)
+	player.volume_db = cue.get("volume_db", 0.0) + volume_offset_db
 	if not _silent:
 		player.play()
 	return true

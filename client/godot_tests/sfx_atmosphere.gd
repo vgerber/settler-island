@@ -99,6 +99,8 @@ func _check_dedupe() -> PackedStringArray:
 		failures.append("first card landing was dropped")
 	if sfx.play(&"sfx_card_land"):
 		failures.append("card landing inside its rate limit played")
+	if root.get_node("Sfx").CUES[&"sfx_card_land"]["window"] < 110:
+		failures.append("card landing rate limit is under 110 ms")
 	OS.delay_msec(120)
 	if not sfx.play(&"sfx_card_land"):
 		failures.append("card landing after its rate limit was dropped")

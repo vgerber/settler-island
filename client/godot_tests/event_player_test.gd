@@ -24,7 +24,7 @@ var _sfx := SfxStub.new()
 class SfxStub extends Node:
 	var played: Array[StringName] = []
 
-	func play(hook: StringName) -> void:
+	func play(hook: StringName, _volume_offset_db := 0.0) -> void:
 		played.append(hook)
 
 

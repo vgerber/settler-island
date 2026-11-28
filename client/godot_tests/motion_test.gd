@@ -284,7 +284,7 @@ func _check_roll_sounds() -> void:
 	sound.free()
 
 
-## Sounds sit at the contact: every landed card plays one `sfx_card_land` (and one leave), a piece plays at its landing,
+## Sounds sit at the contact: a burst plays a few `sfx_card_land` and no departure sound, a piece plays at its landing,
 ## the robber at its lift and its landing, an award by who gains or loses it, a win by who won.
 func _check_contact_sounds() -> void:
 	var player := _board.player
@@ -296,8 +296,15 @@ func _check_contact_sounds() -> void:
 	_expect(player._sound_claimed(events[5]), "the 3D layer claims the payment sound, so EventCues stays silent")
 	_expect(sound.played.count(&"sfx_card_land") == 0, "no card has landed at the start of a payment")
 	await create_timer(1.0).timeout
-	_expect(sound.played.count(&"sfx_card_land") == 3, "3 paid cards play 3 landings, got %s" % [sound.played])
-	_expect(sound.played.count(&"sfx_card_leave") == 3, "3 paid cards play 3 departures, got %s" % [sound.played])
+	# Cards are frequent, so a burst clicks on every third card (cap 4) and nothing marks a departure.
+	_expect(sound.played.count(&"sfx_card_land") == 1, "3 paid cards play 1 landing, got %s" % [sound.played])
+	_expect(not sound.played.has(&"sfx_card_leave"), "a departure plays no sound, got %s" % [sound.played])
+	_board.motion.finish_all()
+	sound.played.clear()
+	var big: Array[int] = [3, 3, 3, 3, 0]
+	player.event_started.emit(_events(player.shown_view, big).filter(func(event: SiEvent) -> bool: return event is SiEventResourcesPaid)[0])
+	await create_timer(1.5).timeout
+	_expect(sound.played.count(&"sfx_card_land") == 4, "12 paid cards play at most 4 landings, got %s" % [sound.played])
 	_board.motion.finish_all()
 	sound.played.clear()
 	player.event_started.emit(events.filter(func(event: SiEvent) -> bool: return event is SiEventSettlementPlaced)[0])
@@ -372,7 +379,7 @@ func _resource_event(seat: int, counts: Array[int]) -> SiEventResourcesProduced:
 class SoundStub extends Node:
 	var played: Array[StringName] = []
 
-	func play(hook: StringName) -> bool:
+	func play(hook: StringName, _volume_offset_db := 0.0) -> bool:
 		played.append(hook)
 		return true
 

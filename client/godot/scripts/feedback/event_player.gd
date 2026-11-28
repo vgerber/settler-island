@@ -108,10 +108,10 @@ func unregister_consumer(finish: Callable) -> void:
 	_consumers = _consumers.filter(func(consumer: Dictionary) -> bool: return consumer["finish"] != finish)
 
 
-func play_sound(hook: StringName) -> void:
+func play_sound(hook: StringName, volume_offset_db := 0.0) -> void:
 	# Events without a cue have an empty hook.
 	if sfx != null and hook != &"" and not _instant():
-		sfx.play(hook)
+		sfx.play(hook, volume_offset_db)
 
 
 func _notification(what: int) -> void:

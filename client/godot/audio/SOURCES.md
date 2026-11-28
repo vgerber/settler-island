@@ -68,13 +68,10 @@ Packs (author, URL):
 ## Effects, second set (Casino = Casino Audio Audio/, Wood = 100 CC0 metal and wood SFX, UI = UI SFX Set, Level = SoundPack01)
 | Repo file | Original file | Edit |
 |---|---|---|
-| sfx_card_land_1 | Casino card-place-1.ogg | first 0.22 s |
-| sfx_card_land_2 | Casino card-place-2.ogg | first 0.22 s |
-| sfx_card_land_3 | Casino card-place-3.ogg | first 0.22 s |
-| sfx_card_land_4 | Casino card-place-4.ogg | first 0.22 s |
-| sfx_card_leave_1 | Casino card-slide-1.ogg | first 0.3 s |
-| sfx_card_leave_2 | Casino card-slide-3.ogg | first 0.3 s |
-| sfx_card_leave_3 | Casino card-slide-5.ogg | first 0.3 s |
+| sfx_card_land_1 | Casino card-place-1.ogg | onset to 0.1 s, high-pass 250 Hz x2, fade out, peak -13 dB |
+| sfx_card_land_2 | Casino card-place-3.ogg | onset to 0.1 s, high-pass 250 Hz x2, fade out, peak -13 dB |
+| sfx_card_land_3 | Casino card-slide-4.ogg | onset to 0.1 s, high-pass 250 Hz x2, fade out, peak -13 dB |
+| sfx_card_land_4 | Casino card-shove-2.ogg | onset to 0.09 s, high-pass 250 Hz x2, fade out, peak -13 dB |
 | sfx_card_flip | Casino card-fan-1.ogg | first 0.35 s |
 | sfx_place_settlement_2 | Wood wood_hit_01.ogg | first 0.3 s |
 | sfx_place_settlement_3 | Wood wood_hit_05.ogg | first 0.3 s |

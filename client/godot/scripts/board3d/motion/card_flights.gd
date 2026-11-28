@@ -10,6 +10,11 @@ const FLIGHT_SECONDS := 0.37
 const STAGGER_SECONDS := 0.05
 const BANK_DELAY_SECONDS := 0.15
 const MAX_PER_EVENT := 12
+## Of a burst only every third card clicks, at most four times and each a little softer: cards are frequent and a
+## click per card sounds like a machine gun.
+const LAND_SOUND_STRIDE := 3
+const LAND_SOUND_CAP := 4
+const LAND_SOUND_FALLOFF_DB := 2.0
 const APEX_FACTOR := 0.25
 const FLIP_TURNS := 2.0
 const FLIP_SHARE := 0.4
@@ -244,12 +249,21 @@ func _send(counts: Array[int], stops_of: Callable, delay: float, stagger := STAG
 			var stops: Array[Dictionary] = stops_of.call(resource, ordinal)
 			if ordinal < MAX_PER_EVENT:
 				last = _fly({"face": resource, "development": null}, stops, delay + ordinal * stagger)
+				last["land_db"] = _burst_land_db(ordinal)
 			else:
 				extra.append_array(_hold(stops))
 			ordinal += 1
 	if not last.is_empty():
 		last["accent"] = accent
 		(last["holds"] as Array).append_array(extra)
+
+
+## The landing volume offset of card `ordinal` in a burst; null when the card lands silently.
+func _burst_land_db(ordinal: int) -> Variant:
+	var rank := ordinal / LAND_SOUND_STRIDE
+	if ordinal % LAND_SOUND_STRIDE != 0 or rank >= LAND_SOUND_CAP:
+		return null
+	return -LAND_SOUND_FALLOFF_DB * rank
 
 
 ## One card along `stops`; the first stop's stack is held until the card departs, the last one's until it lands.
@@ -260,7 +274,7 @@ func _fly(card: Dictionary, stops: Array[Dictionary], delay: float, accent := &"
 		token.set_resource(card["face"])
 	else:
 		token.set_development(card["development"])
-	var flight := {"token": token, "stops": stops, "holds": _hold(stops), "start": [], "accent": accent}
+	var flight := {"token": token, "stops": stops, "holds": _hold(stops), "start": [], "accent": accent, "land_db": 0.0}
 	_split_start(flight)
 	_flights.append(flight)
 	var tween := _tween()
@@ -306,12 +320,12 @@ func _depart(flight: Dictionary) -> void:
 	var token: CardToken3D = flight["token"]
 	token.visible = true
 	token.reveal(not flight["stops"][0].get("hidden", false))
-	player.play_sound(&"sfx_card_leave")
 
 
 ## The card touches its stack; the event's one accent follows the last card.
 func _landed(flight: Dictionary) -> void:
-	player.play_sound(&"sfx_card_land")
+	if flight["land_db"] != null:
+		player.play_sound(&"sfx_card_land", flight["land_db"])
 	player.play_sound(flight["accent"])
 
 

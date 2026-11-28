@@ -189,8 +189,7 @@ Rename into the existing naming scheme (`SOURCES.md` records the edits).
 
 | New or changed cue | Files (picked at random) | Source | Fired from |
 |---|---|---|---|
-| `sfx_card_land` (new, 4 variants) | `card-place-1..4`, trimmed to 120 ms | Casino | `card_flights.gd:_land` for every flight whose last stop is a stack; per-hook limit about 12/s, and `Sfx` needs `play_variant` |
-| `sfx_card_leave` (new, 3 variants) | `card-slide-1,3,5` | Casino | `_depart` for flights from a hand or bank |
+| `sfx_card_land` (4 variants) | `card-place-1,3`, `card-slide-4`, `card-shove-2`, onset to 90-100 ms, high-passed 250 Hz, peak -13 dB | Casino | `card_flights.gd:_landed`: every third card of a burst, at most 4, 2 dB softer each; window 110 ms, pitch +-3% |
 | `sfx_card_flip` (new) | `card-fan-1` or `card-slide-7` | Casino | dev reveal and play flip |
 | `sfx_card_gain`, `sfx_pay`, `sfx_discard`, `sfx_steal`, `sfx_dev_gain`, `sfx_monopoly` | kept as an optional single "event" accent; drop these from `EventCues` when landing sounds ship, so a 5-card burst is not 6 sounds | | `event_cues.gd` |
 | `sfx_place_settlement`, `sfx_place_road`, `sfx_build_city` (3 variants each) | `wood_hit_*`, `wood_slam_*`, `wood_misc_*` auditioned; city = `wood_slam` plus `Coin`/`ting` | 100 CC0 wood | `piece_motion.gd` at the `_dust` or `_flash` callback (add a `sound` argument), claim `SettlementPlaced`, `RoadPlaced`, `CityBuilt` in `register_consumer` |
