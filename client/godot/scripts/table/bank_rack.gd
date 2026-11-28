@@ -7,10 +7,10 @@ extends Node3D
 const CARD_JITTER := 0.006
 const PILE_PICK_RADIUS := 0.2
 const PILE_PICK_HEIGHT := 0.1
-const CHIP_GAP := 0.3
-## The chips are drawn larger than the art so their digits read at 13 px at 1280x720.
-const CHIP_SCALE := 1.65
-const CHIP_TEXT_HEIGHT := 0.18
+const CHIP_GAP := 0.36
+## The chips are drawn large enough that a two-number count at CHIP_TEXT_HEIGHT sits inside them (13 px at 1280x720).
+const CHIP_SCALE := 2.2
+const CHIP_TEXT_HEIGHT := 0.12
 
 ## One bay: `cards` are the meshes of the heap, as many as the bank holds.
 class Pile:
