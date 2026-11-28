@@ -42,12 +42,12 @@ const TOKEN_RADIUS := 0.08
 const TOKEN_HEIGHT := 0.036
 
 ## Trade mat: the felt top is at `MAT_FELT`, the border rises to `MAT_BORDER`.
-const MAT_HALF_WIDTH := 1.0
+const MAT_HALF_WIDTH := 1.1
 const MAT_HALF_DEPTH := 0.62
 const MAT_FELT := 0.03
 const MAT_BORDER := 0.05
 const MAT_BORDER_WIDTH := 0.06
-const MAT_HALF_X := 0.52
+const MAT_HALF_X := 0.58
 const MAT_CARD_Z := -0.12
 const MAT_LABEL_Z := -0.48
 const MAT_BUTTON_Z := 0.38
@@ -281,7 +281,7 @@ static func _add_mat_border(result: ClayBuilder) -> void:
 ## A thin darker line rectangle that marks where the cards of one half go.
 static func _add_half_frame(result: ClayBuilder, side: int) -> void:
 	var line_color := ClayPalette.shade(FELT, 0.7)
-	var half_width := 0.38
+	var half_width := 0.46
 	var half_depth := 0.28
 	var line := 0.007
 	var centre := Vector3(side * MAT_HALF_X, MAT_FELT + 0.0015, MAT_CARD_Z)
@@ -293,7 +293,7 @@ static func _add_half_frame(result: ClayBuilder, side: int) -> void:
 static func _add_mat_arrow(result: ClayBuilder) -> void:
 	var height := MAT_FELT + 0.002
 	_box(result, Vector3(-0.05, height + 0.003, MAT_CARD_Z), Vector3(0.07, 0.003, 0.014), BRASS, 1.0)
-	var outline := PackedVector2Array([Vector2(0.0, -0.07), Vector2(0.12, 0.0), Vector2(0.0, 0.07)])
+	var outline := PackedVector2Array([Vector2(0.0, -0.07), Vector2(0.09, 0.0), Vector2(0.0, 0.07)])
 	var head := Transform3D(Basis.IDENTITY, Vector3(0.0, height, MAT_CARD_Z))
 	result.add_prism(head, outline, 0.006, BRASS, 1.0)
 

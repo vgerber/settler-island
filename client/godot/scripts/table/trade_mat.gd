@@ -23,6 +23,8 @@ const BUTTON_SCALES: Array[float] = [1.0, 1.0, 0.95, 0.9, 0.62]
 const BUTTON_GAP := 0.04
 const TEXT_HEIGHT := 0.12
 const SMALL_TEXT_HEIGHT := 0.11
+## "4:1" at this height (13 px at 1280x720) is just narrower than a slot pitch, so neighbours do not touch.
+const RATE_TEXT_HEIGHT := 0.12
 const SIDES: Array[int] = [-1, 1]
 const EVERYONE := -1
 
@@ -368,7 +370,7 @@ func _build_slot(controls: TableControls, side: int, index: int) -> void:
 	slot.count_label = TableText.label("", TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), count_point))
 	slot.add_child(slot.count_label)
 	var rate_point := Vector3(0.0, 0.002, RATE_Z - BankArt.MAT_CARD_Z)
-	slot.rate_label = TableText.label("", SMALL_TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), rate_point))
+	slot.rate_label = TableText.label("", RATE_TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), rate_point))
 	slot.add_child(slot.rate_label)
 	_build_minus(controls, slot)
 	slot.activated.connect(_change.bind(slot, 1))
@@ -392,7 +394,7 @@ func _build_minus(controls: TableControls, slot: Slot) -> void:
 	body.scale = Vector3.ONE * 0.8
 	minus.visual.add_child(body)
 	var sign_point := Vector3(0.0, BankArt.TOKEN_HEIGHT * 0.8 + 0.002, 0.0)
-	minus.visual.add_child(TableText.label("-", 0.1, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), sign_point)))
+	minus.visual.add_child(TableText.label("-", 0.12, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), sign_point)))
 	controls.add(minus)
 	slot.add_child(minus)
 

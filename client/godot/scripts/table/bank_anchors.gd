@@ -11,7 +11,7 @@ const BANK_SCALE := 1.1
 const MAT_SCALE := 1.5
 ## Cards on the mat are smaller than the bank's, five per half.
 const SLOT_SCALE := 0.46
-const SLOT_PITCH := 0.17
+const SLOT_PITCH := 0.18
 ## The trade token stands at the front of the rack, in rack units.
 ## The ticker stands at the top right, the menu buttons at the bottom left; an open menu is held up at the middle.
 const TICKER_SHARE := Vector2(0.74, 0.05)
