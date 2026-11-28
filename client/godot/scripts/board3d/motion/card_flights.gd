@@ -146,7 +146,7 @@ func _to_bank(seat: int, counts: Array[int]) -> void:
 func _bank_traded(event: SiEventBankTraded) -> void:
 	_to_bank(event.seat, event.gave)
 	_send(event.received, func(resource: int, _ordinal: int) -> Array[Dictionary]:
-		return [ends.bank_pile(resource, false), ends.hand(event.seat, resource, true)], BANK_DELAY_SECONDS)
+		return [ends.bank_pile(resource, false), ends.hand(event.seat, resource, true)], BANK_DELAY_SECONDS, STAGGER_SECONDS, &"sfx_trade_bank")
 
 
 ## Both sets cross the trade mat: the partner's cards to its side, the offerer's to the other, then each to its
@@ -155,14 +155,21 @@ func _trade_completed(event: SiEventTradeCompleted) -> void:
 	_send(event.received, func(resource: int, _ordinal: int) -> Array[Dictionary]:
 		return [ends.hand(event.with, resource, false), ends.mat_slot(-1, resource), ends.hand(event.seat, resource, true)], 0.0)
 	_send(event.gave, func(resource: int, _ordinal: int) -> Array[Dictionary]:
-		return [ends.hand(event.seat, resource, false), ends.mat_slot(1, resource), ends.hand(event.with, resource, true)], 0.0)
+		return [ends.hand(event.seat, resource, false), ends.mat_slot(1, resource), ends.hand(event.with, resource, true)], 0.0, STAGGER_SECONDS, &"sfx_trade_done")
 
 
 func _stolen(event: SiEventResourceStolen) -> void:
 	var face := -1 if event.resource == null else SiResource.VALUES.find(event.resource)
 	var resource := maxi(face, 0)
 	var stops: Array[Dictionary] = [ends.hand(event.victim, resource, false), ends.hand(event.thief, resource, true)]
-	_fly({"face": face, "development": null}, stops, 0.0)
+	_fly({"face": face, "development": null}, stops, 0.0, _steal_accent(event))
+
+
+## The victim hears its loss and the thief its gain; the others only the card.
+func _steal_accent(event: SiEventResourceStolen) -> StringName:
+	if event.victim == player.seat:
+		return &"sfx_stolen_from_me"
+	return &"sfx_steal" if event.thief == player.seat else &""
 
 
 ## The bought card flies from the deck to the development stack of the buyer. The buyer sees it turn face up above
@@ -173,8 +180,8 @@ func _bought(event: SiEventDevelopmentCardBought) -> void:
 	destination["seconds"] = BUY_LEG_SECONDS
 	var stops: Array[Dictionary] = [ends.deck(false), destination]
 	if card != "":
-		stops.insert(1, _show_stop(BUY_SHOW_SCALE, BUY_SHOW_SECONDS, BUY_LEG_SECONDS))
-	_fly({"face": -1, "development": card}, stops, 0.0)
+		stops.insert(1, _show_stop(BUY_SHOW_SCALE, BUY_SHOW_SECONDS, BUY_LEG_SECONDS, &"sfx_card_flip"))
+	_fly({"face": -1, "development": card}, stops, 0.0, &"sfx_dev_buy")
 
 
 ## At the end of the own turn the cards bought in it become playable: each slides from the fresh row to the kept ones.
@@ -189,16 +196,18 @@ func _ripened(event: SiEventTurnEnded) -> void:
 
 
 ## A pose above the table front where a development card shows its face for `pause` seconds.
-func _show_stop(scale: float, pause: float, seconds := FLIGHT_SECONDS) -> Dictionary:
+## `sound` plays when the card reaches it (the flip or the card's own accent).
+func _show_stop(scale: float, pause: float, seconds := FLIGHT_SECONDS, sound := &"") -> Dictionary:
 	var basis := Basis(Vector3.RIGHT, SHOW_TILT).scaled(Vector3.ONE * scale)
 	var pose := Transform3D(basis, layout.center() + SHOW_OFFSET)
-	return {"pose": pose, "key": "", "hidden": false, "pause": pause, "seconds": seconds}
+	return {"pose": pose, "key": "", "hidden": false, "pause": pause, "seconds": seconds, "sound": sound}
 
 
 ## The card rises from the development stack of the player to above the table front, shows its face, then drops
 ## on the discard pile.
 func _played(event: SiEventDevelopmentCardPlayed) -> void:
-	var stops: Array[Dictionary] = [ends.dev(event.seat, false, event.card), _show_stop(SHOW_SCALE, SHOW_SECONDS), ends.discard_pile()]
+	var accent := EventCues.hook(event, player.seat)
+	var stops: Array[Dictionary] = [ends.dev(event.seat, false, event.card), _show_stop(SHOW_SCALE, SHOW_SECONDS, FLIGHT_SECONDS, accent), ends.discard_pile()]
 	_fly({"face": -1, "development": event.card}, stops, 0.0)
 
 
@@ -220,12 +229,13 @@ func _monopoly(event: SiEventMonopolyTaken) -> void:
 		if ordinal >= own_loss and not others.is_empty():
 			start = ends.hand(others[(ordinal - own_loss) % others.size()], resource, false)
 			start["key"] = ""
-		return [start, ends.hand(event.seat, resource, true)], 0.0)
+		return [start, ends.hand(event.seat, resource, true)], 0.0, STAGGER_SECONDS, &"sfx_monopoly")
 
 
 ## One card per count, in `counts` order; `stops_of(resource, ordinal)` gives the stops of that card. Cards over the
 ## cap fly no token but hold their stacks like the others until the last flight lands.
-func _send(counts: Array[int], stops_of: Callable, delay: float, stagger := STAGGER_SECONDS) -> void:
+## The last card of the burst also plays `accent` when it lands, the one sound of the whole event.
+func _send(counts: Array[int], stops_of: Callable, delay: float, stagger := STAGGER_SECONDS, accent := &"") -> void:
 	var ordinal := 0
 	var last: Dictionary = {}
 	var extra: Array[Dictionary] = []
@@ -238,18 +248,19 @@ func _send(counts: Array[int], stops_of: Callable, delay: float, stagger := STAG
 				extra.append_array(_hold(stops))
 			ordinal += 1
 	if not last.is_empty():
+		last["accent"] = accent
 		(last["holds"] as Array).append_array(extra)
 
 
 ## One card along `stops`; the first stop's stack is held until the card departs, the last one's until it lands.
-func _fly(card: Dictionary, stops: Array[Dictionary], delay: float) -> Dictionary:
+func _fly(card: Dictionary, stops: Array[Dictionary], delay: float, accent := &"") -> Dictionary:
 	var token := _free_token()
 	token.in_use = true
 	if card["development"] == null:
 		token.set_resource(card["face"])
 	else:
 		token.set_development(card["development"])
-	var flight := {"token": token, "stops": stops, "holds": _hold(stops), "start": []}
+	var flight := {"token": token, "stops": stops, "holds": _hold(stops), "start": [], "accent": accent}
 	_split_start(flight)
 	_flights.append(flight)
 	var tween := _tween()
@@ -260,8 +271,11 @@ func _fly(card: Dictionary, stops: Array[Dictionary], delay: float) -> Dictionar
 	for leg in stops.size() - 1:
 		tween.tween_method(_move.bind(flight, leg), 0.0, 1.0, stops[leg + 1].get("seconds", FLIGHT_SECONDS))
 		var pause: float = stops[leg + 1].get("pause", 0.0)
+		if stops[leg + 1].get("sound", &"") != &"":
+			tween.tween_callback(player.play_sound.bind(stops[leg + 1]["sound"]))
 		if pause > 0.0:
 			tween.tween_interval(pause)
+	tween.tween_callback(_landed.bind(flight))
 	tween.tween_callback(_land.bind(flight))
 	return flight
 
@@ -292,6 +306,13 @@ func _depart(flight: Dictionary) -> void:
 	var token: CardToken3D = flight["token"]
 	token.visible = true
 	token.reveal(not flight["stops"][0].get("hidden", false))
+	player.play_sound(&"sfx_card_leave")
+
+
+## The card touches its stack; the event's one accent follows the last card.
+func _landed(flight: Dictionary) -> void:
+	player.play_sound(&"sfx_card_land")
+	player.play_sound(flight["accent"])
 
 
 func _land(flight: Dictionary) -> void:

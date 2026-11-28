@@ -71,7 +71,17 @@ func _fly(kind: String, previous: Variant, holder: Variant) -> void:
 	badge.visible = true
 	var tween := _tween()
 	tween.tween_method(_move.bind(badge, from, to), 0.0, 1.0, FLIGHT_SECONDS)
+	tween.tween_callback(player.play_sound.bind(_landing_cue(previous, holder)))
 	tween.tween_callback(_land.bind(kind))
+
+
+## The own seat hears its gain or its loss; others hear the badge arrive, or leave for its socket.
+func _landing_cue(previous: Variant, holder: Variant) -> StringName:
+	if holder != null and int(holder) == player.seat:
+		return &"sfx_award_gain"
+	if previous != null and int(previous) == player.seat:
+		return &"sfx_award_loss"
+	return &"sfx_award_gain" if holder != null else &"sfx_award_loss"
 
 
 func _move(progress: float, badge: MeshInstance3D, from: Transform3D, to: Transform3D) -> void:

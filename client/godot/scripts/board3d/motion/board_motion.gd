@@ -12,6 +12,14 @@ var awards := AwardBadges.new()
 var seat_pulses := SeatPulses.new()
 var celebration := WinCelebration.new()
 
+## Events whose sound the layers time at the moment of contact, so `EventCues` stays silent for them.
+const CLAIMED_SOUNDS: Array[StringName] = [
+	&"DiceRolled", &"ResourcesProduced", &"ResourcesPaid", &"CardsDiscarded", &"ResourceStolen", &"BankTraded",
+	&"TradeCompleted", &"YearOfPlentyTaken", &"MonopolyTaken", &"DevelopmentCardBought", &"DevelopmentCardPlayed",
+	&"SettlementPlaced", &"RoadPlaced", &"CityBuilt", &"RobberMoved", &"LongestRoadChanged", &"LargestArmyChanged",
+	&"TradeOffered", &"GameWon",
+]
+
 var _player: EventPlayer = null
 var _scene: BoardScene = null
 var _layout: TableLayout = null
@@ -39,7 +47,7 @@ func bind(event_player: EventPlayer, board_scene: BoardScene, flight_ends: Fligh
 		layer.player = event_player
 		layer.ends = flight_ends
 	_player.event_started.connect(_on_event)
-	_player.register_consumer(finish_all, [&"DiceRolled"])
+	_player.register_consumer(finish_all, CLAIMED_SOUNDS)
 
 
 func unbind() -> void:
@@ -69,12 +77,19 @@ func commit(geometry: BoardGeometry) -> void:
 	pieces.finish_all()
 
 
+## With animations off nothing lands, so a claimed event gets its plain cue at once (the dice play their own).
+func _cue_without_motion(event: SiEvent) -> void:
+	if CLAIMED_SOUNDS.has(EventCues.variant(event)) and not event is SiEventDiceRolled:
+		_player.play_sound(EventCues.hook(event, _player.seat))
+
+
 func _on_event(event: SiEvent) -> void:
 	if _layout == null:
 		return
 	if event is SiEventDiceRolled:
 		dice.roll(event as SiEventDiceRolled, _player.animated())
 	if not _player.animated():
+		_cue_without_motion(event)
 		return
 	if event is SiEventDiceRolled:
 		pulses.dice(event as SiEventDiceRolled)

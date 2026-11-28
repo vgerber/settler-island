@@ -48,6 +48,7 @@ func win(event: SiEventGameWon) -> void:
 	var stand := scene.stand_node(event.seat)
 	if stand == null:
 		return
+	player.play_sound(&"sfx_win_fanfare" if event.seat == player.seat else &"sfx_lose_sting")
 	_launch = layout.seat_point(event.seat)
 	var tween := _tween()
 	tween.tween_method(_raise.bind(event.seat), stand.position.y, BoardScene.WIN_RAISE, RISE_SECONDS)

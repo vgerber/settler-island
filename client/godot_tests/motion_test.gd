@@ -38,6 +38,7 @@ func _run() -> void:
 	_check_robber_tile_shows_blocked()
 	_check_robber_tile_is_dimmed()
 	await _check_roll_sounds()
+	await _check_contact_sounds()
 	_check_seven_hold()
 	await _check_production_sequence()
 	_check_dev_cards_monopoly_and_awards_fly()
@@ -279,6 +280,42 @@ func _check_roll_sounds() -> void:
 	player.event_started.emit(_dice_event(1, 2))
 	await create_timer(0.9).timeout
 	_expect(sound.played == [&"sfx_dice_shake", &"sfx_dice_land"], "another roll plays shake then land, got %s" % [sound.played])
+	player.sfx = null
+	sound.free()
+
+
+## Sounds sit at the contact: every landed card plays one `sfx_card_land` (and one leave), a piece plays at its landing,
+## the robber at its lift and its landing, an award by who gains or loses it, a win by who won.
+func _check_contact_sounds() -> void:
+	var player := _board.player
+	var sound := SoundStub.new()
+	player.sfx = sound
+	var counts: Array[int] = [1, 1, 0, 0, 1]
+	var events := _events(player.shown_view, counts)
+	player.event_started.emit(events.filter(func(event: SiEvent) -> bool: return event is SiEventResourcesPaid)[0])
+	_expect(player._sound_claimed(events[5]), "the 3D layer claims the payment sound, so EventCues stays silent")
+	_expect(sound.played.count(&"sfx_card_land") == 0, "no card has landed at the start of a payment")
+	await create_timer(1.0).timeout
+	_expect(sound.played.count(&"sfx_card_land") == 3, "3 paid cards play 3 landings, got %s" % [sound.played])
+	_expect(sound.played.count(&"sfx_card_leave") == 3, "3 paid cards play 3 departures, got %s" % [sound.played])
+	_board.motion.finish_all()
+	sound.played.clear()
+	player.event_started.emit(events.filter(func(event: SiEvent) -> bool: return event is SiEventSettlementPlaced)[0])
+	_expect(not sound.played.has(&"sfx_place_settlement"), "the settlement is silent while it flies")
+	await create_timer(0.7).timeout
+	_expect(sound.played == [&"sfx_place_settlement"], "the settlement sounds once it lands, got %s" % [sound.played])
+	_board.motion.finish_all()
+	sound.played.clear()
+	player.event_started.emit(events.filter(func(event: SiEvent) -> bool: return event is SiEventRobberMoved)[0])
+	await create_timer(0.8).timeout
+	_expect(sound.played == [&"sfx_robber_lift", &"sfx_robber_move"], "the robber lifts then lands, got %s" % [sound.played])
+	_board.motion.finish_all()
+	sound.played.clear()
+	var army := events.filter(func(event: SiEvent) -> bool: return event is SiEventLargestArmyChanged)[0] as SiEvent
+	player.event_started.emit(army)
+	await create_timer(0.9).timeout
+	_expect(sound.played == [&"sfx_award_gain"], "the own seat hears a gained award, got %s" % [sound.played])
+	_board.motion.finish_all()
 	player.sfx = null
 	sound.free()
 
