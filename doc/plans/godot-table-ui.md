@@ -8,7 +8,8 @@ the requirements in `doc/design/hud-drafts/README.md`.
 1. Board state is always clear at a glance, shown in the 3D scene.
 2. Everything is a 3D mesh: cards (own hand, dev cards, opponent hands, bank, trade), the prompt sign, the bell, the
    ticker, plates and chips. Text exists only as `Label3D` on a mesh (plate, chip, sign). No `Control` widget is
-   drawn over the 3D view in a game, except the 2D fallback while a wave is not done.
+   drawn over the 3D view in a game, except the 2D fallback while a wave is not done, and the player status cards
+   (requirement 6).
 3. Opponents' hands are 3D card stacks (backs) at their seats, readable as a count.
 4. The own remaining pieces stand on the table at the own side (supply rack), for immersion. Every opponent gets the
    same furniture at their side (user, 2026-11-28): the same hand tray with their cards as backs, the same supply
@@ -16,6 +17,13 @@ the requirements in `doc/design/hud-drafts/README.md`.
 5. Every action, own or remote, is a proper animation: objects move from source to destination, counts change on
    arrival, nothing snaps (requirement 3 in the README). The speed setting (normal, fast, instant) scales all of it;
    `finish_all` ends every tween on a cut.
+6. Player status cards (user, 2026-11-28: "for the player stats we should have them as cards on the left in the UI
+   just like any other game, so we can quickly see their player game status, level and so on"): a column of 2D
+   cards on the left edge, one per player, the own player first, in seat colour: name and avatar mark, points
+   toward the win with a progress bar ("level"), cards in hand, dev cards, knights played, remaining pieces,
+   longest road and largest army badges, and live status (active turn, thinking, offline, waiting for an answer).
+   Compact, readable at 1280x720, never over the island (the 3D fit area excludes the column). The seat stations on
+   the table keep the physical things (card backs, supply, tokens) and drop their name plates and points chips.
 
 ## Decisions (refining the draft)
 - **Supply rack is the build control.** The draft's build slab and the user's pieces-left wish merge: a wooden rack at
@@ -67,6 +75,7 @@ At most two heavy 3D agents at once; shared files (`board_3d.gd`, `game_screen.g
 | 2 | D: seats | Seat stations: plates, points, card back stacks, dev backs, knights, supply minis, active-seat lift, answer tokens; award board | none |
 | 3 | E: bank and trade | Bank rack with piles and dev deck, trade mat (build, answer, withdraw), steal picker by clicking a seat, monopoly and year of plenty by clicking piles, bank and port trades | `hud.gd` removals for these widgets |
 | 3 | F: motion | Fix list: `doc/reviews/animation-targets.md`. All `card_flights` on `CardArt` between anchors, pieces fly from the supply, trade and turn and phase motions, own-interaction motions; the 2D flat-token hand-over is deleted in 3D mode | `board_motion.gd` |
+| 4 | H: player cards | Requirement 6: `scripts/hud/player_status_cards.gd` column bound to the `EventPlayer` (reuse `HudPlayerPanel` data, `SeatNames`), fit area excludes it, station plates and points chips removed, the 2D own summary and opponent panels retired in 3D mode | `game_screen.gd`, `board_3d.gd` (fit rect) |
 | 4 | G: finish | Ghost targets replace the gold bars, ticker and ledger, 3D settings board, game over sign, 1280x720 pass, delete every 2D widget from the 3D mode | `hud.gd`, `game_screen.gd` |
 | 4 | verifier | Mouse-only playtest in 3D at normal speed, screenshots of every state, squint test | none |
 
@@ -74,7 +83,8 @@ Each agent keeps the game playable in 3D after its merge (the 2D widget a fixtur
 change) and adds its fixtures to `tools/game_screenshots.gd` output.
 
 ## Acceptance
-- In a 3D game no `Control` is visible over the board except none at all after wave 4 (headless check walks the tree).
+- In a 3D game the only `Control` over the board after wave 4 is the player status card column (headless check walks
+  the tree); it shows every player's points, cards, dev cards, knights, pieces, awards and status, matching the view.
 - `ui_game.gd` plays a full 3D game by clicking only table controls and board targets, in instant and in normal
   speed (normal with a 900 ms step), with no script errors; the 2D run still passes.
 - Every event in the motion table of `doc/design/3d-motion.md` plus own interactions has a 3D motion whose source and
