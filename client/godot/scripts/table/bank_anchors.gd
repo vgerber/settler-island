@@ -12,8 +12,7 @@ const MAT_SCALE := 1.5
 ## Cards on the mat are smaller than the bank's, five per half.
 const SLOT_SCALE := 0.46
 const SLOT_PITCH := 0.18
-## The ticker stands at the top right, the menu buttons at the bottom left; an open menu is held up at the middle.
-const TICKER_SHARE := Vector2(0.74, 0.05)
+## The menu buttons stand at the bottom left; an open menu is held up at the middle.
 const MENU_SHARE := Vector2(-0.06, 0.93)
 const OVERLAY_SHARE := Vector2(0.5, 0.5)
 ## The trade token stands in front of the rack, below the count chips, in rack units: at its left side it met the harbour
@@ -23,10 +22,6 @@ const TOKEN_OFFSET := Vector3(0.0, 0.0, 1.45)
 
 func bank_origin() -> Vector3:
 	return _ground(BANK_SHARE)
-
-
-func ticker_point() -> Vector3:
-	return _ground(TICKER_SHARE)
 
 
 func menu_point() -> Vector3:

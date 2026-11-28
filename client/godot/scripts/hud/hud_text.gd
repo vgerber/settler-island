@@ -8,6 +8,8 @@ static var build_names := {
 	SiActionBuildCity: "city",
 }
 
+## A player holding more cards than this must discard when a 7 is rolled (the rules engine's limit).
+const DISCARD_ABOVE := 7
 const CARD_NAMES := {
 	SiDevelopmentCard.KNIGHT: "Knight",
 	SiDevelopmentCard.ROAD_BUILDING: "Road building",
@@ -203,6 +205,29 @@ static func event_line(event: SiEvent, names: SeatNames) -> String:
 	if line.is_empty():
 		line = str(event.to_dict().get("type", "Something happened"))
 	return line
+
+
+## The short message of an event that is news at the table (a roll, the robber, an award, a steal, a trade), "" for the
+## rest; a rolled 7 says who has to discard.
+static func event_message(event: SiEvent, view: SiPlayerView, names: SeatNames) -> String:
+	if event is SiEventDiceRolled and (event as SiEventDiceRolled).first + (event as SiEventDiceRolled).second == 7:
+		return _seven_message(view, names)
+	var news := event is SiEventDiceRolled or event is SiEventRobberMoved or event is SiEventLongestRoadChanged
+	news = news or event is SiEventLargestArmyChanged or event is SiEventResourceStolen or event is SiEventTradeCompleted
+	news = news or event is SiEventBankTraded or event is SiEventDevelopmentCardPlayed
+	return event_line(event, names) if news else ""
+
+
+static func _seven_message(view: SiPlayerView, names: SeatNames) -> String:
+	var discarding: Array[String] = []
+	for public in view.players:
+		if public.resource_count > DISCARD_ABOVE:
+			discarding.append(names.subject(public.seat))
+	if discarding.is_empty():
+		return "7! The robber moves, nobody discards"
+	if discarding.size() > 2:
+		return "7! The robber moves, %d players discard" % discarding.size()
+	return "7! The robber moves, %s discard" % " and ".join(discarding)
 
 
 static func _turn_line(event: SiEvent, names: SeatNames) -> String:

@@ -6,10 +6,10 @@ the requirements in `doc/design/hud-drafts/README.md`.
 
 ## User requirements
 1. Board state is always clear at a glance, shown in the 3D scene.
-2. Everything is a 3D mesh: cards (own hand, dev cards, opponent hands, bank, trade), the prompt sign, the bell, the
-   ticker, plates and chips. Text exists only as `Label3D` on a mesh (plate, chip, sign). No `Control` widget is
-   drawn over the 3D view in a game, except the 2D fallback while a wave is not done, and the player status cards
-   (requirement 6).
+2. Everything is a 3D mesh: cards (own hand, dev cards, opponent hands, bank, trade), the bell, plates and chips.
+   Text exists only as `Label3D` on a mesh (plate, chip, sign). No `Control` widget is drawn over the 3D view in a
+   game, except the 2D fallback while a wave is not done, the player status cards (requirement 6) and the status bar
+   (requirement 12).
 3. Opponents' hands are 3D card stacks (backs) at their seats, readable as a count.
 4. The own remaining pieces stand on the table at the own side (supply rack), for immersion. Every opponent gets the
    same furniture at their side (user, 2026-11-28): the same hand tray with their cards as backs, the same supply
@@ -39,6 +39,9 @@ the requirements in `doc/design/hud-drafts/README.md`.
    the 3D ticker and the 3D table banner: phase and whose turn, the current prompt ("Place a road", "Discard 4
    cards"), and event messages (rolls, a 7, awards, refused actions, trades) that fade/slide in and out, a short queue,
    never covering the island. The status cards stay on the left.
+   Done 2026-11-28: `scripts/hud/table_status_bar.gd` (turn and phase with the seat colour, the prompt, a row of at most
+   three messages that fade in when their event starts and out after 2.6 s; `HudText.event_message` picks the events);
+   the prompt sign, ticker and banner meshes are gone and the island is fitted below the bar and its message row.
 11. Every card change is an animation (production, payment, discard, steal, trade, bank, monopoly, year of plenty,
    dev buy/play, road building): no hand, fan, bank pile or deck count changes without a card flying.
 

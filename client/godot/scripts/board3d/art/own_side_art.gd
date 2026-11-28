@@ -1,8 +1,7 @@
 class_name OwnSideArt
 extends RefCounted
-## The fixtures at the own seat of the 3D table UI (doc/design/table-ui-style.md): the supply rack, the hand
-## tray and the prompt sign. All are walnut and brass vertex colours for
-## `ClayMaterials.terrain()`, except `prompt_sign_tab` (white clay for `ClayMaterials.piece(seat)`). Cards are `CardArt`. Origin at the base centre, resting on y = 0, front toward +z.
+## The fixtures at the own seat of the 3D table UI (doc/design/table-ui-style.md): the supply rack and the hand
+## tray. Both are walnut and brass vertex colours for `ClayMaterials.terrain()`. Cards are `CardArt`. Origin at the base centre, resting on y = 0, front toward +z.
 
 const WALNUT := Color("#5A3E2A")
 const WALNUT_TOP := Color("#7B5634")
@@ -10,7 +9,6 @@ const WALNUT_GROOVE := Color("#3F2B1A")
 const LIGHT_WOOD := Color("#B58A5A")
 const BRASS := Color("#C9A46A")
 const DEV_PLUM := Color("#5B4378")
-const TAB_CLAY := Color(0.92, 0.92, 0.92)
 const BEVEL := 0.012
 
 ## Cost cards on the rack ledges are real cards (CardArt) leaning against the tier above at this angle.
@@ -45,17 +43,6 @@ const HAND_FRONT_Z := 0.38
 const HAND_BACK_Z := -0.30
 
 
-## Prompt sign: the board leans back by `SIGN_TILT`; the text field is right of the seat tab.
-const SIGN_HALF_WIDTH := 1.3
-const SIGN_HALF_HEIGHT := 0.25
-const SIGN_BOARD_BOTTOM := 0.38
-const SIGN_TILT := deg_to_rad(36.0)
-const SIGN_HALF_THICKNESS := 0.03
-const SIGN_TAB_X := -1.02
-const SIGN_TEXT_X := 0.24
-const SIGN_TEXT_WIDTH := 2.0
-const SIGN_TEXT_HEIGHT := 0.34
-
 static var _cache: Dictionary = {}
 
 
@@ -65,15 +52,6 @@ static func supply_rack() -> ArrayMesh:
 
 static func hand_tray() -> ArrayMesh:
 	return _mesh("hand_tray", _build_hand_tray)
-
-
-static func prompt_sign() -> ArrayMesh:
-	return _mesh("sign", _build_sign)
-
-
-## White clay; tint it with `ClayMaterials.piece(seat)`. Same origin as the sign.
-static func prompt_sign_tab() -> ArrayMesh:
-	return _mesh("sign_tab", _build_sign_tab)
 
 
 ## Where the piece of `kind` ("road", "settlement", "city") number `index` rests, in rack-local space. The pieces
@@ -106,17 +84,6 @@ static func hand_slot(slot: int) -> Transform3D:
 	var basis := Basis(Vector3.RIGHT, HAND_TILT)
 	var origin := HAND_FRONT_TOP + basis * Vector3(0.0, 0.004, -(CardArt.HALF.y + 0.04))
 	return Transform3D(basis, Vector3(slot_x, origin.y, origin.z))
-
-
-## The text line of the sign in sign-local space: centre of the text field, facing out of the board.
-static func sign_text() -> Transform3D:
-	var lean := _sign_lean()
-	var field := Vector3(SIGN_TEXT_X, SIGN_BOARD_BOTTOM + SIGN_HALF_HEIGHT, SIGN_HALF_THICKNESS + 0.009)
-	return Transform3D(lean, lean * field)
-
-
-static func _sign_lean() -> Basis:
-	return Basis(Vector3.RIGHT, -SIGN_TILT)
 
 
 static func _rows(row: Dictionary) -> int:
@@ -216,26 +183,3 @@ static func _add_dividers(result: ClayBuilder, slope: Basis) -> void:
 		var last: bool = gap == 4
 		var half := Vector3(0.016 if last else 0.011, 0.022, half_length)
 		_bar(result, Vector3(slot_x, centre.y, centre.z), half, DEV_PLUM if last else WALNUT_TOP, 0.008, slope)
-
-
-## Walnut board on two leaning posts with feet; a brass line frames the dark text field.
-static func _build_sign(result: ClayBuilder) -> void:
-	var lean := _sign_lean()
-	var middle := SIGN_BOARD_BOTTOM + SIGN_HALF_HEIGHT
-	for side in [-1.0, 1.0]:
-		var post_x: float = side * (SIGN_HALF_WIDTH - 0.25)
-		_bar(result, lean * Vector3(post_x, 0.5, -0.075), Vector3(0.045, 0.5, 0.04), WALNUT_TOP, 0.012, lean)
-		_bar(result, Vector3(post_x, 0.025, -0.03), Vector3(0.1, 0.025, 0.2), WALNUT, 0.012)
-	_bar(result, lean * Vector3(0.0, middle, 0.0), Vector3(SIGN_HALF_WIDTH, SIGN_HALF_HEIGHT, SIGN_HALF_THICKNESS), WALNUT, 0.012, lean)
-	var face := SIGN_HALF_THICKNESS + 0.002
-	_bar(result, lean * Vector3(SIGN_TEXT_X, middle, face), Vector3(SIGN_TEXT_WIDTH * 0.5, SIGN_TEXT_HEIGHT * 0.5, 0.003), WALNUT_GROOVE, 0.0, lean)
-	for side in [-1.0, 1.0]:
-		var line_y: float = middle + side * (SIGN_HALF_HEIGHT - 0.035)
-		_bar(result, lean * Vector3(0.0, line_y, face), Vector3(SIGN_HALF_WIDTH - 0.04, 0.007, 0.004), BRASS, 0.0, lean)
-
-
-static func _build_sign_tab(result: ClayBuilder) -> void:
-	var lean := _sign_lean()
-	var middle := SIGN_BOARD_BOTTOM + SIGN_HALF_HEIGHT
-	var half := Vector3(0.2, SIGN_TEXT_HEIGHT * 0.5, 0.012)
-	_bar(result, lean * Vector3(SIGN_TAB_X, middle, SIGN_HALF_THICKNESS + 0.012), half, TAB_CLAY, 0.01, lean)

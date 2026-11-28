@@ -116,7 +116,7 @@ flip over the first 40%, landing flat; stagger 50 ms, at most 12 per seat (then 
 ## Event table
 | Event | 3D animation | ms | Sound hook |
 |---|---|---|---|
-| `DiceRolled` | scripted tumble to server faces, bounce, settle; the producing tiles glow, hop and pulse their chips, a blocked robber tile darkens and the robber shakes; a 7 shows the `TableBanner` ("7! The robber moves", who discards) for 1.5 s and holds the beat 2.2 s | 700 | `sfx_dice_shake` at 0; `sfx_dice_land` at 480 (`sfx_roll_seven` for 7) |
+| `DiceRolled` | scripted tumble to server faces, bounce, settle; the producing tiles glow, hop and pulse their chips, a blocked robber tile darkens and the robber shakes; a 7 shows its message in the 2D status bar ("7! The robber moves", who discards) and holds the beat 2.2 s | 700 | `sfx_dice_shake` at 0; `sfx_dice_land` at 480 (`sfx_roll_seven` for 7) |
 | `ResourcesProduced` | cards leave the lit tile 0.4 s after the dice rest, 0.09 s apart, into the hand | 450 | `sfx_card_gain` (rate limited) |
 | `ResourcesPaid` | hand/stand to bank | 350 | `sfx_pay` |
 | `SettlementPlaced` | ghost drop, squash, dust ring | 350 | `sfx_place_settlement` at contact (about 230) |

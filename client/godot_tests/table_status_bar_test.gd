@@ -1,0 +1,143 @@
+extends SceneTree
+## Runs inside a copy of the game project: the status bar on top of the 3D table says the phase, whose turn it is and the
+## prompt of the shown view, and shows a short message for a rolled seven and an award that is gone after its hold time;
+## at most three stand at once and events without news show nothing.
+## Usage: godot --headless --path <copy of client/godot> -s table_status_bar_test.gd -- <fixtures.json>
+
+const HOLD_SECONDS := 0.2
+
+var _fixtures: Dictionary = {}
+var _started := false
+var _nodes: Array[Node] = []
+var _player: EventPlayer = null
+
+
+func _init() -> void:
+	var text := FileAccess.get_file_as_string(SiTestSupport.argument(0))
+	_fixtures = JSON.parse_string(text) if not text.is_empty() else {}
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		return false
+	_started = true
+	root.size = Vector2i(1280, 720)
+	if _fixtures.is_empty():
+		return _finish("missing fixtures")
+	_run()
+	return false
+
+
+func _run() -> void:
+	var failure := ""
+	for check: Callable in [_prompt_failure, _turn_failure, _messages_failure, _limit_failure]:
+		if failure.is_empty():
+			failure = await check.call()
+	_finish(failure)
+
+
+func _finish(failure: String) -> bool:
+	for node in _nodes:
+		node.free()
+	if failure.is_empty():
+		SiTestSupport.finish(self, 0, "STATUS_BAR_OK")
+	else:
+		SiTestSupport.finish(self, 1, "STATUS_BAR_FAILED %s" % failure)
+	return true
+
+
+func _prompt_failure() -> String:
+	var bar := await _bar(_message(1, [{"type": "EndTurn"}]))
+	if bar.prompt_text() != "Build or trade, then end the turn":
+		return "an own Main turn says '%s'" % bar.prompt_text()
+	bar.set_armed(SiActionBuildRoad)
+	if bar.prompt_text() != "Place a road (Esc to cancel)":
+		return "an armed road says '%s'" % bar.prompt_text()
+	bar = await _bar(_message(1, [{"type": "RollDice"}]))
+	if bar.prompt_text() != "Roll the dice (Space)":
+		return "a due roll says '%s'" % bar.prompt_text()
+	bar = await _bar(_message(1, [], 2))
+	if bar.prompt_text() != "Waiting for Seat 3":
+		return "another seat's Main turn says '%s'" % bar.prompt_text()
+	return ""
+
+
+func _turn_failure() -> String:
+	var own := await _bar(_message(1, [{"type": "EndTurn"}]))
+	if not own.turn_text().begins_with("your turn"):
+		return "the own turn reads '%s'" % own.turn_text()
+	var other := await _bar(_message(1, [], 2))
+	if not other.turn_text().begins_with("Seat 3"):
+		return "another seat's turn reads '%s'" % other.turn_text()
+	return ""
+
+
+## A seven and an award each show one message, a turn change shows none, and each is gone after its hold time.
+func _messages_failure() -> String:
+	var bar := await _bar(_message(1, [{"type": "EndTurn"}]))
+	_player.event_started.emit(_dice(2, 5))
+	var shown := bar.message_texts()
+	if shown.size() != 1 or not shown[0].begins_with("7"):
+		return "a seven shows %s" % [shown]
+	if not "robber" in shown[0]:
+		return "the seven's message '%s' does not say the robber moves" % shown[0]
+	_player.event_started.emit(SiEventTurnEnded.new())
+	if bar.message_texts().size() != 1:
+		return "a turn change added a message: %s" % [bar.message_texts()]
+	var award := SiEventLongestRoadChanged.new()
+	award.length = 5
+	award.holder = 2
+	_player.event_started.emit(award)
+	shown = bar.message_texts()
+	if shown.size() != 2 or not shown[1].begins_with("Longest road"):
+		return "an award shows %s" % [shown]
+	await create_timer(HOLD_SECONDS + 0.3).timeout
+	if not bar.message_texts().is_empty():
+		return "the messages stay after their time: %s" % [bar.message_texts()]
+	return ""
+
+
+func _limit_failure() -> String:
+	var bar := await _bar(_message(1, []))
+	for total in 5:
+		_player.event_started.emit(_dice(1, total % 4 + 1))
+	if bar.message_texts().size() != 3:
+		return "five messages leave %d standing, wanted 3" % bar.message_texts().size()
+	return ""
+
+
+func _dice(first: int, second: int) -> SiEventDiceRolled:
+	var event := SiEventDiceRolled.new()
+	event.seat = 2
+	event.first = first
+	event.second = second
+	return event
+
+
+func _message(own: int, legal: Array, current := -1) -> Dictionary:
+	var message: Dictionary = (_fixtures["middle"] as Dictionary).duplicate(true)
+	message["seat"] = own
+	message["view"]["own"]["seat"] = own
+	message["view"]["phase"] = {"type": "Main"}
+	message["view"]["current"] = own if current < 0 else current
+	message["legal_actions"] = legal
+	return message
+
+
+func _bar(message: Dictionary) -> TableStatusBar:
+	var started := SiServerMessage.from_dict(message) as SiServerMessageGameStarted
+	var client := SiRecordingClient.new()
+	_player = EventPlayer.new()
+	_player.speed_factor = 0.0
+	_nodes.append(client)
+	_nodes.append(_player)
+	root.add_child(_player)
+	_player.bind(GameState.new(client, started))
+	var bar := TableStatusBar.new()
+	bar.hold_seconds = HOLD_SECONDS
+	_nodes.append(bar)
+	root.add_child(bar)
+	bar.bind(_player, SeatNames.new())
+	await process_frame
+	await process_frame
+	return bar

@@ -936,6 +936,24 @@ fn player_status_cards_show_every_seat_of_the_view_with_the_own_card_first() {
 }
 
 #[test]
+fn table_status_bar_says_the_prompt_and_shows_messages_for_a_seven_and_an_award_that_fade_away() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-status-bar-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "table_status_bar_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "STATUS_BAR_OK",
+    );
+}
+
+#[test]
 fn table_own_side_shows_the_supply_the_hand_and_takes_a_discard() {
     let Some(godot) = godot_binary() else {
         return;

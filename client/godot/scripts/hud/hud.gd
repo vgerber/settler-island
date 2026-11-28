@@ -9,13 +9,13 @@ signal leave_requested
 signal settings_requested
 ## The action variants whose board targets are shown: everything, or only the armed build kind in `Main`.
 signal target_filter_changed(kinds: Array[Script])
-## The build kind that board clicks place changed (null: none); the 3D table's prompt sign follows it.
+## The build kind that board clicks place changed (null: none); the 3D table's status bar follows it.
 signal armed_changed(kind: Script)
 ## In table mode the monopoly and year of plenty plays ask the 3D bank piles for their picks (the play action's class).
 signal pick_requested(script: Script)
-## A message for the player (a refused action, news from a while away); the 3D table shows it on its ticker.
+## A message for the player (a refused action, news from a while away); the 3D table shows it in its status bar.
 signal notified(text: String, kind: StringName)
-## A log line of an event that just started; the 3D table keeps them on its ticker and in its ledger.
+## A log line of an event that just started; the 3D table keeps them in its ledger.
 signal line_logged(text: String, seat: int)
 
 const SIDE_WIDTH := 340.0
@@ -68,7 +68,7 @@ var _refresh_queued := false
 var toasts := HudToasts.new()
 var _turn_banner := HudTurnBanner.new()
 var _beat_events: Array[SiEvent] = []
-## The 3D table shows the prompt on its sign, ends the turn with its bell, buys cards at its dev deck, trades on its
+## The 3D table says the prompt in its status bar, ends the turn with its bell, buys cards at its dev deck, trades on its
 ## mat, steals at the seats and picks resources on the bank piles, so those 2D widgets give way.
 var _table_mode := false
 
@@ -99,8 +99,8 @@ func _ready() -> void:
 	_apply_compact()
 
 
-## In table mode the top bar, the bottom bar and the log column give way to the sign, the bell, the hand tray, the
-## supply rack, the bank, the ticker, the ledger, the settings board and the game-over sign of the table, and the
+## In table mode the top bar, the bottom bar and the log column give way to the status bar, the bell, the hand tray, the
+## supply rack, the bank, the ledger, the settings board and the game-over sign of the table, and the
 ## status cards of the game screen; toasts, turn banner and result overlay are never shown. The board slot then fills
 ## the whole screen.
 func set_table_mode(table_mode: bool) -> void:
@@ -133,7 +133,7 @@ func bind(event_player: EventPlayer, seat_names: SeatNames = null) -> void:
 	_refresh()
 
 
-## Shows `text` as a toast, or on the table's ticker.
+## Shows `text` as a toast, or in the table's status bar.
 func notify(text: String, kind: StringName = &"info") -> void:
 	notified.emit(text, kind)
 	if not _table_mode:

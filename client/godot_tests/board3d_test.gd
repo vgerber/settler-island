@@ -369,8 +369,6 @@ func _table_clickables_failure() -> String:
 	var point: Vector2 = board.clickables()[0]["screen_point"]
 	if not Rect2(Vector2.ZERO, board.size).has_point(point) or board.table_controls.pick(point) != token:
 		return "the token's clickable point %s does not pick the token" % point
-	if board.table_hud.prompt_text() != "Build or trade, then end the turn":
-		return "the sign says '%s' on an own Main turn" % board.table_hud.prompt_text()
 	if not client.sent.is_empty():
 		return "listing the controls sent %d actions" % client.sent.size()
 	return await _covered_and_priority_failure()

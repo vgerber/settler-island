@@ -6,7 +6,6 @@ extends RefCounted
 
 ## Fixtures stand this far above the sea hexes, clear of the swell of their surface.
 const SEA_LIFT := 0.012
-const SIGN_SHARE := Vector2(0.15, 0.22)
 ## The own side stands in a strip along the bottom of the table area; the island is fitted above it.
 const OWN_STRIP_SHARE := 0.15
 ## The back seat stands in a strip along the top.
@@ -42,10 +41,6 @@ func island_area() -> Rect2:
 
 func table_area() -> Rect2:
 	return _table if _table.has_area() else _rig.fit_area()
-
-
-func sign_point() -> Vector3:
-	return _ground(SIGN_SHARE)
 
 
 ## Where the hand tray stands.

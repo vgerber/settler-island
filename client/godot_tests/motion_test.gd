@@ -38,7 +38,7 @@ func _run() -> void:
 	_check_robber_tile_shows_blocked()
 	_check_robber_tile_is_dimmed()
 	await _check_roll_sounds()
-	_check_banners()
+	_check_seven_hold()
 	await _check_production_sequence()
 	_check_dev_cards_monopoly_and_awards_fly()
 	await _check_win_celebration()
@@ -283,27 +283,19 @@ func _check_roll_sounds() -> void:
 	sound.free()
 
 
-## A 7 shows the banner with who discards once, a normal roll shows none; awards show theirs.
-func _check_banners() -> void:
+## A 7 holds the beat so its status bar message can be read before the robber moves; nothing of it stands in the 3D view.
+func _check_seven_hold() -> void:
 	var player := _board.player
-	var banner := _board.motion.banner
-	var names := SeatNames.new()
-	names.own_seat = player.seat
-	banner.names = names
+	_expect(EventCues.hold_milliseconds(_dice_event(2, 5)) >= 2000, "a 7 holds the beat while its message stands")
+	_expect(EventCues.hold_milliseconds(_dice_event(2, 3)) < 1000, "a roll of 5 holds the beat only briefly")
 	player.event_started.emit(_dice_event(2, 5))
-	_expect(banner.is_showing() and banner.text().begins_with("7! The robber moves"), "a 7 shows its banner, got '%s'" % banner.text())
-	_expect(EventCues.hold_milliseconds(_dice_event(2, 5)) >= 2000, "a 7 holds the beat while the banner stands")
-	_board.motion.finish_all()
-	_expect(not banner.is_showing(), "finish_all removes the banner")
-	player.event_started.emit(_dice_event(2, 3))
-	_expect(not banner.is_showing(), "a roll of 5 shows no banner")
 	var road_award := SiEventLongestRoadChanged.new()
 	road_award.length = 5
 	road_award.holder = (player.seat + 1) % player.shown_view.players.size()
 	player.event_started.emit(road_award)
-	_expect(banner.text().begins_with("Longest road!"), "the longest road shows its banner, got '%s'" % banner.text())
 	_board.motion.finish_all()
-	_expect_idle("after the banners")
+	_expect(_board.find_children("*", "Label3D", true, false).filter(func(node: Node) -> bool: return (node as Label3D).text.begins_with("7")).is_empty(), "a 7 shows no text in the 3D view")
+	_expect_idle("after the 7 and the award")
 
 
 ## Dice land, then the tile lights, then the cards leave it: no card is in the air before the glow is up.

@@ -1,6 +1,6 @@
 class_name TableMenus
 extends Node3D
-## The menus of the 3D table: the ticker with the last events, a row of wood buttons ("Ledger", "Settings", and
+## The menus of the 3D table: a row of wood buttons ("Ledger", "Settings", and
 ## "Results" once the game is over) and the three things they open, each held up over the table in front of the
 ## camera: the ledger book, the settings board and the game-over sign. While one is open only its controls can be
 ## clicked. Replaces the 2D top bar, log column, toasts and result overlay.
@@ -11,7 +11,6 @@ const BUTTON_SCALE := 1.6
 const BUTTON_PITCH := 0.5
 const HOLD_HEIGHT := 2.4
 
-var ticker := TableTicker.new()
 var ledger: TableLedger
 var settings: TableSettings
 var game_over: TableGameOver
@@ -34,7 +33,6 @@ func _init(registry: TableControls, rig: CameraRig) -> void:
 	ledger = TableLedger.new(registry)
 	settings = TableSettings.new(registry)
 	game_over = TableGameOver.new(registry)
-	add_child(ticker)
 	for held: Node3D in [ledger, settings, game_over]:
 		add_child(held)
 	_build_button(ledger_button, "Ledger")
@@ -50,9 +48,8 @@ func _init(registry: TableControls, rig: CameraRig) -> void:
 	game_over.leave_requested.connect(leave_requested.emit)
 
 
-## Stands the ticker and the buttons on the sea and holds the open menu up, turned to the camera.
+## Stands the buttons on the sea and holds the open menu up, turned to the camera.
 func place(anchors: BankAnchors) -> void:
-	ticker.position = anchors.ticker_point()
 	var row := anchors.menu_point()
 	for index in 3:
 		_buttons()[index].position = row - Vector3(0.0, 0.0, BUTTON_PITCH * index * BUTTON_SCALE)
@@ -72,7 +69,6 @@ func show_names(seat_names: SeatNames) -> void:
 
 
 func add_line(text: String) -> void:
-	ticker.add_line(text)
 	ledger.add_line(text)
 
 

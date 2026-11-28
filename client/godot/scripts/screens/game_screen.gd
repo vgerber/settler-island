@@ -2,7 +2,7 @@ class_name GameScreen
 extends Control
 ## Owns the `GameState` of the running game and its `EventPlayer`, and hands the player to its `BoardView` and `Hud`.
 ## The 2D board fills the HUD's free middle area, so the HUD decides the layout and the board follows it. The 3D
-## board is in table mode: it fills the window, fits the island into that free area, carries the prompt sign, the
+## board is in table mode: it fills the window, fits the island into that free area below the status bar, carries the
 ## bell, the bank and the trade mat, and the HUD drops the widgets they replace.
 
 const CARDS_MARGIN := 12.0
@@ -12,8 +12,9 @@ const CARDS_MARGIN := 12.0
 var state: GameState = null
 var player := EventPlayer.new()
 var _settings_popup: HudSettingsPopup = null
-## The player status cards on the left edge, only in the 3D table; the island never sits under them. They are the only
-## 2D widget there: the settings, the history and the result are menus of the table.
+## The status bar on top and the player status cards on the left edge, only in the 3D table; the island never sits under
+## them. They are the only 2D widgets there: the settings, the history and the result are menus of the table.
+var _status_bar: TableStatusBar = null
 var _status_cards: PlayerStatusCards = null
 var _board: BoardView = null
 
@@ -41,9 +42,12 @@ func _ready() -> void:
 		_hud.set_table_mode(true)
 		_status_cards = PlayerStatusCards.new()
 		add_child(_status_cards)
+		_status_bar = TableStatusBar.new()
+		add_child(_status_bar)
 		_hud.armed_changed.connect(table.table_hud.set_armed)
+		_hud.armed_changed.connect(_status_bar.set_armed)
 		_hud.line_logged.connect(func(text: String, _seat: int) -> void: table.table_hud.menus.add_line(text))
-		_hud.notified.connect(table.table_hud.menus.ticker.notify)
+		_hud.notified.connect(_status_bar.notify)
 		table.table_hud.menus.leave_requested.connect(_leave)
 		table.table_hud.build_requested.connect(_hud.toggle_build)
 		table.table_hud.play_requested.connect(_hud.play_card)
@@ -74,6 +78,7 @@ func begin(started: SiServerMessageGameStarted) -> void:
 		(_board as Board3D).table_hud.bind(player, seat_names)
 		(_board as Board3D).table_hud.menus.bind(player, seat_names, Settings)
 		_status_cards.bind(player, seat_names)
+		_status_bar.bind(player, seat_names)
 
 
 func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
@@ -84,6 +89,7 @@ func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
 			(_board as Board3D).show_names(seat_names)
 			(_board as Board3D).table_hud.menus.show_names(seat_names)
 			_status_cards.show_names(seat_names)
+			_status_bar.show_names(seat_names)
 
 
 ## The board view named by `Settings.board_view`; unknown names give the 2D board.
@@ -100,9 +106,13 @@ func _fit_board() -> void:
 		_board.position = Vector2.ZERO
 		_board.size = size
 		var free := Rect2(slot.position - global_position, slot.size)
-		_status_cards.position = free.position + Vector2(CARDS_MARGIN, CARDS_MARGIN)
+		_status_bar.position = free.position + Vector2(TableStatusBar.MARGIN, TableStatusBar.MARGIN)
+		_status_bar.size = Vector2(free.size.x - TableStatusBar.MARGIN * 2.0, 0.0)
+		var below_bar := TableStatusBar.MARGIN + TableStatusBar.BAR_HEIGHT + TableStatusBar.GAP
+		_status_cards.position = free.position + Vector2(CARDS_MARGIN, below_bar)
 		var covered := CARDS_MARGIN * 2.0 + PlayerStatusCard.WIDTH
-		(_board as Board3D).set_fit_rect(Rect2(free.position + Vector2(covered, 0.0), free.size - Vector2(covered, 0.0)))
+		var top := TableStatusBar.RESERVED_HEIGHT
+		(_board as Board3D).set_fit_rect(Rect2(free.position + Vector2(covered, top), free.size - Vector2(covered, top)))
 		return
 	_board.position = slot.position - global_position
 	_board.size = slot.size

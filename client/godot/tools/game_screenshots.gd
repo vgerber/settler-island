@@ -44,7 +44,7 @@ func _init() -> void:
 	if arguments.size() > 4 and arguments[4] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_steal, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _settings]
+	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_steal, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings]
 
 
 func _process(delta: float) -> bool:
@@ -233,7 +233,35 @@ func _feedback_waiting() -> void:
 	view["current"] = 1
 	message["legal_actions"] = []
 	_show("feedback-waiting", message)
-	(_screen.get_node("%Hud") as Hud).toasts.push("While you were away:\nRolf rolled 3 + 5 = 8", &"info")
+	(_screen.get_node("%Hud") as Hud).notify("While you were away: Rolf rolled 3 + 5 = 8", &"info")
+
+
+## 3D table: a rolled seven while its status bar message fades in.
+func _table_seven() -> void:
+	await _seven_message("table_seven", 0.12)
+
+
+## 3D table: the same seven once its message has fully faded in.
+func _table_seven_held() -> void:
+	await _seven_message("table_seven_held", 0.7)
+
+
+func _seven_message(key: String, wait_seconds: float) -> void:
+	if _board_view != "3d":
+		return
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	view["phase"] = {"type": "Main"}
+	view["current"] = 1
+	message["legal_actions"] = []
+	_show(key, message)
+	_frames_left = 1 << 30
+	await create_timer(0.4).timeout
+	var state := _screen.get("state") as GameState
+	var event := SiEvent.from_dict({"type": "DiceRolled", "seat": 1, "first": 3, "second": 4})
+	state.changed.emit([event] as Array[SiEvent])
+	await create_timer(wait_seconds).timeout
+	_frames_left = 0
 
 
 ## The settings popup under the gear button, over an own turn.

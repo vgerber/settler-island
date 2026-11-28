@@ -39,7 +39,6 @@ const HAND_COUNTS := [2, 3, 1, 2, 2]
 const BANK_PILES: Array[int] = [16, 17, 8, 15, 18, 23]
 ## Screen anchors in reference pixels (1600x900) of the layout map.
 const ANCHORS := {
-	"sign": Vector2(270.0, 105.0),
 	"awards": Vector2(1490.0, 140.0),
 	"bank": Vector2(1484.0, 612.0),
 	"token": Vector2(1400.0, 520.0),
@@ -212,7 +211,7 @@ func _build_state(state: String) -> void:
 		child.queue_free()
 	var view := _view_for(state)
 	_scene.sync_stands(view, _geometry)
-	_build_own_side(state)
+	_build_own_side()
 	for seat: int in STATIONS:
 		_build_station(seat, state)
 	_build_awards()
@@ -296,13 +295,12 @@ func _chip_label(parent: Node3D, chip: Transform3D, text: String) -> void:
 	_label(parent, text, transform, 0.085, INK)
 
 
-# Own side: hand tray, supply rack, plate, prompt sign.
+# Own side: hand tray, supply rack, plate.
 
-func _build_own_side(state: String) -> void:
+func _build_own_side() -> void:
 	_build_hand()
 	_build_supply_rack()
 	_build_own_plate()
-	_build_prompt_sign(state)
 
 
 func _build_hand() -> void:
@@ -361,17 +359,6 @@ func _add_cost_cards(rack: Node3D, kind: String) -> void:
 func _build_own_plate() -> void:
 	var frame := _frame(_anchor_point("plate"), 0.0, 1.25)
 	_add_plate(frame, OWN_SEAT, "Lin", "7", "")
-
-
-func _build_prompt_sign(state: String) -> void:
-	var text := {"turn": "Place a road", "trade": "Answer Bot 2's trade", "menus": "Game over"}[state] as String
-	var seat := OWN_SEAT if state == "turn" else 1
-	var board := _frame(_anchor_point("sign"))
-	_mesh(board, OwnSideArt.prompt_sign(), ClayMaterials.terrain())
-	_mesh(board, OwnSideArt.prompt_sign_tab(), ClayMaterials.piece(seat))
-	_shadow(board, Vector2(1.2, 0.5))
-	var label := _label(board, text, OwnSideArt.sign_text(), 0.22)
-	label.width = OwnSideArt.SIGN_TEXT_WIDTH / label.pixel_size
 
 
 # Seat stations of the opponents.
