@@ -14,7 +14,7 @@ var _started := false
 var _failures: PackedStringArray = []
 var _board: Board3D = null
 var _client := SiRecordingClient.new()
-var _anchors: TableAnchors = null
+var _anchors: BankAnchors = null
 var _seats: SeatAnchors = null
 var _layout: TableLayout = null
 var _own := 0
@@ -432,8 +432,8 @@ func _dev_cases() -> Array[Dictionary]:
 	var played_other := SiEventDevelopmentCardPlayed.new()
 	played_other.seat = _other
 	played_other.card = SiDevelopmentCard.KNIGHT
-	var discard := _layout.deck_point() + FlightEnds.BANK_LIFT + FlightEnds.DISCARD_OFFSET
-	var deck := _layout.deck_point() + FlightEnds.BANK_LIFT
+	var discard := _anchors.dev_deck() + FlightEnds.DISCARD_OFFSET
+	var deck := _deck(false)
 	return [
 		{"name": "dev bought own", "event": bought, "change": func(view: SiPlayerView) -> void: view.own.new_development_cards = ["Knight"],
 			"from": [deck], "to": [_anchors.hand_point() + (OwnSideArt.hand_slot(OwnHand.DEV_SLOT) * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, OwnHand.FRESH_SETBACK))).origin * TableAnchors.HAND_SCALE],
