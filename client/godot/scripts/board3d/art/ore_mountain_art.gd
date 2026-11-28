@@ -16,7 +16,7 @@ const PLATEAU_RADIUS := 0.38
 const LEDGE_HEIGHT := STRATUM * 2.0
 const SHELF_START := Vector2(0.38, -0.4)
 const SHELF_END := Vector2(0.66, -0.1)
-const SNOW_HEIGHT := 0.6
+const SNOW_HEIGHT := 0.38
 ## Side of the lookup cells that bucket the model's triangles for height queries.
 const CELL := 0.1
 
