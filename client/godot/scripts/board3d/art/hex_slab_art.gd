@@ -59,7 +59,7 @@ static func builder(terrain: String) -> ClayBuilder:
 ## It lies a hair above the slab's own flat top, which stays visible as the clear disc under the chip.
 static func _add_relief_top(result: ClayBuilder, terrain: String, top: Color, sand: Color) -> void:
 	if terrain == SiResource.ORE:
-		OreMountainArt.add_top(result, top, sand)
+		OreMountainArt.add_top(result)
 		return
 	var points := PackedVector3Array()
 	var colors := PackedColorArray()

@@ -7,11 +7,13 @@ already uses; a fixture that would look out of place next to the settlement, the
 - Built in code with `ClayBuilder` primitives only (`add_box`, `add_bevelled_box`, `add_prism`, `add_pyramid`,
   `add_lathe`, `add_slab`, `add_gable`, `add_facets`, `add_sphere`): flat shaded, vertex colours, baked AO through
   `ao_floor`. No textures, no smooth normals.
-- Exception: shapes that need real modelling (first the ore mountain) are built by a Blender script in
-  `client/godot/tools/blender/` and exported as `.glb` to `client/godot/assets/models/` (shape only, no materials).
-  The game reads the triangles into `ClayBuilder` and colours every facet with the palette, so the look stays one
-  kit. The script is the source: change it and re-export (`blender -b -P <script>`), never edit the `.glb`. The clay
-  kit test checks every spot the game places something on, and the budgets.
+- Exception: shapes that need real modelling (first the ore mountain) are modelled and painted in Blender. The
+  `.blend` in `client/godot/tools/blender/` (ignored by Godot) is the source: one mesh object, flat faces, a
+  face-corner colour attribute `Col` with one colour per facet taken from the palette above (main, lighter, darker
+  steps). `blender -b -P client/godot/tools/blender/export_models.py` exports every `.blend` to
+  `client/godot/assets/models/<name>.glb`; commit both. The game loads the `.glb` (Godot, tests and CI need no
+  Blender), never edit it by hand. The clay kit test checks the spots the game places things on, the colours and the
+  budgets.
 - Low poly: few large facets, chunky proportions, a small bevel (0.01 to 0.02) on every visible wooden or clay edge,
   slightly toy-like scale (thicker than real). Detail comes from parts and shade steps, not from triangle count.
 - Shade steps: a main colour, one lighter (`ClayPalette.shade(color, 1.1)`) for top facets and trim, one darker (0.7

@@ -2,7 +2,8 @@ extends SceneTree
 ## Runs inside a copy of the game project: every clay kit builder returns a non-empty mesh, props depend only on the
 ## tile coordinates (and stay clear of the chip and the tile edge), the number chip colours 6 and 8 as hot, and the
 ## dice face table turns every value to the top with exactly that many pips on that face, and the Blender-modelled ore
-## mountain has the plateau, robber ledge and mine shelf where the game puts the chip, robber and mine.
+## mountain has the plateau, robber ledge and mine shelf where the game puts the chip, robber and mine, and its
+## colours.
 ## Usage: godot --headless --path <copy of client/godot> -s clay_kit_test.gd
 
 const PROP_RING_LIMIT := 0.86
@@ -208,3 +209,19 @@ func _check_ore_mountain() -> void:
 			summit = maxf(summit, OreMountainArt.height(x * 0.1, z * 0.1))
 	_expect(summit > OreMountainArt.SNOW_HEIGHT, "ore mountain summit is only %.3f high" % summit)
 	_expect(OreMountainArt.height(0.0, 0.84) < 0.02, "ore mountain does not fall to the rim in front")
+	_check_ore_mountain_colours()
+
+
+## The facet colours come from the Blender file: every facet has one, and the summits carry snow.
+func _check_ore_mountain_colours() -> void:
+	var builder := ClayBuilder.new()
+	OreMountainArt.add_top(builder)
+	var arrays := builder.to_mesh().surface_get_arrays(0)
+	var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var snowy := 0
+	for index in colors.size():
+		_expect(not colors[index].is_equal_approx(Color.MAGENTA), "ore mountain facet without a colour")
+		if vertices[index].y - HexSlabArt.HEIGHT > OreMountainArt.SNOW_HEIGHT and colors[index].v > 0.75 and colors[index].s < 0.15:
+			snowy += 1
+	_expect(snowy > 0, "ore mountain summits carry no snow colour")
