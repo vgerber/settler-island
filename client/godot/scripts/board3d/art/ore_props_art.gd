@@ -6,7 +6,7 @@ extends RefCounted
 
 const LIBRARY := "props_ore"
 ## Where the blue ore crystal clusters show out of the rock faces (x, z).
-const CRYSTAL_SPOTS: Array[Vector2] = [Vector2(-0.2, -0.38), Vector2(0.22, -0.44), Vector2(-0.55, -0.3), Vector2(-0.08, -0.58)]
+const CRYSTAL_SPOTS: Array[Vector2] = [Vector2(-0.14, -0.5), Vector2(0.06, -0.47), Vector2(-0.52, -0.3), Vector2(0.27, -0.42)]
 ## Mine surroundings in the mine's frame (x along the shelf, z across): rail, cart, crate, lantern and spoil heaps.
 const RAIL_AT := Vector3(0.13, 0.0, 0.0)
 const CART_AT := Vector3(0.26, 0.0, 0.0)
