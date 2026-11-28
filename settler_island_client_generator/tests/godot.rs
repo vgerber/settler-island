@@ -901,6 +901,24 @@ fn seat_stations_show_every_opponent_hand_and_supply_at_the_anchors_the_motion_f
 }
 
 #[test]
+fn player_status_cards_show_every_seat_of_the_view_with_the_own_card_first() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-status-cards-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "status_cards_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "STATUS_CARDS_OK",
+    );
+}
+
+#[test]
 fn table_own_side_shows_the_supply_the_hand_and_takes_a_discard() {
     let Some(godot) = godot_binary() else {
         return;

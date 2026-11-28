@@ -42,6 +42,11 @@ func away_note() -> String:
 	return "Away: %s - the game waits for them" % ", ".join(_away)
 
 
+## True for a seat whose player left a game that waits for them.
+func is_away(seat: int) -> bool:
+	return seat < _names.size() and _away.has(_names[seat])
+
+
 func is_bot(seat: int) -> bool:
 	return seat < _bots.size() and _bots[seat]
 
