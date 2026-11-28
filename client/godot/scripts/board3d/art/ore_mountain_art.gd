@@ -1,120 +1,165 @@
 class_name OreMountainArt
 extends RefCounted
-## The ground of an ore tile as a mountain: a terraced heightfield that falls to the slab rim, a flat plateau for the
-## number chip in the middle, a ledge for the robber, a shelf for the mine, and peaks rising behind and beside the
-## plateau. The camera looks from +z, so the front slope stays lower than the plateau. Heights are above the slab top.
+## The ground of an ore tile as a mountain, modelled in Blender (`tools/blender/ore_mountain.py`, exported to `MODEL`):
+## terraces that fall to the slab rim, a flat plateau for the number chip, a ledge for the robber, a shelf for the
+## mine, and faceted summits behind the plateau. Only the shape comes from the model; the facets are coloured here
+## with the game palette. Heights are above the slab top. The constants below mirror the script's and are checked
+## against the model by the clay kit test.
 
+const MODEL := "res://assets/models/ore_mountain.glb"
 const STRATUM := 0.085
 ## The chip plateau: three strata high, flat up to `PLATEAU_RADIUS`.
 const PLATEAU := STRATUM * 3.0
 const PLATEAU_RADIUS := 0.38
-const RIM_FADE_END := 0.84
-## Peaks as (x, z, height, radius): cones that rise out of the body, tallest in the middle of the back.
-const PEAKS: Array[Vector4] = [
-	Vector4(0.0, -0.64, 1.0, 0.62),
-	Vector4(-0.45, -0.45, 0.78, 0.52),
-	Vector4(0.55, -0.62, 0.7, 0.47),
-	Vector4(-0.68, -0.1, 0.5, 0.38),
-]
-const PEAK_FADE_START := 0.6
-const PEAK_FADE_END := 0.86
-## The robber's ledge and the mine shelf (a flat strip from `SHELF_START` to `SHELF_END`).
+## The robber's ledge (at `TerrainPropsArt.ROBBER_SPOT`) and the mine shelf, a flat strip at plateau height.
 const LEDGE_HEIGHT := STRATUM * 2.0
-const LEDGE_FLAT := 0.13
-const LEDGE_BLEND := 0.27
 const SHELF_START := Vector2(0.38, -0.4)
 const SHELF_END := Vector2(0.66, -0.1)
-const SHELF_FLAT := 0.1
-const SHELF_BLEND := 0.22
 const SNOW_HEIGHT := 0.6
-## Where inside a stratum the riser to the next one runs.
-const RISER := Vector2(0.72, 0.96)
-## Rings of the top as shares of the outline; the first one is closed by a fan, the last is the rim.
-const RINGS: Array[float] = [0.14, 0.28, 0.4, 0.5, 0.6, 0.7, 0.78, 0.88, 1.0]
-const COLUMNS := 36
-const VEIN_SHARE := 0.035
+## The summits are steep, so a facet holds snow once it faces up a little.
+const SNOW_FLATNESS := 0.15
+## Share of the steep rock facets above the lower slopes that show a blue ore vein (and 0.6 of that a rust one); flat
+## facets never do, since the merged ones are large.
+const VEIN_SHARE := 0.03
+const VEIN_FLATNESS := 0.8
 const ORE_GLINT := Color("#6FA6CC")
 const IRON_RUST := Color("#9A6246")
+## Facets with a corner this far out toward the rim blend into the beach colour like the other tiles' rims.
+const RIM_SHARE := 0.93
+## Side of the lookup cells that bucket the model's triangles for height queries.
+const CELL := 0.1
+
+static var _points := PackedVector3Array()
+static var _cells: Dictionary = {}
+static var _loaded := false
 
 
+## Height of the mountain's top surface above the slab top at (`x`, `z`) of the tile, without the relief lift.
 static func height(x: float, z: float) -> float:
-	var spot := Vector2(x, z)
-	var distance := spot.length()
-	var body := PLATEAU * (1.0 - smoothstep(PLATEAU_RADIUS, RIM_FADE_END, distance))
-	var peaks := 0.0
-	for peak in PEAKS:
-		var cone := peak.z * clampf(1.0 - spot.distance_to(Vector2(peak.x, peak.y)) / peak.w, 0.0, 1.0)
-		peaks = maxf(peaks, cone)
-	# The rock stays off the chip plateau, so the chip's back rim is never cut by a wall.
-	peaks *= smoothstep(PLATEAU_RADIUS - 0.02, PLATEAU_RADIUS + 0.14, distance) * (1.0 - smoothstep(PEAK_FADE_START, PEAK_FADE_END, distance))
-	var terraced := _terrace(maxf(body, peaks))
-	terraced = lerpf(PLATEAU, terraced, smoothstep(SHELF_FLAT, SHELF_BLEND, _distance_to_shelf(spot)))
-	var ledge := spot.distance_to(TerrainPropsArt.ROBBER_SPOT)
-	return lerpf(LEDGE_HEIGHT, terraced, smoothstep(LEDGE_FLAT, LEDGE_BLEND, ledge))
+	_load()
+	var key := Vector2i(floori(x / CELL), floori(z / CELL))
+	var highest := HexSlabArt.RELIEF_LIFT
+	for first: int in _cells.get(key, PackedInt32Array()):
+		highest = maxf(highest, _height_on(first, Vector2(x, z)))
+	return highest - HexSlabArt.RELIEF_LIFT
 
 
-## Rounds a height to ledges: flat for most of each stratum, a quick riser to the next.
-static func _terrace(value: float) -> float:
-	var level := value / STRATUM
-	return (floorf(level) + smoothstep(RISER.x, RISER.y, level - floorf(level))) * STRATUM
-
-
-static func _distance_to_shelf(spot: Vector2) -> float:
-	var along := SHELF_END - SHELF_START
-	var share := clampf((spot - SHELF_START).dot(along) / along.length_squared(), 0.0, 1.0)
-	return spot.distance_to(SHELF_START + along * share)
-
-
-## The terraced top from the plateau to the rim as faceted triangles, coloured by height and slope.
+## The mountain top as faceted triangles, coloured by height and slope.
 static func add_top(result: ClayBuilder, top: Color, sand: Color) -> void:
+	_load()
 	var generator := ClayRandom.for_tile(0, 0, SiResource.ORE.hash())
-	var rings: Array[PackedVector3Array] = []
-	for ring in RINGS.size():
-		var ring_points := PackedVector3Array()
-		for column in COLUMNS:
-			var angle := TAU * column / COLUMNS
-			var inset := HexSlabArt.BEVEL if ring == RINGS.size() - 1 else 0.0
-			var position := Vector2(cos(angle), sin(angle)) * RINGS[ring] * HexSlabArt.hex_outline(angle, inset)
-			ring_points.append(Vector3(position.x, HexSlabArt.HEIGHT + HexSlabArt.ground(SiResource.ORE, position.x, position.y), position.y))
-		rings.append(ring_points)
 	var points := PackedVector3Array()
 	var colors := PackedColorArray()
-	var middle := Vector3(0.0, HexSlabArt.HEIGHT + HexSlabArt.ground(SiResource.ORE, 0.0, 0.0), 0.0)
-	for column in COLUMNS:
-		var next := (column + 1) % COLUMNS
-		_add_triangle(points, colors, [middle, rings[0][column], rings[0][next]], top, sand, generator, false)
-	for ring in rings.size() - 1:
-		for column in COLUMNS:
-			var next := (column + 1) % COLUMNS
-			var inner_first: Vector3 = rings[ring][column]
-			var inner_second: Vector3 = rings[ring][next]
-			var outer_first: Vector3 = rings[ring + 1][column]
-			var outer_second: Vector3 = rings[ring + 1][next]
-			var is_rim := ring == rings.size() - 2
-			_add_triangle(points, colors, [inner_first, outer_first, outer_second], top, sand, generator, is_rim)
-			_add_triangle(points, colors, [inner_first, outer_second, inner_second], top, sand, generator, is_rim)
+	var lift := Vector3(0.0, HexSlabArt.HEIGHT, 0.0)
+	for first in range(0, _points.size(), 3):
+		var corners := PackedVector3Array([_points[first] + lift, _points[first + 1] + lift, _points[first + 2] + lift])
+		points.append_array(corners)
+		var color := _facet_color(top, corners, generator)
+		colors.append(color.lerp(sand, HexSlabArt.BEACH_SHARE * 0.6) if _touches_rim(corners) else color)
 	result.add_facets(points, colors)
 
 
-static func _add_triangle(points: PackedVector3Array, colors: PackedColorArray, corners: Array, top: Color, sand: Color, generator: RandomNumberGenerator, is_rim: bool) -> void:
-	points.append_array(PackedVector3Array(corners))
-	var centre: Vector3 = (corners[0] + corners[1] + corners[2]) / 3.0
-	var normal: Vector3 = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalized().abs()
-	var color := _facet_color(top, centre.y - HexSlabArt.HEIGHT, normal.y, generator)
-	colors.append(color.lerp(sand, HexSlabArt.BEACH_SHARE * 0.6) if is_rim else color)
-
-
 ## Grey rock that lightens with height, darker on cliffs; snow on the tops; a few blue ore and rust veins in the faces.
-static func _facet_color(top: Color, above: float, flatness: float, generator: RandomNumberGenerator) -> Color:
+static func _facet_color(top: Color, corners: PackedVector3Array, generator: RandomNumberGenerator) -> Color:
+	var above := (corners[0].y + corners[1].y + corners[2].y) / 3.0 - HexSlabArt.HEIGHT
+	var flatness := absf((corners[1] - corners[0]).cross(corners[2] - corners[0]).normalized().y)
 	var shade: float = HexSlabArt.FACET_SHADES[generator.randi() % HexSlabArt.FACET_SHADES.size()]
 	var roll := generator.randf()
-	if above > SNOW_HEIGHT and flatness > 0.45:
+	if above > SNOW_HEIGHT and flatness > SNOW_FLATNESS:
 		return ClayPalette.shade(ClayPalette.mute(Palette.PEAK_SNOW), shade)
 	var band := int(roundf(above / STRATUM))
 	var rock := top.lerp(ClayPalette.mute(ClayPalette.STONE_GREY), 0.2 + 0.3 * float(band % 3) / 2.0)
 	rock = ClayPalette.shade(rock, 1.06 if flatness > 0.9 else 0.74)
-	if above > PLATEAU * 0.6 and roll < VEIN_SHARE:
+	var can_vein := above > PLATEAU * 0.6 and flatness < VEIN_FLATNESS
+	if can_vein and roll < VEIN_SHARE:
 		return ClayPalette.shade(ClayPalette.mute(ORE_GLINT), shade)
-	if above > PLATEAU * 0.6 and roll < VEIN_SHARE * 1.6:
+	if can_vein and roll < VEIN_SHARE * 1.6:
 		return ClayPalette.shade(ClayPalette.mute(IRON_RUST), shade)
 	return ClayPalette.shade(rock, shade)
+
+
+static func _touches_rim(corners: PackedVector3Array) -> bool:
+	for corner in corners:
+		var reach := HexSlabArt.hex_outline(atan2(corner.z, corner.x), HexSlabArt.BEVEL)
+		if Vector2(corner.x, corner.z).length() > reach * RIM_SHARE:
+			return true
+	return false
+
+
+## Reads the model's triangles once, in the winding `ClayBuilder` expects. The summits are closed rock meshes, so the
+## winding is decided for the whole model (most area faces up), not per facet.
+static func _load() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	var scene := load(MODEL) as PackedScene
+	if scene == null:
+		push_error("ore mountain model %s is missing" % MODEL)
+		return
+	var root := scene.instantiate()
+	for found in root.find_children("*", "MeshInstance3D", true, false):
+		_append_mesh(found as MeshInstance3D)
+	root.free()
+	if _upward_area() < 0.0:
+		_flip_winding()
+	_bucket()
+
+
+static func _append_mesh(mesh_instance: MeshInstance3D) -> void:
+	var placement := _placement(mesh_instance)
+	for surface in mesh_instance.mesh.get_surface_count():
+		var arrays := mesh_instance.mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for index: int in arrays[Mesh.ARRAY_INDEX]:
+			_points.append(placement * vertices[index])
+
+
+## The node's transform within the scene, which is not in a tree when this runs.
+static func _placement(node: Node3D) -> Transform3D:
+	var placement := node.transform
+	var parent := node.get_parent()
+	while parent is Node3D:
+		placement = (parent as Node3D).transform * placement
+		parent = parent.get_parent()
+	return placement
+
+
+static func _upward_area() -> float:
+	var total := 0.0
+	for first in range(0, _points.size(), 3):
+		total += (_points[first + 1] - _points[first]).cross(_points[first + 2] - _points[first]).y
+	return total
+
+
+static func _flip_winding() -> void:
+	for first in range(0, _points.size(), 3):
+		var second := _points[first + 1]
+		_points[first + 1] = _points[first + 2]
+		_points[first + 2] = second
+
+
+static func _bucket() -> void:
+	for first in range(0, _points.size(), 3):
+		var low := Vector2(minf(minf(_points[first].x, _points[first + 1].x), _points[first + 2].x), minf(minf(_points[first].z, _points[first + 1].z), _points[first + 2].z))
+		var high := Vector2(maxf(maxf(_points[first].x, _points[first + 1].x), _points[first + 2].x), maxf(maxf(_points[first].z, _points[first + 1].z), _points[first + 2].z))
+		for column in range(floori(low.x / CELL), floori(high.x / CELL) + 1):
+			for row in range(floori(low.y / CELL), floori(high.y / CELL) + 1):
+				var bucket: PackedInt32Array = _cells.get(Vector2i(column, row), PackedInt32Array())
+				bucket.append(first)
+				_cells[Vector2i(column, row)] = bucket
+
+
+## Height of the triangle starting at `first` over `spot`, or -INF when the spot is outside it.
+static func _height_on(first: int, spot: Vector2) -> float:
+	var a := _points[first]
+	var b := _points[first + 1]
+	var c := _points[first + 2]
+	var area := Vector2(b.x - a.x, b.z - a.z).cross(Vector2(c.x - a.x, c.z - a.z))
+	if absf(area) < 0.0000001:
+		return -INF
+	var offset := spot - Vector2(a.x, a.z)
+	var second := offset.cross(Vector2(c.x - a.x, c.z - a.z)) / area
+	var third := Vector2(b.x - a.x, b.z - a.z).cross(offset) / area
+	if second < -0.0001 or third < -0.0001 or second + third > 1.0001:
+		return -INF
+	return a.y + (b.y - a.y) * second + (c.y - a.y) * third

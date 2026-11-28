@@ -1,12 +1,14 @@
 extends SceneTree
 ## Runs inside a copy of the game project: every clay kit builder returns a non-empty mesh, props depend only on the
 ## tile coordinates (and stay clear of the chip and the tile edge), the number chip colours 6 and 8 as hot, and the
-## dice face table turns every value to the top with exactly that many pips on that face.
+## dice face table turns every value to the top with exactly that many pips on that face, and the Blender-modelled ore
+## mountain has the plateau, robber ledge and mine shelf where the game puts the chip, robber and mine.
 ## Usage: godot --headless --path <copy of client/godot> -s clay_kit_test.gd
 
 const PROP_RING_LIMIT := 0.86
 ## Low poly: no mesh of the kit exceeds its triangle budget (the lead's rule: faceted, few segments).
-const BUDGET_SLAB := 700 # the ore slab carries the terraced mountain top (about 700)
+const BUDGET_SLAB := 700
+const BUDGET_ORE_SLAB := 2400 # the ore slab carries the Blender-modelled mountain (about 2.2k with its summits)
 const BUDGET_PROPS := 2700 # straight wheat rows (2.6k) are the costliest tile; 19 tiles stay near 24k triangles
 const BUDGET_CHIP := 400
 const BUDGET_PIECE := 700
@@ -30,6 +32,7 @@ func _init() -> void:
 	_check_water_cells()
 	_check_hot_numbers()
 	_check_dice_faces()
+	_check_ore_mountain()
 	if _failures.is_empty():
 		SiTestSupport.finish(self, 0, "CLAY_KIT_OK")
 		return
@@ -136,7 +139,7 @@ func _expect_budget(mesh: ArrayMesh, budget: int, label: String) -> void:
 
 func _check_triangle_budgets() -> void:
 	for terrain in HexSlabArt.terrains():
-		_expect_budget(HexSlabArt.slab(terrain), BUDGET_SLAB, "slab %s" % terrain)
+		_expect_budget(HexSlabArt.slab(terrain), BUDGET_ORE_SLAB if terrain == SiResource.ORE else BUDGET_SLAB, "slab %s" % terrain)
 		_expect_budget(TerrainPropsArt.props(terrain, 2, -1), BUDGET_PROPS, "props %s" % terrain)
 		var number := 8 if terrain != HexSlabArt.DESERT else 0
 		var tile := _triangles(HexSlabArt.slab(terrain)) + _triangles(TerrainPropsArt.props(terrain, 2, -1))
@@ -184,3 +187,24 @@ func _check_water_cells() -> void:
 	for cell in cells:
 		_expect(not land.has(cell), "water on land tile %s" % cell)
 	_expect(cells.has(Vector2(-BoardGeometry.SQUARE_ROOT_OF_THREE, 0.0)), "no water next to the land")
+
+
+## The model is shaped in Blender, the chip, robber and mine are placed by the game: their spots must be flat at the
+## heights the game assumes, or the chip floats or sinks and the robber stands in rock.
+func _check_ore_mountain() -> void:
+	var expected := {
+		"plateau centre": [Vector2.ZERO, OreMountainArt.PLATEAU],
+		"plateau edge": [Vector2(0.0, OreMountainArt.PLATEAU_RADIUS - 0.06), OreMountainArt.PLATEAU],
+		"robber ledge": [TerrainPropsArt.ROBBER_SPOT, OreMountainArt.LEDGE_HEIGHT],
+		"mine shelf": [OreMountainArt.SHELF_START.lerp(OreMountainArt.SHELF_END, 0.5), OreMountainArt.PLATEAU],
+	}
+	for label: String in expected:
+		var spot: Vector2 = expected[label][0]
+		var height := OreMountainArt.height(spot.x, spot.y)
+		_expect(absf(height - float(expected[label][1])) < 0.012, "ore mountain %s is at %.3f, expected %.3f" % [label, height, expected[label][1]])
+	var summit := 0.0
+	for x in range(-8, 9):
+		for z in range(-8, 9):
+			summit = maxf(summit, OreMountainArt.height(x * 0.1, z * 0.1))
+	_expect(summit > OreMountainArt.SNOW_HEIGHT, "ore mountain summit is only %.3f high" % summit)
+	_expect(OreMountainArt.height(0.0, 0.84) < 0.02, "ore mountain does not fall to the rim in front")
