@@ -66,7 +66,7 @@ At most two heavy 3D agents at once; shared files (`board_3d.gd`, `game_screen.g
 | 2 | C: own side | Hand rig with stacks (hover, select, reading spot), dev card fan, supply rack as build control with costs, discard on the tray | `table_layout.gd` (anchors) |
 | 2 | D: seats | Seat stations: plates, points, card back stacks, dev backs, knights, supply minis, active-seat lift, answer tokens; award board | none |
 | 3 | E: bank and trade | Bank rack with piles and dev deck, trade mat (build, answer, withdraw), steal picker by clicking a seat, monopoly and year of plenty by clicking piles, bank and port trades | `hud.gd` removals for these widgets |
-| 3 | F: motion | All `card_flights` on `CardArt` between anchors, pieces fly from the supply, trade and turn and phase motions, own-interaction motions; the 2D flat-token hand-over is deleted in 3D mode | `board_motion.gd` |
+| 3 | F: motion | Fix list: `doc/reviews/animation-targets.md`. All `card_flights` on `CardArt` between anchors, pieces fly from the supply, trade and turn and phase motions, own-interaction motions; the 2D flat-token hand-over is deleted in 3D mode | `board_motion.gd` |
 | 4 | G: finish | Ghost targets replace the gold bars, ticker and ledger, 3D settings board, game over sign, 1280x720 pass, delete every 2D widget from the 3D mode | `hud.gd`, `game_screen.gd` |
 | 4 | verifier | Mouse-only playtest in 3D at normal speed, screenshots of every state, squint test | none |
 
