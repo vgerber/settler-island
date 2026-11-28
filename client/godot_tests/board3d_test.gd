@@ -417,7 +417,8 @@ func _controls_on_screen_failure(size: Vector2, discarding: bool) -> String:
 		for resource in [SiResource.CLAY, SiResource.CLAY, SiResource.WOOD, SiResource.WOOD, SiResource.SHEEP, SiResource.WHEAT, SiResource.ORE]:
 			hand.stack_control(resource).activated.emit()
 		await _settle()
-	var expected := 3 if discarding else 1
+	# Discard and Put back while discarding (the menu buttons moved to the HUD), the trade token otherwise.
+	var expected := 2 if discarding else 1
 	var clickables := board.clickables()
 	if clickables.size() < expected:
 		return "%d clickables, wanted at least %d" % [clickables.size(), expected]
