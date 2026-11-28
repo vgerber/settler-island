@@ -41,7 +41,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure]:
+	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -397,6 +397,54 @@ func _window_sizes_failure() -> String:
 		if not failure.is_empty():
 			return "window %s: %s" % [size, failure]
 	return ""
+
+
+## The same discard in the real `GameScreen` (status cards, turn card, corner buttons, HUD slot) at the window shapes of
+## a real game, at normal and instant animation speed: every clickable control lies in the window and is picked there.
+func _game_screen_failure() -> String:
+	for size in [Vector2(1280.0, 720.0), Vector2(1600.0, 900.0), Vector2(1920.0, 1080.0), Vector2(1280.0, 1024.0), Vector2(1600.0, 1250.0)]:
+		for speed in [1.0, 0.0]:
+			var failure := await _game_screen_discard_failure(size, speed)
+			if not failure.is_empty():
+				return "game screen %s speed %s: %s" % [size, speed, failure]
+	return ""
+
+
+func _game_screen_discard_failure(size: Vector2, speed: float) -> String:
+	var message := _turn_message([])
+	message["view"]["own"]["hand"] = [4, 3, 1, 2, 2]
+	message["view"]["phase"] = {"type": "Discard", "owed": [{"seat": message["seat"], "cards": 7}]}
+	message["legal_actions"] = [{"type": "Discard", "resources": [2, 2, 1, 1, 1]}]
+	# Untyped: the autoloads the screen names exist only once the script is loaded at run time.
+	var screen = (load("res://scenes/game.tscn") as PackedScene).instantiate()
+	screen.player.speed_factor = speed
+	root.size = Vector2i(size)
+	await process_frame
+	root.add_child(screen)
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.begin(SiServerMessage.from_dict(message) as SiServerMessageGameStarted)
+	for _frame in 30:
+		await process_frame
+	var board := screen.board_3d() as Board3D
+	var hand := board.table_hud.hand
+	for resource in [SiResource.CLAY, SiResource.CLAY, SiResource.WOOD, SiResource.WOOD, SiResource.SHEEP, SiResource.WHEAT, SiResource.ORE]:
+		hand.stack_control(resource).activated.emit()
+	for _frame in 5:
+		await process_frame
+	var failure := ""
+	var clickables := board.clickables()
+	if clickables.size() < 2:
+		failure = "%d clickables, wanted Discard and Put back" % clickables.size()
+	for clickable in clickables:
+		var point: Vector2 = clickable["screen_point"]
+		if not failure.is_empty():
+			break
+		if not Rect2(Vector2.ZERO, screen.size).has_point(point):
+			failure = "'%s' stands at %s outside the screen" % [clickable["label"], point]
+		elif board.table_controls.pick(point) == null or board.table_controls.pick(point).label != clickable["label"]:
+			failure = "'%s' at %s is not the control picked there" % [clickable["label"], point]
+	screen.free()
+	return failure
 
 
 func _controls_on_screen_failure(size: Vector2, discarding: bool) -> String:
