@@ -13,20 +13,10 @@ const INK_SHARE := 0.045
 static func add(builder: ClayBuilder, icon: String, transform: Transform3D, centre: Vector2, size: float, lift: float) -> void:
 	var layers := IconShapes.layers(icon)
 	var height := lift
-	var index := 0
-	while index < layers.size():
-		var last := index
-		var group: int = layers[index]["group"]
-		while group >= 0 and last + 1 < layers.size() and layers[last + 1]["group"] == group:
-			last += 1
-		height += LAYER_STEP
-		for member in range(index, last + 1):
-			if layers[member]["ink"]:
-				_sheet(builder, IconShapes.grown(layers[member]["points"], INK_SHARE), transform, centre, size, height, Palette.INK)
-		height += LAYER_STEP
-		for member in range(index, last + 1):
-			_sheet(builder, layers[member]["points"], transform, centre, size, height, layers[member]["fill"])
-		index = last + 1
+	for part in IconShapes.parts(layers):
+		for print_layer in IconShapes.part_prints(layers, part, INK_SHARE):
+			height += LAYER_STEP
+			_sheet(builder, print_layer["points"], transform, centre, size, height, print_layer["fill"])
 
 
 static func _sheet(
@@ -34,8 +24,10 @@ static func _sheet(
 ) -> void:
 	var points := PackedVector3Array()
 	var colors := PackedColorArray()
-	for index in range(1, outline.size() - 1):
-		for corner in [outline[0], outline[index], outline[index + 1]]:
+	var corners := Geometry2D.triangulate_polygon(outline)
+	for triangle in corners.size() / 3:
+		for offset in 3:
+			var corner := outline[corners[triangle * 3 + offset]]
 			points.append(transform * Vector3(centre.x + corner.x * size, height, centre.y + corner.y * size))
 		colors.append(color)
 	builder.add_facets(points, colors)

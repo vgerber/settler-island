@@ -9,19 +9,9 @@ extends RefCounted
 static func draw_icon(canvas: CanvasItem, kind: String, center: Vector2, size: float) -> void:
 	var outline_width := clampf(size * 0.06, 0.8, 1.5)
 	var layers := IconShapes.layers(kind)
-	var index := 0
-	while index < layers.size():
-		var last := index
-		var group: int = layers[index]["group"]
-		while group >= 0 and last + 1 < layers.size() and layers[last + 1]["group"] == group:
-			last += 1
-		# Outline then fill per layer (per group for seamless clouds), so overlapping parts keep their edge.
-		for member in range(index, last + 1):
-			if layers[member]["ink"]:
-				canvas.draw_colored_polygon(_scaled(IconShapes.grown(layers[member]["points"], outline_width / size), center, size), Palette.INK)
-		for member in range(index, last + 1):
-			canvas.draw_colored_polygon(_scaled(layers[member]["points"], center, size), layers[member]["fill"])
-		index = last + 1
+	for part in IconShapes.parts(layers):
+		for print_layer in IconShapes.part_prints(layers, part, outline_width / size):
+			canvas.draw_colored_polygon(_scaled(print_layer["points"], center, size), print_layer["fill"])
 
 
 static func _scaled(points: PackedVector2Array, center: Vector2, size: float) -> PackedVector2Array:

@@ -2,8 +2,8 @@ class_name IconShapes
 extends RefCounted
 ## Flat icons as convex polygons in a unit box (-0.5..0.5, y down) for every resource and development card kind. One
 ## source for the 3D card and port faces (`FlatIconArt`) and the 2D HUD (`ResourceArt.draw_icon`). A layer is
-## {points, fill, ink, group}: `ink` layers get an ink outline, and consecutive layers of one `group` (>= 0) share one
-## outer outline (all outlines first, then all fills), which is how the fleece cloud and the star stay seamless.
+## {points, fill, ink, group}: `ink` layers get an ink outline, and consecutive layers of one `group` (>= 0) are one part with
+## one ink outline around their union silhouette and none between them; separate parts keep their own outline.
 ## Low poly like the clay kit: few straight-edged convex polygons and a lighter and a darker facet per part. `layers`
 ## centres the bounding box of every icon on the origin and scales it to `EXTENT`, so all icons sit alike in the box.
 
@@ -79,6 +79,68 @@ static func grown(points: PackedVector2Array, distance: float) -> PackedVector2A
 		var outward_before := _outward(before, points[index], centre)
 		var outward_after := _outward(points[index], after, centre)
 		result.append(points[index] + (outward_before + outward_after) * distance / (1.0 + outward_before.dot(outward_after)))
+	return result
+
+
+## The silhouette of a part made of several polygons: their union, as polygons wound like the first member. With
+## `distance` > 0 it is the union moved outward by that distance (the ink outline); holes are dropped.
+static func silhouette(members: Array[PackedVector2Array], distance := 0.0) -> Array[PackedVector2Array]:
+	var merged: Array[PackedVector2Array] = [members[0]]
+	for index in range(1, members.size()):
+		var next: Array[PackedVector2Array] = []
+		var pending := members[index]
+		for shape in merged:
+			var joined := Geometry2D.merge_polygons(shape, pending)
+			if joined.size() == 1:
+				pending = joined[0]
+			else:
+				next.append(shape)
+		next.append(pending)
+		merged = next
+	var clockwise := Geometry2D.is_polygon_clockwise(members[0])
+	var result: Array[PackedVector2Array] = []
+	for shape in merged:
+		var outline := shape
+		if distance > 0.0:
+			var grown_shapes := Geometry2D.offset_polygon(shape, distance, Geometry2D.JOIN_MITER)
+			if grown_shapes.is_empty():
+				continue
+			outline = grown_shapes[0]
+		if Geometry2D.is_polygon_clockwise(outline) != clockwise:
+			outline.reverse()
+		result.append(outline)
+	return result
+
+
+## The index ranges [first, last] of the parts of `icon_layers`: consecutive layers of one group (>= 0), or one layer.
+static func parts(icon_layers: Array[Dictionary]) -> Array[Vector2i]:
+	var result: Array[Vector2i] = []
+	var index := 0
+	while index < icon_layers.size():
+		var last := index
+		var group: int = icon_layers[index]["group"]
+		while group >= 0 and last + 1 < icon_layers.size() and icon_layers[last + 1]["group"] == group:
+			last += 1
+		result.append(Vector2i(index, last))
+		index = last + 1
+	return result
+
+
+## What a part prints, in order: the ink outline of its silhouette, the silhouette in the first member's fill (so seams
+## between abutting facets show a tone of the part, never ink), then every member. Each entry is {points, fill}.
+static func part_prints(icon_layers: Array[Dictionary], part: Vector2i, outline_distance: float) -> Array[Dictionary]:
+	var members: Array[PackedVector2Array] = []
+	for index in range(part.x, part.y + 1):
+		members.append(icon_layers[index]["points"])
+	var result: Array[Dictionary] = []
+	if icon_layers[part.x]["ink"]:
+		for outline in silhouette(members, outline_distance):
+			result.append({"points": outline, "fill": Palette.INK})
+	if members.size() > 1:
+		for base in silhouette(members):
+			result.append({"points": base, "fill": icon_layers[part.x]["fill"]})
+	for index in range(part.x, part.y + 1):
+		result.append({"points": icon_layers[index]["points"], "fill": icon_layers[index]["fill"]})
 	return result
 
 
@@ -220,25 +282,44 @@ static func _roads(result: Array[Dictionary]) -> void:
 		_facet(result, _rect(Vector2(-half, along - 0.08), Vector2(half * 2.0, 0.16)), Palette.CREAM)
 
 
-## A cornucopia spilling three fruits, each with a lighter facet.
+## Take any two resources: two fanned resource cards, a log and a wheat ear on them, under a bold plus.
 static func _plenty(result: Array[Dictionary]) -> void:
-	var horn := Color("#B5773A")
-	_add(result, PackedVector2Array([Vector2(-0.46, 0.4), Vector2(-0.02, -0.26), Vector2(0.44, 0.12), Vector2(0.1, 0.42)]), horn)
-	_facet(result, PackedVector2Array([Vector2(-0.46, 0.4), Vector2(0.44, 0.12), Vector2(0.1, 0.42)]), horn.darkened(0.22))
-	for fruit: Array in [[Vector2(0.2, -0.26), 0.15, Color("#C23A2E")], [Vector2(-0.12, -0.36), 0.14, Color("#5E9A3C")], [Vector2(0.34, -0.02), 0.13, GOLD]]:
-		var points := _disc(fruit[0], fruit[1], 1.0, 6, 0.0)
-		_add(result, points, fruit[2])
-		_facet(result, PackedVector2Array([points[3], points[4], points[5]]), fruit[2].lightened(0.28))
+	var paper := Palette.CREAM
+	var card := _rect(Vector2(-0.17, -0.24), Vector2(0.34, 0.48))
+	var wheat := Palette.resource_pattern_color(SiResource.WHEAT)
+	for side: float in [-1.0, 1.0]:
+		var centre := Vector2(0.21 * side, 0.18)
+		var group := 20 if side < 0.0 else 21
+		var angle := 0.22 * side
+		_add(result, _turned(card, centre, angle), paper, true, group)
+		_add(result, _turned(_rect(Vector2(-0.17, 0.08), Vector2(0.34, 0.16)), centre, angle), paper.darkened(0.12), false, group)
+		if side < 0.0:
+			_add(result, _turned(_rect(Vector2(-0.12, -0.1), Vector2(0.24, 0.12)), centre, angle), Palette.LOG_BARK, false, group)
+			_add(result, _turned(_disc(Vector2(0.1, -0.04), 0.07, 1.4, 6, 0.0), centre, angle), Palette.LOG_CUT, false, group)
+			continue
+		_add(result, _turned(_kite(Vector2(0.0, 0.1), Vector2(0.0, -0.18), 0.07), centre, angle), wheat, false, group)
+	_add(result, _rect(Vector2(-0.07, -0.5), Vector2(0.14, 0.38)), GOLD, true, 22)
+	_add(result, _rect(Vector2(-0.19, -0.38), Vector2(0.38, 0.14)), GOLD, true, 22)
+	_add(result, _rect(Vector2(0.0, -0.5), Vector2(0.07, 0.38)), GOLD_DARK, false, 22)
+	_add(result, _rect(Vector2(0.0, -0.38), Vector2(0.19, 0.14)), GOLD_DARK, false, 22)
+
+
+## `points` rotated by `angle` around the origin, then moved to `centre`.
+static func _turned(points: PackedVector2Array, centre: Vector2, angle: float) -> PackedVector2Array:
+	var result := PackedVector2Array()
+	for point in points:
+		result.append(centre + point.rotated(angle))
+	return result
 
 
 ## A stack of three coins as flat hexagons.
 static func _coins(result: Array[Dictionary]) -> void:
 	for step in 3:
 		var top := 0.26 - step * 0.2
-		_add(result, _rect(Vector2(-0.36, top), Vector2(0.72, 0.1)), GOLD_DARK)
-		_add(result, _disc(Vector2(0.0, top + 0.1), 0.36, 0.4, 6, 0.0), GOLD_DARK)
-		_add(result, _disc(Vector2(0.0, top), 0.36, 0.4, 6, 0.0), GOLD)
-		_facet(result, _disc(Vector2(0.0, top), 0.2, 0.4, 6, 0.0), GOLD.lightened(0.22))
+		_add(result, _rect(Vector2(-0.36, top), Vector2(0.72, 0.1)), GOLD_DARK, true, 10 + step)
+		_add(result, _disc(Vector2(0.0, top + 0.1), 0.36, 0.4, 6, 0.0), GOLD_DARK, true, 10 + step)
+		_add(result, _disc(Vector2(0.0, top), 0.36, 0.4, 6, 0.0), GOLD, true, 10 + step)
+		_add(result, _disc(Vector2(0.0, top), 0.2, 0.4, 6, 0.0), GOLD.lightened(0.22), false, 10 + step)
 
 
 ## A five-pointed star of ten triangles, each point split into a lighter and a darker facet.

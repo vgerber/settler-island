@@ -36,6 +36,7 @@ func _init() -> void:
 	_check_triangle_budgets()
 	_check_flat_shading()
 	_check_icons_are_centred()
+	_check_icon_facets_carry_no_ink()
 	_check_water_cells()
 	_check_hot_numbers()
 	_check_dice_faces()
@@ -183,6 +184,46 @@ func _check_icons_are_centred() -> void:
 		_expect(box.get_center().length() <= ICON_CENTRE_TOLERANCE, "icon %s is off centre by %s" % [icon, box.get_center()])
 		var fill := maxf(box.size.x, box.size.y)
 		_expect(fill >= ICON_FILL_MIN and fill <= ICON_FILL_MAX, "icon %s fills %.2f of the box" % [icon, fill])
+
+
+## An inked layer lying inside an earlier layer is a facet of that part: its outline would cut through the shape.
+func _check_icon_facets_carry_no_ink() -> void:
+	var icons: Array[String] = []
+	icons.append_array(SiResource.VALUES)
+	icons.append_array(SiDevelopmentCard.VALUES)
+	for icon in icons:
+		var icon_layers := IconShapes.layers(icon)
+		for index in icon_layers.size():
+			if not icon_layers[index]["ink"]:
+				continue
+			for earlier in index:
+				_expect(not _lies_inside(icon_layers[index]["points"], icon_layers[earlier]["points"]), "icon %s layer %d is an inked facet of layer %d" % [icon, index, earlier])
+		for index in icon_layers.size():
+			for earlier in index:
+				var one: Dictionary = icon_layers[index]
+				var other: Dictionary = icon_layers[earlier]
+				if one["ink"] and other["ink"] and (one["group"] < 0 or one["group"] != other["group"]):
+					_expect(_shared_corners(one["points"], other["points"]) < 2, "icon %s layers %d and %d are inked parts sharing an edge" % [icon, index, earlier])
+		for part in IconShapes.parts(icon_layers):
+			var inks := 0
+			for print_layer in IconShapes.part_prints(icon_layers, part, 0.01):
+				inks += 1 if print_layer["fill"] == Palette.INK else 0
+			_expect(inks <= 1, "icon %s part %s has %d ink outlines" % [icon, part, inks])
+
+
+func _shared_corners(points: PackedVector2Array, other: PackedVector2Array) -> int:
+	var shared := 0
+	for point in points:
+		for candidate in other:
+			shared += 1 if point.distance_to(candidate) < 0.0001 else 0
+	return shared
+
+
+func _lies_inside(points: PackedVector2Array, outer: PackedVector2Array) -> bool:
+	for point in points:
+		if not Geometry2D.is_point_in_polygon(point, outer):
+			return false
+	return true
 
 
 ## Flat shading: every triangle's three vertices carry one and the same normal, and it is the face normal.
