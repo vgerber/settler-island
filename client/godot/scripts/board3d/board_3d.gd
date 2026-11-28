@@ -128,7 +128,7 @@ func _sync() -> void:
 	scene.sync_stands(player.shown_view, geometry)
 	_collect_targets()
 	_place_fixtures()
-	markers.show_targets(_targets, board, geometry)
+	markers.show_targets(_targets, board, geometry, player.seat)
 	_update_hover()
 	set_process(not _targets.is_empty() or scene.has_pulsing_stands())
 

@@ -200,8 +200,8 @@ func _filter_failure() -> String:
 	for target in board.targets():
 		if target.kind != BoardTarget.Kind.EDGE:
 			return "road filter shows a target of kind %d" % target.kind
-	if board.markers.ring_count() != expected:
-		return "road filter draws %d rings for %d targets" % [board.markers.ring_count(), expected]
+	if board.markers.marker_count() != expected:
+		return "road filter draws %d rings for %d targets" % [board.markers.marker_count(), expected]
 	return ""
 
 
