@@ -21,6 +21,12 @@ const SHOW_SECONDS := 0.3
 const SHOW_OFFSET := Vector3(0.0, 1.3, 1.6)
 const SHOW_TILT := deg_to_rad(55.0)
 const SHOW_SCALE := 2.0
+## A bought card is shown to its buyer for this long, smaller than a played one, on its way from the deck to the tray.
+const BUY_SHOW_SECONDS := 0.5
+const BUY_SHOW_SCALE := 3.0
+const BUY_LEG_SECONDS := 0.5
+## Cards of one tile leave a little further apart than other cards, so each one reads on its own.
+const PRODUCE_STAGGER_SECONDS := 0.09
 
 var _tokens: Array[CardToken3D] = []
 var _flights: Array[Dictionary] = []
@@ -45,7 +51,7 @@ func flights_in_air() -> int:
 func flight_paths() -> Array[Dictionary]:
 	var paths: Array[Dictionary] = []
 	for flight in _flights:
-		paths.append({"from": flight["stops"][0]["pose"].origin, "to": flight["stops"].back()["pose"].origin})
+		paths.append({"from": flight["stops"][0]["pose"].origin, "to": flight["stops"].back()["pose"].origin, "stops": flight["stops"].size()})
 	return paths
 
 
@@ -90,14 +96,16 @@ func on_event(event: SiEvent) -> void:
 		_monopoly(event as SiEventMonopolyTaken)
 	elif event is SiEventDevelopmentCardBought:
 		_bought(event as SiEventDevelopmentCardBought)
+	elif event is SiEventTurnEnded:
+		_ripened(event as SiEventTurnEnded)
 
 
 ## Cards of every tile that gave the resource to the seat, leaving as the dice come to rest.
 func _produced(event: SiEventResourcesProduced) -> void:
-	var delay := _dice_settle_seconds()
+	var delay := _dice_settle_seconds() + BoardPulses.CARD_LEAD_SECONDS
 	_send(event.resources, func(resource: int, ordinal: int) -> Array[Dictionary]:
 		var tiles := _source_tiles(event.seat, resource)
-		return [ends.tile(tiles[ordinal % tiles.size()]), ends.hand(event.seat, resource, true)], delay)
+		return [ends.tile(tiles[ordinal % tiles.size()]), ends.hand(event.seat, resource, true)], delay, PRODUCE_STAGGER_SECONDS)
 
 
 ## Nominal seconds the dice of this beat still roll; tweens run at the player's speed, so the wall clock is scaled.
@@ -157,19 +165,40 @@ func _stolen(event: SiEventResourceStolen) -> void:
 	_fly({"face": face, "development": null}, stops, 0.0)
 
 
-## The bought card flies from the deck to the development stack of the buyer, face up to the buyer only.
+## The bought card flies from the deck to the development stack of the buyer. The buyer sees it turn face up above
+## the table before it lands in the tray; the others see a back fly to the stack.
 func _bought(event: SiEventDevelopmentCardBought) -> void:
 	var card: String = "" if event.card == null else str(event.card)
-	var stops: Array[Dictionary] = [ends.deck(false), ends.dev(event.seat, true, card)]
+	var destination := ends.dev(event.seat, true, card)
+	destination["seconds"] = BUY_LEG_SECONDS
+	var stops: Array[Dictionary] = [ends.deck(false), destination]
+	if card != "":
+		stops.insert(1, _show_stop(BUY_SHOW_SCALE, BUY_SHOW_SECONDS, BUY_LEG_SECONDS))
 	_fly({"face": -1, "development": card}, stops, 0.0)
+
+
+## At the end of the own turn the cards bought in it become playable: each slides from the fresh row to the kept ones.
+func _ripened(event: SiEventTurnEnded) -> void:
+	if event.seat != player.seat:
+		return
+	var delay := 0.0
+	for card in player.shown_view.own.new_development_cards:
+		var stops: Array[Dictionary] = [ends.dev(event.seat, true, card), ends.dev(event.seat, false, card)]
+		_fly({"face": -1, "development": card}, stops, delay)
+		delay += STAGGER_SECONDS
+
+
+## A pose above the table front where a development card shows its face for `pause` seconds.
+func _show_stop(scale: float, pause: float, seconds := FLIGHT_SECONDS) -> Dictionary:
+	var basis := Basis(Vector3.RIGHT, SHOW_TILT).scaled(Vector3.ONE * scale)
+	var pose := Transform3D(basis, layout.center() + SHOW_OFFSET)
+	return {"pose": pose, "key": "", "hidden": false, "pause": pause, "seconds": seconds}
 
 
 ## The card rises from the development stack of the player to above the table front, shows its face, then drops
 ## on the discard pile.
 func _played(event: SiEventDevelopmentCardPlayed) -> void:
-	var show_pose := Transform3D(Basis(Vector3.RIGHT, SHOW_TILT).scaled(Vector3.ONE * SHOW_SCALE), layout.center() + SHOW_OFFSET)
-	var shown := {"pose": show_pose, "key": "", "hidden": false, "pause": SHOW_SECONDS}
-	var stops: Array[Dictionary] = [ends.dev(event.seat, false, event.card), shown, ends.discard_pile()]
+	var stops: Array[Dictionary] = [ends.dev(event.seat, false, event.card), _show_stop(SHOW_SCALE, SHOW_SECONDS), ends.discard_pile()]
 	_fly({"face": -1, "development": event.card}, stops, 0.0)
 
 
@@ -196,7 +225,7 @@ func _monopoly(event: SiEventMonopolyTaken) -> void:
 
 ## One card per count, in `counts` order; `stops_of(resource, ordinal)` gives the stops of that card. Cards over the
 ## cap fly no token but hold their stacks like the others until the last flight lands.
-func _send(counts: Array[int], stops_of: Callable, delay: float) -> void:
+func _send(counts: Array[int], stops_of: Callable, delay: float, stagger := STAGGER_SECONDS) -> void:
 	var ordinal := 0
 	var last: Dictionary = {}
 	var extra: Array[Dictionary] = []
@@ -204,7 +233,7 @@ func _send(counts: Array[int], stops_of: Callable, delay: float) -> void:
 		for card in counts[resource]:
 			var stops: Array[Dictionary] = stops_of.call(resource, ordinal)
 			if ordinal < MAX_PER_EVENT:
-				last = _fly({"face": resource, "development": null}, stops, delay + ordinal * STAGGER_SECONDS)
+				last = _fly({"face": resource, "development": null}, stops, delay + ordinal * stagger)
 			else:
 				extra.append_array(_hold(stops))
 			ordinal += 1
@@ -229,7 +258,7 @@ func _fly(card: Dictionary, stops: Array[Dictionary], delay: float) -> Dictionar
 		tween.tween_interval(delay)
 	tween.tween_callback(_depart.bind(flight))
 	for leg in stops.size() - 1:
-		tween.tween_method(_move.bind(flight, leg), 0.0, 1.0, FLIGHT_SECONDS)
+		tween.tween_method(_move.bind(flight, leg), 0.0, 1.0, stops[leg + 1].get("seconds", FLIGHT_SECONDS))
 		var pause: float = stops[leg + 1].get("pause", 0.0)
 		if pause > 0.0:
 			tween.tween_interval(pause)

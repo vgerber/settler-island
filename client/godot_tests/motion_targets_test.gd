@@ -8,6 +8,25 @@ extends SceneTree
 const TOLERANCE := 0.02
 const KINDS: Array[String] = ["road", "settlement", "city"]
 const MAX_SECONDS := 4.0
+## The events that change a card count, and the cases here that play each; any other event of the protocol must be
+## listed in `NO_CARDS`, so a new event type fails this test until it is sorted into one of the two.
+const CARD_EVENTS := {
+	"ResourcesProduced": ["produced own", "produced other"],
+	"ResourcesPaid": ["paid own", "paid other"],
+	"CardsDiscarded": ["discarded own"],
+	"ResourceStolen": ["stolen by own", "stolen from own", "stolen between others"],
+	"BankTraded": ["bank trade"],
+	"TradeCompleted": ["trade completed"],
+	"YearOfPlentyTaken": ["year of plenty"],
+	"MonopolyTaken": ["monopoly by own", "monopoly by other"],
+	"DevelopmentCardBought": ["dev bought own", "dev bought other"],
+	"DevelopmentCardPlayed": ["dev played own", "dev played other"],
+	"TurnEnded": ["dev cards ripen"],
+}
+const NO_CARDS: Array[String] = [
+	"DiceRolled", "SettlementPlaced", "RoadPlaced", "CityBuilt", "RobberMoved", "LongestRoadChanged",
+	"LargestArmyChanged", "TradeOffered", "TradeAnswered", "TradeCancelled", "TurnStarted", "PhaseChanged", "GameWon",
+]
 
 var _fixtures: Dictionary = {}
 var _started := false
@@ -41,7 +60,9 @@ func _run() -> void:
 		SiTestSupport.finish(self, 1, "TARGETS_FAILED missing fixtures")
 		return
 	await _build_board()
-	for entry: Dictionary in _cases():
+	var cases := _cases()
+	_check_every_event_is_swept(cases)
+	for entry: Dictionary in cases:
 		await _play(entry)
 	_board.player.release()
 	_board.free()
@@ -78,6 +99,24 @@ func _frames(count: int) -> void:
 		await process_frame
 
 
+## Every event the protocol has either changes cards and has its cases here, or is known to change none.
+func _check_every_event_is_swept(cases: Array[Dictionary]) -> void:
+	var names: Array[String] = []
+	for entry in cases:
+		names.append(entry["name"])
+	for variant: String in CARD_EVENTS:
+		for case_name: String in CARD_EVENTS[variant]:
+			if not names.has(case_name):
+				_fail("sweep: %s has no case '%s'" % [variant, case_name])
+	var directory := DirAccess.open("res://settler_island_api")
+	for file in directory.get_files():
+		if not file.begins_with("SiEvent") or not file.ends_with(".gd") or file == "SiEvent.gd":
+			continue
+		var variant := file.trim_prefix("SiEvent").trim_suffix(".gd")
+		if not CARD_EVENTS.has(variant) and not NO_CARDS.has(variant):
+			_fail("sweep: event %s is in neither CARD_EVENTS nor NO_CARDS" % variant)
+
+
 func _fail(message: String) -> void:
 	_failures.append(message)
 
@@ -102,6 +141,9 @@ func _play(entry: Dictionary) -> void:
 	player.event_started.emit(event)
 	var paths := _paths()
 	_check_paths(name, paths, entry)
+	_check_a_changed_count_has_a_flight(name, paths, base, next)
+	if entry.has("stops"):
+		_check_stops(name, paths, entry["stops"])
 	var air := _in_air()
 	var ledger := {"air": air, "shown": before, "early": ""}
 	if entry.has("at_once"):
@@ -174,6 +216,25 @@ func _check_paths(name: String, paths: Array[Dictionary], entry: Dictionary) -> 
 		expected_from = _tile_points(entry["tiles"])
 	_match(name + " start", starts, expected_from, entry.get("from_tolerance", TOLERANCE))
 	_match(name + " end", finishes, expected_to, TOLERANCE)
+
+
+## A stack whose count differs between the views before and after the event must have a card in flight for it.
+func _check_a_changed_count_has_a_flight(name: String, paths: Array[Dictionary], base: SiPlayerView, next: SiPlayerView) -> void:
+	var before := _counts_of(base)
+	var after := _counts_of(next)
+	for key: String in before:
+		if key.begins_with("supply") or key.begins_with("award") or before[key] == after[key]:
+			continue
+		if paths.is_empty():
+			_fail("%s: %s changes from %d to %d and no card flies" % [name, key, before[key], after[key]])
+			return
+
+
+## Every flight of the case has this many stops (a bought card shows its face on the way).
+func _check_stops(name: String, paths: Array[Dictionary], stops: int) -> void:
+	for path in paths:
+		if path["stops"] != stops:
+			_fail("%s: a flight has %d stops, expected %d" % [name, path["stops"], stops])
 
 
 ## Where cards leave the tiles of `resource`.
@@ -432,15 +493,25 @@ func _dev_cases() -> Array[Dictionary]:
 	var played_other := SiEventDevelopmentCardPlayed.new()
 	played_other.seat = _other
 	played_other.card = SiDevelopmentCard.KNIGHT
+	var ended := SiEventTurnEnded.new()
+	ended.seat = _own
+	var fresh := _anchors.hand_point() + (OwnSideArt.hand_slot(OwnHand.DEV_SLOT) * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, OwnHand.FRESH_SETBACK))).origin * TableAnchors.HAND_SCALE
 	var discard := _anchors.dev_deck() + FlightEnds.DISCARD_OFFSET
 	var deck := _deck(false)
 	return [
-		{"name": "dev bought own", "event": bought, "change": func(view: SiPlayerView) -> void: view.own.new_development_cards = ["Knight"],
+		{"name": "dev bought own", "event": bought, "stops": 3, "change": func(view: SiPlayerView) -> void: view.own.new_development_cards = ["Knight"],
 			"from": [deck], "to": [_anchors.hand_point() + (OwnSideArt.hand_slot(OwnHand.DEV_SLOT) * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.0, OwnHand.FRESH_SETBACK))).origin * TableAnchors.HAND_SCALE],
 			"landed": func() -> Array[Vector3]: return [_board.table_hud.hand.find_child("FreshCards", true, false).get_child(0).global_position]},
-		{"name": "dev bought other", "event": bought_other, "change": func(view: SiPlayerView) -> void: view.players[_other].development_card_count += 1,
+		{"name": "dev bought other", "event": bought_other, "stops": 2, "change": func(view: SiPlayerView) -> void: view.players[_other].development_card_count += 1,
 			"from": [deck], "to": [_seats.seat_dev(_other, 1)],
 			"landed": func() -> Array[Vector3]: return [_seat_dev_node(_other, 1)]},
+		{"name": "dev cards ripen", "event": ended,
+			"prepare": func(view: SiPlayerView) -> void: view.own.new_development_cards = ["Knight"],
+			"change": func(view: SiPlayerView) -> void:
+				view.own.new_development_cards = []
+				view.own.development_cards = ["Knight"],
+			"from": [fresh], "to": [_anchors.seat_dev(_own)],
+			"landed": func() -> Array[Vector3]: return [_board.table_hud.hand.dev_control("Knight").visual.get_child(0).global_position]},
 		{"name": "dev played own", "event": played, "prepare": func(view: SiPlayerView) -> void: view.own.development_cards = ["Knight"],
 			"change": func(view: SiPlayerView) -> void: view.own.development_cards = [],
 			"from": [_anchors.seat_dev(_own)], "to": [discard]},
