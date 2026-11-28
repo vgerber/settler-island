@@ -954,6 +954,23 @@ fn table_status_bar_says_the_prompt_and_shows_messages_for_a_seven_and_an_award_
 }
 
 #[test]
+fn table_corner_buttons_open_settings_and_history_clear_of_the_board() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-table-corner-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+    run_script(
+        &godot,
+        Project::Game,
+        "table_corner_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "CORNER_OK",
+    );
+}
+
+#[test]
 fn table_own_side_shows_the_supply_the_hand_and_takes_a_discard() {
     let Some(godot) = godot_binary() else {
         return;
