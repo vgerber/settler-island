@@ -53,6 +53,16 @@ func to_mesh() -> ArrayMesh:
 	return mesh
 
 
+## Appends another builder's geometry as it is.
+func merge(other: ClayBuilder) -> void:
+	var offset := _vertices.size()
+	_vertices.append_array(other._vertices)
+	_normals.append_array(other._normals)
+	_colors.append_array(other._colors)
+	for index in other._indices:
+		_indices.append(index + offset)
+
+
 ## Vertices with `predicate(position, color)` true; the dice test counts pips with it.
 func count_vertices(predicate: Callable) -> int:
 	var count := 0
@@ -402,13 +412,14 @@ static func _bevel_quad(axis: int, height: float, first: int, first_half: float,
 		points.append(point)
 	return points
 
-## Loose triangles, `points` three per triangle, each with its own entry in `colors`. Faces are turned to face
-## upward (terrain tops, where the facets carry the shade variation).
-func add_facets(points: PackedVector3Array, colors: PackedColorArray) -> void:
+## Loose triangles, `points` three per triangle, each with its own entry in `colors`. With `faces_up` the faces are
+## turned to face upward (terrain tops, where the facets carry the shade variation); without it they keep the side
+## their corners wind counter-clockwise toward (closed models, whose undersides must face down).
+func add_facets(points: PackedVector3Array, colors: PackedColorArray, faces_up := true) -> void:
 	for triangle in colors.size():
 		var corners: Array[Vector3] = [points[triangle * 3], points[triangle * 3 + 1], points[triangle * 3 + 2]]
 		var normal := (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalized()
-		if normal.y < 0.0:
+		if faces_up and normal.y < 0.0:
 			normal = -normal
 		var offset := _vertices.size()
 		for corner in corners:

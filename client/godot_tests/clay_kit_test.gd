@@ -3,7 +3,7 @@ extends SceneTree
 ## tile coordinates (and stay clear of the chip and the tile edge), the number chip colours 6 and 8 as hot, and the
 ## dice face table turns every value to the top with exactly that many pips on that face, and the Blender-modelled ore
 ## mountain has the plateau, robber ledge and mine shelf where the game puts the chip, robber and mine, and its
-## colours.
+## colours, the model library paints every face of its models, and the committed palette.json for Blender is fresh.
 ## Usage: godot --headless --path <copy of client/godot> -s clay_kit_test.gd
 
 const PROP_RING_LIMIT := 0.86
@@ -34,6 +34,8 @@ func _init() -> void:
 	_check_hot_numbers()
 	_check_dice_faces()
 	_check_ore_mountain()
+	_check_model_library()
+	_check_palette_file_is_fresh()
 	if _failures.is_empty():
 		SiTestSupport.finish(self, 0, "CLAY_KIT_OK")
 		return
@@ -225,3 +227,24 @@ func _check_ore_mountain_colours() -> void:
 		if vertices[index].y - HexSlabArt.HEIGHT > OreMountainArt.SNOW_HEIGHT and colors[index].v > 0.75 and colors[index].s < 0.15:
 			snowy += 1
 	_expect(snowy > 0, "ore mountain summits carry no snow colour")
+
+
+## Every library model exists and carries a colour on every face (a missing colour is magenta, an unpainted face is clear).
+func _check_model_library() -> void:
+	for model in ["ore_mountain"]:
+		var points := ModelLibrary.triangles("ore_mountain", model)
+		_expect(points.size() > 0, "model library has no triangles for %s" % model)
+		var builder := ModelLibrary.builder("ore_mountain", model)
+		var colors: PackedColorArray = builder.to_mesh().surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+		var unpainted := 0
+		for color in colors:
+			if color.is_equal_approx(Color.MAGENTA) or color.a < 0.99:
+				unpainted += 1
+		_expect(unpainted == 0, "%s has %d unpainted vertices" % [model, unpainted])
+	_expect(ModelLibrary.models("ore_mountain", "ore_").has("ore_mountain"), "model list misses ore_mountain")
+
+
+## `tools/export_palette.gd` rewrites the file after a colour changed.
+func _check_palette_file_is_fresh() -> void:
+	var committed := FileAccess.get_file_as_string(PaletteExport.PATH)
+	_expect(committed == PaletteExport.json(), "tools/blender/palette.json is stale: run `godot --headless --path client/godot -s tools/export_palette.gd`")

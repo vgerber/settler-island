@@ -1,12 +1,13 @@
 class_name OreMountainArt
 extends RefCounted
 ## The ground of an ore tile as a mountain, modelled and painted in Blender (`tools/blender/ore_mountain.blend`,
-## exported to `MODEL` by `tools/blender/export_models.py`): terraces that fall to the slab rim, a flat plateau for
-## the number chip, a ledge for the robber, a shelf for the mine, and faceted summits behind the plateau. Shape and
-## facet colours both come from the model. Heights are above the slab top. The constants below are where the game
+## exported to `assets/models/ore_mountain.glb` and read through `ModelLibrary`): terraces that fall to the slab rim,
+## a flat plateau for the number chip, a ledge for the robber, a shelf for the mine, and faceted summits behind the
+## plateau. Shape and facet colours both come from the model. Heights are above the slab top. The constants below are where the game
 ## places things on it; the clay kit test checks the model against them.
 
-const MODEL := "res://assets/models/ore_mountain.glb"
+const LIBRARY := "ore_mountain"
+const MODEL := "ore_mountain"
 const STRATUM := 0.085
 ## The chip plateau: three strata high, flat up to `PLATEAU_RADIUS`.
 const PLATEAU := STRATUM * 3.0
@@ -20,9 +21,7 @@ const SNOW_HEIGHT := 0.6
 const CELL := 0.1
 
 static var _points := PackedVector3Array()
-static var _colors := PackedColorArray()
 static var _cells: Dictionary = {}
-static var _loaded := false
 
 
 ## Height of the mountain's top surface above the slab top at (`x`, `z`) of the tile, without the relief lift.
@@ -37,72 +36,15 @@ static func height(x: float, z: float) -> float:
 
 ## The mountain top as faceted triangles in the model's colours.
 static func add_top(result: ClayBuilder) -> void:
-	_load()
-	var lift := Vector3(0.0, HexSlabArt.HEIGHT, 0.0)
-	var points := PackedVector3Array()
-	var colors := PackedColorArray()
-	for first in range(0, _points.size(), 3):
-		points.append_array(PackedVector3Array([_points[first] + lift, _points[first + 1] + lift, _points[first + 2] + lift]))
-		colors.append(_colors[first])
-	result.add_facets(points, colors)
+	result.merge(ModelLibrary.builder(LIBRARY, MODEL, Vector3(0.0, HexSlabArt.HEIGHT, 0.0)))
 
 
-## Reads the model's triangles and colours once, in the winding `ClayBuilder` expects. The summits are closed rock meshes, so the
-## winding is decided for the whole model (most area faces up), not per facet.
+## Buckets the model's triangles into cells once, for the height queries.
 static func _load() -> void:
-	if _loaded:
+	if not _points.is_empty():
 		return
-	_loaded = true
-	var scene := load(MODEL) as PackedScene
-	if scene == null:
-		push_error("ore mountain model %s is missing" % MODEL)
-		return
-	var root := scene.instantiate()
-	for found in root.find_children("*", "MeshInstance3D", true, false):
-		_append_mesh(found as MeshInstance3D)
-	root.free()
-	if _upward_area() < 0.0:
-		_flip_winding()
+	_points = ModelLibrary.triangles(LIBRARY, MODEL)
 	_bucket()
-
-
-static func _append_mesh(mesh_instance: MeshInstance3D) -> void:
-	var placement := _placement(mesh_instance)
-	for surface in mesh_instance.mesh.get_surface_count():
-		var arrays := mesh_instance.mesh.surface_get_arrays(surface)
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
-		for index: int in arrays[Mesh.ARRAY_INDEX]:
-			_points.append(placement * vertices[index])
-			# glTF stores vertex colours linear; the clay kit's colours are sRGB like the palette.
-			_colors.append(colors[index].linear_to_srgb() if index < colors.size() else Color.MAGENTA)
-
-
-## The node's transform within the scene, which is not in a tree when this runs.
-static func _placement(node: Node3D) -> Transform3D:
-	var placement := node.transform
-	var parent := node.get_parent()
-	while parent is Node3D:
-		placement = (parent as Node3D).transform * placement
-		parent = parent.get_parent()
-	return placement
-
-
-static func _upward_area() -> float:
-	var total := 0.0
-	for first in range(0, _points.size(), 3):
-		total += (_points[first + 1] - _points[first]).cross(_points[first + 2] - _points[first]).y
-	return total
-
-
-static func _flip_winding() -> void:
-	for first in range(0, _points.size(), 3):
-		var second := _points[first + 1]
-		_points[first + 1] = _points[first + 2]
-		_points[first + 2] = second
-		var second_color := _colors[first + 1]
-		_colors[first + 1] = _colors[first + 2]
-		_colors[first + 2] = second_color
 
 
 static func _bucket() -> void:
