@@ -212,17 +212,27 @@ func _build_trade_token() -> void:
 	trade_control.scale = Vector3.ONE * TRADE_SCALE
 	trade_control.pick_radius = TRADE_PICK_RADIUS * TRADE_SCALE * scale.x
 	trade_control.pick_offset = Vector3(0.0, BankArt.TOKEN_HEIGHT, 0.0)
-	var body := MeshInstance3D.new()
-	body.mesh = BankArt.trade_token()
-	body.material_override = ClayMaterials.terrain()
-	trade_control.visual.add_child(body)
+	trade_control.visual.add_child(_trade_face(Palette.CREAM, ClayMaterials.terrain()))
+	# The disabled token stays on the tray, dimmed with its caption, so the tray does not jump.
+	var lid := _trade_face(Palette.CREAM.darkened(0.5), ClayMaterials.dimmed_terrain())
+	trade_control.set_lid(lid, true)
 	trade_control.set_rim_radius(BankArt.TOKEN_RADIUS + 0.03)
 	var shadow := BlobShadow.create(1.0, 0.4)
 	shadow.scale = Vector3(0.4, 1.0, 0.4)
 	trade_control.add_child(shadow)
-	trade_control.add_child(TableText.label("Trade", 0.09, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.002, 0.16))))
 	_controls.add(trade_control)
 	add_child(trade_control)
+
+
+## The token with its caption, in one node so both hide and dim together.
+func _trade_face(caption_color: Color, material: Material) -> Node3D:
+	var face := Node3D.new()
+	var body := MeshInstance3D.new()
+	body.mesh = BankArt.trade_token()
+	body.material_override = material
+	face.add_child(body)
+	face.add_child(TableText.label("Trade", 0.09, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.002, 0.16)), caption_color))
+	return face
 
 
 func _show_stacks() -> void:

@@ -29,6 +29,7 @@ var pick_offset := Vector3.ZERO
 var visual := Node3D.new()
 
 var _lid: Node3D = null
+var _lid_replaces_visual := false
 var _rim := MeshInstance3D.new()
 var _hovered := false
 var _pressed := false
@@ -60,8 +61,10 @@ func set_rim_radius(radius: float) -> void:
 
 
 ## The node shown instead of the control while it is disabled (the bell's cover).
-func set_lid(lid: Node3D) -> void:
+## `replaces_visual` hides the meshes behind the lid (a dimmed twin) instead of showing the lid on top of them.
+func set_lid(lid: Node3D, replaces_visual := false) -> void:
 	_lid = lid
+	_lid_replaces_visual = replaces_visual
 	add_child(lid)
 	_apply_enabled()
 
@@ -99,7 +102,7 @@ func _apply_enabled() -> void:
 	if _lid == null:
 		visual.visible = enabled
 	else:
-		visual.visible = true
+		visual.visible = enabled or not _lid_replaces_visual
 		_lid.visible = not enabled
 	if not enabled:
 		_hovered = false

@@ -374,11 +374,34 @@ func _table_clickables_failure() -> String:
 	return await _covered_and_priority_failure()
 
 
+## A disabled control keeps its caption only together with its (dimmed) token: a visible `Label3D` under a control that
+## shows no mesh is an orphan, and the waiting trade token must show a whole dimmed face.
+func _orphan_caption(board: Board3D) -> String:
+	var token := board.table_hud.hand.trade_control
+	if not token.shows_disabled() or _visible_captions(token) != 1:
+		return "the disabled trade token shows %d captions and shows_disabled %s, wanted its dimmed face with one caption" % [_visible_captions(token), token.shows_disabled()]
+	for node in board.find_children("*", "TableControl", true, false):
+		var control := node as TableControl
+		if not control.enabled and not control.shows_disabled() and _visible_captions(control) > 0:
+			return "disabled control '%s' leaves a caption on the table" % control.label
+	return ""
+
+
+func _visible_captions(control: TableControl) -> int:
+	var count := 0
+	for node in control.find_children("*", "Label3D", true, false):
+		count += 1 if (node as Label3D).is_visible_in_tree() else 0
+	return count
+
+
 func _covered_and_priority_failure() -> String:
 	var waiting := _table_board(_turn_message([]))[0] as Board3D
 	await _settle()
 	if not _labels(waiting).is_empty() or waiting.table_hud.hand.trade_control.enabled:
 		return "the trade token on the hand tray is not covered while trading is illegal"
+	var orphan := _orphan_caption(waiting)
+	if not orphan.is_empty():
+		return orphan
 	var setup := _table_board(_fixtures["setup"])[0] as Board3D
 	await _settle()
 	var targets := setup.targets().size()

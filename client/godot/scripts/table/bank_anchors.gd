@@ -4,7 +4,7 @@ extends TableAnchors
 ## They are the stacks' real positions: `TableBank` builds the rack and the mat at these origins and scales, so a
 ## card flight that ends here lands on the pile or the mat slot whose count it changes.
 
-const BANK_SHARE := Vector2(0.885, 0.55)
+const BANK_SHARE := Vector2(0.9, 0.72)
 const MAT_SHARE := Vector2(0.06, 0.72)
 ## The fixtures are drawn larger than the art's units so cards and text read from the default camera.
 const BANK_SCALE := 1.1
