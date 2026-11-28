@@ -65,6 +65,7 @@ func _process(delta: float) -> void:
 
 func bind(event_player: EventPlayer) -> void:
 	player = event_player
+	_anchors.own_seat = player.seat
 	player.committed.connect(_sync)
 	motion.bind(player, scene, camera_rig, self)
 	_sync()
@@ -80,12 +81,18 @@ func screen_point(target: BoardTarget) -> Vector2:
 	return get_global_transform_with_canvas() * _picking.screen_point(target)
 
 
-## Fits the island into `rect` (pixels of this control) and stands the table fixtures there; the table mode keeps
-## the free middle of the 2D HUD as that rect while the 3D view fills the window.
+## Stands the table fixtures in `rect` (pixels of this control) and fits the island into it above the own side's
+## strip; the table mode keeps the free middle of the 2D HUD as that rect while the 3D view fills the window.
 func set_fit_rect(rect: Rect2) -> void:
-	camera_rig.set_fit_rect(rect)
+	_anchors.set_table_area(rect)
+	camera_rig.set_fit_rect(_anchors.island_area())
 	_place_fixtures()
 	_update_hover()
+
+
+## The global pixel of the lowest card of the own hand's stack of `resource`, where a flying card lands.
+func hand_card_screen(resource: String) -> Vector2:
+	return get_global_transform_with_canvas() * camera_rig.project(_anchors.hand_card(resource, 0))
 
 
 ## What a player can click: every shown, enabled table control and every board target, in global pixels.
@@ -93,9 +100,9 @@ func clickables() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
 	var to_global := get_global_transform_with_canvas()
 	for control in table_controls.clickable():
-		found.append({"label": control.label, "enabled": true, "screen_point": to_global * table_controls.screen_point(control)})
+		found.append({"label": control.label, "enabled": true, "sends": control.sends_action, "screen_point": to_global * table_controls.screen_point(control)})
 	for target in _targets:
-		found.append({"label": "target %s" % target.action.to_dict()["type"], "enabled": true, "screen_point": screen_point(target)})
+		found.append({"label": "target %s" % target.action.to_dict()["type"], "enabled": true, "sends": true, "screen_point": screen_point(target)})
 	return found
 
 

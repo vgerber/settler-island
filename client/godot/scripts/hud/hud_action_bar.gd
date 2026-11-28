@@ -12,8 +12,10 @@ var _primary := HudUi.button("End turn", _on_primary, &"AccentButton")
 var _build: Dictionary[Script, Button] = {}
 var _card := HudUi.button("Card", _on_card)
 var _trade := HudUi.button("Trade", trade_requested.emit)
+var _builds := HudUi.hbox(6)
 var _primary_script: Script = SiActionEndTurn
-## The 3D table's bell ends the turn, so the primary button then only ever shows as Roll dice.
+## The 3D table's bell ends the turn and its supply rack arms a build, so the primary button then only ever shows as
+## Roll dice and the build buttons hide.
 var _table_mode := false
 
 
@@ -21,7 +23,6 @@ func _init() -> void:
 	add_theme_constant_override("separation", 6)
 	_primary.focus_mode = Control.FOCUS_NONE
 	add_child(_primary)
-	var builds := HudUi.hbox(6)
 	for kind: Array in [["Road", SiActionBuildRoad], ["Settlement", SiActionBuildSettlement], ["City", SiActionBuildCity]]:
 		var cost_key: String = kind[0]
 		var button := HudUi.button(cost_key, build_requested.emit.bind(kind[1]), &"BuildButton")
@@ -30,8 +31,8 @@ func _init() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		button.tooltip_text = "%s costs %s" % [cost_key, HudText.counts(SiLimits.COSTS[cost_key])]
 		_build[kind[1]] = button
-		builds.add_child(button)
-	add_child(builds)
+		_builds.add_child(button)
+	add_child(_builds)
 	var others := HudUi.hbox(6)
 	for button: Button in [_card, _trade]:
 		button.focus_mode = Control.FOCUS_NONE
@@ -43,6 +44,7 @@ func _init() -> void:
 
 func set_table_mode(table_mode: bool) -> void:
 	_table_mode = table_mode
+	_builds.visible = not table_mode
 
 
 func show_actions(legal: HudLegal, armed: Script) -> void:

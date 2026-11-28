@@ -901,6 +901,23 @@ fn seat_stations_show_every_opponent_hand_and_supply_at_the_anchors_the_motion_f
 }
 
 #[test]
+fn table_own_side_shows_the_supply_the_hand_and_takes_a_discard() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-table-own-side-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+    run_script(
+        &godot,
+        Project::Game,
+        "table_own_side_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "TABLE_OWN_SIDE_OK",
+    );
+}
+
+#[test]
 fn board3d_motion_lands_dice_on_the_server_faces_and_leaves_nothing_in_flight() {
     let Some(godot) = godot_binary() else {
         return;

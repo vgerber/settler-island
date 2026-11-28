@@ -1,7 +1,7 @@
 class_name TableHud
 extends Node3D
 ## The 3D counterpart of `Hud`, built of meshes standing on the table: the prompt sign says what to do and the bell
-## ends the turn. It follows the `EventPlayer` and reads only it, never `Net`; `HudLegal` and `HudText` decide what
+## ends the turn, the own hand tray holds the cards and the supply rack builds. It follows the `EventPlayer` and reads only it, never `Net`; `HudLegal` and `HudText` decide what
 ## is enabled and said, as in the 2D HUD. The 2D HUD still arms build kinds, so it tells the armed kind here.
 
 const SIGN_LONG_TEXT := 26
@@ -17,8 +17,15 @@ const BELL_SCALE := 2.0
 const BELL_PICK_RADIUS := 0.45
 const BELL_PICK_HEIGHT := 0.2
 
+## A row of the supply rack was clicked: arm or disarm that build kind; the 2D HUD owns the armed kind.
+signal build_requested(kind: Script)
+## A development card of the hand was clicked.
+signal play_requested(card: String)
+
 var sign_node := Node3D.new()
 var bell := TableControl.new()
+var hand: OwnHand = null
+var supply: OwnSupply = null
 
 var stations: SeatStations = null
 
@@ -40,12 +47,21 @@ func _init(controls: TableControls, seat_stations: SeatStations) -> void:
 	add_child(stations)
 	_build_sign()
 	_build_bell()
+	hand = OwnHand.new(controls)
+	hand.play_requested.connect(play_requested.emit)
+	hand.discard_chosen.connect(_player_act)
+	add_child(hand)
+	supply = OwnSupply.new(controls)
+	supply.build_requested.connect(build_requested.emit)
+	add_child(supply)
 
 
 ## Stands the fixtures on the sea at the anchors; called again whenever the layout changes.
 func place(anchors: TableAnchors) -> void:
 	sign_node.position = anchors.sign_point()
 	bell.position = anchors.bell_point()
+	hand.position = anchors.hand_point()
+	supply.position = anchors.rack_point()
 	stations.refresh()
 
 
@@ -133,6 +149,19 @@ func _refresh() -> void:
 	stations.show_view(_player.shown_view, _names)
 	bell.enabled = _legal.has(SiActionEndTurn)
 	_caption.visible = bell.enabled
+	_refresh_own_side()
+
+
+func _refresh_own_side() -> void:
+	var view := _player.shown_view
+	var playable: Dictionary[String, bool] = {}
+	for card: String in HudDevRow.play_actions:
+		playable[card] = _legal.has(HudDevRow.play_actions[card])
+	hand.show_hand(view.own, _player.legal_of(SiActionDiscard), playable)
+	var buildable: Dictionary[String, bool] = {}
+	for kind in OwnSupply.KINDS:
+		buildable[kind] = view.phase is SiPhaseMain and _legal.has(OwnSupply.build_actions[kind])
+	supply.show_supply(view.players[_player.seat], view.own, buildable, _armed)
 
 
 ## Long prompts get a smaller letter height and wrap onto two lines inside the text field.
@@ -145,6 +174,10 @@ func _show_prompt(text: String) -> void:
 	_sign_label.pixel_size = SIGN_TEXT_HEIGHTS[size_step] / TableText.FONT_SIZE
 	_sign_label.width = OwnSideArt.SIGN_TEXT_WIDTH / _sign_label.pixel_size
 	_sign_label.text = text
+
+
+func _player_act(action: SiAction) -> void:
+	_player.act(action)
 
 
 func _end_turn() -> void:

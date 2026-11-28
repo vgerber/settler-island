@@ -14,6 +14,8 @@ signal armed_changed(kind: Script)
 
 const SIDE_WIDTH := 340.0
 const BOTTOM_HEIGHT := 176.0
+## Without the hand the bottom bar only holds the summary, the dice and the buttons; the table gets the rest.
+const TABLE_BOTTOM_HEIGHT := 112.0
 ## Windows lower than this many real pixels get the compact layout.
 const COMPACT_BELOW := 800
 
@@ -35,6 +37,8 @@ var _side_column := HudUi.vbox(8)
 var _own_summary: HudOwnSummary = null
 var _hand := HudHand.new()
 var _dev_row := HudDevRow.new()
+var _hand_divider := VSeparator.new()
+var _bottom_bar := HudUi.panel(&"BottomBarPanel")
 var _dice := HudDice.new()
 var _waiting := HudWaiting.new()
 var _action_bar := HudActionBar.new()
@@ -90,9 +94,14 @@ func _ready() -> void:
 	_apply_compact()
 
 
-## In table mode the prompt line of the top bar and the End turn button hide (the sign and the bell replace them).
+## In table mode the prompt line of the top bar, the End turn and build buttons, the hand and the development cards
+## hide (the sign, the bell, the supply rack and the hand tray replace them).
 func set_table_mode(table_mode: bool) -> void:
 	_table_mode = table_mode
+	_hand.visible = not table_mode
+	_dev_row.visible = not table_mode
+	_hand_divider.visible = not table_mode
+	_bottom_bar.custom_minimum_size.y = TABLE_BOTTOM_HEIGHT if table_mode else BOTTOM_HEIGHT
 	_action_bar.set_table_mode(table_mode)
 	_players.visible = not table_mode
 	_queue_refresh()
@@ -196,12 +205,12 @@ func _build_side_column() -> VBoxContainer:
 
 
 func _build_bottom_bar() -> PanelContainer:
-	var bar := HudUi.panel(&"BottomBarPanel")
+	var bar := _bottom_bar
 	bar.custom_minimum_size = Vector2(0.0, BOTTOM_HEIGHT)
 	_own_summary = HudOwnSummary.new(0)
 	_bottom_row.add_child(_own_summary)
 	_bottom_row.add_child(_hand)
-	_bottom_row.add_child(VSeparator.new())
+	_bottom_row.add_child(_hand_divider)
 	_bottom_row.add_child(_dev_row)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -234,9 +243,9 @@ func _build_dialog_area() -> Control:
 
 func _connect_actions() -> void:
 	_action_bar.act_requested.connect(_act_first)
-	_action_bar.build_requested.connect(_toggle_build)
+	_action_bar.build_requested.connect(toggle_build)
 	_action_bar.trade_requested.connect(_open_trade)
-	_dev_row.play_requested.connect(_play_card)
+	_dev_row.play_requested.connect(play_card)
 	_trade_card.chosen.connect(_act)
 	_discard_dialog.chosen.connect(_act)
 	_picker.chosen.connect(_act)
@@ -393,7 +402,11 @@ func _refresh_dialogs() -> void:
 	if _trade_dialog.visible:
 		_trade_dialog.refresh(_legal)
 	var hand: Array[int] = [] if player.shown_view.own == null else player.shown_view.own.hand
-	_discard_dialog.offer(player.legal_of(SiActionDiscard), hand)
+	# The table's hand tray takes the discard.
+	var discards: Array[SiAction] = []
+	if not _table_mode:
+		discards = player.legal_of(SiActionDiscard)
+	_discard_dialog.offer(discards, hand)
 	var steals := player.legal_of(SiActionSteal)
 	if not steals.is_empty() and not _steal_list.visible:
 		_open_steal(steals)
@@ -417,7 +430,8 @@ func _disarm() -> void:
 	_queue_refresh()
 
 
-func _toggle_build(script: Script) -> void:
+## Arms the build kind, or disarms it when it is the armed one.
+func toggle_build(script: Script) -> void:
 	if _armed == script:
 		_disarm()
 		return
@@ -439,7 +453,8 @@ func _send_offer(action: SiActionOfferTrade) -> void:
 		player.offer_trade(action)
 
 
-func _play_card(card: String) -> void:
+## Plays the development card; the two that need a choice open their picker.
+func play_card(card: String) -> void:
 	match card:
 		SiDevelopmentCard.YEAR_OF_PLENTY:
 			_open_year_of_plenty()

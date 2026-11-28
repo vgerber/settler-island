@@ -426,12 +426,13 @@ func _click_target(board: BoardView, target: BoardTarget) -> void:
 		_finish(1, "UI_GAME_FAILED clicking the highlighted target at %s sent nothing %s" % [point, _describe_state()])
 
 
-## A table control or board target of the 3D table: a click on its point must send an action.
+## A table control or board target of the 3D table: a click on its point must send an action, unless the control
+## only arms or selects something (a rack row, a card stack of a discard) and says so.
 func _click_clickable(board: BoardView, clickable: Dictionary) -> void:
 	var point: Vector2 = clickable["screen_point"]
 	_used["3d " + str(clickable["label"])] = true
 	_click_at(point)
-	if not board.player.shown_legal_actions.is_empty():
+	if clickable["sends"] and not board.player.shown_legal_actions.is_empty():
 		_finish(1, "UI_GAME_FAILED clicking '%s' at %s sent nothing %s" % [clickable["label"], point, _describe_state()])
 
 

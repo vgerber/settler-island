@@ -11,6 +11,13 @@ const PRESS_DROP := 0.02
 const RIM_TUBE := 0.025
 
 var label := ""
+## False for a control whose click only selects or arms something and sends no action to the server.
+var sends_action := true
+## Held up like a hovered control (the armed build row, a chosen card), whether or not the cursor is on it.
+var selected := false:
+	set(value):
+		selected = value
+		_apply_pose()
 var enabled := true:
 	set(value):
 		enabled = value
@@ -92,7 +99,7 @@ func _apply_enabled() -> void:
 
 
 func _apply_pose() -> void:
-	var lifted := _hovered and enabled
+	var lifted := (_hovered or selected) and enabled
 	visual.position.y = HOVER_LIFT if lifted else 0.0
 	visual.position.y -= PRESS_DROP if _pressed and enabled else 0.0
 	_rim.visible = lifted and _rim.mesh != null

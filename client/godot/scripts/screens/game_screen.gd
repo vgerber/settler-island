@@ -33,12 +33,20 @@ func _ready() -> void:
 	_board.hand_slot = _hud.hand_slot_center
 	_hud.target_filter_changed.connect(_board.set_target_filter)
 	if _board is Board3D:
+		var table := board_3d()
 		_hud.set_table_mode(true)
-		_hud.armed_changed.connect((_board as Board3D).table_hud.set_armed)
+		_hud.armed_changed.connect(table.table_hud.set_armed)
+		table.table_hud.build_requested.connect(_hud.toggle_build)
+		table.table_hud.play_requested.connect(_hud.play_card)
+		_board.hand_slot = table.hand_card_screen
 		resized.connect(_fit_board)
 	Net.client.lobby_state_received.connect(_on_lobby_state)
 	_hud.board_slot.item_rect_changed.connect(_fit_board)
 	_fit_board()
+
+
+func board_3d() -> Board3D:
+	return _board as Board3D
 
 
 func _exit_tree() -> void:
