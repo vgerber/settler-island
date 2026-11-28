@@ -48,4 +48,4 @@ a fetched page; they are the lessons used below.
    separate from the cool grey terraces.
 4. Light side and shade side per facet from one light direction (left, toward the camera), shade side bluish on the
    snow, so each peak has volume.
-5. Crystal clusters moved from the terrace foot onto the peaks' front slopes (`ore_props_art.gd`).
+5. Iron ore outcrops (formerly crystal clusters) moved from the terrace foot onto the peaks' front slopes (`ore_props_art.gd`).

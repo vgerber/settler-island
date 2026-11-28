@@ -16,7 +16,7 @@ const RESOURCE_PATTERN_COLORS := {
 	SiResource.WOOD: Color("#244A2D"),
 	SiResource.SHEEP: Color("#86A852"),
 	SiResource.WHEAT: Color("#C99A2E"),
-	SiResource.ORE: Color("#5A636F"),
+	SiResource.ORE: Color("#4C474D"),
 }
 const DESERT := Color("#EADDB6")
 const DESERT_PATTERN := Color("#D3C291")

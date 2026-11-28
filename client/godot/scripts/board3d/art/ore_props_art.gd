@@ -1,12 +1,12 @@
 class_name OrePropsArt
 extends RefCounted
-## Props of an ore tile: the mine, rail cart, crystals and boulders on the ore mountain, modelled in Blender
+## Props of an ore tile: the mine, rail cart, iron ore outcrops and boulders on the ore mountain, modelled in Blender
 ## (`tools/blender/props_ore.blend`, variants picked by the tile's seed). The mine mouth sits at the start of the
 ## shelf of `OreMountainArt`, its rail track runs on along the shelf. Placed by `TerrainPropsArt` helpers.
 
 const LIBRARY := "props_ore"
-## Where the blue ore crystal clusters show out of the rock faces (x, z).
-const CRYSTAL_SPOTS: Array[Vector2] = [Vector2(-0.14, -0.5), Vector2(0.06, -0.47), Vector2(-0.52, -0.3), Vector2(0.27, -0.42)]
+## Where the dark iron ore outcrops show out of the rock faces (x, z).
+const IRON_SPOTS: Array[Vector2] = [Vector2(-0.14, -0.5), Vector2(0.06, -0.47), Vector2(-0.52, -0.3), Vector2(0.27, -0.42)]
 ## Mine surroundings in the mine's frame (x along the shelf, z across): rail, cart, crate, lantern and spoil heaps.
 const RAIL_AT := Vector3(0.13, 0.0, 0.0)
 const CART_AT := Vector3(0.26, 0.0, 0.0)
@@ -21,9 +21,9 @@ static func add(result: ClayBuilder, generator: RandomNumberGenerator, taken: Ar
 	var mine := Transform3D(Basis(Vector3.UP, -along.angle()), TerrainPropsArt.ground_at(SiResource.ORE, start.x, start.y))
 	_add_mine(result, generator, mine)
 	taken.append(Vector3(start.x + along.x * 0.5, along.length() * 0.6, start.y + along.y * 0.5))
-	for spot in CRYSTAL_SPOTS:
+	for spot in IRON_SPOTS:
 		var ground := TerrainPropsArt.ground_at(SiResource.ORE, spot.x, spot.y)
-		_add_model(result, generator, "crystals_", TerrainPropsArt.placed(ground, Vector3.ONE, generator.randf() * TAU))
+		_add_model(result, generator, "iron_outcrop_", TerrainPropsArt.placed(ground, Vector3.ONE, generator.randf() * TAU))
 	for index in 4:
 		var boulder := TerrainPropsArt.claim(SiResource.ORE, generator, taken, 0.06)
 		if boulder.is_finite():

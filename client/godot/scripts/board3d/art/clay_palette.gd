@@ -22,6 +22,10 @@ const PLASTER := Color("#E8DFC8")
 const STONE_GREY := Color("#8E9099")
 const STONE_DARK := Color("#5C5F68")
 const KILN_RED := Color("#9C4A2C")
+## Iron ore: dark haematite rock with rust-red streaks, in the ore mountain, its props and the ore icon.
+const IRON_DARK := Color("#37343A")
+const IRON_RUST := Color("#9A4A2C")
+const IRON_RUST_LIGHT := Color("#C4723F")
 const CACTUS_GREEN := Color("#6E9A57")
 const BONE := Color("#F0E8D2")
 ## The number chip face and the ink of the unhot numbers.
