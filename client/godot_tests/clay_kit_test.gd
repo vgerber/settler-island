@@ -302,7 +302,7 @@ func _check_model_library() -> void:
 		"dice": ["die"],
 		"props_wheat": ["windmill_a", "windmill_b", "hay_cart_a", "hay_cart_b", "bale_a", "bale_b"],
 		"props_clay": ["mound_a", "mound_b", "mound_c", "brick_stack_a", "brick_stack_b", "brick_stack_c", "kiln_a", "kiln_b", "clump_a", "clump_b"],
-		"props_ore": ["mine_entrance", "rail_segment", "ore_cart_a", "ore_cart_b", "iron_outcrop_a", "iron_outcrop_b", "iron_outcrop_c", "crate_a", "crate_b", "lantern_a", "lantern_b", "boulder_a", "boulder_b", "boulder_c", "spoil_a", "spoil_b"],
+		"props_ore": ["mine_entrance", "rail_segment", "ore_cart_a", "ore_cart_b", "ore_heap_a", "ore_heap_b", "crate_a", "crate_b", "lantern_a", "lantern_b", "boulder_a", "boulder_b", "boulder_c", "spoil_a", "spoil_b"],
 		"props_wood": ["pine_a", "pine_b", "pine_c", "broadleaf_a", "broadleaf_b", "broadleaf_c", "stump_a", "stump_b", "stump_c", "log_a", "log_b", "log_c", "mushroom_a", "mushroom_b", "bush_a", "bush_b", "bush_c"],
 		"props_sheep": ["sheep_a", "sheep_b", "sheep_c", "fence_post", "fence_segment_a", "fence_segment_b", "flower_a", "flower_b", "flower_c", "bush_a", "bush_b", "rock_a", "rock_b"],
 		"props_desert": ["cactus_a", "cactus_b", "cactus_c", "agave_a", "agave_b", "dead_tree_a", "dead_tree_b", "rock_a", "rock_b", "rock_c", "dune_a", "dune_b", "dune_c"],
