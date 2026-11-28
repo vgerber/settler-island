@@ -17,10 +17,14 @@ var camera_rig := CameraRig.new()
 var scene := BoardScene.new()
 var markers := TargetMarkers.new()
 var motion := BoardMotion.new()
+var table_controls := TableControls.new(camera_rig)
+var table_hud := TableHud.new(table_controls)
 
 var _viewport := SubViewport.new()
 var _picking := Picking.new(camera_rig)
+var _anchors := TableAnchors.new(camera_rig)
 var _hovered: BoardTarget = null
+var _hovered_control: TableControl = null
 var _pulse_time := 0.0
 var _drag_button := MOUSE_BUTTON_NONE
 var _drag_distance := 0.0
@@ -38,10 +42,11 @@ func _ready() -> void:
 	_viewport.add_child(scene)
 	_viewport.add_child(motion)
 	_viewport.add_child(markers)
+	_viewport.add_child(table_hud)
 	_viewport.add_child(camera_rig)
 	add_child(_reset_button())
 	resized.connect(_on_resized)
-	mouse_exited.connect(func() -> void: _set_hovered(null))
+	mouse_exited.connect(func() -> void: _set_hovered(null, null))
 	set_process(false)
 
 
@@ -74,6 +79,25 @@ func screen_point(target: BoardTarget) -> Vector2:
 	return get_global_transform_with_canvas() * _picking.screen_point(target)
 
 
+## Fits the island into `rect` (pixels of this control) and stands the table fixtures there; the table mode keeps
+## the free middle of the 2D HUD as that rect while the 3D view fills the window.
+func set_fit_rect(rect: Rect2) -> void:
+	camera_rig.set_fit_rect(rect)
+	_place_fixtures()
+	_update_hover()
+
+
+## What a player can click: every shown, enabled table control and every board target, in global pixels.
+func clickables() -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	var to_global := get_global_transform_with_canvas()
+	for control in table_controls.clickable():
+		found.append({"label": control.label, "enabled": true, "screen_point": to_global * table_controls.screen_point(control)})
+	for target in _targets:
+		found.append({"label": "target %s" % target.action.to_dict()["type"], "enabled": true, "screen_point": screen_point(target)})
+	return found
+
+
 ## The target under a pixel of this control, null when there is none.
 func target_at(pixel: Vector2) -> BoardTarget:
 	return _picking.pick(_targets, pixel)
@@ -91,6 +115,7 @@ func _sync() -> void:
 	motion.commit(geometry)
 	scene.sync_stands(player.shown_view, geometry)
 	_collect_targets()
+	_place_fixtures()
 	markers.show_targets(_targets, board, geometry)
 	_update_hover()
 	set_process(not _targets.is_empty() or scene.has_pulsing_stands())
@@ -98,20 +123,52 @@ func _sync() -> void:
 
 func _on_resized() -> void:
 	camera_rig.set_viewport_size(size)
+	_place_fixtures()
 	_update_hover()
+
+
+func _place_fixtures() -> void:
+	table_hud.place(_anchors)
 
 
 func _update_hover() -> void:
 	var inside := is_visible_in_tree() and Rect2(Vector2.ZERO, size).has_point(get_local_mouse_position())
-	_set_hovered(target_at(get_local_mouse_position()) if inside else null)
+	_hover_at(get_local_mouse_position() if inside else Vector2(-1.0, -1.0))
 
 
-func _set_hovered(target: BoardTarget) -> void:
+func _hover_at(pixel: Vector2) -> void:
+	var control := table_controls.pick(pixel)
+	var target := target_at(pixel)
+	if _targets_first():
+		control = null if target != null else control
+	else:
+		target = null if control != null else target
+	_set_hovered(target, control)
+
+
+## Board targets win over a table control only while a build kind is armed (the Main phase shows targets then).
+func _targets_first() -> bool:
+	return player != null and player.shown_view.phase is SiPhaseMain and not _targets.is_empty()
+
+
+func _set_hovered(target: BoardTarget, control: TableControl) -> void:
+	if control != _hovered_control:
+		if _hovered_control != null:
+			_hovered_control.set_hovered(false)
+		_hovered_control = control
+		if control != null:
+			control.set_hovered(true)
 	if target == _hovered:
+		_apply_cursor()
 		return
 	_hovered = target
-	mouse_default_cursor_shape = Control.CURSOR_ARROW if target == null else Control.CURSOR_POINTING_HAND
+	_apply_cursor()
 	markers.show_hover(target, player.seat if player != null else 0)
+
+
+func _apply_cursor() -> void:
+	var hot := _hovered != null or _hovered_control != null
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hot else Control.CURSOR_ARROW
 
 
 func _reset_button() -> Button:
@@ -145,7 +202,7 @@ func _gui_input(event: InputEvent) -> void:
 
 func _on_motion(motion: InputEventMouseMotion) -> void:
 	if _drag_button == MOUSE_BUTTON_NONE:
-		_set_hovered(target_at(motion.position))
+		_hover_at(motion.position)
 		return
 	_drag_distance += motion.relative.length()
 	if _drag_distance <= DRAG_THRESHOLD:
@@ -179,7 +236,15 @@ func _on_button(button: InputEventMouseButton) -> void:
 func _click(pixel: Vector2) -> void:
 	if player == null or geometry == null:
 		return
+	var control := table_controls.pick(pixel)
 	var target := target_at(pixel)
+	if _targets_first() and target != null:
+		control = null
+	if control != null:
+		accept_event()
+		control.activated.emit()
+		_update_hover()
+		return
 	if target == null:
 		return
 	accept_event()

@@ -5,6 +5,9 @@ extends SceneTree
 ## second commit builds no node twice and that a camera drag sends no action.
 ## Projection is the rig's own camera formula, so everything runs headless; one check compares it with
 ## `Camera3D.unproject_position`.
+## The table controls: picking by projected disc (nearest wins, resting pose only), the bell enabled exactly when
+## ending the turn is legal and sending that action when clicked, `clickables()` listing only shown enabled controls
+## plus the board targets, build targets winning over a control only while a kind is armed, and the plate.
 ## Usage: godot --headless --path <copy of client/godot> -s board3d_test.gd -- <fixtures.json>
 
 ## The board slot at 1600x900 and 1280x720.
@@ -31,11 +34,17 @@ func _process(_delta: float) -> bool:
 	root.size = Vector2i(1600, 900)
 	if _fixtures.is_empty():
 		return _finish("missing fixtures")
+	_run()
+	return false
+
+
+## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
+func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure]:
+	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_controls_failure, _table_clickables_failure, _table_plate_failure]:
 		if failure.is_empty():
-			failure = check.call()
-	return _finish(failure)
+			failure = await check.call()
+	_finish(failure)
 
 
 func _finish(failure: String) -> bool:
@@ -283,3 +292,143 @@ func _bound_board(message: Dictionary, slot: Vector2) -> Array:
 	player.bind(state)
 	board.bind(player)
 	return [board, client]
+
+
+## A Main turn of the middle fixture with exactly `legal` as the legal actions.
+func _turn_message(legal: Array) -> Dictionary:
+	var message: Dictionary = (_fixtures["middle"] as Dictionary).duplicate(true)
+	message["view"]["phase"] = {"type": "Main"}
+	message["view"]["current"] = message["seat"]
+	message["legal_actions"] = legal
+	return message
+
+
+func _table_controls_failure() -> String:
+	var rig := CameraRig.new()
+	root.add_child(rig)
+	rig.set_viewport_size(Vector2(800.0, 600.0))
+	var registry := TableControls.new(rig)
+	var near := _control(Vector3(0.0, 0.0, 0.0))
+	var close := _control(Vector3(0.1, 0.0, 0.0))
+	var far := _control(Vector3(3.0, 0.0, 0.0))
+	for control in [near, close, far]:
+		registry.add(control)
+	var failure := _picking_failure(rig, registry, near, close, far)
+	for control in [near, close, far]:
+		control.free()
+	rig.free()
+	return failure
+
+
+func _control(point: Vector3) -> TableControl:
+	var control := TableControl.new()
+	control.position = point
+	control.pick_radius = 0.3
+	root.add_child(control)
+	return control
+
+
+func _picking_failure(rig: CameraRig, registry: TableControls, near: TableControl, close: TableControl, far: TableControl) -> String:
+	if registry.pick(rig.project(far.pick_point())) != far:
+		return "a control is not picked at its own point"
+	if registry.pick(rig.project(near.pick_point())) != near:
+		return "the nearest control does not win where two discs overlap"
+	if registry.pick(rig.project(close.pick_point())) != close:
+		return "the nearer of two overlapping controls is not picked"
+	if registry.pick(rig.project(Vector3(-3.0, 0.0, 3.0))) != null:
+		return "empty table was picked"
+	close.set_hovered(true)
+	if registry.pick(rig.project(close.pick_point())) != close:
+		return "the hover lift moved the pick point"
+	close.enabled = false
+	if registry.pick(rig.project(close.pick_point())) != near:
+		return "a disabled control was picked"
+	far.visible = false
+	if registry.clickable().has(far) or registry.pick(rig.project(far.pick_point())) != null:
+		return "a hidden control was clickable"
+	return ""
+
+
+## `_bound_board` with the table HUD following the player too, as the game screen binds it.
+func _table_board(message: Dictionary) -> Array:
+	var bound := _bound_board(message, SLOT_SIZES[0])
+	var board := bound[0] as Board3D
+	board.table_hud.bind(board.player, SeatNames.new())
+	return bound
+
+
+func _table_clickables_failure() -> String:
+	var bound := _table_board(_turn_message([{"type": "EndTurn"}]))
+	var board := bound[0] as Board3D
+	var client := bound[1] as SiRecordingClient
+	await _settle()
+	var listed := _labels(board)
+	if listed != ["End turn"]:
+		return "an own Main turn lists %s, wanted only the bell" % [listed]
+	var bell := board.table_hud.bell
+	var point: Vector2 = board.clickables()[0]["screen_point"]
+	if not Rect2(Vector2.ZERO, board.size).has_point(point) or board.table_controls.pick(point) != bell:
+		return "the bell's clickable point %s does not pick the bell" % point
+	if board.table_hud.prompt_text() != "Build or trade, then end the turn":
+		return "the sign says '%s' on an own Main turn" % board.table_hud.prompt_text()
+	_mouse_button(board, MOUSE_BUTTON_LEFT, true, point)
+	if client.sent.size() != 1 or not client.sent[0] is SiActionEndTurn:
+		return "clicking the bell sent %d actions" % client.sent.size()
+	return await _covered_and_priority_failure()
+
+
+func _covered_and_priority_failure() -> String:
+	var waiting := _table_board(_turn_message([]))[0] as Board3D
+	await _settle()
+	if not _labels(waiting).is_empty() or waiting.table_hud.bell.enabled:
+		return "the bell is not covered while ending the turn is illegal"
+	var setup := _table_board(_fixtures["setup"])[0] as Board3D
+	await _settle()
+	var targets := setup.targets().size()
+	if targets == 0 or _labels(setup).size() != targets:
+		return "setup lists %d clickables for %d targets" % [_labels(setup).size(), targets]
+	return await _armed_priority_failure()
+
+
+## With a road armed (Main phase, targets shown) a click on a target that lies over the bell places the road.
+func _armed_priority_failure() -> String:
+	var message := _turn_message([{"type": "EndTurn"}, {"type": "BuildRoad", "edge": 0}])
+	var bound := _bound_board(message, SLOT_SIZES[0])
+	var board := bound[0] as Board3D
+	var client := bound[1] as SiRecordingClient
+	await _settle()
+	board.set_target_filter([SiActionBuildRoad])
+	var target := board.targets()[0]
+	board.table_hud.bell.position = Picking.surface_point(target.point)
+	var point := board.camera_rig.project(Picking.surface_point(target.point))
+	_mouse_button(board, MOUSE_BUTTON_LEFT, true, point)
+	if client.sent.size() != 1 or not client.sent[0] is SiActionBuildRoad:
+		return "an armed road lost the click to the bell: %d actions" % client.sent.size()
+	return ""
+
+
+func _labels(board: Board3D) -> Array[String]:
+	var labels: Array[String] = []
+	for entry in board.clickables():
+		labels.append(entry["label"])
+	return labels
+
+
+func _table_plate_failure() -> String:
+	var plate := TableText.plate("Bank", 0.12)
+	var label := plate.get_child(1) as Label3D
+	var board := plate.get_child(0) as MeshInstance3D
+	var triangles: int = (board.mesh.surface_get_arrays(0)[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+	var failure := ""
+	if label == null or label.text != "Bank" or not is_equal_approx(label.pixel_size * TableText.FONT_SIZE, 0.12):
+		failure = "the plate has no label of its text and size"
+	elif triangles > 150:
+		failure = "the plate has %d triangles, budget 150" % triangles
+	plate.free()
+	return failure
+
+
+## Two frames: the first lets the deferred refresh of the table HUD run, the second shows its result.
+func _settle() -> void:
+	await process_frame
+	await process_frame

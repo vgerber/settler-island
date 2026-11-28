@@ -1,0 +1,147 @@
+class_name TableHud
+extends Node3D
+## The 3D counterpart of `Hud`, built of meshes standing on the table: the prompt sign says what to do and the bell
+## ends the turn. It follows the `EventPlayer` and reads only it, never `Net`; `HudLegal` and `HudText` decide what
+## is enabled and said, as in the 2D HUD. The 2D HUD still arms build kinds, so it tells the armed kind here.
+
+const SIGN_LONG_TEXT := 26
+const SIGN_LONGER_TEXT := 44
+const SIGN_TEXT_HEIGHTS: Array[float] = [0.2, 0.15, 0.115]
+## The bell's caption lies on its base, tilted toward the camera like the gallery's.
+const CAPTION_HEIGHT := 0.13
+const CAPTION_Z := 0.5
+## The fixtures are drawn larger than the art's units so their text reads from the default camera (layout map of
+## doc/design/hud-drafts/crafted-table.md: the sign is about 470 px wide at 1600x900).
+const SIGN_SCALE := 1.8
+const BELL_SCALE := 2.0
+const BELL_PICK_RADIUS := 0.45
+const BELL_PICK_HEIGHT := 0.2
+
+var sign_node := Node3D.new()
+var bell := TableControl.new()
+
+var _controls: TableControls
+var _player: EventPlayer = null
+var _legal: HudLegal = null
+var _names := SeatNames.new()
+var _armed: Script = null
+var _tab := MeshInstance3D.new()
+var _caption: Label3D = null
+var _sign_label: Label3D = null
+var _refresh_queued := false
+
+
+func _init(controls: TableControls) -> void:
+	_controls = controls
+	name = "TableHud"
+	_build_sign()
+	_build_bell()
+
+
+## Stands the fixtures on the sea at the anchors; called again whenever the layout changes.
+func place(anchors: TableAnchors) -> void:
+	sign_node.position = anchors.sign_point()
+	bell.position = anchors.bell_point()
+
+
+## Follows `event_player`; `seat_names` are the names the prompt uses.
+func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
+	_player = event_player
+	_names = seat_names
+	_legal = HudLegal.new(_player)
+	_player.committed.connect(_queue_refresh)
+	_queue_refresh()
+
+
+func show_names(seat_names: SeatNames) -> void:
+	_names = seat_names
+	_queue_refresh()
+
+
+## The build kind the 2D HUD armed (an action variant), null when none.
+func set_armed(script: Script) -> void:
+	_armed = script
+	_queue_refresh()
+
+
+func prompt_text() -> String:
+	return _sign_label.text
+
+
+func _build_sign() -> void:
+	sign_node.name = "PromptSign"
+	sign_node.scale = Vector3.ONE * SIGN_SCALE
+	var board := MeshInstance3D.new()
+	board.mesh = OwnSideArt.prompt_sign()
+	board.material_override = ClayMaterials.terrain()
+	sign_node.add_child(board)
+	_tab.mesh = OwnSideArt.prompt_sign_tab()
+	sign_node.add_child(_tab)
+	var shadow := BlobShadow.create(1.0, 0.4)
+	shadow.scale = Vector3(2.9, 1.0, 1.2)
+	sign_node.add_child(shadow)
+	_sign_label = TableText.label("", SIGN_TEXT_HEIGHTS[0], OwnSideArt.sign_text())
+	_sign_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sign_node.add_child(_sign_label)
+	add_child(sign_node)
+
+
+func _build_bell() -> void:
+	bell.name = "Bell"
+	bell.label = "End turn"
+	bell.scale = Vector3.ONE * BELL_SCALE
+	bell.pick_radius = BELL_PICK_RADIUS * BELL_SCALE
+	bell.pick_offset = Vector3(0.0, BELL_PICK_HEIGHT, 0.0)
+	var base := MeshInstance3D.new()
+	base.mesh = OwnSideArt.bell()
+	base.material_override = ClayMaterials.terrain()
+	bell.visual.add_child(base)
+	var tilt := Basis(Vector3.RIGHT, SeatStationArt.PLATE_TILT)
+	var caption := Transform3D(tilt * Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.0, CAPTION_Z) + tilt * Vector3(0.0, 0.01, 0.0))
+	_caption = TableText.label("End turn", CAPTION_HEIGHT, caption)
+	bell.visual.add_child(_caption)
+	var shadow := BlobShadow.create(1.0, 0.4)
+	shadow.scale = Vector3(0.96, 1.0, 0.96)
+	bell.add_child(shadow)
+	var cover := MeshInstance3D.new()
+	cover.mesh = OwnSideArt.bell_cover()
+	cover.material_override = ClayMaterials.terrain()
+	cover.position.y = OwnSideArt.BELL_BASE_HEIGHT
+	bell.set_lid(cover)
+	bell.set_rim_radius(0.42)
+	bell.activated.connect(_end_turn)
+	_controls.add(bell)
+	add_child(bell)
+
+
+func _queue_refresh() -> void:
+	if _player == null or _refresh_queued:
+		return
+	_refresh_queued = true
+	_refresh.call_deferred()
+
+
+func _refresh() -> void:
+	_refresh_queued = false
+	_show_prompt(HudText.prompt_line(_player, _names, _armed))
+	_tab.material_override = ClayMaterials.piece(_player.shown_view.current)
+	bell.enabled = _legal.has(SiActionEndTurn)
+	_caption.visible = bell.enabled
+
+
+## Long prompts get a smaller letter height and wrap onto two lines inside the text field.
+func _show_prompt(text: String) -> void:
+	var size_step := 0
+	if text.length() > SIGN_LONGER_TEXT:
+		size_step = 2
+	elif text.length() > SIGN_LONG_TEXT:
+		size_step = 1
+	_sign_label.pixel_size = SIGN_TEXT_HEIGHTS[size_step] / TableText.FONT_SIZE
+	_sign_label.width = OwnSideArt.SIGN_TEXT_WIDTH / _sign_label.pixel_size
+	_sign_label.text = text
+
+
+func _end_turn() -> void:
+	var matching := _player.legal_of(SiActionEndTurn)
+	if not matching.is_empty():
+		_player.act(matching[0])

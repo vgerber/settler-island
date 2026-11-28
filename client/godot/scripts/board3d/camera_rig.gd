@@ -32,6 +32,9 @@ var zoom := 1.0
 var pan := Vector2.ZERO
 ## Control-local pixels of the board, the rect the island has to fit.
 var viewport_size := Vector2(1260.0, 676.0)
+## The part of the viewport the island is fitted and centred into; the table mode keeps the island clear of the 2D
+## panels that still cover the window's edges. An empty rect means the whole viewport.
+var fit_rect := Rect2()
 
 ## The island centre; the pivot `_center` is moved from it until the projected island is centred in the slot.
 var _island_center := Vector3.ZERO
@@ -72,6 +75,17 @@ func set_viewport_size(new_size: Vector2) -> void:
 		return
 	viewport_size = new_size
 	_refit()
+
+
+## Fits the island into `rect` (control-local pixels) instead of the whole viewport.
+func set_fit_rect(rect: Rect2) -> void:
+	fit_rect = rect
+	_refit()
+
+
+## The table point under `pixel` seen from the default camera (yaw 0, default pitch, no pan or zoom), on y = 0.
+func default_ground_point(pixel: Vector2) -> Vector3:
+	return _ground_point(_camera_transform(_fit_distance, 0.0, DEFAULT_PITCH, Vector2.ZERO), pixel)
 
 
 ## Control-local pixel of a world point; infinite when it is behind the camera.
@@ -193,7 +207,7 @@ func _centering_shift() -> Vector3:
 	var box := Rect2(project(_cloud[0]), Vector2.ZERO)
 	for point in _cloud:
 		box = box.expand(project(point))
-	var wanted := _ground_point(view, viewport_size / 2.0)
+	var wanted := _ground_point(view, fit_area().get_center())
 	var actual := _ground_point(view, box.get_center())
 	_current = saved
 	return actual - wanted
@@ -207,8 +221,9 @@ func _ground_point(view: Transform3D, pixel: Vector2) -> Vector3:
 
 
 func _fits(view: Transform3D) -> bool:
-	var margin := maxf(MARGIN, minf(viewport_size.x, viewport_size.y) * (1.0 - FILL) / 2.0)
-	var inner := Rect2(Vector2.ONE * margin, viewport_size - Vector2.ONE * margin * 2.0)
+	var area := fit_area()
+	var margin := maxf(MARGIN, minf(area.size.x, area.size.y) * (1.0 - FILL) / 2.0)
+	var inner := area.grow(-margin)
 	var saved := _current
 	_current = view
 	var inside := _cloud.size() > 0
@@ -216,6 +231,11 @@ func _fits(view: Transform3D) -> bool:
 		inside = inside and inner.has_point(project(point))
 	_current = saved
 	return inside
+
+
+## The rect the island is fitted into: `fit_rect`, or the whole viewport.
+func fit_area() -> Rect2:
+	return fit_rect if fit_rect.has_area() else Rect2(Vector2.ZERO, viewport_size)
 
 
 func _camera_transform(distance: float, yaw_degrees: float, pitch_degrees: float, offset: Vector2) -> Transform3D:

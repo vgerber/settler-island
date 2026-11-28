@@ -38,6 +38,8 @@ const INK := Color("#2E241C")
 const INK_MUTED := Color("#6B5A45")
 const CREAM := Color("#F3EADB")
 const CREAM_MUTED := Color("#BFAE95")
+## The hover rim and "you can act" glow of the 3D table fixtures, nothing else.
+const LANTERN := Color("#FFF1C9")
 const BORDER := Color("#8A6A44")
 const ACCENT := Color("#1E6B63")
 const DANGER := Color("#A3332A")
