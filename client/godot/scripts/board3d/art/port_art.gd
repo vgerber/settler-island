@@ -49,7 +49,7 @@ static func flag_builder(ratio: int, resource: String) -> ClayBuilder:
 	var surface := plate_centre + plate_basis * Vector3(0.0, 0.016 + 0.003, 0.0)
 	var face := Transform3D(plate_basis, surface)
 	if resource.is_empty():
-		StrokeFont.add_text(result, "%d:1" % ratio, face, 0.1, 0.02, ink)
+		StrokeFont.add_text(result, "%d:1" % ratio, face, 0.08, 0.016, ink)
 		return result
 	_add_resource_mark(result, face, ratio, resource, ink)
 	return result
@@ -57,10 +57,10 @@ static func flag_builder(ratio: int, resource: String) -> ClayBuilder:
 
 ## A 2:1 flag: a card-stock roundel with the flat resource icon on the left, the ratio on the right.
 static func _add_resource_mark(result: ClayBuilder, face: Transform3D, ratio: int, resource: String, ink: Color) -> void:
-	var centre := Vector2(-0.065, 0.0)
+	var centre := Vector2(-0.052, 0.0)
 	var rim: Array[Vector3] = []
 	for side in ROUNDEL_SIDES:
-		var around := Vector2.from_angle(TAU * side / ROUNDEL_SIDES) * 0.094 + centre
+		var around := Vector2.from_angle(TAU * side / ROUNDEL_SIDES) * 0.07 + centre
 		rim.append(face * Vector3(around.x, ROUNDEL_LIFT, around.y))
 	var points := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -68,5 +68,5 @@ static func _add_resource_mark(result: ClayBuilder, face: Transform3D, ratio: in
 		points.append_array([face * Vector3(centre.x, ROUNDEL_LIFT, centre.y), rim[side], rim[(side + 1) % ROUNDEL_SIDES]])
 		colors.append(ClayPalette.mute(Palette.CREAM_MUTED.lerp(Palette.CARD_STOCK, 0.3)))
 	result.add_facets(points, colors)
-	FlatIconArt.add(result, resource, face, centre, 0.14, ROUNDEL_LIFT)
-	StrokeFont.add_text(result, "%d:1" % ratio, face.translated_local(Vector3(0.085, 0.0, 0.0)), 0.07, 0.016, ink)
+	FlatIconArt.add(result, resource, face, centre, 0.105, ROUNDEL_LIFT)
+	StrokeFont.add_text(result, "%d:1" % ratio, face.translated_local(Vector3(0.07, 0.0, 0.0)), 0.055, 0.013, ink)
