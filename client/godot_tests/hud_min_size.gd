@@ -40,6 +40,7 @@ func _check(window: Vector2i, state: String) -> void:
 		_check_trade_card_off_board(hud, window)
 	if state == "setup":
 		_check_banner_covers_prompt(hud, window)
+		_check_toast_burst(hud)
 	game_state.release()
 	hud.free()
 	client.free()
@@ -54,6 +55,15 @@ func _check_trade_card_off_board(hud: Hud, window: Vector2i) -> void:
 		return
 	if card.get_global_rect().intersects(hud.board_slot.get_global_rect()):
 		_failures.append("the trade card %s covers the board %s at %s" % [card.get_global_rect(), hud.board_slot.get_global_rect(), window])
+
+
+## Pushing past the limit in one frame (a removed toast stays a child until the frame ends) must neither hang
+## nor leave more than three shown.
+func _check_toast_burst(hud: Hud) -> void:
+	for index in 6:
+		hud.toasts.push("Toast %d" % index, &"alert")
+	if hud.toasts.visible_count() != HudToasts.MAX_VISIBLE:
+		_failures.append("%d toasts shown after a burst of 6, limit %d" % [hud.toasts.visible_count(), HudToasts.MAX_VISIBLE])
 
 
 ## The turn banner slides over the top bar's centre, where the prompt stands; the prompt hides while it shows.

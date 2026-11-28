@@ -25,8 +25,11 @@ func push(text: String, kind: StringName = &"info") -> void:
 	var toast := _build(text, kind)
 	add_child(toast)
 	move_child(toast, 0)
+	# Dropped at once: a toast that only fades stays a child, and the limit must hold within this call.
 	while get_child_count() > MAX_VISIBLE:
-		_remove(get_child(get_child_count() - 1))
+		var oldest := get_child(get_child_count() - 1)
+		remove_child(oldest)
+		oldest.queue_free()
 	var seconds := ERROR_SECONDS if kind == &"error" else SECONDS
 	if animated:
 		toast.modulate.a = 0.0
@@ -60,12 +63,14 @@ func _build(text: String, kind: StringName) -> PanelContainer:
 	return toast
 
 
-func _remove(toast: Control) -> void:
-	if not is_instance_valid(toast) or toast.is_queued_for_deletion():
+## Untyped: the timer of a toast that was dropped for the limit fires with an instance that is already freed.
+func _remove(toast: Variant) -> void:
+	if not is_instance_valid(toast) or (toast as Control).is_queued_for_deletion():
 		return
+	var shown := toast as Control
 	if not animated:
-		toast.queue_free()
+		shown.queue_free()
 		return
-	var fade := toast.create_tween()
-	fade.tween_property(toast, "modulate:a", 0.0, FADE_SECONDS)
-	fade.tween_callback(toast.queue_free)
+	var fade := shown.create_tween()
+	fade.tween_property(shown, "modulate:a", 0.0, FADE_SECONDS)
+	fade.tween_callback(shown.queue_free)
