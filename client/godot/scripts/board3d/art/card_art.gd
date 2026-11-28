@@ -19,6 +19,8 @@ const DIAMOND_DEPTH := 0.002
 const PLATE_TOP := 0.004
 const PLATE_INSET := 0.016
 const FIELD_LIFT := 0.001
+## Height of one card in a stack: the printed top (field plus icon) and a gap clear of sway, so neighbours never touch.
+const STACK_STEP := THICKNESS + FIELD_LIFT * 2.5 + 0.003
 ## The side bands of a face.
 const BAND_WIDTH := 0.04
 

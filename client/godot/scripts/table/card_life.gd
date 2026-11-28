@@ -28,7 +28,6 @@ const GLOW_SWING := 0.14
 const GLOW_MARGIN := 0.09
 const REST := &"life_rest"
 const APPLIED := &"life_applied"
-const PHASE := &"life_phase"
 const ENTER := &"life_enter"
 
 ## The animation clock rate: the speed factor, 0 for no motion at all.
@@ -42,12 +41,12 @@ var _glows: Array[Dictionary] = []
 ## Lets the cards that are children of `holder` sway by up to `tilt` radians; with a `control` they also rise and
 ## fan while it is hovered and enabled.
 func watch(holder: Node3D, tilt: float, control: TableControl = null) -> void:
-	_groups.append({"holder": holder, "tilt": tilt, "control": control, "lively": 1.0, "amount": 0.0, "hover": 0.0, "kick": 0.0, "speed": 0.0, "chip": false})
+	_groups.append({"holder": holder, "tilt": tilt, "control": control, "lively": 1.0, "amount": 0.0, "hover": 0.0, "kick": 0.0, "speed": 0.0, "chip": false, "phase": randf() * TAU})
 
 
 ## A count chip: its children pop in size when it is kicked.
 func watch_chip(holder: Node3D) -> void:
-	_groups.append({"holder": holder, "tilt": 0.0, "control": null, "lively": 1.0, "amount": 0.0, "hover": 0.0, "kick": 0.0, "speed": 0.0, "chip": true})
+	_groups.append({"holder": holder, "tilt": 0.0, "control": null, "lively": 1.0, "amount": 0.0, "hover": 0.0, "kick": 0.0, "speed": 0.0, "chip": true, "phase": randf() * TAU})
 
 
 ## Scales the sway of `holder`'s cards: above 1 for the seat on the move.
@@ -71,7 +70,6 @@ func enter(node: Node3D, offset: Vector3) -> void:
 	if rate <= 0.0 or offset == Vector3.ZERO:
 		return
 	node.set_meta(REST, node.transform)
-	node.set_meta(PHASE, node.get_meta(PHASE, randf() * TAU))
 	node.set_meta(ENTER, offset)
 	node.position += offset
 	node.set_meta(APPLIED, node.transform)
@@ -154,9 +152,8 @@ static func _ease(value: float, target: float, scaled: float) -> float:
 
 func _pose(group: Dictionary, card: Node3D, depth: int, count: int, scaled: float) -> void:
 	var rest := rest_of(card)
-	if not card.has_meta(PHASE):
-		card.set_meta(PHASE, randf() * TAU)
-	var phase: float = card.get_meta(PHASE)
+	# One phase per stack: cards that sway out of step would pass through each other and z-fight.
+	var phase: float = group["phase"]
 	var enter: Vector3 = card.get_meta(ENTER, Vector3.ZERO)
 	enter = enter * exp(-ENTER_RATE * scaled) if rate > 0.0 else Vector3.ZERO
 	if enter.length() < 0.0005:
@@ -170,8 +167,7 @@ func _pose(group: Dictionary, card: Node3D, depth: int, count: int, scaled: floa
 	if group["chip"]:
 		scale += POP_SCALE * kick
 	else:
-		var top := 1.0 if depth == 0 else 0.0
-		euler.x += kick * KICK_PITCH * top
+		euler.x += kick * KICK_PITCH
 		shift.y -= kick * KICK_DIP * (1.0 - float(depth) / maxf(1.0, count))
 		var hover: float = group["hover"]
 		var near := clampf(1.0 - float(depth) / HOVER_CARDS, 0.0, 1.0)

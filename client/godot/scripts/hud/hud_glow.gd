@@ -8,10 +8,16 @@ const BREATH_SECONDS := 1.2
 const BOT_BREATH_SECONDS := 0.6
 const DIMMED := Color(0.85, 0.85, 0.85)
 const GLOW_META := &"glow_tween"
+const STATE_META := &"glow_state"
 
 
 ## Marks `panel` as the active seat or not. `breathing` false (animations off) keeps it still.
 static func apply(panel: PanelContainer, seat: int, active: bool, bot: bool, breathing: bool) -> void:
+	# A refresh that changes nothing must not restart the breathing: its alpha would jump back to full (a blink).
+	var state := [seat, active, bot, breathing]
+	if panel.get_meta(STATE_META, []) == state:
+		return
+	panel.set_meta(STATE_META, state)
 	_stop(panel)
 	panel.remove_theme_stylebox_override("panel")
 	if not active:

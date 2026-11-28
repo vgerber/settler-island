@@ -57,7 +57,9 @@ func _init(card_seat: int) -> void:
 
 
 func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatNames, status: String) -> void:
-	theme_type_variation = &"PlayerPanelCompactCurrent" if not status.is_empty() else &"PlayerPanelCompact"
+	var variation: StringName = &"PlayerPanelCompactCurrent" if not status.is_empty() else &"PlayerPanelCompact"
+	if theme_type_variation != variation:
+		theme_type_variation = variation
 	var bot := " (bot)" if names.is_bot(seat) else ""
 	_name_label.text = names.name_of(seat) + bot
 	_points_label.text = str(player.points)

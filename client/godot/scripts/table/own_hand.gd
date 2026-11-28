@@ -146,7 +146,7 @@ func discard_control(confirm: bool) -> TableControl:
 
 static func _layer_pose(layer: int) -> Transform3D:
 	var shown := mini(layer, MAX_LAYERS - 1)
-	return Transform3D(Basis.IDENTITY, Vector3(LAYER_SHIFT * shown, CardArt.THICKNESS * shown, -LAYER_PITCH * shown))
+	return Transform3D(Basis.IDENTITY, Vector3(LAYER_SHIFT * shown, CardArt.STACK_STEP * shown, -LAYER_PITCH * shown))
 
 
 ## The resource stack control: its origin is the slot, so its lift follows the slope.

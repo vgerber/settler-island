@@ -423,7 +423,7 @@ func _show_stack(slot: Slot, count: int) -> void:
 		var card := MeshInstance3D.new()
 		card.mesh = mesh
 		card.material_override = _ghost if count == 0 else ClayMaterials.stock()
-		card.position = Vector3(0.012 * layer, layer * CardArt.THICKNESS, 0.0)
+		card.position = Vector3(0.012 * layer, layer * CardArt.STACK_STEP, 0.0)
 		slot.cards.add_child(card)
 	if before < 0 or count == before:
 		return

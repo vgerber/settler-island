@@ -30,7 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _fit_failure]:
+	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _fit_failure, _refresh_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -186,6 +186,29 @@ func _message(own: int) -> Dictionary:
 	message["view"]["current"] = own
 	message["legal_actions"] = []
 	return message
+
+
+## A refresh that changes nothing keeps the breathing glow of the seat on the move running (a restart jumps its
+## alpha back to full, a visible blink) and rebuilds no icon.
+func _refresh_failure() -> String:
+	var column := await _column(_message(1))
+	_player.speed_factor = 1.0
+	column.refresh()
+	var active: PlayerStatusCard = null
+	for card: PlayerStatusCard in column.get_children():
+		if card.has_meta(HudGlow.GLOW_META):
+			active = card
+	if active == null:
+		return "no status card breathes for the seat on the move"
+	var tween: Variant = active.get_meta(HudGlow.GLOW_META)
+	var nodes := active.find_children("*", "", true, false).size()
+	column.refresh()
+	column.refresh()
+	if active.get_meta(HudGlow.GLOW_META) != tween:
+		return "a refresh with the same values restarted the breathing glow of the active card"
+	if active.find_children("*", "", true, false).size() != nodes:
+		return "a refresh with the same values rebuilt nodes of a status card"
+	return ""
 
 
 func _column(message: Dictionary) -> PlayerStatusCards:

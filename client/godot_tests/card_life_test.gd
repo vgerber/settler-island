@@ -132,4 +132,29 @@ func _failure() -> String:
 	for card in stack.visual.get_children():
 		if CardLife.rest_of(card as Node3D).origin.distance_to(rests[card.get_index()].origin) > 0.0:
 			return "motion changed the resting pose of a card"
+	return await _gap_failure(hud, stack)
+
+
+## Under the liveliest sway, a hover and a wobble no card dips into the printed top of the card below it.
+func _gap_failure(hud: TableHud, stack: TableControl) -> String:
+	var cards := stack.visual.get_children()
+	var printed_top := CardArt.THICKNESS + CardArt.FIELD_LIFT * 2.5
+	if CardArt.STACK_STEP - printed_top < 0.002:
+		return "stacked cards rest only %.4f apart above the printed top" % (CardArt.STACK_STEP - printed_top)
+	hud.hand.set_active(true)
+	hud.life.kick(stack.visual, 1.8)
+	stack.set_hovered(true)
+	var least := INF
+	for step in 400:
+		hud.life.advance(0.03)
+		if step == 200:
+			stack.set_hovered(false)
+		for index in range(1, cards.size()):
+			for corner in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(-1, 0, 1), Vector3(1, 0, 1)]:
+				var local := Vector3(corner.x * CardArt.HALF.x, 0.0, corner.z * CardArt.HALF.y)
+				var below: float = ((cards[index - 1] as Node3D).transform * local).y
+				var above: float = ((cards[index] as Node3D).transform * local).y
+				least = minf(least, above - below)
+	if least < printed_top + 0.0005:
+		return "a card comes within %.4f of the printed top of the card below it" % (least - printed_top)
 	return ""

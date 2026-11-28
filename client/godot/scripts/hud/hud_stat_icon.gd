@@ -10,6 +10,8 @@ var kind := ""
 var award := false
 var held := true:
 	set(value):
+		if held == value:
+			return
 		held = value
 		_face.queue_redraw()
 var _tint := Color.WHITE
@@ -39,7 +41,9 @@ func show_count(value: int, tooltip: String) -> void:
 
 
 func warn(on: bool) -> void:
-	_count.theme_type_variation = &"DangerLabel" if on else &"SmallLabel"
+	var variation: StringName = &"DangerLabel" if on else &"SmallLabel"
+	if _count.theme_type_variation != variation:
+		_count.theme_type_variation = variation
 
 
 func set_tint(color: Color) -> void:
