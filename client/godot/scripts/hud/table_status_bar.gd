@@ -78,6 +78,9 @@ func set_armed(script: Script) -> void:
 
 ## A message for the player that is not an event (a refused action, news from a while away).
 func notify(text: String, kind: StringName = &"info") -> void:
+	# Events have their own contact sounds; a plain note gets a soft tick (refusals sound `sfx_error` elsewhere).
+	if kind == &"info" and _player != null:
+		_player.play_sound(&"sfx_status_tick")
 	_push(text, kind)
 
 
