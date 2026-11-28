@@ -30,6 +30,9 @@ var speed_factor := 1.0
 var skip_when_unfocused := true
 ## Receives `play(hook)`; the game screen sets the `Sfx` autoload, tests leave it empty.
 var sfx: Node = null
+## The trade open at the start of the event being played (null when none), kept from the events so a cue can tell
+## whose offer an answer belongs to; `TradeOffered` itself is not in the view until its beat commits.
+var open_offer: SiTradeOffer = null
 
 ## Each entry: `finish` (Callable) and `claimed` (event names whose sound the consumer plays itself).
 var _consumers: Array[Dictionary] = []
@@ -137,6 +140,7 @@ func _resync() -> void:
 	var previous := shown_view
 	shown_view = _state.view
 	shown_legal_actions = _state.legal_actions
+	open_offer = _copy_offer(shown_view)
 	committed.emit()
 	if previous != null:
 		_cue_turn(previous, shown_view)
@@ -188,8 +192,28 @@ func _start_event(event: SiEvent) -> void:
 	if EventCues.must_show(event, seat) and _instant():
 		_remember_away(event)
 	if not _sound_claimed(event):
-		play_sound(EventCues.hook(event, seat))
+		play_sound(EventCues.hook(event, seat, open_offer))
 	_announce(event)
+	_track_offer(event)
+
+
+func _copy_offer(view: SiPlayerView) -> SiTradeOffer:
+	if view.phase is SiPhaseTradeOffered:
+		return SiTradeOffer.from_dict((view.phase as SiPhaseTradeOffered).offer.to_dict())
+	return null
+
+
+func _track_offer(event: SiEvent) -> void:
+	if event is SiEventTradeOffered:
+		var offered := event as SiEventTradeOffered
+		open_offer = SiTradeOffer.new()
+		open_offer.offerer = offered.seat
+		open_offer.addressed = offered.to
+	elif event is SiEventTradeAnswered and open_offer != null:
+		var answered := event as SiEventTradeAnswered
+		open_offer.answers.append([answered.seat, answered.accepted])
+	elif event is SiEventTradeCompleted or event is SiEventTradeCancelled:
+		open_offer = null
 
 
 func _sound_claimed(event: SiEvent) -> bool:

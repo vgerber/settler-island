@@ -127,7 +127,7 @@ flip over the first 40%, landing flat; stagger 50 ms, at most 12 per seat (then 
 | `ResourceStolen` | one card stand to stand (back unless involved), victim shake | 500 | `sfx_steal` / `sfx_stolen_from_me` |
 | `BankTraded` | give to bank, receive from bank | 600 | `sfx_trade_bank` |
 | `TradeOffered` | HUD bubble, stand glow | 300 | `sfx_trade_offer` |
-| `TradeAnswered` | badge check/cross, stand glow colour | 200 | `sfx_trade_accept` / `sfx_trade_reject` |
+| `TradeAnswered` | badge check/cross, stand glow colour | 200 | `sfx_trade_reject` (offerer, first refusal) |
 | `TradeCompleted` | both sets cross over the table | 600 | `sfx_trade_done` |
 | `TradeCancelled` | badge clears | 200 | `sfx_trade_cancel` |
 | `DevelopmentCardBought` | deck to the dev stack; the buyer sees it turn face up above the table (0.5 s) before it lands in the fresh row | 1500 | `sfx_dev_buy` |

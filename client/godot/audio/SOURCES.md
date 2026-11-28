@@ -10,6 +10,12 @@ Edits of the second set (2026-11-28): mono, 44.1 kHz, leading silence trimmed (-
 short fade out, peak -3 dB; `ffmpeg` with `libvorbis -q:a 4`.
 The OpenGameArt "2 dice roll (29 throws)" pack is a .7z archive and was skipped.
 
+Trade remaster (2026-11-28, user: the trade sounds were annoying): the seven trade files were measured (peaks -3 dB,
+hiss centroids of 7 to 11 kHz, 0.3 to 0.5 s tonal tails) and cut again from the files above with `ffmpeg`: high-pass
+150 Hz (sent 200 Hz), low-pass 2.2 to 4 kHz, 4 ms fade in, fade out, peak -12 dB (done, bank) to -16 dB (sent),
+length offer 250 ms, sent 180 ms, reject 90 ms, cancel 150 ms, bank 170 ms, done 380 ms. `sfx_trade_accept` is gone:
+an accepted offer is heard as `sfx_trade_done`. Playback policy: `doc/design/sfx-inventory.md`, section Trades.
+
 Packs (author, URL):
 - Casino Audio 1.1 (Kenney): https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips, `kenney_casino-audio.zip`, `Audio/`
 - RPG Audio (Kenney): https://opengameart.org/content/50-rpg-sound-effects, `RPGsounds_Kenney.zip`, `OGG/`
@@ -41,12 +47,11 @@ Packs (author, URL):
 | sfx_discard | Boardgame cardSlide3.ogg | |
 | sfx_steal | Boardgame cardSlide2.ogg | up 1.15 |
 | sfx_stolen_from_me | Boardgame cardPlace3.ogg | down 0.8 |
-| sfx_trade_bank | Boardgame chipsCollide1.ogg | |
-| sfx_trade_offer | Interface question_001.ogg | |
-| sfx_trade_accept | Interface confirmation_001.ogg | |
-| sfx_trade_reject | Interface back_002.ogg | |
-| sfx_trade_done | Boardgame chipsCollide2.ogg + RPG inventory/coin3.wav | joined |
-| sfx_trade_cancel | Interface close_001.ogg | |
+| sfx_trade_bank | Boardgame chipsCollide1.ogg | trade remaster |
+| sfx_trade_offer | Interface question_001.ogg | trade remaster |
+| sfx_trade_reject | Interface back_002.ogg | trade remaster |
+| sfx_trade_done | Boardgame chipsCollide2.ogg + RPG inventory/coin3.wav | joined, trade remaster |
+| sfx_trade_cancel | Interface close_001.ogg | trade remaster |
 | sfx_dev_buy | Boardgame cardPlace2.ogg | |
 | sfx_dev_play_knight | RPG battle/swing2.wav | |
 | sfx_dev_play_road_building | RPG inventory/wood-small.wav twice | up 1.2 |
@@ -81,7 +86,7 @@ Packs (author, URL):
 | sfx_build_city_3 | Wood wood_slam_04.ogg | first 0.45 s |
 | sfx_robber_lift | RPG creak1.ogg | first 0.6 s |
 | sfx_robber_move_2 | Wood wood_slam_02.ogg | down 1.33 (0.75 speed), first 0.6 s |
-| sfx_trade_sent | Swishes swish-7.wav | first 0.2 s |
+| sfx_trade_sent | Swishes swish-7.wav | first 0.2 s, trade remaster |
 | sfx_award_gain | Level Upper01.aif | first 1.2 s |
 | sfx_award_loss | Level Downer01.aif | up 1.15, first 0.9 s |
 | sfx_lose_sting | Level Downer01.aif | down 0.8, first 1.4 s |

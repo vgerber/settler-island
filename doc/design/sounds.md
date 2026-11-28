@@ -49,7 +49,7 @@ sites, and royalty-free commercial packs (licences forbid redistributing the raw
 | `sfx_place_road` | Impact Sounds light wood tap |
 | `sfx_card_gain`, `sfx_pay`, `sfx_discard`, `sfx_steal`, `sfx_stolen_from_me`, `sfx_dev_buy`, `sfx_dev_gain`, `sfx_monopoly` | Casino Audio card slides, places and shuffles (vary pitch per hook) |
 | `sfx_trade_bank`, `sfx_trade_done` | Casino Audio chips |
-| `sfx_trade_offer`, `sfx_trade_accept`, `sfx_trade_reject`, `sfx_trade_cancel` | Interface Sounds confirmation / back / close |
+| `sfx_trade_offer`, `sfx_trade_reject`, `sfx_trade_cancel` | Interface Sounds confirmation / back / close |
 | `sfx_dev_play_*` | Casino Audio card flip, plus Impact for the knight |
 | `sfx_award_road`, `sfx_award_army`, `sfx_victory`, `sfx_game_over` | RPG Audio coins/metal, Interface confirmation |
 | `sfx_turn_start`, `sfx_attention`, `sfx_error`, `sfx_ui_click`, `sfx_ui_hover` | Interface Sounds |

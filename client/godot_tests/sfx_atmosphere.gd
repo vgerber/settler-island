@@ -15,6 +15,7 @@ func _initialize() -> void:
 func _run() -> void:
 	var failures := _check_files()
 	failures.append_array(_check_dedupe())
+	failures.append_array(_check_trade_cues())
 	failures.append_array(_check_moods())
 	# Playbacks still running at quit are reported as leaked resources; both sounds are far shorter.
 	await create_timer(0.5).timeout
@@ -106,6 +107,20 @@ func _check_dedupe() -> PackedStringArray:
 		failures.append("card landing after its rate limit was dropped")
 	if sfx.variant_paths(&"sfx_card_land").size() < 3:
 		failures.append("card landing has fewer than 3 variants")
+	return failures
+
+
+## Bots trade all game: every trade cue is rate limited to one per 1.5 s and short (ticks 250 ms, the completion 500 ms).
+func _check_trade_cues() -> PackedStringArray:
+	var failures: PackedStringArray = []
+	var sfx := root.get_node("Sfx")
+	for hook: StringName in [&"sfx_trade_offer", &"sfx_trade_sent", &"sfx_trade_reject", &"sfx_trade_cancel", &"sfx_trade_done", &"sfx_trade_bank"]:
+		if sfx.CUES.get(hook, {}).get("window", 0) < 1500:
+			failures.append("%s is limited to less than one play per 1.5 s" % hook)
+		var longest := 0.5 if hook == &"sfx_trade_done" else 0.25
+		for path in sfx.variant_paths(hook):
+			if (load(path) as AudioStream).get_length() > longest:
+				failures.append("%s is longer than %d ms" % [path, int(longest * 1000)])
 	return failures
 
 

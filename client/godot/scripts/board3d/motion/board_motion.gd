@@ -80,7 +80,7 @@ func commit(geometry: BoardGeometry) -> void:
 ## With animations off nothing lands, so a claimed event gets its plain cue at once (the dice play their own).
 func _cue_without_motion(event: SiEvent) -> void:
 	if CLAIMED_SOUNDS.has(EventCues.variant(event)) and not event is SiEventDiceRolled:
-		_player.play_sound(EventCues.hook(event, _player.seat))
+		_player.play_sound(EventCues.hook(event, _player.seat, _player.open_offer))
 
 
 func _on_event(event: SiEvent) -> void:

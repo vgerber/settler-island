@@ -54,6 +54,7 @@ func _run() -> void:
 	_player.sfx = _sfx
 	_check_off()
 	_check_sound_claim()
+	_check_trade_cues()
 	_player.register_consumer(func() -> void: _finished += 1)
 	await _check_timed()
 	_expect(_finished == 0, "consumers: finish_all stays unused while beats play out")
@@ -91,6 +92,69 @@ func _check_sound_claim() -> void:
 	_player.unregister_consumer(claim)
 	_push(1)
 	_expect(_sfx.played.size() == 1, "sound: released claim plays the hook again")
+
+
+## Bots trade all game, so a trade is heard only by the seats it concerns: addressees hear the offer, the offerer its
+## send and its first refusal, both partners the completion; own answers, acceptances and others' trades are silent.
+func _check_trade_cues() -> void:
+	_player.speed_factor = 0.0
+	var me := _player.seat
+	var first := (me + 1) % 3
+	var second := (me + 2) % 3
+	_sfx.played.clear()
+	_push_events([_offered(first), _answered(second, false), _cancelled(first)])
+	_expect(_sfx.played == [&"sfx_trade_offer", &"sfx_trade_cancel"], "trade: an addressee hears the offer and its withdrawal, got %s" % [_sfx.played])
+	_sfx.played.clear()
+	_push_events([_offered(first), _answered(me, false), _cancelled(first)])
+	_expect(_sfx.played == [&"sfx_trade_offer"], "trade: a withdrawal of an offer already answered is silent, got %s" % [_sfx.played])
+	_sfx.played.clear()
+	_push_events([_offered(me), _answered(first, false), _answered(second, false), _cancelled(me)])
+	_expect(_sfx.played == [&"sfx_trade_sent", &"sfx_trade_reject"], "trade: the offerer hears one refusal per offer, got %s" % [_sfx.played])
+	_sfx.played.clear()
+	_push_events([_offered(me), _answered(first, true), _completed(me, first)])
+	_expect(_sfx.played == [&"sfx_trade_sent", &"sfx_trade_done"], "trade: an acceptance is heard as the completion, got %s" % [_sfx.played])
+	_sfx.played.clear()
+	_push_events([_offered(first), _answered(second, true), _completed(first, second)])
+	_expect(_sfx.played == [&"sfx_trade_offer"], "trade: a trade of two others is silent after the offer, got %s" % [_sfx.played])
+	_sfx.played.clear()
+	var directed := _offered(first)
+	directed.to = second
+	_push_events([directed, _answered(second, false), _cancelled(first)])
+	_expect(_sfx.played.is_empty(), "trade: an offer to someone else is silent, got %s" % [_sfx.played])
+
+
+func _offered(seat: int) -> SiEventTradeOffered:
+	var event := SiEventTradeOffered.new()
+	event.seat = seat
+	return event
+
+
+func _answered(seat: int, accepted: bool) -> SiEventTradeAnswered:
+	var event := SiEventTradeAnswered.new()
+	event.seat = seat
+	event.accepted = accepted
+	return event
+
+
+func _cancelled(seat: int) -> SiEventTradeCancelled:
+	var event := SiEventTradeCancelled.new()
+	event.seat = seat
+	return event
+
+
+func _completed(seat: int, with: int) -> SiEventTradeCompleted:
+	var event := SiEventTradeCompleted.new()
+	event.seat = seat
+	event.with = with
+	return event
+
+
+func _push_events(events: Array[SiEvent]) -> void:
+	var update := SiServerMessageGameUpdate.new()
+	update.events = events
+	update.view = SiPlayerView.from_dict(_started.view.to_dict())
+	update.legal_actions = _state.legal_actions
+	_client.game_update_received.emit(update)
 
 
 func _check_timed() -> void:

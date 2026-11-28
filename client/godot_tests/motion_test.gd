@@ -39,6 +39,7 @@ func _run() -> void:
 	_check_robber_tile_is_dimmed()
 	await _check_roll_sounds()
 	await _check_contact_sounds()
+	await _check_trade_contact_sounds()
 	_check_seven_hold()
 	await _check_production_sequence()
 	_check_dev_cards_monopoly_and_awards_fly()
@@ -323,6 +324,53 @@ func _check_contact_sounds() -> void:
 	await create_timer(0.9).timeout
 	_expect(sound.played == [&"sfx_award_gain"], "the own seat hears a gained award, got %s" % [sound.played])
 	_board.motion.finish_all()
+	player.sfx = null
+	sound.free()
+
+
+## The 3D layer plays the trade cues only for the seats that trade (bots trade all game and the sound wears).
+func _check_trade_contact_sounds() -> void:
+	var player := _board.player
+	var sound := SoundStub.new()
+	player.sfx = sound
+	var counts: Array[int] = [1, 0, 0, 0, 0]
+	var me := player.seat
+	var other := (me + 1) % player.shown_view.players.size()
+	var third := (me + 2) % player.shown_view.players.size()
+	for pair: Array in [[other, third], [me, other], [other, me]]:
+		var done := SiEventTradeCompleted.new()
+		done.seat = pair[0]
+		done.with = pair[1]
+		done.gave = counts
+		done.received = counts
+		player.event_started.emit(done)
+		await create_timer(1.0).timeout
+		_board.motion.finish_all()
+	_expect(sound.played.count(&"sfx_trade_done") == 2, "a trade plays its done cue only for its two seats, got %s" % [sound.played])
+	sound.played.clear()
+	for seat in [other, me]:
+		var bank := SiEventBankTraded.new()
+		bank.seat = seat
+		bank.gave = counts
+		bank.received = counts
+		player.event_started.emit(bank)
+		await create_timer(1.0).timeout
+		_board.motion.finish_all()
+	_expect(sound.played.count(&"sfx_trade_bank") == 1, "only the own bank trade plays its cue, got %s" % [sound.played])
+	sound.played.clear()
+	var offered := SiEventTradeOffered.new()
+	offered.seat = other
+	player.event_started.emit(offered)
+	offered = SiEventTradeOffered.new()
+	offered.seat = me
+	player.event_started.emit(offered)
+	_expect(sound.played == [&"sfx_trade_offer", &"sfx_trade_sent"], "an offer to the own seat and the own offer sound, got %s" % [sound.played])
+	sound.played.clear()
+	offered = SiEventTradeOffered.new()
+	offered.seat = other
+	offered.to = third
+	player.event_started.emit(offered)
+	_expect(sound.played.is_empty(), "an offer to another seat is silent, got %s" % [sound.played])
 	player.sfx = null
 	sound.free()
 

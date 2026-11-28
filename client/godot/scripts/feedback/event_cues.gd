@@ -29,20 +29,54 @@ static func hold_milliseconds(event: SiEvent) -> int:
 	return HOLD_MILLISECONDS.get(variant(event), 0)
 
 
-## The sound hook of an event, or an empty name when it has none.
-static func hook(event: SiEvent, own_seat: int) -> StringName:
+## The sound hook of an event, or an empty name when it has none. `offer` is the trade open when the event starts
+## (null when none): bots offer and answer all game long, so a trade is heard only by the seats it concerns.
+static func hook(event: SiEvent, own_seat: int, offer: SiTradeOffer = null) -> StringName:
 	if event is SiEventDiceRolled:
 		var dice := event as SiEventDiceRolled
 		return &"sfx_roll_seven" if dice.first + dice.second == 7 else &"sfx_dice_land"
 	if event is SiEventResourceStolen:
 		return _stolen_hook(event as SiEventResourceStolen, own_seat)
+	if event is SiEventTradeOffered:
+		return _offered_hook(event as SiEventTradeOffered, own_seat)
 	if event is SiEventTradeAnswered:
-		return &"sfx_trade_accept" if (event as SiEventTradeAnswered).accepted else &"sfx_trade_reject"
+		return _answered_hook(event as SiEventTradeAnswered, own_seat, offer)
+	if event is SiEventTradeCompleted:
+		var completed := event as SiEventTradeCompleted
+		return &"sfx_trade_done" if own_seat in [completed.seat, completed.with] else &""
+	if event is SiEventTradeCancelled:
+		return _cancelled_hook(own_seat, offer)
+	if event is SiEventBankTraded:
+		return &"sfx_trade_bank" if (event as SiEventBankTraded).seat == own_seat else &""
 	if event is SiEventDevelopmentCardPlayed:
 		return StringName("sfx_dev_play_" + str((event as SiEventDevelopmentCardPlayed).card).to_snake_case())
 	if event is SiEventGameWon:
 		return &"sfx_victory" if (event as SiEventGameWon).seat == own_seat else &"sfx_game_over"
 	return _plain_hook(event)
+
+
+static func _offered_hook(offered: SiEventTradeOffered, own_seat: int) -> StringName:
+	if offered.seat == own_seat:
+		return &"sfx_trade_sent"
+	return &"sfx_trade_offer" if addressed_to(offered, own_seat) else &""
+
+
+## Only the offerer hears a refusal, once per offer; an acceptance is heard as the completion that follows it.
+static func _answered_hook(answered: SiEventTradeAnswered, own_seat: int, offer: SiTradeOffer) -> StringName:
+	if answered.accepted or offer == null or offer.offerer != own_seat or answered.seat == own_seat:
+		return &""
+	var refused_before := offer.answers.any(func(answer: Array) -> bool: return not answer[1])
+	return &"" if refused_before else &"sfx_trade_reject"
+
+
+## An addressee who has not answered hears the offer vanish; the offerer withdrew it and the others never saw it.
+static func _cancelled_hook(own_seat: int, offer: SiTradeOffer) -> StringName:
+	if offer == null or offer.offerer == own_seat:
+		return &""
+	if offer.addressed != null and int(offer.addressed) != own_seat:
+		return &""
+	var answered := offer.answers.any(func(answer: Array) -> bool: return answer[0] == own_seat)
+	return &"" if answered else &"sfx_trade_cancel"
 
 
 static func _stolen_hook(stolen: SiEventResourceStolen, own_seat: int) -> StringName:
@@ -60,10 +94,6 @@ static func _plain_hook(event: SiEvent) -> StringName:
 		&"ResourcesPaid": return &"sfx_pay"
 		&"RobberMoved": return &"sfx_robber_move"
 		&"CardsDiscarded": return &"sfx_discard"
-		&"BankTraded": return &"sfx_trade_bank"
-		&"TradeOffered": return &"sfx_trade_offer"
-		&"TradeCompleted": return &"sfx_trade_done"
-		&"TradeCancelled": return &"sfx_trade_cancel"
 		&"DevelopmentCardBought": return &"sfx_dev_buy"
 		&"MonopolyTaken": return &"sfx_monopoly"
 		&"YearOfPlentyTaken": return &"sfx_dev_gain"

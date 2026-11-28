@@ -121,7 +121,7 @@ viewer may not know the resource.
 | `ResourceStolen` | One card flies victim panel to thief panel. Face shown only when `resource != null` (viewer is thief or victim), otherwise card back. Victim panel shakes 3 px; own loss: `sfx_stolen_from_me`, own gain: `sfx_steal`. | 500 | Q | M if involved |
 | `BankTraded` | `gave` cards fly seat to bank, then `received` cards bank to seat (overlapping by 150 ms); `sfx_trade_bank`. | 600 | Q | |
 | `TradeOffered` | Offer bubble pops out of the offerer's panel (scale 0.6 to 1), shows give/receive glyph rows; addressed seat (or all) panels get an "?" badge; `sfx_trade_offer`; if the local seat is addressed, see "Turn-start cue" (soft variant). | 300 | Q | M if to me |
-| `TradeAnswered` | Answering seat's badge turns into a check or cross with a 150 ms pop; `sfx_trade_accept` / `sfx_trade_reject`. | 200 | Q | |
+| `TradeAnswered` | Answering seat's badge turns into a check or cross with a 150 ms pop; `sfx_trade_reject` only for the offerer's first refusal; an acceptance is the completion. | 200 | Q | |
 | `TradeCompleted` | Both card sets cross in the air between the two seat panels (faces shown, trades are public), bubble closes; `sfx_trade_done`. | 600 | Q | M |
 | `TradeCancelled` | Bubble shrinks and fades; badges clear; `sfx_trade_cancel`. | 200 | Q | |
 | `DevelopmentCardBought` | Card flies from the development deck anchor (Hud bank area) to the seat. Buyer sees the face land in the dev-card row (`card != null`); others see a back. `sfx_dev_buy`. | 450 | Q | |
@@ -208,7 +208,7 @@ No audio files yet. An autoload `Sfx` (`scripts/feedback/sfx.gd`) exposes `play(
 be wired now and filled later. Pool of 6 `AudioStreamPlayer`s on bus `Sfx`; the same hook within 80 ms is dropped.
 Hooks: `sfx_place_settlement`, `sfx_place_road`, `sfx_build_city`, `sfx_dice_shake`, `sfx_dice_land`,
 `sfx_roll_seven`, `sfx_card_gain`, `sfx_pay`, `sfx_discard`, `sfx_robber_move`, `sfx_steal`, `sfx_stolen_from_me`,
-`sfx_trade_bank`, `sfx_trade_offer`, `sfx_trade_accept`, `sfx_trade_reject`, `sfx_trade_done`, `sfx_trade_cancel`,
+`sfx_trade_bank`, `sfx_trade_offer`, `sfx_trade_reject`, `sfx_trade_done`, `sfx_trade_cancel`,
 `sfx_dev_buy`, `sfx_dev_play_knight`, `sfx_dev_play_road_building`, `sfx_dev_play_year_of_plenty`,
 `sfx_dev_play_monopoly`, `sfx_dev_play_victory_point`, `sfx_monopoly`, `sfx_dev_gain`, `sfx_award_road`,
 `sfx_award_army`, `sfx_turn_start`, `sfx_attention`, `sfx_error`, `sfx_victory`, `sfx_game_over`, `sfx_ui_click`,

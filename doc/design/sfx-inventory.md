@@ -32,8 +32,9 @@ Researched 2026-11-28 for the 3D table mode. Read with `doc/design/sounds.md` (e
 | Pay (build): hand to bank | One `sfx_pay` at start | `event_cues.gd:60` |
 | Discard at 7 | One `sfx_discard` at start | `event_cues.gd:62` (the own-seat discard dialog confirm has no sound) |
 | Steal (thief / victim / bystander) | `sfx_steal` or `sfx_stolen_from_me` at start; bystanders hear **nothing** | `event_cues.gd:48-51` |
-| Bank trade (give, then receive) | One `sfx_trade_bank` at start | `event_cues.gd:63`; the two legs get no separate sounds |
-| Player trade completed (two sets cross) | One `sfx_trade_done` at start | `event_cues.gd:65` |
+| Bank trade (give, then receive) | One `sfx_trade_bank` for the trading seat only, at contact | `card_flights.gd` `_own_trade_cue`; the two legs get no separate sounds |
+| Player trade completed (two sets cross) | One `sfx_trade_done` for the two trading seats only, at contact | `card_flights.gd` `_own_trade_cue` |
+| Rate limit of all trade cues | at most one per cue per 1.5 s | `Sfx.CUES` |
 | Monopoly (tokens from stands to the taker) | `sfx_monopoly` at start; the card-play sound `sfx_dev_play_monopoly` is a separate event | `event_cues.gd:68` |
 | Year of plenty (2 cards bank to seat) | `sfx_dev_gain` at start | `event_cues.gd:69` |
 | Dev card bought (deck, face up reveal for the buyer, lands in fresh row, 1.5 s) | One `sfx_dev_buy` at start; the reveal and the landing are silent | `event_cues.gd:67` |
@@ -65,9 +66,9 @@ Researched 2026-11-28 for the 3D table mode. Read with `doc/design/sounds.md` (e
 
 | Interaction | Today | Trigger / notes |
 |---|---|---|
-| Trade offered | `sfx_trade_offer` for everyone at start, even the offerer and non-addressees | `event_cues.gd:64` |
-| Trade accepted / declined | `sfx_trade_accept` / `sfx_trade_reject` at start | `event_cues.gd:39-40`; no difference between "my offer answered" and "someone else's" |
-| Trade cancelled | `sfx_trade_cancel` | `event_cues.gd:66` |
+| Trade offered | Addressed seats hear `sfx_trade_offer`, the offerer `sfx_trade_sent`, everyone else nothing | `EventCues.hook` (`_offered_hook`), played by `seat_pulses.gd` |
+| Trade answered | Only the offerer hears `sfx_trade_reject`, once per offer; acceptances are silent because `sfx_trade_done` follows; own answers are silent | `EventCues._answered_hook` with `EventPlayer.open_offer` |
+| Trade cancelled | Only an addressee who had not answered hears `sfx_trade_cancel`; the offerer and bystanders hear nothing | `EventCues._cancelled_hook` |
 | Turn start (own) | `sfx_turn_start` when the beat commits | `event_player.gd:231` |
 | Turn start (others), turn end | none | by design so far |
 | Duty cue (discard, answer a trade) | `sfx_attention` | `event_player.gd:231` |

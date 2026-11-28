@@ -150,7 +150,7 @@ func _to_bank(seat: int, counts: Array[int]) -> void:
 func _bank_traded(event: SiEventBankTraded) -> void:
 	_to_bank(event.seat, event.gave)
 	_send(event.received, func(resource: int, _ordinal: int) -> Array[Dictionary]:
-		return [ends.bank_pile(resource, false), ends.hand(event.seat, resource, true)], BANK_DELAY_SECONDS, STAGGER_SECONDS, &"sfx_trade_bank")
+		return [ends.bank_pile(resource, false), ends.hand(event.seat, resource, true)], BANK_DELAY_SECONDS, STAGGER_SECONDS, _own_trade_cue(event.seat, event.seat, &"sfx_trade_bank"))
 
 
 ## Both sets cross the trade mat: the partner's cards to its side, the offerer's to the other, then each to its
@@ -159,7 +159,12 @@ func _trade_completed(event: SiEventTradeCompleted) -> void:
 	_send(event.received, func(resource: int, _ordinal: int) -> Array[Dictionary]:
 		return [ends.hand(event.with, resource, false), ends.mat_slot(-1, resource), ends.hand(event.seat, resource, true)], 0.0)
 	_send(event.gave, func(resource: int, _ordinal: int) -> Array[Dictionary]:
-		return [ends.hand(event.seat, resource, false), ends.mat_slot(1, resource), ends.hand(event.with, resource, true)], 0.0, STAGGER_SECONDS, &"sfx_trade_done")
+		return [ends.hand(event.seat, resource, false), ends.mat_slot(1, resource), ends.hand(event.with, resource, true)], 0.0, STAGGER_SECONDS, _own_trade_cue(event.seat, event.with, &"sfx_trade_done"))
+
+
+## Trades between others are only seen; the cue is for the seats that trade (bots trade often and the sound wears).
+func _own_trade_cue(seat: int, partner: int, cue: StringName) -> StringName:
+	return cue if player.seat == seat or player.seat == partner else &""
 
 
 func _stolen(event: SiEventResourceStolen) -> void:

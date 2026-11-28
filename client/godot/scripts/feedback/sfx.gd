@@ -14,12 +14,19 @@ const CUES := {
 	&"sfx_card_land": {"window": 110, "pitch": 0.03, "volume_db": 0.0},
 	&"sfx_ui_hover": {"window": 120, "pitch": 0.06, "volume_db": -12.0},
 	&"sfx_status_tick": {"window": 150, "volume_db": -10.0},
+	# Bots trade all game: at most one of each trade cue per 1.5 s so a run of offers and answers is not a rattle.
+	&"sfx_trade_offer": {"window": 1500, "pitch": 0.03},
+	&"sfx_trade_sent": {"window": 1500, "pitch": 0.03},
+	&"sfx_trade_reject": {"window": 1500, "pitch": 0.03},
+	&"sfx_trade_cancel": {"window": 1500, "pitch": 0.03},
+	&"sfx_trade_done": {"window": 1500, "pitch": 0.03},
+	&"sfx_trade_bank": {"window": 1500, "pitch": 0.03},
 }
 ## The hooks of `doc/design/feedback.md`; each has a file in `res://audio`.
 const HOOKS: Array[StringName] = [
 	&"sfx_place_settlement", &"sfx_place_road", &"sfx_build_city", &"sfx_dice_shake", &"sfx_dice_land",
 	&"sfx_roll_seven", &"sfx_card_gain", &"sfx_pay", &"sfx_discard", &"sfx_robber_move", &"sfx_steal",
-	&"sfx_stolen_from_me", &"sfx_trade_bank", &"sfx_trade_offer", &"sfx_trade_accept", &"sfx_trade_reject",
+	&"sfx_stolen_from_me", &"sfx_trade_bank", &"sfx_trade_offer", &"sfx_trade_reject",
 	&"sfx_trade_done", &"sfx_trade_cancel", &"sfx_dev_buy", &"sfx_dev_play_knight",
 	&"sfx_dev_play_road_building", &"sfx_dev_play_year_of_plenty", &"sfx_dev_play_monopoly",
 	&"sfx_dev_play_victory_point", &"sfx_monopoly", &"sfx_dev_gain", &"sfx_award_road", &"sfx_award_army",

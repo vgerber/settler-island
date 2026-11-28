@@ -21,10 +21,7 @@ func finish_all() -> void:
 
 
 func offered(event: SiEventTradeOffered) -> void:
-	if event.seat == player.seat:
-		player.play_sound(&"sfx_trade_sent")
-	elif EventCues.addressed_to(event, player.seat):
-		player.play_sound(&"sfx_trade_offer")
+	player.play_sound(EventCues.hook(event, player.seat))
 	_pulse(event.seat, OFFER_SCALE)
 
 
