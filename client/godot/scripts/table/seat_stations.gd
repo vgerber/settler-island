@@ -1,23 +1,21 @@
 class_name SeatStations
 extends Node3D
-## What every opponent keeps at their side of the table, built of meshes: a name plate in the seat colour with the
-## points chip and the answer token of a trade, their hand as upright card backs (one per card), the development
-## card backs, one knight shield per knight played, a supply rack with their remaining pieces, and the award
-## plaques they hold. The award board stands on the sea and shows the plaques nobody holds. Everything on the stand
-## lifts with it (the seat on the move). Positions come from `SeatAnchors`, the same points the motion layer uses.
+## What every opponent keeps at their side of the table, built of meshes: a plate in the seat colour with the answer
+## token of a trade (name and points are on the player status cards), their hand as upright card backs (one per
+## card), the development card backs, one knight shield per knight played, a supply rack with their remaining
+## pieces, and the award plaques they hold. The award board stands on the sea and shows the plaques nobody holds.
+## Everything on the stand lifts with it (the seat on the move). Positions come from `SeatAnchors`, the same points
+## the motion layer uses.
 
 ## Chip digits are at least 0.19 tall: about 13 px on screen at 1280x720.
 const COUNT_CHIP_SCALE := 2.3
 const COUNT_CHIP_HEIGHT := 0.085
-const POINTS_CHIP_HEIGHT := 0.1
-const PLATE_NAME_HEIGHT := 0.1
 const BOARD_LABEL_HEIGHT := 0.1
 const KINDS: Array[String] = [SeatStationArt.ROAD, SeatStationArt.SETTLEMENT, SeatStationArt.CITY]
 
 var anchors: SeatAnchors
 
 var _view: SiPlayerView = null
-var _names := SeatNames.new()
 var _signature := ""
 var _raised: Array[Node3D] = []
 var _raised_seats: Array[int] = []
@@ -31,9 +29,8 @@ func _init(board_scene: BoardScene, seat_anchors: SeatAnchors) -> void:
 
 
 ## Shows `view`; builds again only when something visible changed.
-func show_view(view: SiPlayerView, seat_names: SeatNames) -> void:
+func show_view(view: SiPlayerView) -> void:
 	_view = view
-	_names = seat_names
 	_rebuild()
 
 
@@ -106,7 +103,7 @@ func _rebuild() -> void:
 func _signature_of() -> String:
 	var parts: Array[String] = [str(_scene.own_seat), str(anchors.geometry.bounds), str(anchors.award_board()), str(_view.largest_army), str(_view.longest_road)]
 	for player in _view.players:
-		parts.append("%s %s %s %s %s %s %s %s %s" % [_names.name_of(player.seat), player.points, player.resource_count, player.development_card_count, player.roads_left, player.settlements_left, player.cities_left, player.knights_played, _token_of(player.seat)])
+		parts.append("%s %s %s %s %s %s %s" % [player.resource_count, player.development_card_count, player.roads_left, player.settlements_left, player.cities_left, player.knights_played, _token_of(player.seat)])
 	return "|".join(parts)
 
 
@@ -130,7 +127,7 @@ func _build_station(seat: int) -> Node3D:
 	_add_count_chips(root, seat, player)
 	root.add_child(_build_supply(seat, player))
 	if anchors.slot_of(seat) != 0:
-		root.add_child(_build_plate(seat, player))
+		root.add_child(_build_plate(seat))
 	return root
 
 
@@ -201,7 +198,7 @@ func _build_supply(seat: int, player: SiPublicPlayerView) -> Node3D:
 	return rack
 
 
-func _build_plate(seat: int, player: SiPublicPlayerView) -> Node3D:
+func _build_plate(seat: int) -> Node3D:
 	var plate := Node3D.new()
 	plate.name = "Plate"
 	plate.position = anchors.plate_origin(seat)
@@ -209,13 +206,6 @@ func _build_plate(seat: int, player: SiPublicPlayerView) -> Node3D:
 	var base := Transform3D(Basis.IDENTITY, SeatStationArt.PLATE_OFFSET)
 	_add_mesh(plate, SeatStationArt.name_plate(), ClayMaterials.terrain(), base)
 	_add_mesh(plate, SeatStationArt.name_plate_stripe(), ClayMaterials.piece(seat), base)
-	var label := SeatStationArt.plate_surface(SeatStationArt.PLATE_LABEL_X)
-	label.origin += label.basis.y * 0.003
-	label.basis *= SeatStationArt.label_basis()
-	plate.add_child(TableText.label(_names.name_of(seat), PLATE_NAME_HEIGHT, label))
-	var chip := SeatStationArt.plate_surface(SeatStationArt.PLATE_CHIP_X)
-	_add_mesh(plate, SeatStationArt.points_chip(), ClayMaterials.stock(), chip)
-	plate.add_child(_chip_label(chip, str(player.points), POINTS_CHIP_HEIGHT))
 	var token := _token_of(seat)
 	if token != "":
 		var surface := SeatStationArt.plate_surface(SeatStationArt.PLATE_TOKEN_X)

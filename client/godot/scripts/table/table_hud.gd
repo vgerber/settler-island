@@ -154,7 +154,7 @@ func _refresh() -> void:
 	_refresh_queued = false
 	_show_prompt(HudText.prompt_line(_player, _names, _armed))
 	_tab.material_override = ClayMaterials.piece(_player.shown_view.current)
-	stations.show_view(_player.shown_view, _names)
+	stations.show_view(_player.shown_view)
 	bell.enabled = _legal.has(SiActionEndTurn)
 	_caption.visible = bell.enabled
 	_refresh_own_side()
