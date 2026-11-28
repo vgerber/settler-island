@@ -1,0 +1,67 @@
+{
+	"clay": {
+		"BARN_RED": "a5432f",
+		"BONE": "f0e8d2",
+		"BRICK_LIGHT": "c97a4e",
+		"BUSH_GREEN": "4c7f42",
+		"CACTUS_GREEN": "6e9a57",
+		"CHIP_FACE": "fbf5e6",
+		"DARK_CLAY": "3a3036",
+		"EAR_GOLD": "f2d26a",
+		"FLOWER_PINK": "e58fa4",
+		"FLOWER_WHITE": "f4efe3",
+		"FLOWER_YELLOW": "f2d26a",
+		"KILN_RED": "9c4a2c",
+		"LEAF_BRIGHT": "6fa25a",
+		"PLASTER": "e8dfc8",
+		"SHEEP_FACE": "4a3e43",
+		"SHOAL_LIGHT": "4a9c99",
+		"STONE_DARK": "5c5f68",
+		"STONE_GREY": "8e9099",
+		"STRAW": "d9ae4a",
+		"STRAW_DARK": "b58a32",
+		"WOOD_BROWN": "6b4a2e"
+	},
+	"facet_shades": [
+		0.86,
+		1.0,
+		1.12
+	],
+	"game": {
+		"CARD_STOCK": "fbf6e8",
+		"CHIP_RIM": "7a6140",
+		"CREAM_MUTED": "bfb099",
+		"DESERT": "eadebb",
+		"DESERT_PATTERN": "d3c498",
+		"DESERT_ROCK": "b9a97e",
+		"FLEECE": "f6f2e6",
+		"HOT_NUMBER": "b5362e",
+		"INK": "2e251e",
+		"KEYLINE": "f4f0e5",
+		"LOG_CUT": "c9a874",
+		"OUTLINE": "231d18",
+		"PIER": "7b5a3b",
+		"PIER_TIE": "5c422b",
+		"PINE_LIGHT": "54845b",
+		"ROBBER": "3a3136",
+		"SAND": "d9c696",
+		"SEA": "316772",
+		"TABLE": "2a201b",
+		"WAVE": "3d7b86"
+	},
+	"saturation": 0.9,
+	"seat": {
+		"0": "d43149",
+		"1": "415de0",
+		"2": "ff96c6",
+		"3": "4f2f80"
+	},
+	"terrain": {
+		"Clay": "b56d49",
+		"Desert": "eadebb",
+		"Ore": "7c8592",
+		"Sheep": "a5c473",
+		"Wheat": "edc65f",
+		"Wood": "386041"
+	}
+}
