@@ -80,6 +80,12 @@ change) and adds its fixtures to `tools/game_screenshots.gd` output.
 - Every event in the motion table of `doc/design/3d-motion.md` plus own interactions has a 3D motion whose source and
   destination are anchors; a headless test plays every event once at normal speed and checks no count changes before
   its object arrives.
+- Every flight lands on the right place (user, 2026-11-28): a card flight ends on the exact stack whose count changes
+  (the resource's stack in the receiving hand or seat station, that resource's bank pile, the dev deck, the trade mat
+  slot), a piece flight ends on its board spot and leaves the matching supply slot, an award lands on the holder's
+  station. A headless test plays every event in the motion table at normal speed and checks for each flight that its
+  start is the source anchor, its end is within 0.02 of the destination anchor of the stack it changes, and that the
+  stack's count changes only when the flight arrives.
 - Opponent hands, own hand, dev cards, bank, trade cards are `CardArt` meshes; the own supply shows exactly the
   remaining pieces (test against `view.own`/seat piece counts).
 - Budgets: every new mesh within its `clay_kit_test.gd` budget; the table at 1600x900 in Compatibility stays above
