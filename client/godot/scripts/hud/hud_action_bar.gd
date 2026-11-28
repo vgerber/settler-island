@@ -42,9 +42,12 @@ func _init() -> void:
 	add_child(others)
 
 
+## The dev deck buys and the trade token trades in the 3D table, so Card and Trade are gone.
 func set_table_mode(table_mode: bool) -> void:
 	_table_mode = table_mode
 	_builds.visible = not table_mode
+	_card.visible = not table_mode
+	_trade.visible = not table_mode
 
 
 func show_actions(legal: HudLegal, armed: Script) -> void:

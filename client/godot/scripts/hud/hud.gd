@@ -11,6 +11,8 @@ signal settings_requested
 signal target_filter_changed(kinds: Array[Script])
 ## The build kind that board clicks place changed (null: none); the 3D table's prompt sign follows it.
 signal armed_changed(kind: Script)
+## In table mode the monopoly and year of plenty plays ask the 3D bank piles for their picks (the play action's class).
+signal pick_requested(script: Script)
 
 const SIDE_WIDTH := 340.0
 const BOTTOM_HEIGHT := 176.0
@@ -64,7 +66,8 @@ var _refresh_queued := false
 var toasts := HudToasts.new()
 var _turn_banner := HudTurnBanner.new()
 var _beat_events: Array[SiEvent] = []
-## The 3D table shows the prompt on its sign and ends the turn with its bell, so those 2D widgets give way.
+## The 3D table shows the prompt on its sign, ends the turn with its bell, buys cards at its dev deck, trades on its
+## mat, steals at the seats and picks resources on the bank piles, so those 2D widgets give way.
 var _table_mode := false
 
 
@@ -362,7 +365,10 @@ func _refresh() -> void:
 	_dev_row.show_cards(view.own, player)
 	_dice.show_roll(_last_dice)
 	_action_bar.show_actions(_legal, _armed)
-	_trade_card.show_trade(player, names)
+	if _table_mode:
+		_trade_card.hide()
+	else:
+		_trade_card.show_trade(player, names)
 	_refresh_dialogs()
 	_refresh_target_filter()
 	if player.is_finished() and not _result_shown:
@@ -408,7 +414,7 @@ func _refresh_dialogs() -> void:
 		discards = player.legal_of(SiActionDiscard)
 	_discard_dialog.offer(discards, hand)
 	var steals := player.legal_of(SiActionSteal)
-	if not steals.is_empty() and not _steal_list.visible:
+	if not steals.is_empty() and not _steal_list.visible and not _table_mode:
 		_open_steal(steals)
 
 
@@ -478,11 +484,17 @@ func _open_trade() -> void:
 
 
 func _open_monopoly() -> void:
+	if _table_mode:
+		pick_requested.emit(SiActionPlayMonopoly)
+		return
 	var rows: Array[String] = ["Resource"]
 	_open_picker("Monopoly: take one resource from everyone", SiActionPlayMonopoly, ["resource"], rows, _describe_monopoly)
 
 
 func _open_year_of_plenty() -> void:
+	if _table_mode:
+		pick_requested.emit(SiActionPlayYearOfPlenty)
+		return
 	var rows: Array[String] = ["First resource", "Second resource"]
 	_open_picker("Year of plenty: take two resources", SiActionPlayYearOfPlenty, ["first", "second"], rows, _describe_year_of_plenty)
 

@@ -1,0 +1,395 @@
+class_name TradeMat
+extends Node3D
+## The trade mat on the sea at the left: felt with a half for what the own seat gets (left) and a half for what it
+## gives (right), one card stack per resource in each. Building an offer is clicking the stacks (+1 per click, a
+## minus token takes one back) or the bank piles (what to get); the wood buttons send the offer, trade with the bank
+## at the rate printed over each give stack, answer an open offer and withdraw it. An open offer shows its real cards.
+## It reads the player and acts through it; `TableBank` opens and closes it.
+
+const MAX_ASKED := 9
+const MAX_SHOWN_CARDS := 6
+const COUNT_Z := 0.06
+const MINUS_Z := 0.19
+const RATE_Z := -0.31
+const ANSWER_Z := 0.2
+const ANSWER_WIDTH := 1.8
+const BUTTON_Z := 0.42
+const SLOT_PICK_RADIUS := 0.12
+const MINUS_RADIUS := 0.07
+const BUTTON_SCALES: Array[float] = [1.0, 1.0, 0.95, 0.9, 0.62]
+const BUTTON_GAP := 0.04
+const TEXT_HEIGHT := 0.12
+const SMALL_TEXT_HEIGHT := 0.11
+const SIDES: Array[int] = [-1, 1]
+const EVERYONE := -1
+
+## One resource card stack of a mat half; clicking it adds a card while the mat is being built.
+class Slot:
+	extends TableControl
+
+	var side := 0
+	var index := 0
+	var cards := Node3D.new()
+	var count_label: Label3D = null
+	var rate_label: Label3D = null
+	var minus := TableControl.new()
+	var shown := -1
+
+## What the own seat gives and gets in the offer being built, per resource.
+var give: Array[int] = [0, 0, 0, 0, 0]
+var receive: Array[int] = [0, 0, 0, 0, 0]
+## The seat the offer goes to, or `EVERYONE`.
+var recipient := EVERYONE
+var opened := false
+
+var _player: EventPlayer = null
+var _names := SeatNames.new()
+var _legal: HudLegal = null
+var _slots: Array[Slot] = []
+var _buttons: Array[TableButton] = []
+var _button_actions: Array[Callable] = []
+var _titles: Dictionary[int, Label3D] = {}
+var _answers: Label3D = null
+var _ghost := StandardMaterial3D.new()
+
+
+func _init(controls: TableControls) -> void:
+	name = "TradeMat"
+	scale = Vector3.ONE * BankAnchors.MAT_SCALE
+	_ghost.vertex_color_use_as_albedo = true
+	_ghost.albedo_color = Color(1.0, 1.0, 1.0, 0.45)
+	_ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_build_mat()
+	for side in SIDES:
+		_titles[side] = _add_label("", Vector3(side * BankArt.MAT_HALF_X, BankArt.MAT_FELT + 0.002, BankArt.MAT_LABEL_Z), TEXT_HEIGHT)
+		for index in SiResource.VALUES.size():
+			_build_slot(controls, side, index)
+	_answers = _add_label("", Vector3(0.0, BankArt.MAT_FELT + 0.002, ANSWER_Z), SMALL_TEXT_HEIGHT)
+	for index in 4:
+		var button := TableButton.new(BankArt.ButtonKind.WOOD, 1.0)
+		button.position = Vector3(0.0, BankArt.MAT_BORDER, BUTTON_Z)
+		button.activated.connect(_press.bind(index))
+		_buttons.append(button)
+		_button_actions.append(Callable())
+		controls.add(button)
+		add_child(button)
+	visible = false
+
+
+func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
+	_player = event_player
+	_names = seat_names
+	_legal = HudLegal.new(event_player)
+	refresh()
+
+
+func show_names(seat_names: SeatNames) -> void:
+	_names = seat_names
+	refresh()
+
+
+## Opens or closes the building of an offer; an open offer shows regardless.
+func set_opened(value: bool) -> void:
+	if value and not opened:
+		reset_offer()
+	opened = value
+	refresh()
+
+
+func reset_offer() -> void:
+	give = [0, 0, 0, 0, 0]
+	receive = [0, 0, 0, 0, 0]
+	recipient = EVERYONE
+
+
+## Adds one card to what the own seat gets; the bank's piles call this.
+func add_receive(index: int) -> void:
+	if receive_room(index):
+		receive[index] += 1
+		refresh()
+
+
+func receive_room(index: int) -> bool:
+	return give[index] == 0 and receive[index] < MAX_ASKED
+
+
+func give_room(index: int) -> bool:
+	var hand := _hand()
+	return receive[index] == 0 and give[index] < hand[index]
+
+
+func slot_at(side: int, index: int) -> Slot:
+	return _slots[(0 if side < 0 else 1) * SiResource.VALUES.size() + index]
+
+
+func refresh() -> void:
+	if _player == null or _player.shown_view == null:
+		return
+	var phase := _player.shown_view.phase
+	visible = phase is SiPhaseTradeOffered or opened
+	if phase is SiPhaseTradeOffered:
+		_show_offer((phase as SiPhaseTradeOffered).offer)
+	elif opened:
+		_show_build()
+
+
+func _show_build() -> void:
+	_keep_offer_valid()
+	_titles[-1].text = "You get"
+	_titles[1].text = "You give"
+	_answers.text = ""
+	var rates := _player.shown_view.own.bank_rates
+	for slot in _slots:
+		var counts := receive if slot.side < 0 else give
+		_show_stack(slot, counts[slot.index])
+		slot.sends_action = false
+		slot.enabled = receive_room(slot.index) if slot.side < 0 else give_room(slot.index)
+		slot.minus.enabled = counts[slot.index] > 0
+		slot.rate_label.text = "%d:1" % rates[slot.index] if slot.side > 0 else ""
+	_show_buttons(_build_buttons())
+
+
+## Cards left the hand or the hand shrank: the offer never gives more than the hand holds.
+func _keep_offer_valid() -> void:
+	var hand := _hand()
+	for index in SiResource.VALUES.size():
+		give[index] = mini(give[index], hand[index])
+		if give[index] > 0:
+			receive[index] = 0
+
+
+func _show_offer(offer: SiTradeOffer) -> void:
+	var own_seat := _names.own_seat
+	var mine := offer.offerer == own_seat
+	var addressed := offer.addressed == null or int(offer.addressed) == own_seat
+	var offerer := _names.name_of(offer.offerer)
+	var left: Array[int] = offer.receive if mine else offer.give
+	var right: Array[int] = offer.give if mine else offer.receive
+	_titles[-1].text = "You get" if mine or addressed else "%s gives" % offerer
+	_titles[1].text = "You give" if mine or addressed else "%s wants" % offerer
+	for slot in _slots:
+		_show_stack(slot, (left if slot.side < 0 else right)[slot.index])
+		slot.enabled = false
+		slot.minus.enabled = false
+		slot.rate_label.text = ""
+	_answers.text = _answer_line(offer)
+	var fitted := minf(SMALL_TEXT_HEIGHT, ANSWER_WIDTH / (maxf(_answers.text.length(), 1.0) * TableText.GLYPH_WIDTH))
+	_answers.pixel_size = fitted / TableText.FONT_SIZE
+	_show_buttons(_offer_buttons(mine))
+
+
+func _answer_line(offer: SiTradeOffer) -> String:
+	var parts: PackedStringArray = []
+	for seat in _player.shown_view.players.size():
+		if seat == offer.offerer or seat == _names.own_seat or (offer.addressed != null and int(offer.addressed) != seat):
+			continue
+		parts.append("%s: %s" % [_names.name_of(seat), _answer_word(offer, seat)])
+	return "   ".join(parts)
+
+
+func _answer_word(offer: SiTradeOffer, seat: int) -> String:
+	for answer: Array in offer.answers:
+		if int(answer[0]) == seat:
+			return "yes" if bool(answer[1]) else "no"
+	return "..."
+
+
+## The buttons while building: the bank trade the stacks make, who the offer goes to, and the offer.
+func _build_buttons() -> Array[Dictionary]:
+	var specs: Array[Dictionary] = []
+	var bank := _bank_trade()
+	if bank != null:
+		specs.append({"caption": "Bank", "name": "Bank trade", "kind": BankArt.ButtonKind.TEAL, "run": _act_and_reset.bind(bank), "local": false})
+	var target := "Everyone" if recipient == EVERYONE else _names.name_of(recipient)
+	specs.append({"caption": target, "name": "To %s" % target, "kind": BankArt.ButtonKind.WOOD, "run": _cycle_recipient, "local": true})
+	if HudText.total(give) > 0 and HudText.total(receive) > 0 and _legal.can_offer_trade():
+		specs.append({"caption": "Offer", "name": "Offer", "kind": BankArt.ButtonKind.EMBER, "run": _send_offer, "local": false})
+	return specs
+
+
+## The answers, the withdrawal and the confirmations the own seat may send to the open offer.
+func _offer_buttons(mine: bool) -> Array[Dictionary]:
+	var specs: Array[Dictionary] = []
+	for kind: Array in [["Accept", SiActionAcceptTrade, BankArt.ButtonKind.TEAL], ["Decline", SiActionRejectTrade, BankArt.ButtonKind.EMBER]]:
+		var action := _first(kind[1])
+		if action != null:
+			specs.append({"caption": kind[0], "name": kind[0], "kind": kind[2], "run": _player.act.bind(action), "local": false})
+	for action in _player.legal_of(SiActionConfirmTrade):
+		var with := _names.name_of((action as SiActionConfirmTrade).with)
+		specs.append({"caption": with, "name": "Trade with %s" % with, "kind": BankArt.ButtonKind.TEAL, "run": _player.act.bind(action), "local": false})
+	var withdraw := _first(SiActionCancelTrade)
+	if withdraw != null:
+		specs.append({"caption": "Withdraw", "name": "Withdraw", "kind": BankArt.ButtonKind.WOOD, "run": _player.act.bind(withdraw), "local": false})
+	return specs
+
+
+func _show_buttons(specs: Array[Dictionary]) -> void:
+	var size_scale := BUTTON_SCALES[mini(specs.size(), BUTTON_SCALES.size() - 1)]
+	var spacing := BankArt.BUTTON_HALF_WIDTH * 2.0 * size_scale + BUTTON_GAP
+	for index in _buttons.size():
+		var button := _buttons[index]
+		button.enabled = index < specs.size()
+		if index >= specs.size():
+			_button_actions[index] = Callable()
+			continue
+		var spec := specs[index]
+		button.resize(size_scale, scale.x)
+		button.position.x = (index - (specs.size() - 1) * 0.5) * spacing
+		button.set_kind(spec["kind"])
+		button.set_caption(spec["caption"], spec["name"])
+		button.sends_action = not spec["local"]
+		_button_actions[index] = spec["run"]
+
+
+## The legal bank trade the stacks describe: one resource given at its rate, one resource got.
+func _bank_trade() -> SiAction:
+	var given := _only_resource(give)
+	var got := _only_resource(receive)
+	if given < 0 or got < 0 or receive[got] != 1:
+		return null
+	if give[given] != _player.shown_view.own.bank_rates[given]:
+		return null
+	return _legal.find(SiActionBankTrade, {"give": SiResource.VALUES[given], "receive": SiResource.VALUES[got]})
+
+
+## The index of the only resource with a count, or -1 when there are none or several.
+func _only_resource(counts: Array[int]) -> int:
+	var found := -1
+	for index in counts.size():
+		if counts[index] == 0:
+			continue
+		if found >= 0:
+			return -1
+		found = index
+	return found
+
+
+func _press(index: int) -> void:
+	var run := _button_actions[index]
+	if run.is_valid():
+		run.call()
+
+
+func _act_and_reset(action: SiAction) -> void:
+	_player.act(action)
+	reset_offer()
+	refresh()
+
+
+func _send_offer() -> void:
+	var action := SiActionOfferTrade.new()
+	action.give = give.duplicate()
+	action.receive = receive.duplicate()
+	action.to = null if recipient == EVERYONE else recipient
+	reset_offer()
+	_player.offer_trade(action)
+	refresh()
+
+
+func _cycle_recipient() -> void:
+	var seats: Array[int] = [EVERYONE]
+	for seat in _player.shown_view.players.size():
+		if seat != _names.own_seat:
+			seats.append(seat)
+	recipient = seats[(seats.find(recipient) + 1) % seats.size()]
+	refresh()
+
+
+func _first(script: Script) -> SiAction:
+	var matching := _player.legal_of(script)
+	return null if matching.is_empty() else matching[0]
+
+
+func _hand() -> Array[int]:
+	var own := _player.shown_view.own
+	return [0, 0, 0, 0, 0] if own == null else own.hand
+
+
+func _change(slot: Slot, delta: int) -> void:
+	var counts := receive if slot.side < 0 else give
+	if delta > 0 and not (receive_room(slot.index) if slot.side < 0 else give_room(slot.index)):
+		return
+	counts[slot.index] = maxi(counts[slot.index] + delta, 0)
+	refresh()
+
+
+func _build_mat() -> void:
+	var body := MeshInstance3D.new()
+	body.mesh = BankArt.trade_mat()
+	body.material_override = ClayMaterials.terrain()
+	add_child(body)
+	var shadow := BlobShadow.create(1.0, 0.4)
+	shadow.scale = Vector3(BankArt.MAT_HALF_WIDTH * 2.4, 1.0, BankArt.MAT_HALF_DEPTH * 2.4)
+	add_child(shadow)
+
+
+func _add_label(text: String, point: Vector3, height: float) -> Label3D:
+	var flat := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), point)
+	var result := TableText.label(text, height, flat)
+	add_child(result)
+	return result
+
+
+func _build_slot(controls: TableControls, side: int, index: int) -> void:
+	var slot := Slot.new()
+	slot.side = side
+	slot.index = index
+	slot.name = "Slot%d_%d" % [side, index]
+	var resource: String = SiResource.VALUES[index]
+	slot.label = ("get %s" if side < 0 else "give %s") % resource
+	slot.position = BankAnchors.mat_slot_local(side, index)
+	slot.pick_radius = SLOT_PICK_RADIUS * scale.x
+	slot.pick_offset = Vector3(0.0, 0.03, 0.0)
+	slot.cards.scale = Vector3.ONE * BankAnchors.SLOT_SCALE
+	slot.visual.add_child(slot.cards)
+	# The stack stays on the mat when it cannot be clicked.
+	slot.set_lid(Node3D.new())
+	var count_point := Vector3(0.0, 0.002, COUNT_Z - BankArt.MAT_CARD_Z)
+	slot.count_label = TableText.label("", TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), count_point))
+	slot.add_child(slot.count_label)
+	var rate_point := Vector3(0.0, 0.002, RATE_Z - BankArt.MAT_CARD_Z)
+	slot.rate_label = TableText.label("", SMALL_TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), rate_point))
+	slot.add_child(slot.rate_label)
+	_build_minus(controls, slot)
+	slot.activated.connect(_change.bind(slot, 1))
+	slot.minus.activated.connect(_change.bind(slot, -1))
+	_slots.append(slot)
+	controls.add(slot)
+	add_child(slot)
+
+
+func _build_minus(controls: TableControls, slot: Slot) -> void:
+	var minus := slot.minus
+	minus.label = "less %s" % slot.label
+	minus.sends_action = false
+	minus.position = Vector3(0.0, 0.0, MINUS_Z - BankArt.MAT_CARD_Z)
+	minus.pick_radius = MINUS_RADIUS * scale.x
+	minus.pick_offset = Vector3(0.0, 0.04, 0.0)
+	minus.set_rim_radius(MINUS_RADIUS)
+	var body := MeshInstance3D.new()
+	body.mesh = BankArt.trade_token()
+	body.material_override = ClayMaterials.terrain()
+	body.scale = Vector3.ONE * 0.8
+	minus.visual.add_child(body)
+	var sign_point := Vector3(0.0, BankArt.TOKEN_HEIGHT * 0.8 + 0.002, 0.0)
+	minus.visual.add_child(TableText.label("-", 0.1, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), sign_point)))
+	controls.add(minus)
+	slot.add_child(minus)
+
+
+## Shows `count` cards of the slot's resource, or a faint single card for none.
+func _show_stack(slot: Slot, count: int) -> void:
+	slot.count_label.text = str(count)
+	if slot.shown == count:
+		return
+	slot.shown = count
+	for child in slot.cards.get_children():
+		slot.cards.remove_child(child)
+		child.queue_free()
+	var mesh := CardArt.resource_card(SiResource.VALUES[slot.index])
+	for layer in maxi(1, mini(count, MAX_SHOWN_CARDS)):
+		var card := MeshInstance3D.new()
+		card.mesh = mesh
+		card.material_override = _ghost if count == 0 else ClayMaterials.stock()
+		card.position = Vector3(0.012 * layer, layer * CardArt.THICKNESS, 0.0)
+		slot.cards.add_child(card)

@@ -41,7 +41,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_controls_failure, _table_clickables_failure, _table_plate_failure]:
+	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -363,8 +363,8 @@ func _table_clickables_failure() -> String:
 	var client := bound[1] as SiRecordingClient
 	await _settle()
 	var listed := _labels(board)
-	if listed != ["End turn"]:
-		return "an own Main turn lists %s, wanted only the bell" % [listed]
+	if listed != ["End turn", "Trade"]:
+		return "an own Main turn lists %s, wanted the bell and the trade token" % [listed]
 	var bell := board.table_hud.bell
 	var point: Vector2 = board.clickables()[0]["screen_point"]
 	if not Rect2(Vector2.ZERO, board.size).has_point(point) or board.table_controls.pick(point) != bell:
@@ -404,6 +404,156 @@ func _armed_priority_failure() -> String:
 	_mouse_button(board, MOUSE_BUTTON_LEFT, true, point)
 	if client.sent.size() != 1 or not client.sent[0] is SiActionBuildRoad:
 		return "an armed road lost the click to the bell: %d actions" % client.sent.size()
+	return ""
+
+
+## A own Main turn with a hand of 4 clay and 2 wood, a bank of 3 to 7 cards and 9 development cards left.
+func _bank_message(legal: Array) -> Dictionary:
+	var message := _turn_message(legal)
+	var view: Dictionary = message["view"]
+	view["bank"] = [3, 4, 5, 6, 7]
+	view["development_cards_left"] = 9
+	view["own"]["hand"] = [4, 2, 0, 0, 0]
+	view["own"]["bank_rates"] = [4, 4, 4, 4, 4]
+	return message
+
+
+## Clicks the control called `label` at the point `clickables()` lists for it; false when it is not shown.
+func _click_label(board: Board3D, label: String) -> bool:
+	for entry in board.clickables():
+		if entry["label"] == label:
+			_mouse_button(board, MOUSE_BUTTON_LEFT, true, entry["screen_point"])
+			await _settle()
+			return true
+	return false
+
+
+func _table_bank_failure() -> String:
+	var bound := _table_board(_bank_message([{"type": "EndTurn"}, {"type": "BuyDevelopmentCard"}]))
+	var board := bound[0] as Board3D
+	var client := bound[1] as SiRecordingClient
+	await _settle()
+	var bank := board.table_hud.bank
+	var anchors := BankAnchors.new(board.camera_rig)
+	var counts: Array[int] = [3, 4, 5, 6, 7]
+	for index in SiResource.VALUES.size():
+		var pile := bank.rack.pile_of(SiResource.VALUES[index])
+		if pile.cards.size() != counts[index] or pile.count_label.text != str(counts[index]):
+			return "the %s pile holds %d cards, the bank has %d" % [SiResource.VALUES[index], pile.cards.size(), counts[index]]
+		var foot := bank.rack.to_global(BankArt.pile_point(index))
+		if foot.distance_to(anchors.bank_pile(SiResource.VALUES[index])) > 0.001:
+			return "the anchor of the %s pile is not where the pile stands" % SiResource.VALUES[index]
+	if bank.rack.pile_of("").cards.size() != 9:
+		return "the dev deck holds %d cards, the view says 9" % bank.rack.pile_of("").cards.size()
+	if bank.rack.to_global(BankArt.pile_point(5)).distance_to(anchors.dev_deck()) > 0.001:
+		return "the dev deck anchor is not where the deck stands"
+	for side in [-1, 1]:
+		for index in SiResource.VALUES.size():
+			var slot := bank.mat.slot_at(side, index)
+			if bank.mat.to_global(BankAnchors.mat_slot_local(side, index)).distance_to(slot.global_position) > 0.001 or slot.global_position.distance_to(anchors.mat_slot(side, index)) > 0.001:
+				return "the mat anchor of slot %d/%d is not where the stack stands" % [side, index]
+	if not await _click_label(board, "Development deck") or client.sent.size() != 1 or not client.sent[0] is SiActionBuyDevelopmentCard:
+		return "clicking the dev deck did not buy a card"
+	return ""
+
+
+## The mat builds offers from clicks on the own stacks and the bank piles, and its buttons send exactly them.
+func _table_trade_failure() -> String:
+	var legal := [{"type": "EndTurn"}, {"type": "BankTrade", "give": SiResource.CLAY, "receive": SiResource.ORE}]
+	var bound := _table_board(_bank_message(legal))
+	var board := bound[0] as Board3D
+	var client := bound[1] as SiRecordingClient
+	await _settle()
+	if not await _click_label(board, "Trade") or not board.table_hud.bank.mat.visible:
+		return "the trade token did not open the mat"
+	for click in 4:
+		await _click_label(board, "give %s" % SiResource.CLAY)
+	await _click_label(board, "Bank %s" % SiResource.ORE)
+	if board.table_hud.bank.mat.give != [4, 0, 0, 0, 0] or board.table_hud.bank.mat.receive != [0, 0, 0, 0, 1]:
+		return "the mat holds give %s, get %s" % [board.table_hud.bank.mat.give, board.table_hud.bank.mat.receive]
+	if not await _click_label(board, "Bank trade") or client.sent.size() != 1 or not client.sent[0] is SiActionBankTrade:
+		return "the mat's bank trade was not sent"
+	var trade := client.sent[0] as SiActionBankTrade
+	if trade.give != SiResource.CLAY or trade.receive != SiResource.ORE:
+		return "the bank trade is %s for %s" % [trade.give, trade.receive]
+	return await _offer_failure()
+
+
+func _offer_failure() -> String:
+	var bound := _table_board(_bank_message([{"type": "EndTurn"}]))
+	var board := bound[0] as Board3D
+	var client := bound[1] as SiRecordingClient
+	await _settle()
+	await _click_label(board, "Trade")
+	await _click_label(board, "give %s" % SiResource.CLAY)
+	await _click_label(board, "give %s" % SiResource.CLAY)
+	await _click_label(board, "give %s" % SiResource.WOOD)
+	await _click_label(board, "less give %s" % SiResource.WOOD)
+	await _click_label(board, "Bank %s" % SiResource.WHEAT)
+	if not await _click_label(board, "Offer") or client.sent.size() != 1 or not client.sent[0] is SiActionOfferTrade:
+		return "the mat's offer was not sent"
+	var offer := client.sent[0] as SiActionOfferTrade
+	if offer.give != [2, 0, 0, 0, 0] or offer.receive != [0, 0, 0, 1, 0] or offer.to != null:
+		return "the offer is give %s, get %s, to %s" % [offer.give, offer.receive, offer.to]
+	return ""
+
+
+## Monopoly and year of plenty are picked on the bank piles, a robbery by the button at the victim's seat.
+func _table_picks_failure() -> String:
+	var legal: Array = [{"type": "EndTurn"}]
+	for resource in SiResource.VALUES:
+		legal.append({"type": "PlayMonopoly", "resource": resource})
+	legal.append({"type": "PlayYearOfPlenty", "first": SiResource.CLAY, "second": SiResource.ORE})
+	legal.append({"type": "PlayYearOfPlenty", "first": SiResource.WOOD, "second": SiResource.WOOD})
+	var bound := _table_board(_bank_message(legal))
+	var board := bound[0] as Board3D
+	var client := bound[1] as SiRecordingClient
+	await _settle()
+	board.table_hud.bank.begin_pick(SiActionPlayMonopoly)
+	if not _acts(board, "Bank %s" % SiResource.WHEAT):
+		return "the pile that completes a monopoly pick is listed as a local click"
+	await _click_label(board, "Bank %s" % SiResource.WHEAT)
+	if client.sent.size() != 1 or not client.sent[0] is SiActionPlayMonopoly or (client.sent[0] as SiActionPlayMonopoly).resource != SiResource.WHEAT:
+		return "the monopoly pick on the wheat pile sent %s" % [client.sent]
+	await _settle()
+	var plenty := _table_board(_bank_message(legal))
+	var plenty_board := plenty[0] as Board3D
+	await _settle()
+	plenty_board.table_hud.bank.begin_pick(SiActionPlayYearOfPlenty)
+	var offered := _labels(plenty_board).filter(func(label: String) -> bool: return label.begins_with("Bank "))
+	if offered != ["Bank %s" % SiResource.CLAY, "Bank %s" % SiResource.WOOD]:
+		return "the first year of plenty pick offers %s, wanted clay and wood" % [offered]
+	if _acts(plenty_board, "Bank %s" % SiResource.CLAY):
+		return "the first year of plenty pick is listed as sending an action"
+	await _click_label(plenty_board, "Bank %s" % SiResource.CLAY)
+	if (plenty[1] as SiRecordingClient).sent.size() != 0 or _labels(plenty_board).filter(func(label: String) -> bool: return label.begins_with("Bank ")) != ["Bank %s" % SiResource.ORE]:
+		return "the second year of plenty pick does not offer only ore after clay"
+	await _click_label(plenty_board, "Bank %s" % SiResource.ORE)
+	if (plenty[1] as SiRecordingClient).sent.size() != 1 or not (plenty[1] as SiRecordingClient).sent[0] is SiActionPlayYearOfPlenty:
+		return "the two year of plenty picks sent nothing"
+	return await _steal_failure()
+
+
+func _acts(board: Board3D, label: String) -> bool:
+	for entry in board.clickables():
+		if entry["label"] == label:
+			return entry["sends"]
+	return false
+
+
+func _steal_failure() -> String:
+	var message := _turn_message([{"type": "Steal", "victim": 1}, {"type": "Steal", "victim": 3}])
+	message["view"]["phase"] = {"type": "Steal", "tile": 0, "resume": "Main"}
+	var bound := _table_board(message)
+	var board := bound[0] as Board3D
+	var client := bound[1] as SiRecordingClient
+	await _settle()
+	var listed := _labels(board).filter(func(label: String) -> bool: return label.begins_with("Rob "))
+	if listed.size() != 2:
+		return "the steal phase lists %s, wanted one button per victim" % [listed]
+	await _click_label(board, listed[1])
+	if client.sent.size() != 1 or not client.sent[0] is SiActionSteal or (client.sent[0] as SiActionSteal).victim != 3:
+		return "clicking the second Rob button did not rob seat 3"
 	return ""
 
 

@@ -330,7 +330,7 @@ func _weight(candidate: Dictionary, state: GameState) -> float:
 	if candidate.has("target"):
 		return 6.0
 	if candidate.has("clickable"):
-		return 1.0 if candidate["clickable"]["label"] == "End turn" else 6.0
+		return _table_weight(str(candidate["clickable"]["label"]))
 	var button := candidate["button"] as Button
 	if _inside_dialog(button):
 		return _dialog_weight(button)
@@ -343,6 +343,24 @@ func _weight(candidate: Dictionary, state: GameState) -> float:
 	if button.text == "Card" or _is_in(button, HudDevRow):
 		return 8.0
 	return 3.0
+
+
+## The 3D table's controls: answers and sent trades make progress at once, the mat's building clicks come second to
+## everything else, so a trade is only now and then built; ending the turn is last.
+func _table_weight(label: String) -> float:
+	if label == "End turn":
+		return 1.0
+	if label == "Offer":
+		return 0.0 if _offered_on_turn == _turn() else 1000.0
+	if label in ["Bank trade", "Accept", "Decline", "Withdraw"] or label.begins_with("Trade with") or label.begins_with("Rob "):
+		return 1000.0
+	if label == "Cancel":
+		return 0.1
+	if label == "Trade" or label.begins_with("To ") or label.begins_with("less "):
+		return 0.3
+	if label.begins_with("give ") or label.begins_with("get ") or label.begins_with("Bank "):
+		return 1.0
+	return 6.0
 
 
 func _is_in(node: Node, script: Script) -> bool:
@@ -432,6 +450,8 @@ func _click_clickable(board: BoardView, clickable: Dictionary) -> void:
 	var point: Vector2 = clickable["screen_point"]
 	_used["3d " + str(clickable["label"])] = true
 	_click_at(point)
+	if clickable["label"] == "Offer":
+		_offered_on_turn = _turn()
 	if clickable["sends"] and not board.player.shown_legal_actions.is_empty():
 		_finish(1, "UI_GAME_FAILED clicking '%s' at %s sent nothing %s" % [clickable["label"], point, _describe_state()])
 

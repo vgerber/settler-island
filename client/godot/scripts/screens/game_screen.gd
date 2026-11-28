@@ -2,8 +2,8 @@ class_name GameScreen
 extends Control
 ## Owns the `GameState` of the running game and its `EventPlayer`, and hands the player to its `BoardView` and `Hud`.
 ## The 2D board fills the HUD's free middle area, so the HUD decides the layout and the board follows it. The 3D
-## board is in table mode: it fills the window, fits the island into that free area, carries the prompt sign and the
-## bell, and the HUD drops the widgets they replace.
+## board is in table mode: it fills the window, fits the island into that free area, carries the prompt sign, the
+## bell, the bank and the trade mat, and the HUD drops the widgets they replace.
 
 @onready var _hud: Hud = %Hud
 
@@ -39,6 +39,7 @@ func _ready() -> void:
 		table.table_hud.build_requested.connect(_hud.toggle_build)
 		table.table_hud.play_requested.connect(_hud.play_card)
 		_board.hand_slot = table.hand_card_screen
+		_hud.pick_requested.connect(table.table_hud.bank.begin_pick)
 		resized.connect(_fit_board)
 	Net.client.lobby_state_received.connect(_on_lobby_state)
 	_hud.board_slot.item_rect_changed.connect(_fit_board)

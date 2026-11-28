@@ -23,7 +23,7 @@ var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_ancho
 
 var _viewport := SubViewport.new()
 var _picking := Picking.new(camera_rig)
-var _anchors := TableAnchors.new(camera_rig)
+var _anchors := BankAnchors.new(camera_rig)
 var _hovered: BoardTarget = null
 var _hovered_control: TableControl = null
 var _pulse_time := 0.0
@@ -137,7 +137,7 @@ func _on_resized() -> void:
 
 func _place_fixtures() -> void:
 	seat_anchors.geometry = geometry
-	table_hud.place(_anchors)
+	table_hud.place(_anchors, geometry.bounds if geometry != null else Rect2())
 
 
 func _update_hover() -> void:

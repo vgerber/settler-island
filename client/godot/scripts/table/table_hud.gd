@@ -28,6 +28,7 @@ var hand: OwnHand = null
 var supply: OwnSupply = null
 
 var stations: SeatStations = null
+var bank: TableBank
 
 var _controls: TableControls
 var _player: EventPlayer = null
@@ -54,15 +55,18 @@ func _init(controls: TableControls, seat_stations: SeatStations) -> void:
 	supply = OwnSupply.new(controls)
 	supply.build_requested.connect(build_requested.emit)
 	add_child(supply)
+	bank = TableBank.new(controls)
+	add_child(bank)
 
 
 ## Stands the fixtures on the sea at the anchors; called again whenever the layout changes.
-func place(anchors: TableAnchors) -> void:
+func place(anchors: BankAnchors, board_bounds: Rect2) -> void:
 	sign_node.position = anchors.sign_point()
 	bell.position = anchors.bell_point()
 	hand.position = anchors.hand_point()
 	supply.position = anchors.rack_point()
 	stations.refresh()
+	bank.place(anchors, board_bounds)
 
 
 ## Follows `event_player`; `seat_names` are the names the prompt uses.
@@ -71,11 +75,13 @@ func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
 	_names = seat_names
 	_legal = HudLegal.new(_player)
 	_player.committed.connect(_queue_refresh)
+	bank.bind(_player, seat_names)
 	_queue_refresh()
 
 
 func show_names(seat_names: SeatNames) -> void:
 	_names = seat_names
+	bank.show_names(seat_names)
 	_queue_refresh()
 
 
