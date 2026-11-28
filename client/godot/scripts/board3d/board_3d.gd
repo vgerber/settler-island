@@ -17,6 +17,9 @@ var camera_rig := CameraRig.new()
 var scene := BoardScene.new()
 var markers := TargetMarkers.new()
 var motion := BoardMotion.new()
+## What is in the air; the table shows counts and awards after the flights that change them.
+var holds := CountHolds.new()
+var flight_ends := FlightEnds.new()
 var table_controls := TableControls.new(camera_rig)
 var seat_anchors := SeatAnchors.new(scene, camera_rig)
 var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_anchors))
@@ -67,7 +70,12 @@ func bind(event_player: EventPlayer) -> void:
 	player = event_player
 	_anchors.own_seat = player.seat
 	player.committed.connect(_sync)
-	motion.bind(player, scene, camera_rig, self)
+	flight_ends.player = player
+	flight_ends.table = _anchors
+	flight_ends.seats = seat_anchors
+	flight_ends.holds = holds
+	table_hud.use_holds(holds)
+	motion.bind(player, scene, flight_ends)
 	_sync()
 
 
@@ -88,11 +96,6 @@ func set_fit_rect(rect: Rect2) -> void:
 	camera_rig.set_fit_rect(_anchors.island_area())
 	_place_fixtures()
 	_update_hover()
-
-
-## The global pixel of the lowest card of the own hand's stack of `resource`, where a flying card lands.
-func hand_card_screen(resource: String) -> Vector2:
-	return get_global_transform_with_canvas() * camera_rig.project(_anchors.hand_card(resource, 0))
 
 
 ## What a player can click: every shown, enabled table control and every board target, in global pixels.

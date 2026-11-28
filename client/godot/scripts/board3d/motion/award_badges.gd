@@ -1,22 +1,30 @@
 class_name AwardBadges
 extends MotionLayer
-## The longest road and largest army badges: when an award changes hands the badge flies from the stand of the
-## old holder (the deck when nobody held it) to the stand of the new one (the deck when nobody holds it any more).
+## The longest road and largest army plaques: when an award changes hands the plaque flies from where it lay (the
+## place beside the old holder's plate, or its socket on the award board) to the place of the new holder (or back to
+## its socket). While it flies no holder and no socket shows it, and the points of both seats change when it lands.
 
 const FLIGHT_SECONDS := 0.6
 const APEX := 0.8
 const SPIN_TURNS := 1.0
-const LIFT := 0.12
+## Points an award is worth.
+const AWARD_POINTS := 2
 
-var _road := _badge(AwardArt.road())
-var _army := _badge(AwardArt.army())
-var _flying: Array[MeshInstance3D] = []
+var _plaques: Dictionary[String, MeshInstance3D] = {}
+var _flying: Array[String] = []
+var _held: Dictionary[String, Array] = {}
+var _paths: Array[Dictionary] = []
 
 
 func _init() -> void:
 	name = "AwardBadges"
-	add_child(_road)
-	add_child(_army)
+	for kind in [SeatStationArt.LONGEST_ROAD, SeatStationArt.LARGEST_ARMY]:
+		var plaque := MeshInstance3D.new()
+		plaque.mesh = SeatStationArt.award_plaque(kind)
+		plaque.material_override = ClayMaterials.terrain()
+		plaque.visible = false
+		add_child(plaque)
+		_plaques[kind] = plaque
 
 
 ## Badges in the air now, for tests.
@@ -24,52 +32,59 @@ func badges_in_air() -> int:
 	return _flying.size()
 
 
+## Start and end point of every award flight since the last `finish_all`, for tests.
+func flown_paths() -> Array[Dictionary]:
+	return _paths
+
+
 func finish_all() -> void:
 	super.finish_all()
-	for badge in _flying:
-		badge.visible = false
-	_flying.clear()
+	for kind in _flying.duplicate():
+		_land(kind)
+	_paths.clear()
 
 
 func road(event: SiEventLongestRoadChanged) -> void:
-	_fly(_road, player.shown_view.longest_road, event.holder)
+	_fly(SeatStationArt.LONGEST_ROAD, player.shown_view.longest_road, event.holder)
 
 
 func army(event: SiEventLargestArmyChanged) -> void:
-	_fly(_army, player.shown_view.largest_army, event.holder)
+	_fly(SeatStationArt.LARGEST_ARMY, player.shown_view.largest_army, event.holder)
 
 
-func _fly(badge: MeshInstance3D, previous: Variant, holder: Variant) -> void:
-	if previous == holder or _flying.has(badge):
+func _fly(kind: String, previous: Variant, holder: Variant) -> void:
+	if previous == holder or _flying.has(kind):
 		return
-	var from := _end(previous)
-	var to := _end(holder)
+	var from := ends.award(previous, kind)["pose"] as Transform3D
+	var to := ends.award(holder, kind)["pose"] as Transform3D
+	var view := player.shown_view
+	var holds: Array[Dictionary] = []
+	if holder != null:
+		holds.append(ends.holds.add(CountHolds.points_key(int(holder)), AWARD_POINTS, view))
+	if previous != null:
+		holds.append(ends.holds.add(CountHolds.points_key(int(previous)), -AWARD_POINTS, view))
+	_held[kind] = holds
+	_flying.append(kind)
+	_paths.append({"from": from.origin, "to": to.origin})
+	ends.holds.fly_award(kind)
+	var badge := _plaques[kind]
 	badge.visible = true
-	_flying.append(badge)
 	var tween := _tween()
 	tween.tween_method(_move.bind(badge, from, to), 0.0, 1.0, FLIGHT_SECONDS)
-	tween.tween_callback(_land.bind(badge))
+	tween.tween_callback(_land.bind(kind))
 
 
-func _end(seat: Variant) -> Vector3:
-	var point := layout.deck_point() if seat == null else layout.seat_point(int(seat))
-	return point + Vector3(0.0, LIFT, 0.0)
+func _move(progress: float, badge: MeshInstance3D, from: Transform3D, to: Transform3D) -> void:
+	var flat := from.origin.lerp(to.origin, smoothstep(0.0, 1.0, progress))
+	var size := lerpf(from.basis.get_scale().x, to.basis.get_scale().x, progress)
+	var basis := Basis(Vector3.UP, TAU * SPIN_TURNS * progress).scaled(Vector3.ONE * size)
+	badge.transform = Transform3D(basis, Vector3(flat.x, flat.y + APEX * sin(progress * PI), flat.z))
 
 
-func _move(progress: float, badge: MeshInstance3D, from: Vector3, to: Vector3) -> void:
-	var flat := from.lerp(to, smoothstep(0.0, 1.0, progress))
-	badge.position = Vector3(flat.x, flat.y + APEX * sin(progress * PI), flat.z)
-	badge.rotation.y = TAU * SPIN_TURNS * progress
-
-
-func _land(badge: MeshInstance3D) -> void:
-	badge.visible = false
-	_flying.erase(badge)
-
-
-static func _badge(mesh: Mesh) -> MeshInstance3D:
-	var badge := MeshInstance3D.new()
-	badge.mesh = mesh
-	badge.material_override = ClayMaterials.terrain()
-	badge.visible = false
-	return badge
+func _land(kind: String) -> void:
+	_plaques[kind].visible = false
+	_flying.erase(kind)
+	for hold: Dictionary in _held.get(kind, []):
+		ends.holds.release(hold)
+	_held.erase(kind)
+	ends.holds.land_award(kind)

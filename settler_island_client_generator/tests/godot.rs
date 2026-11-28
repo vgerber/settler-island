@@ -952,6 +952,23 @@ fn board3d_motion_lands_dice_on_the_server_faces_and_leaves_nothing_in_flight() 
     );
 }
 
+#[test]
+fn board3d_flights_land_on_the_stack_they_change_and_counts_wait_for_them() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-targets-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "motion_targets_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "TARGETS_OK",
+    );
+}
+
 /// The motion cut from milestone 3 (stand shakes on a steal, road glow on an award): fails until it is built.
 #[test]
 #[ignore = "3D motion cuts not built: victim stand shake, longest road glow"]

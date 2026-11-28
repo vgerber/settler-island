@@ -11,9 +11,13 @@ extends Node3D
 const COUNT_CHIP_SCALE := 2.3
 const COUNT_CHIP_HEIGHT := 0.085
 const BOARD_LABEL_HEIGHT := 0.1
+const NO_HOLDER := -1
+const IN_THE_AIR := -2
 const KINDS: Array[String] = [SeatStationArt.ROAD, SeatStationArt.SETTLEMENT, SeatStationArt.CITY]
 
 var anchors: SeatAnchors
+## What is in the air: the counts and awards the stations show wait for their flights.
+var holds := CountHolds.new()
 
 var _view: SiPlayerView = null
 var _signature := ""
@@ -102,13 +106,16 @@ func _rebuild() -> void:
 ## Everything that changes what the stations show; the heights follow the stands every frame instead.
 func _signature_of() -> String:
 	var parts: Array[String] = [str(_scene.own_seat), str(anchors.geometry.bounds), str(anchors.award_board()), str(_view.largest_army), str(_view.longest_road)]
-	for player in _view.players:
+	for kind in [SeatStationArt.LONGEST_ROAD, SeatStationArt.LARGEST_ARMY]:
+		parts.append(str(holds.award_flying(kind)))
+	for seat in _view.players.size():
+		var player := _player_of(seat)
 		parts.append("%s %s %s %s %s %s %s" % [player.resource_count, player.development_card_count, player.roads_left, player.settlements_left, player.cities_left, player.knights_played, _token_of(player.seat)])
 	return "|".join(parts)
 
 
 func _build_station(seat: int) -> Node3D:
-	var player := _view.players[seat]
+	var player := _player_of(seat)
 	var root := Node3D.new()
 	root.name = "Seat%d" % seat
 	var stand := Node3D.new()
@@ -129,6 +136,11 @@ func _build_station(seat: int) -> Node3D:
 	if anchors.slot_of(seat) != 0:
 		root.add_child(_build_plate(seat))
 	return root
+
+
+## The public state of `seat` as the table shows it: counts and points wait for the flights that change them.
+func _player_of(seat: int) -> SiPublicPlayerView:
+	return holds.shown_public(_view.players[seat], _view)
 
 
 ## The node follows the height of the stand of `seat` every frame.
@@ -249,7 +261,7 @@ func _build_award_board() -> void:
 		var label := SeatStationArt.award_label(kind)
 		label.basis *= SeatStationArt.label_basis()
 		board.add_child(TableText.label(text, BOARD_LABEL_HEIGHT, label, Palette.CREAM, false))
-		if _holder_of(kind) < 0:
+		if _holder_of(kind) == NO_HOLDER:
 			_add_mesh(board, SeatStationArt.award_plaque(kind), ClayMaterials.terrain(), SeatStationArt.award_socket(kind))
 	add_child(board)
 
@@ -274,10 +286,12 @@ func _build_held_awards() -> void:
 		plaque.position = point
 
 
-## The seat that holds the award `kind`, -1 when nobody does.
+## The seat that holds the award `kind`, `NO_HOLDER` when nobody does, `IN_THE_AIR` while its plaque flies.
 func _holder_of(kind: String) -> int:
+	if holds.award_flying(kind):
+		return IN_THE_AIR
 	var holder: Variant = _view.longest_road if kind == SeatStationArt.LONGEST_ROAD else _view.largest_army
-	return -1 if holder == null else int(holder)
+	return NO_HOLDER if holder == null else int(holder)
 
 
 func _add_mesh(parent: Node3D, mesh: Mesh, material: Material, transform := Transform3D.IDENTITY) -> MeshInstance3D:

@@ -29,7 +29,6 @@ func _run() -> void:
 	_board = Board3D.new()
 	root.add_child(_board)
 	_board.size = Vector2(1260.0, 676.0)
-	_board.hand_slot = func(_resource: String) -> Vector2: return Vector2(400.0, 860.0)
 	var player := EventPlayer.new()
 	_board.add_child(player)
 	player.bind(GameState.new(_client, started))

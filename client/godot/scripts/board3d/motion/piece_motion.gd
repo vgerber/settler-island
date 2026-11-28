@@ -4,13 +4,12 @@ extends MotionLayer
 ## this node; the static pieces of `BoardScene` change only at commit, where `finish_all` frees every ghost in the
 ## same call, so there is never a double piece. Static pieces a ghost replaces are hidden while it plays.
 
-const DROP_HEIGHT := 0.7
-const DROP_SECONDS := 0.23
+## Pieces fly from their supply slot to the board; the arc is this long and this high above the straight line.
+const FLY_SECONDS := 0.45
+const FLY_APEX := 0.5
+const FLY_APEX_PER_DISTANCE := 0.1
 const SQUASH_SECONDS := 0.06
-const ROAD_SECONDS := 0.25
-const ROAD_LIFT := 0.08
-const CITY_SECONDS := 0.4
-const CITY_SINK := 0.3
+const FLASH_SECONDS := 0.2
 const HOP_LIFT := 0.4
 const HOP_APEX := 0.3
 const LIFT_SECONDS := 0.12
@@ -25,6 +24,8 @@ const PUFF_TRAVEL := 0.25
 var scene: BoardScene = null
 var _ghosts: Array[Node3D] = []
 var _hidden: Array[Node3D] = []
+var _held: Array[Dictionary] = []
+var _paths: Array[Dictionary] = []
 var _puff_mesh: SphereMesh = null
 var _puff_material: StandardMaterial3D = null
 
@@ -38,64 +39,65 @@ func ghost_count() -> int:
 	return _ghosts.size()
 
 
+## Start and end point of every piece that flew since the last `finish_all`, for tests.
+func flown_paths() -> Array[Dictionary]:
+	return _paths
+
+
 func finish_all() -> void:
 	super.finish_all()
 	for ghost in _ghosts:
 		ghost.queue_free()
 		remove_child(ghost)
 	_ghosts.clear()
+	_paths.clear()
 	for node in _hidden:
 		if is_instance_valid(node):
 			node.visible = true
 	_hidden.clear()
+	for hold in _held:
+		ends.holds.release(hold)
+	_held.clear()
 
 
 func settlement(event: SiEventSettlementPlaced) -> void:
 	var rest := layout.corner(event.corner)
-	var node := _ghost(PieceArt.settlement(), ClayMaterials.piece(event.seat), rest + Vector3(0.0, DROP_HEIGHT, 0.0))
-	node.scale = Vector3.ONE * 1.25
+	var node := _fly_from_supply(event.seat, "settlement", PieceArt.settlement(), rest)
 	var tween := _tween()
-	tween.tween_property(node, "position", rest, DROP_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tween.parallel().tween_property(node, "scale", Vector3.ONE, DROP_SECONDS)
+	tween.tween_method(_arc.bind(node, node.transform, Transform3D(Basis.IDENTITY, rest)), 0.0, 1.0, FLY_SECONDS)
 	tween.tween_callback(_dust.bind(rest))
 	tween.tween_property(node, "scale", Vector3(1.0, 0.85, 1.0), SQUASH_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tween.tween_property(node, "scale", Vector3.ONE, SQUASH_SECONDS)
 
 
+## The road flies from the supply and lands along its edge.
 func road(event: SiEventRoadPlaced) -> void:
 	var edge := player.shown_view.board.edges[event.edge]
-	var start := _network_end(event.seat, edge)
-	var finish: int = edge.corners[1] if edge.corners[0] == start else edge.corners[0]
-	var direction := layout.geometry.corner_points[finish] - layout.geometry.corner_points[start]
-	var root := Node3D.new()
-	root.position = layout.corner(start)
-	root.rotation.y = atan2(-direction.y, direction.x)
-	root.scale.x = 0.01
-	var mesh := MeshInstance3D.new()
-	mesh.mesh = PieceArt.road()
-	mesh.material_override = ClayMaterials.piece(event.seat)
-	mesh.position.x = direction.length() / 2.0
-	root.add_child(mesh)
-	_adopt(root)
+	var first: Vector3 = layout.corner(edge.corners[0])
+	var second: Vector3 = layout.corner(edge.corners[1])
+	var direction := layout.geometry.corner_points[edge.corners[1]] - layout.geometry.corner_points[edge.corners[0]]
+	var rest := Basis(Vector3.UP, atan2(-direction.y, direction.x))
+	var middle := (first + second) / 2.0
+	var node := _fly_from_supply(event.seat, "road", PieceArt.road(), middle)
 	var tween := _tween()
-	tween.tween_property(root, "scale:x", 1.0, ROAD_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_method(_lift.bind(mesh), 0.0, 1.0, ROAD_SECONDS)
-	tween.tween_callback(_dust.bind(layout.corner(finish)))
+	tween.tween_method(_arc.bind(node, node.transform, Transform3D(rest, middle)), 0.0, 1.0, FLY_SECONDS)
+	tween.tween_callback(_dust.bind(middle))
 
 
+## The city flies up from the supply while the settlement it replaces goes back to the supply.
 func city(event: SiEventCityBuilt) -> void:
 	var rest := layout.corner(event.corner)
-	var material := ClayMaterials.piece(event.seat)
 	_hide(scene.node_of("c%d" % event.corner))
-	var old := _ghost(PieceArt.settlement(), material, rest)
-	var tower := _ghost(PieceArt.city(), material, rest - Vector3(0.0, CITY_SINK, 0.0))
+	var back := ends.supply(event.seat, "settlement", true)
+	var old := _ghost(PieceArt.settlement(), ClayMaterials.piece(event.seat), rest)
+	_held.append(ends.holds.add(back["key"], 1, player.shown_view))
+	_paths.append({"from": rest, "to": back["pose"].origin})
+	var leave := _tween()
+	leave.tween_method(_arc.bind(old, old.transform, back["pose"]), 0.0, 1.0, FLY_SECONDS)
+	var tower := _fly_from_supply(event.seat, "city", PieceArt.city(), rest)
 	var tween := _tween()
-	tween.tween_property(tower, "position", rest, CITY_SECONDS).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tween.parallel().tween_property(old, "scale", Vector3(1.15, 0.01, 1.15), CITY_SECONDS * 0.5)
-	var flash := _flash_material(event.seat)
-	var glow := _ghost(PieceArt.city(), flash, rest)
-	glow.scale = Vector3.ONE * FLASH_SCALE
-	tween.parallel().tween_property(flash, "albedo_color:a", 0.0, CITY_SECONDS).set_trans(Tween.TRANS_QUAD)
+	tween.tween_method(_arc.bind(tower, tower.transform, Transform3D(Basis.IDENTITY, rest)), 0.0, 1.0, FLY_SECONDS)
+	tween.tween_callback(_flash.bind(rest, event.seat))
 
 
 func robber(event: SiEventRobberMoved) -> void:
@@ -124,21 +126,31 @@ func _hop(progress: float, node: Node3D, from: Vector3, to: Vector3) -> void:
 	node.position = Vector3(flat.x, flat.y + HOP_APEX * sin(progress * PI), flat.z)
 
 
-func _lift(progress: float, mesh: MeshInstance3D) -> void:
-	mesh.position.y = ROAD_LIFT * sin(progress * PI)
+## A ghost of `mesh` standing in the supply slot of the next piece of `kind` of `seat`, which empties at once.
+func _fly_from_supply(seat: int, kind: String, mesh: Mesh, rest: Vector3) -> MeshInstance3D:
+	var start := ends.supply(seat, kind, false)
+	_held.append(ends.holds.add(start["key"], -1, player.shown_view, true))
+	_paths.append({"from": start["pose"].origin, "to": rest})
+	var node := _ghost(mesh, ClayMaterials.piece(seat), start["pose"].origin)
+	node.transform = start["pose"]
+	return node
 
 
-## The corner of the edge that touches the seat's network (a building or another road), else the first.
-func _network_end(seat: int, edge: SiEdge) -> int:
-	var board := player.shown_view.board
-	for corner: int in edge.corners:
-		var building := board.buildings[corner]
-		if building != null and building.seat == seat:
-			return corner
-		for other: int in board.corners[corner].edges:
-			if board.roads[other] != null and int(board.roads[other]) == seat:
-				return corner
-	return edge.corners[0]
+## A seat-coloured glow over the new city that fades out.
+func _flash(point: Vector3, seat: int) -> void:
+	var flash := _flash_material(seat)
+	var glow := _ghost(PieceArt.city(), flash, point)
+	glow.scale = Vector3.ONE * FLASH_SCALE
+	_tween().tween_property(flash, "albedo_color:a", 0.0, FLASH_SECONDS).set_trans(Tween.TRANS_QUAD)
+
+
+## The ghost on an arc from `from` to `to`: the pose and the size turn from one to the other on the way.
+func _arc(progress: float, node: Node3D, from: Transform3D, to: Transform3D) -> void:
+	var flat := from.origin.lerp(to.origin, smoothstep(0.0, 1.0, progress))
+	var apex := FLY_APEX + from.origin.distance_to(to.origin) * FLY_APEX_PER_DISTANCE
+	var rotation := from.basis.get_rotation_quaternion().slerp(to.basis.get_rotation_quaternion(), progress)
+	var size := lerpf(from.basis.get_scale().x, to.basis.get_scale().x, progress)
+	node.transform = Transform3D(Basis(rotation).scaled(Vector3.ONE * size), Vector3(flat.x, flat.y + apex * sin(progress * PI), flat.z))
 
 
 func _ghost(mesh: Mesh, material: Material, position: Vector3) -> MeshInstance3D:

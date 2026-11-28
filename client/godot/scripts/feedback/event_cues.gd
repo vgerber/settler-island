@@ -13,9 +13,9 @@ const HOLD_MILLISECONDS := {
 	&"DevelopmentCardPlayed": 300,
 	&"LongestRoadChanged": 250,
 	&"LargestArmyChanged": 250,
-	&"SettlementPlaced": 350,
-	&"RoadPlaced": 250,
-	&"CityBuilt": 400,
+	&"SettlementPlaced": 600,
+	&"RoadPlaced": 500,
+	&"CityBuilt": 650,
 }
 
 

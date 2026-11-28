@@ -61,7 +61,6 @@ func _build_board() -> void:
 	_board = Board3D.new()
 	root.add_child(_board)
 	_board.size = Vector2(1260.0, 676.0)
-	_board.hand_slot = func(_resource: String) -> Vector2: return Vector2(400.0, 860.0)
 	var player := EventPlayer.new()
 	_board.add_child(player)
 	player.bind(state)
@@ -104,7 +103,7 @@ func _check_burst_finishes_clean() -> void:
 			player.event_started.emit(event)
 	var motion := _board.motion
 	_expect(motion.pieces.ghost_count() > 0 and motion.cards.flights_in_air() > 0, "the burst starts ghosts and flights")
-	_expect(motion.cards.tokens_in_use() <= CardFlights.POOL_SIZE + CardFlights.FLAT_POOL_SIZE, "the pool is never exceeded")
+	_expect(motion.cards.tokens_in_use() <= CardFlights.POOL_SIZE, "the pool is never exceeded")
 	player.event_started.emit(_dice_event(2, 5))
 	motion.finish_all()
 	_expect_idle("after finish_all")

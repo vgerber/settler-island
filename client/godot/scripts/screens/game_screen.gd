@@ -34,7 +34,6 @@ func _ready() -> void:
 	add_child(_settings_popup)
 	_hud.settings_requested.connect(_open_settings)
 	_hud.leave_requested.connect(func() -> void: Net.client.send_leave_lobby())
-	_board.hand_slot = _hud.hand_slot_center
 	_hud.target_filter_changed.connect(_board.set_target_filter)
 	if _board is Board3D:
 		var table := board_3d()
@@ -44,7 +43,6 @@ func _ready() -> void:
 		_hud.armed_changed.connect(table.table_hud.set_armed)
 		table.table_hud.build_requested.connect(_hud.toggle_build)
 		table.table_hud.play_requested.connect(_hud.play_card)
-		_board.hand_slot = table.hand_card_screen
 		_hud.pick_requested.connect(table.table_hud.bank.begin_pick)
 		resized.connect(_fit_board)
 	Net.client.lobby_state_received.connect(_on_lobby_state)

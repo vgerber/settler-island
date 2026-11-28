@@ -1,64 +1,45 @@
 class_name CardToken3D
 extends Node3D
-## One pooled flying card: two flat quads, the face up and the back down. `show_face` takes a resource index, or -1
-## for the back, so a token of a hidden card never holds what the viewer may not know.
-
-const SIZE := Vector2(0.5, 0.7)
-const BACK_COLOR := Color("#3B3340")
-
-const DEV_COLORS := {
-	"Knight": Color("#8E3B3B"),
-	"RoadBuilding": Color("#8A6A3E"),
-	"YearOfPlenty": Color("#5E8F4A"),
-	"Monopoly": Color("#6B4E8F"),
-	"VictoryPoint": Color("#D9B34A"),
-}
-
-static var _plane: PlaneMesh = null
-static var _materials: Dictionary = {}
+## One pooled flying card: the `CardArt` mesh of the card it carries, the same mesh the stacks on the table are made
+## of. A card whose identity the viewer may not know (`set_resource(-1)`, `set_development("")`) only ever shows its
+## back; `reveal(false)` shows the back of a known card while it comes from or goes to a hidden stack.
 
 var in_use := false
-var _top := MeshInstance3D.new()
+var _face := -1
+var _development := ""
+var _is_development := false
+var _body := MeshInstance3D.new()
 
 
 func _init() -> void:
 	visible = false
-	_top.mesh = _quad()
-	add_child(_top)
-	var bottom := MeshInstance3D.new()
-	bottom.mesh = _quad()
-	bottom.material_override = _material(BACK_COLOR)
-	bottom.rotation.x = PI
-	bottom.position.y = -0.004
-	add_child(bottom)
+	_body.material_override = ClayMaterials.stock()
+	add_child(_body)
 
 
-func show_face(face: int) -> void:
-	_top.material_override = _material(Palette.resource_color(SiResource.VALUES[face]) if face >= 0 else BACK_COLOR)
+## A resource card of resource index `face`, -1 for one nobody knows.
+func set_resource(face: int) -> void:
+	_face = face
+	_is_development = false
+	reveal(true)
 
 
-## The face of a played development card, a colour per kind.
-func show_dev(card: String) -> void:
-	_top.material_override = _material(DEV_COLORS.get(card, BACK_COLOR))
+## A development card, "" for one nobody knows.
+func set_development(card: String) -> void:
+	_development = card
+	_is_development = true
+	reveal(true)
+
+
+## Face up (as far as the card is known) or back up.
+func reveal(shown: bool) -> void:
+	if _is_development:
+		_body.mesh = CardArt.development_card(_development) if shown and _development != "" else CardArt.dev_back()
+		return
+	_body.mesh = CardArt.resource_card(SiResource.VALUES[_face]) if shown and _face >= 0 else CardArt.card_back()
 
 
 func release() -> void:
 	visible = false
 	in_use = false
 	transform = Transform3D.IDENTITY
-
-
-static func _quad() -> PlaneMesh:
-	if _plane == null:
-		_plane = PlaneMesh.new()
-		_plane.size = SIZE
-	return _plane
-
-
-static func _material(color: Color) -> StandardMaterial3D:
-	if not _materials.has(color):
-		var material := StandardMaterial3D.new()
-		material.albedo_color = color
-		material.roughness = 1.0
-		_materials[color] = material
-	return _materials[color]

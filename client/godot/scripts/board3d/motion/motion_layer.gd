@@ -8,6 +8,8 @@ const MIN_SPEED := 0.05
 
 var player: EventPlayer = null
 var layout: TableLayout = null
+## The places flights start and end at; shared by every layer.
+var ends: FlightEnds = null
 var _live: Array[Tween] = []
 
 

@@ -29,6 +29,8 @@ var supply: OwnSupply = null
 
 var stations: SeatStations = null
 var bank: TableBank
+## What is in the air; the hand, the rack and the stations show their counts after the flights.
+var holds := CountHolds.new()
 
 var _controls: TableControls
 var _player: EventPlayer = null
@@ -69,6 +71,15 @@ func place(anchors: BankAnchors, board_bounds: Rect2) -> void:
 	supply.position = anchors.rack_point()
 	stations.refresh()
 	bank.place(anchors, stations.anchors, board_bounds)
+
+
+## Shows the counts `count_holds` lets through and redraws whenever it changes.
+func use_holds(count_holds: CountHolds) -> void:
+	holds = count_holds
+	stations.holds = count_holds
+	bank.holds = count_holds
+	count_holds.changed.connect(bank.refresh)
+	count_holds.changed.connect(_queue_refresh)
 
 
 ## Follows `event_player`; `seat_names` are the names the prompt uses.
@@ -165,11 +176,12 @@ func _refresh_own_side() -> void:
 	var playable: Dictionary[String, bool] = {}
 	for card: String in HudDevRow.play_actions:
 		playable[card] = _legal.has(HudDevRow.play_actions[card])
-	hand.show_hand(view.own, _player.legal_of(SiActionDiscard), playable)
+	var own := holds.shown_own(view.own, view)
+	hand.show_hand(own, _player.legal_of(SiActionDiscard), playable)
 	var buildable: Dictionary[String, bool] = {}
 	for kind in OwnSupply.KINDS:
 		buildable[kind] = view.phase is SiPhaseMain and _legal.has(OwnSupply.build_actions[kind])
-	supply.show_supply(view.players[_player.seat], view.own, buildable, _armed)
+	supply.show_supply(holds.shown_public(view.players[_player.seat], view), own, buildable, _armed)
 
 
 ## Long prompts get a smaller letter height and wrap onto two lines inside the text field.

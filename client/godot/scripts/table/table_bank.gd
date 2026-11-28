@@ -13,6 +13,8 @@ const TOKEN_PICK_RADIUS := 0.18
 const CANCEL_SCALE := 0.8
 
 var rack: BankRack
+## What is in the air: the heaps show the bank counts after the flights that change them.
+var holds := CountHolds.new()
 var mat: TradeMat
 var token := TableControl.new()
 
@@ -91,7 +93,10 @@ func refresh() -> void:
 	if _player == null or _player.shown_view == null:
 		return
 	var view := _player.shown_view
-	rack.show_counts(view.bank, view.development_cards_left)
+	var bank: Array[int] = []
+	for index in view.bank.size():
+		bank.append(holds.shown(CountHolds.bank_key(SiResource.VALUES[index]), view.bank[index], view))
+	rack.show_counts(bank, holds.shown(CountHolds.DECK_KEY, view.development_cards_left, view))
 	if _pick != null and not _legal.has(_pick):
 		_pick = null
 	var offered := view.phase is SiPhaseTradeOffered
