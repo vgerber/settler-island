@@ -14,6 +14,9 @@ the requirements in `doc/design/hud-drafts/README.md`.
 4. The own remaining pieces stand on the table at the own side (supply rack), for immersion. Every opponent gets the
    same furniture at their side (user, 2026-11-28): the same hand tray with their cards as backs, the same supply
    rack with their remaining pieces, dev backs, plate, knights, awards; same models, at most a shared smaller scale.
+   Confirmed after the declutter review (user, 2026-11-28: "I want to keep the immersion on the map as well"): the
+   opponent stations stay on the table even though the status cards repeat their numbers; declutter by spacing and
+   size, not by removing stations.
 5. Every action, own or remote, is a proper animation: objects move from source to destination, counts change on
    arrival, nothing snaps (requirement 3 in the README). The speed setting (normal, fast, instant) scales all of it;
    `finish_all` ends every tween on a cut.
