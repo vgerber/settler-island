@@ -5,10 +5,14 @@ extends RefCounted
 
 const LIBRARY := "props_wheat"
 const SOIL := Color("#6E4B30")
-const RIPENING_GREEN := Color("#A8A940")
-const RIPE_AMBER := Color("#C98A2E")
 const CROP_REACH := 0.76
-const ROW_PITCH := 0.05
+const ROW_PITCH := 0.08
+const ROW_HALF_WIDTH := 0.02
+const CROP_HEIGHT := 0.024
+## Rows are cut into dashes of this length with a gap between them, so the field reads as crop, not as slats.
+const DASH_LENGTH_MIN := 0.12
+const DASH_LENGTH_MAX := 0.2
+const DASH_GAP := 0.05
 const TRACK_HALF := 0.035
 const MIN_ROW := 0.07
 const WINDMILL_HEIGHT := 0.55
@@ -32,25 +36,36 @@ static func _add_field(result: ClayBuilder, generator: RandomNumberGenerator, ta
 	var track_normal := Vector2(-sin(track_angle), cos(track_angle))
 	var track_offset := generator.randf_range(-0.12, 0.12)
 	var turn := generator.randf_range(0.5, 1.0) * (1.0 if generator.randf() < 0.5 else -1.0)
-	var tones: Array[Color] = [ClayPalette.STRAW, RIPENING_GREEN]
+	var tone := ClayPalette.mute(ClayPalette.STRAW)
 	var angles: Array[float] = [track_angle, track_angle + turn]
 	for side in 2:
 		var sign := 1.0 if side == 0 else -1.0
-		var tone := ClayPalette.mute(tones[side])
-		_add_rows(result, angles[side], tone, taken, track_normal * sign, track_offset * sign)
+		_add_rows(result, generator, angles[side], tone, taken, track_normal * sign, track_offset * sign)
 	_add_track(result, track_angle, track_offset, taken)
 
 
 ## Rows at `angle`, kept to the half plane `normal . p >= offset + TRACK_HALF`.
-static func _add_rows(result: ClayBuilder, angle: float, tone: Color, taken: Array[Vector3], normal: Vector2, offset: float) -> void:
+static func _add_rows(result: ClayBuilder, generator: RandomNumberGenerator, angle: float, tone: Color, taken: Array[Vector3], normal: Vector2, offset: float) -> void:
 	var along := Vector2(cos(angle), sin(angle))
 	var across := Vector2(-along.y, along.x)
 	var count := int(CROP_REACH / ROW_PITCH)
 	for row in range(-count, count + 1):
 		var shift := row * ROW_PITCH
-		var shade := 0.95 + 0.1 * float(posmod(row, 2))
 		for span in _free_spans(along, across, shift, normal, offset + TRACK_HALF, taken):
-			_add_row(result, along, across * shift, span, ClayPalette.shade(tone, shade))
+			for dash in _dashes(span, generator):
+				_add_row(result, along, across * shift, dash, tone)
+
+
+## A span cut into dashes of seeded length with gaps, starting at a seeded offset so the field edge is ragged.
+static func _dashes(span: Vector2, generator: RandomNumberGenerator) -> Array[Vector2]:
+	var dashes: Array[Vector2] = []
+	var start := span.x + generator.randf() * (DASH_LENGTH_MIN + DASH_GAP) * 0.6
+	while start < span.y:
+		var end := minf(start + generator.randf_range(DASH_LENGTH_MIN, DASH_LENGTH_MAX), span.y)
+		if end - start >= MIN_ROW:
+			dashes.append(Vector2(start, end))
+		start = end + DASH_GAP
+	return dashes
 
 
 ## The stretches of a line (`across * shift + along * t`) that lie inside the crop disc and the half plane and
@@ -92,18 +107,15 @@ static func _cut_circle(spans: Array[Vector2], along: Vector2, origin: Vector2, 
 	return result
 
 
-## A soil strip with a low ridge of crop on it and a lighter line of ears along the top.
+## A low ridge of crop with a lighter line of ears along the top.
 static func _add_row(result: ClayBuilder, along: Vector2, origin: Vector2, span: Vector2, tone: Color) -> void:
-	if span.y - span.x < MIN_ROW:
-		return
 	var middle := origin + along * (span.x + span.y) * 0.5
 	var half_length := (span.y - span.x) * 0.5
 	var ground := TerrainPropsArt.ground_at(SiResource.WHEAT, middle.x, middle.y)
 	var heading := Basis(Vector3.UP, -atan2(along.y, along.x))
-	var ears := ClayPalette.shade(ClayPalette.mute(ClayPalette.EAR_GOLD), tone.v + 0.1)
-	result.add_box(Transform3D(heading, ground + Vector3(0.0, 0.004, 0.0)), Vector3(half_length, 0.004, ROW_PITCH * 0.5), ClayPalette.mute(SOIL), 0.5)
-	result.add_box(Transform3D(heading, ground + Vector3(0.0, 0.017, 0.0)), Vector3(half_length, 0.013, 0.011), tone, 0.5)
-	result.add_box(Transform3D(heading, ground + Vector3(0.0, 0.034, 0.0)), Vector3(half_length, 0.004, 0.007), ears, 0.8)
+	var half_height := CROP_HEIGHT * 0.5
+	result.add_box(Transform3D(heading, ground + Vector3(0.0, half_height, 0.0)), Vector3(half_length, half_height, ROW_HALF_WIDTH), tone, 0.6)
+	result.add_box(Transform3D(heading, ground + Vector3(0.0, CROP_HEIGHT + 0.002, 0.0)), Vector3(half_length, 0.003, ROW_HALF_WIDTH * 0.5), ClayPalette.shade(tone, 1.1), 1.0)
 
 
 ## A pale packed-earth track between the fields.
