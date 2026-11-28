@@ -19,6 +19,11 @@ const BUDGET_PORT := 900
 const BUDGET_TABLE := 1500
 const BUDGET_WATER := 200
 const BUDGET_TILE := 3100
+const BUDGET_CARD := 160
+## Icon bounding boxes sit this close to the box centre and fill this share of it (longest side).
+const ICON_CENTRE_TOLERANCE := 0.01
+const ICON_FILL_MIN := 0.8
+const ICON_FILL_MAX := 0.92
 const YAWS := [0.0, 0.7, 2.1, -1.3]
 
 var _failures: PackedStringArray = []
@@ -30,6 +35,7 @@ func _init() -> void:
 	_check_props_stay_on_the_tile()
 	_check_triangle_budgets()
 	_check_flat_shading()
+	_check_icons_are_centred()
 	_check_water_cells()
 	_check_hot_numbers()
 	_check_dice_faces()
@@ -161,6 +167,22 @@ func _check_triangle_budgets() -> void:
 	_expect_budget(TableArt.seat_stand_base(), BUDGET_TABLE, "stand base")
 	_expect_budget(TableArt.seat_stand_inlay(), BUDGET_TABLE, "stand inlay")
 	_expect_budget(WaterArt.hex(), BUDGET_WATER, "water hex")
+	for resource in SiResource.VALUES:
+		_expect_budget(CardArt.resource_card(resource), BUDGET_CARD, "card %s" % resource)
+	for kind in SiDevelopmentCard.VALUES:
+		_expect_budget(CardArt.development_card(kind), BUDGET_CARD, "card %s" % kind)
+
+
+## Every icon's layers are centred in the unit box and fill about the same share of it, so cards, flags and the HUD centre them.
+func _check_icons_are_centred() -> void:
+	var icons: Array[String] = []
+	icons.append_array(SiResource.VALUES)
+	icons.append_array(SiDevelopmentCard.VALUES)
+	for icon in icons:
+		var box := IconShapes.bounds(IconShapes.layers(icon))
+		_expect(box.get_center().length() <= ICON_CENTRE_TOLERANCE, "icon %s is off centre by %s" % [icon, box.get_center()])
+		var fill := maxf(box.size.x, box.size.y)
+		_expect(fill >= ICON_FILL_MIN and fill <= ICON_FILL_MAX, "icon %s fills %.2f of the box" % [icon, fill])
 
 
 ## Flat shading: every triangle's three vertices carry one and the same normal, and it is the face normal.
