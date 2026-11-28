@@ -125,9 +125,9 @@ func _check_dice_faces() -> void:
 func _pips_on_face(normal: Vector3) -> int:
 	var vertices := DieArt.builder().count_vertices(
 		func(position: Vector3, color: Color) -> bool:
-			return DieArt.is_pip_color(color) and position.dot(normal) > DieArt.HALF
+			return DieArt.is_pip_color(color) and position.dot(normal) > DieArt.HALF - DieArt.PIP_DEPTH - 0.001
 	)
-	return vertices / StrokeFont.disc_vertex_count(DieArt.PIP_SEGMENTS)
+	return vertices / DieArt.PIP_VERTICES
 
 
 func _triangles(mesh: ArrayMesh) -> int:
@@ -231,17 +231,26 @@ func _check_ore_mountain_colours() -> void:
 
 ## Every library model exists and carries a colour on every face (a missing colour is magenta, an unpainted face is clear).
 func _check_model_library() -> void:
-	for model in ["ore_mountain"]:
-		var points := ModelLibrary.triangles("ore_mountain", model)
-		_expect(points.size() > 0, "model library has no triangles for %s" % model)
-		var builder := ModelLibrary.builder("ore_mountain", model)
-		var colors: PackedColorArray = builder.to_mesh().surface_get_arrays(0)[Mesh.ARRAY_COLOR]
-		var unpainted := 0
-		for color in colors:
-			if color.is_equal_approx(Color.MAGENTA) or color.a < 0.99:
-				unpainted += 1
-		_expect(unpainted == 0, "%s has %d unpainted vertices" % [model, unpainted])
+	var models := {
+		"ore_mountain": ["ore_mountain"],
+		"pieces": ["road", "settlement", "city"],
+		"robber": ["robber"],
+		"dice": ["die"],
+	}
+	for library: String in models:
+		for model: String in models[library]:
+			_check_model(library, model)
 	_expect(ModelLibrary.models("ore_mountain", "ore_").has("ore_mountain"), "model list misses ore_mountain")
+
+
+func _check_model(library: String, model: String) -> void:
+	_expect(ModelLibrary.triangles(library, model).size() > 0, "model library %s has no triangles for %s" % [library, model])
+	var colors: PackedColorArray = ModelLibrary.builder(library, model).to_mesh().surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var unpainted := 0
+	for color in colors:
+		if color.is_equal_approx(Color.MAGENTA) or color.a < 0.99:
+			unpainted += 1
+	_expect(unpainted == 0, "%s/%s has %d unpainted vertices" % [library, model, unpainted])
 
 
 ## `tools/export_palette.gd` rewrites the file after a colour changed.
