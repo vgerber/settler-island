@@ -415,16 +415,20 @@ func _show_stack(slot: Slot, count: int) -> void:
 		return
 	var before := slot.shown
 	slot.shown = count
-	for child in slot.cards.get_children():
-		slot.cards.remove_child(child)
-		child.queue_free()
+	var layers := maxi(1, mini(count, MAX_SHOWN_CARDS))
 	var mesh := CardArt.resource_card(SiResource.VALUES[slot.index])
-	for layer in maxi(1, mini(count, MAX_SHOWN_CARDS)):
+	# Cards come and go at the top of the stack; the others are kept, because a re-created node is blank for a frame.
+	while slot.cards.get_child_count() > layers:
+		var top := slot.cards.get_child(slot.cards.get_child_count() - 1)
+		slot.cards.remove_child(top)
+		top.queue_free()
+	for layer in range(slot.cards.get_child_count(), layers):
 		var card := MeshInstance3D.new()
 		card.mesh = mesh
-		card.material_override = _ghost if count == 0 else ClayMaterials.stock()
 		card.position = Vector3(0.012 * layer, layer * CardArt.STACK_STEP, 0.0)
 		slot.cards.add_child(card)
+	for card: MeshInstance3D in slot.cards.get_children():
+		card.material_override = _ghost if count == 0 else ClayMaterials.stock()
 	if before < 0 or count == before:
 		return
 	_life.kick(slot.cards, 1.0 if count > before else 0.6)

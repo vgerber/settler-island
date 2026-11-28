@@ -198,11 +198,17 @@ func _discard_failure() -> String:
 	var clay := hand.stack_control("Clay")
 	if not clay.enabled or hand.discard_control(true).visible:
 		return "a discard offers no stack to pick from or confirms an empty choice"
+	var stack_nodes := clay.visual.get_children()
 	_click(board, clay)
 	_click(board, hand.stack_control("Wood"))
 	if hand.chosen_cards() != [1, 1, 0, 0, 0] or not hand.discard_control(true).visible:
 		return "two picks gave %s and the confirm token shows %s" % [hand.chosen_cards(), hand.discard_control(true).visible]
+	# Choosing a card only lifts it: a re-created stack node is blank for a frame and the tray blinked on every pick.
+	if clay.visual.get_children() != stack_nodes:
+		return "picking a card for the discard re-created the nodes of its stack"
 	_click(board, hand.discard_control(false))
+	if clay.visual.get_children() != stack_nodes:
+		return "putting the cards back re-created the nodes of the stack"
 	if hand.chosen_cards() != [0, 0, 0, 0, 0] or hand.discard_control(true).visible:
 		return "put back did not empty the choice"
 	for pick in 3:

@@ -243,23 +243,33 @@ func _show_stacks() -> void:
 		if built != _stack_built[slot]:
 			var previous := _stack_built[slot]
 			_stack_built[slot] = built
-			_fill_stack(control, SiResource.VALUES[slot], count, _chosen[slot])
-			_show_chip(_stack_chips[slot], OwnSideArt.hand_slot(slot), count, SeatStationArt.count_chip())
+			_fit_stack(control, SiResource.VALUES[slot], count, _chosen[slot])
+			if previous.is_empty() or count != previous[0]:
+				_show_chip(_stack_chips[slot], OwnSideArt.hand_slot(slot), count, SeatStationArt.count_chip())
 			_react(slot, previous)
 		control.visible = count > 0
 		var discarding := _required > 0 and _chosen[slot] < count and HudText.total(_chosen) < _required
 		control.enabled = discarding or (_required == 0 and _giving[slot])
 
 
-func _fill_stack(control: TableControl, resource: String, count: int, lifted: int) -> void:
-	_clear_children(control.visual)
+## Grows or shrinks the stack at its top and puts every card at its pose; a card chosen or put back only moves, so no
+## node is re-created (a new node is blank for a frame, and a selection made the tray blink).
+func _fit_stack(control: TableControl, resource: String, count: int, lifted: int) -> void:
 	var shown := mini(count, MAX_LAYERS)
+	while control.visual.get_child_count() > shown:
+		var top := control.visual.get_child(control.visual.get_child_count() - 1)
+		control.visual.remove_child(top)
+		top.queue_free()
+	for layer in range(control.visual.get_child_count(), shown):
+		control.visual.add_child(_card(CardArt.resource_card(resource), Transform3D.IDENTITY))
 	for layer in shown:
 		var pose := _layer_pose(layer)
 		if layer >= shown - lifted:
 			pose.origin.y += SELECT_LIFT
 			pose.basis = pose.basis * Basis(Vector3.BACK, -SELECT_ROLL)
-		control.visual.add_child(_card(CardArt.resource_card(resource), pose))
+		var card := control.visual.get_child(layer) as Node3D
+		if card.transform != pose and CardLife.rest_of(card) != pose:
+			card.transform = pose
 
 
 ## The stack of `slot` answers a change from the `previous` build: the stack wobbles (harder once its extra cards
