@@ -44,7 +44,7 @@ func _init() -> void:
 	if arguments.size() > 4 and arguments[4] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _game_over, _feedback_turn, _feedback_waiting, _settings]
+	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_steal, _game_over, _feedback_turn, _feedback_waiting, _settings]
 
 
 func _process(delta: float) -> bool:
@@ -150,6 +150,41 @@ func _trade() -> void:
 	message["legal_actions"] = [{"type": "AcceptTrade"}, {"type": "RejectTrade"}]
 	_show("trade", message)
 	_emit_dice(2, 5)
+
+
+## 3D table: own Main turn with the trade mat open and an offer half built (4 clay for 1 ore, a bank trade).
+func _table_trade() -> void:
+	if _board_view != "3d":
+		return
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	view["phase"] = {"type": "Main"}
+	var own: int = message["seat"]
+	view["current"] = own
+	view["own"]["hand"] = [4, 3, 1, 2, 2]
+	view["own"]["bank_rates"] = [4, 3, 4, 2, 4]
+	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BuyDevelopmentCard"}, {"type": "BankTrade", "give": "Clay", "receive": "Ore"}]
+	_show("table_trade", message)
+	_emit_dice(3, 5)
+	var bank := ((_screen.get_node("%Board") as Board3D).table_hud.bank)
+	bank.token.activated.emit()
+	for click in 4:
+		bank.mat.slot_at(1, 0).activated.emit()
+	bank.mat.slot_at(-1, 4).activated.emit()
+
+
+## 3D table: the robber stands on a tile and two seats can be robbed.
+func _table_steal() -> void:
+	if _board_view != "3d":
+		return
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	var own: int = message["seat"]
+	view["phase"] = {"type": "Steal", "tile": 0, "resume": "Main"}
+	view["current"] = own
+	message["legal_actions"] = [{"type": "Steal", "victim": 1}, {"type": "Steal", "victim": 3}]
+	_show("table_steal", message)
+	_emit_dice(4, 3)
 
 
 ## Own turn: the turn banner and an error toast over the board.
