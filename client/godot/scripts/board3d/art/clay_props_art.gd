@@ -4,7 +4,7 @@ extends RefCounted
 ## (`tools/blender/props_clay.blend`, variants picked by the tile's seed). Placed by `TerrainPropsArt` helpers.
 
 const LIBRARY := "props_clay"
-const KILN_HEIGHT := 0.4
+const KILN_TRIES := 30
 
 
 static func add(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3]) -> void:
@@ -21,14 +21,19 @@ static func _scatter(result: ClayBuilder, generator: RandomNumberGenerator, take
 			_add_model(result, generator, prefix, spot, 1.0)
 
 
-## A domed kiln with a dark door and a chimney; one in front of the chip shrinks.
+## A domed kiln with a dark door and a chimney, always behind the chip so `front_scale` never shrinks it.
 static func _add_kiln(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3]) -> void:
-	var spot := TerrainPropsArt.claim(SiResource.CLAY, generator, taken, 0.23)
+	var spot := Vector3.INF
+	for attempt in KILN_TRIES:
+		spot = TerrainPropsArt.claim(SiResource.CLAY, generator, taken, 0.23)
+		if not spot.is_finite() or spot.z <= TerrainPropsArt.TALL_FRONT_LIMIT:
+			break
+		taken.pop_back()
+		spot = Vector3.INF
 	if not spot.is_finite():
 		return
 	var variants := ModelLibrary.models(LIBRARY, "kiln_")
-	var scale := TerrainPropsArt.front_scale(spot, KILN_HEIGHT)
-	result.merge(ModelLibrary.placed(LIBRARY, variants[generator.randi() % variants.size()], Transform3D(Basis.from_scale(Vector3.ONE * scale), spot)))
+	result.merge(ModelLibrary.placed(LIBRARY, variants[generator.randi() % variants.size()], Transform3D(Basis.IDENTITY, spot)))
 
 
 static func _add_model(result: ClayBuilder, generator: RandomNumberGenerator, prefix: String, spot: Vector3, scale: float) -> void:
