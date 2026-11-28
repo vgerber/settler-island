@@ -1,0 +1,43 @@
+# Blender sources of the board kit
+
+One `.blend` per library (`pieces`, `robber`, `dice`, `ports`, `props_<terrain>`, `ore_mountain`). The game loads the
+exported `client/godot/assets/models/<library>.glb` through `ModelLibrary`; Godot, tests and CI never need Blender.
+The plan and the style rules are in `doc/plans/blender-board-kit.md` and `doc/design/table-ui-style.md`.
+
+## Conventions
+- A model is a mesh object at the top level of the file (no parent); its object name is the model name
+  (`settlement`, `pine_a`, `pine_b`). Variants share a prefix: `ModelLibrary.models("props_wood", "pine_")`.
+- Helpers and references go in a collection named `_scratch`; it is not exported.
+- Units: hex circumradius 1.0 = 1 metre, origin at the base centre on the ground, +Z up, Blender -Y is the game's
+  +Z (toward the camera). Apply scale and rotation before exporting (a mirrored scale flips the faces).
+- Normals point out. Flat shading, one colour per face, three tones per part, bevels 0.01-0.02 with one segment.
+- Colours live in the corner colour attribute `Col` (BYTE_COLOR). Paint with `clay_style.paint_faces`, which writes
+  sRGB through `color_srgb`; glTF carries it linear and `ModelLibrary` converts it back, so palette colours arrive
+  unchanged.
+
+## Paint
+`palette.json` holds the game's muted colours; the Godot test fails when it is stale, so after changing a colour run
+`godot --headless --path client/godot -s tools/export_palette.gd` and commit the file.
+
+```python
+import sys
+sys.path.insert(0, "client/godot/tools/blender")
+import clay_style as clay
+
+wood = clay.color("clay.WOOD_BROWN")
+clay.flat(obj)
+clay.paint_faces(obj, lambda face: clay.ao(clay.shade(wood, 1.1 if face.normal.z > 0.9 else 0.8), face.center.z))
+print(clay.check(obj, 700))  # triangles, smooth faces, loose geometry, unpainted faces
+```
+
+`clay.color("seat.0")` and `clay.color("terrain.Wood")` read the other groups; `clay.bevel(obj)` adds the bevel
+modifier (applied on export).
+
+## Export
+```
+blender -b -P client/godot/tools/blender/export_models.py              # every .blend
+blender -b -P client/godot/tools/blender/export_models.py -- pieces    # one library
+```
+Then run `godot --headless --path client/godot --import`, check budgets (clay kit test:
+`cargo test -p settler_island_client_generator clay_kit`) and commit the `.blend` and its `.glb` together.
+Blender's `*.blend1` backups are ignored.

@@ -1,0 +1,3 @@
+# Blender writes a backup next to every saved file.
+*.blend1
+__pycache__/
