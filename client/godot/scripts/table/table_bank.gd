@@ -189,7 +189,8 @@ func _refresh_steals() -> void:
 	for index in steals.size():
 		var victim := _steal_victims[index]
 		var cards := _player.shown_view.players[victim].resource_count
-		_steal_buttons[index].set_caption("Rob %s (%d)" % [_names.name_of(victim), cards])
+		# The name stands on the plate beside the button; a short caption keeps its letters readable.
+		_steal_buttons[index].set_caption("Rob (%d)" % cards, "Rob %s" % _names.name_of(victim))
 
 
 ## A "Rob" button stands beside the victim's name plate, towards the island.
