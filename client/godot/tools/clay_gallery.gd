@@ -250,7 +250,7 @@ func _add_stands() -> void:
 	]
 	for placement: Array in placements:
 		var position: Vector3 = placement[0]
-		_add_mesh(TableArt.seat_stand_base(), ClayMaterials.terrain(), position, placement[1])
+		_add_mesh(TableArt.seat_stand_base(), ClayMaterials.table(), position, placement[1])
 		_add_mesh(TableArt.seat_stand_inlay(), ClayMaterials.piece(placement[2]), position, placement[1])
 
 

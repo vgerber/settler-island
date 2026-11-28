@@ -6,7 +6,7 @@ assets, and tie into `Palette` (`client/godot/scripts/palette.gd`) so the 2D HUD
 scene without a style break. Board layout comes from `board_geometry.gd` (2D x/y become table x/z; hex unit = 1.0
 tile radius, corners and edges unchanged, so placement targets and picking colliders reuse the same points).
 
-Shared by all directions: the table top is Walnut (`Palette.TABLE`) with a procedural grain shader; seats keep
+Shared by all directions: the table top is Walnut (`Palette.TABLE`) as flat-shaded planks modelled in Blender (`table.blend`), no texture; seats keep
 `SEAT_COLORS` plus the dark/light outline rule (in 3D an inverted-hull outline or a rim-light term, see each
 direction); hot numbers 6 and 8 stay `HOT_NUMBER`; budget is 60 fps at 1600x900 on integrated graphics.
 

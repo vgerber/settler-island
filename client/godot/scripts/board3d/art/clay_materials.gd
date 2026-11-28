@@ -53,7 +53,7 @@ static func dimmed_terrain() -> ShaderMaterial:
 
 
 static func table() -> ShaderMaterial:
-	return _clay("table", Color.WHITE, 0.0, RIM_LIGHT, 0.02, 0.06)
+	return _clay("table", Color.WHITE, 0.0, RIM_LIGHT, 0.0)
 
 
 ## Water hexes: one material, the shader varies colour and bob per instance.
@@ -69,7 +69,7 @@ static func water() -> ShaderMaterial:
 
 
 static func _clay(
-	key: String, tint: Color, rim_strength: float, rim_color: Color, fingerprint: float, grain := 0.0
+	key: String, tint: Color, rim_strength: float, rim_color: Color, fingerprint: float
 ) -> ShaderMaterial:
 	if not _cache.has(key):
 		var material := ShaderMaterial.new()
@@ -78,7 +78,6 @@ static func _clay(
 		material.set_shader_parameter("rim_strength", rim_strength)
 		material.set_shader_parameter("rim_color", rim_color)
 		material.set_shader_parameter("fingerprint_strength", fingerprint)
-		material.set_shader_parameter("grain_strength", grain)
 		material.set_shader_parameter("convert_vertex_color", RenderingServer.get_current_rendering_method() != "gl_compatibility")
 		_cache[key] = material
 	return _cache[key]

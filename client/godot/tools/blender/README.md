@@ -1,6 +1,6 @@
 # Blender sources of the board kit
 
-One `.blend` per library (`pieces`, `robber`, `dice`, `ports`, `props_<terrain>`, `ore_mountain`). The game loads the
+One `.blend` per library (`pieces`, `robber`, `dice`, `ports`, `props_<terrain>`, `ore_mountain`, `table`). The game loads the
 exported `client/godot/assets/models/<library>.glb` through `ModelLibrary`; Godot, tests and CI never need Blender.
 The plan and the style rules are in `doc/plans/blender-board-kit.md` and `doc/design/table-ui-style.md`.
 

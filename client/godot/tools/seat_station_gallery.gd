@@ -181,7 +181,7 @@ func _add_station(station: Array) -> void:
 	frame.rotation.y = station[1]
 	_world.add_child(frame)
 	var seat: int = station[2]
-	_add_mesh(frame, TableArt.seat_stand_base(), ClayMaterials.terrain(), Transform3D.IDENTITY)
+	_add_mesh(frame, TableArt.seat_stand_base(), ClayMaterials.table(), Transform3D.IDENTITY)
 	_add_mesh(frame, TableArt.seat_stand_inlay(), ClayMaterials.piece(seat), Transform3D.IDENTITY)
 	_add_plate(frame, seat, station[3], station[4], station[9])
 	_add_hand(frame, seat, station[5], station[6], station[7])

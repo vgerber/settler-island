@@ -12,8 +12,6 @@ uniform float rim_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float rim_power : hint_range(0.5, 8.0) = 2.2;
 uniform float fingerprint_strength : hint_range(0.0, 0.3) = 0.035;
 uniform float fingerprint_scale = 46.0;
-// Walnut grain along x for the table; 0 for everything else.
-uniform float grain_strength : hint_range(0.0, 0.5) = 0.0;
 // Forward+ takes vertex colours as linear, Compatibility converts them itself; ClayMaterials sets this.
 uniform bool convert_vertex_color = false;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.92;
@@ -52,10 +50,6 @@ void fragment() {
 	float warp = value_noise(local_position * fingerprint_scale * 0.35) * 4.0;
 	float ridge = sin(value_noise(local_position * fingerprint_scale * 0.18) * 22.0 + warp) * 0.5;
 	albedo *= 1.0 + ridge * fingerprint_strength;
-	if (grain_strength > 0.0) {
-		float grain = sin(local_position.z * 9.0 + value_noise(vec3(local_position.x * 0.5, 0.0, local_position.z * 2.0)) * 11.0);
-		albedo *= 1.0 + grain * grain_strength;
-	}
 	float edge = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), rim_power);
 	float rim = edge * rim_strength;
 	albedo = mix(albedo, rim_color.rgb, rim);
