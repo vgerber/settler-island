@@ -14,7 +14,7 @@ static func add(result: ClayBuilder, generator: RandomNumberGenerator, taken: Ar
 	for index in generator.randi_range(4, 5):
 		var spot := TerrainPropsArt.claim(SiResource.SHEEP, generator, taken, 0.17)
 		if spot.is_finite():
-			TerrainPropsArt.add_variant(result, LIBRARY, "sheep_", generator, spot, generator.randf_range(0.9, 1.1))
+			TerrainPropsArt.add_variant(result, LIBRARY, "sheep_", generator, spot, generator.randf_range(0.8, 1.0))
 	_add_scatter(result, generator, taken, "bush_", 3, 0.08)
 	_add_scatter(result, generator, taken, "rock_", 2, 0.06)
 	_add_scatter(result, generator, taken, "flower_", 6, 0.05)
