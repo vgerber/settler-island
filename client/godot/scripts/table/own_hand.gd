@@ -8,6 +8,8 @@ extends Node3D
 
 signal play_requested(card: String)
 signal discard_chosen(action: SiAction)
+## A stack was clicked while the trade mat is open: add one card of that resource (index) to the offer.
+signal give_requested(resource_index: int)
 
 ## The tray slot of the development cards (0 to 4 are the resources).
 const DEV_SLOT := 5
@@ -42,6 +44,7 @@ var _hand: Array[int] = [0, 0, 0, 0, 0]
 var _chosen: Array[int] = [0, 0, 0, 0, 0]
 var _owed: Array[SiAction] = []
 var _required := 0
+var _giving: Array[bool] = [false, false, false, false, false]
 
 
 func _init(controls: TableControls) -> void:
@@ -86,6 +89,12 @@ func show_hand(own: SiOwnView, discards: Array[SiAction], playable: Dictionary[S
 	_show_stacks()
 	_show_development(own, playable)
 	_show_discard_tokens()
+
+
+## Which stacks the open trade mat takes a card from; set by the mat on every change.
+func set_giving(rooms: Array[bool]) -> void:
+	_giving = rooms
+	_show_stacks()
 
 
 ## The matching legal discard of exactly the chosen cards, or null while the choice is not the owed one.
@@ -174,7 +183,8 @@ func _show_stacks() -> void:
 		var control := _stacks[slot]
 		_fill_stack(control, SiResource.VALUES[slot], count, _chosen[slot])
 		control.visible = count > 0
-		control.enabled = _required > 0 and _chosen[slot] < count and HudText.total(_chosen) < _required
+		var discarding := _required > 0 and _chosen[slot] < count and HudText.total(_chosen) < _required
+		control.enabled = discarding or (_required == 0 and _giving[slot])
 		_show_chip(_stack_chips[slot], OwnSideArt.hand_slot(slot), count, SeatStationArt.count_chip())
 
 
@@ -252,6 +262,9 @@ func _show_discard_tokens() -> void:
 
 
 func _choose(slot: int) -> void:
+	if _required == 0:
+		give_requested.emit(slot)
+		return
 	if _chosen[slot] >= _hand[slot] or HudText.total(_chosen) >= _required:
 		return
 	_chosen[slot] += 1

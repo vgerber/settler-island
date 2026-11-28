@@ -57,6 +57,8 @@ func _init(controls: TableControls, seat_stations: SeatStations) -> void:
 	add_child(supply)
 	bank = TableBank.new(controls)
 	add_child(bank)
+	hand.give_requested.connect(bank.mat.add_give)
+	bank.mat.refreshed.connect(_offer_giving)
 
 
 ## Stands the fixtures on the sea at the anchors; called again whenever the layout changes.
@@ -180,6 +182,10 @@ func _show_prompt(text: String) -> void:
 	_sign_label.pixel_size = SIGN_TEXT_HEIGHTS[size_step] / TableText.FONT_SIZE
 	_sign_label.width = OwnSideArt.SIGN_TEXT_WIDTH / _sign_label.pixel_size
 	_sign_label.text = text
+
+
+func _offer_giving() -> void:
+	hand.set_giving(bank.mat.giving_rooms())
 
 
 func _player_act(action: SiAction) -> void:

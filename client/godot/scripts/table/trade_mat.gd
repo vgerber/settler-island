@@ -1,10 +1,13 @@
 class_name TradeMat
 extends Node3D
 ## The trade mat on the sea at the left: felt with a half for what the own seat gets (left) and a half for what it
-## gives (right), one card stack per resource in each. Building an offer is clicking the stacks (+1 per click, a
-## minus token takes one back) or the bank piles (what to get); the wood buttons send the offer, trade with the bank
+## gives (right), one card stack per resource in each. Building an offer is clicking the hand tray stacks (what to give), the
+## bank piles (what to get) and the minus tokens that take one back; the wood buttons send the offer, trade with the bank
 ## at the rate printed over each give stack, answer an open offer and withdraw it. An open offer shows its real cards.
 ## It reads the player and acts through it; `TableBank` opens and closes it.
+
+## The give stacks changed; the hand tray reads from `giving_rooms` which of its stacks may give.
+signal refreshed
 
 const MAX_ASKED := 9
 const MAX_SHOWN_CARDS := 6
@@ -23,7 +26,7 @@ const SMALL_TEXT_HEIGHT := 0.11
 const SIDES: Array[int] = [-1, 1]
 const EVERYONE := -1
 
-## One resource card stack of a mat half; clicking it adds a card while the mat is being built.
+## One resource card stack of a mat half; clicking a get stack adds a card, the give cards come from the hand tray.
 class Slot:
 	extends TableControl
 
@@ -118,6 +121,15 @@ func give_room(index: int) -> bool:
 	return receive[index] == 0 and give[index] < hand[index]
 
 
+## Which hand stacks may give a card now: only while the mat is open and building an offer.
+func giving_rooms() -> Array[bool]:
+	var rooms: Array[bool] = []
+	var building := opened and not _player.shown_view.phase is SiPhaseTradeOffered
+	for index in SiResource.VALUES.size():
+		rooms.append(building and give_room(index))
+	return rooms
+
+
 func slot_at(side: int, index: int) -> Slot:
 	return _slots[(0 if side < 0 else 1) * SiResource.VALUES.size() + index]
 
@@ -131,6 +143,7 @@ func refresh() -> void:
 		_show_offer((phase as SiPhaseTradeOffered).offer)
 	elif opened:
 		_show_build()
+	refreshed.emit()
 
 
 func _show_build() -> void:
@@ -143,7 +156,7 @@ func _show_build() -> void:
 		var counts := receive if slot.side < 0 else give
 		_show_stack(slot, counts[slot.index])
 		slot.sends_action = false
-		slot.enabled = receive_room(slot.index) if slot.side < 0 else give_room(slot.index)
+		slot.enabled = slot.side < 0 and receive_room(slot.index)
 		slot.minus.enabled = counts[slot.index] > 0
 		slot.rate_label.text = "%d:1" % rates[slot.index] if slot.side > 0 else ""
 	_show_buttons(_build_buttons())
@@ -307,10 +320,17 @@ func _hand() -> Array[int]:
 
 func _change(slot: Slot, delta: int) -> void:
 	var counts := receive if slot.side < 0 else give
-	if delta > 0 and not (receive_room(slot.index) if slot.side < 0 else give_room(slot.index)):
+	if delta > 0 and not receive_room(slot.index):
 		return
 	counts[slot.index] = maxi(counts[slot.index] + delta, 0)
 	refresh()
+
+
+## Adds one card to what the own seat gives; the hand tray's stacks call this.
+func add_give(index: int) -> void:
+	if give_room(index):
+		give[index] += 1
+		refresh()
 
 
 func _build_mat() -> void:

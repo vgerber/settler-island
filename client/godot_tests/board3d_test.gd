@@ -457,7 +457,7 @@ func _table_bank_failure() -> String:
 	return ""
 
 
-## The mat builds offers from clicks on the own stacks and the bank piles, and its buttons send exactly them.
+## The mat builds offers from clicks on the hand tray stacks and the bank piles, and its buttons send exactly them.
 func _table_trade_failure() -> String:
 	var legal := [{"type": "EndTurn"}, {"type": "BankTrade", "give": SiResource.CLAY, "receive": SiResource.ORE}]
 	var bound := _table_board(_bank_message(legal))
@@ -467,7 +467,7 @@ func _table_trade_failure() -> String:
 	if not await _click_label(board, "Trade") or not board.table_hud.bank.mat.visible:
 		return "the trade token did not open the mat"
 	for click in 4:
-		await _click_label(board, "give %s" % SiResource.CLAY)
+		await _click_label(board, SiResource.CLAY)
 	await _click_label(board, "Bank %s" % SiResource.ORE)
 	if board.table_hud.bank.mat.give != [4, 0, 0, 0, 0] or board.table_hud.bank.mat.receive != [0, 0, 0, 0, 1]:
 		return "the mat holds give %s, get %s" % [board.table_hud.bank.mat.give, board.table_hud.bank.mat.receive]
@@ -485,9 +485,9 @@ func _offer_failure() -> String:
 	var client := bound[1] as SiRecordingClient
 	await _settle()
 	await _click_label(board, "Trade")
-	await _click_label(board, "give %s" % SiResource.CLAY)
-	await _click_label(board, "give %s" % SiResource.CLAY)
-	await _click_label(board, "give %s" % SiResource.WOOD)
+	await _click_label(board, SiResource.CLAY)
+	await _click_label(board, SiResource.CLAY)
+	await _click_label(board, SiResource.WOOD)
 	await _click_label(board, "less give %s" % SiResource.WOOD)
 	await _click_label(board, "Bank %s" % SiResource.WHEAT)
 	if not await _click_label(board, "Offer") or client.sent.size() != 1 or not client.sent[0] is SiActionOfferTrade:

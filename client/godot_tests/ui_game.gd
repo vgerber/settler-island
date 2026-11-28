@@ -358,7 +358,7 @@ func _table_weight(label: String) -> float:
 		return 0.1
 	if label == "Trade" or label.begins_with("To ") or label.begins_with("less "):
 		return 0.3
-	if label.begins_with("give ") or label.begins_with("get ") or label.begins_with("Bank "):
+	if label.begins_with("get ") or label.begins_with("Bank "):
 		return 1.0
 	return 6.0
 
