@@ -32,7 +32,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_supply_failure, _build_rows_failure, _hand_failure, _discard_failure, _development_failure]:
+	for check: Callable in [_supply_failure, _build_rows_failure, _hand_failure, _refresh_failure, _discard_failure, _development_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -149,6 +149,23 @@ func _hand_failure() -> String:
 		for index in cards.size():
 			if (cards[index] as Node3D).global_position.distance_to(anchors.hand_card(resource, index)) > TOLERANCE:
 				return "%s card %d does not lie on its anchor" % [resource, index]
+	return ""
+
+
+## A refresh that changes no count must leave the cards, pieces and cost cards alone: a rebuilt node is blank for a
+## frame, which made the whole own side blink on every flight that landed.
+func _refresh_failure() -> String:
+	var bound := await _board([{"type": "BuildRoad", "edge": 0}], func(view: Dictionary, _seat: int) -> void: view["own"]["hand"] = [2, 0, 1, 9, 4])
+	var board := bound[0] as Board3D
+	var stack := board.table_hud.hand.stack_control("Clay")
+	var supply := board.table_hud.supply
+	var before: Array[Node] = stack.visual.get_children() + supply.row_control("road").visual.get_children() + supply.get_node("Costs").get_children()
+	board.table_hud.set_armed(SiActionBuildRoad)
+	await process_frame
+	await process_frame
+	var after: Array[Node] = stack.visual.get_children() + supply.row_control("road").visual.get_children() + supply.get_node("Costs").get_children()
+	if before.is_empty() or before != after:
+		return "a refresh without a count change rebuilt the hand stack, the rack or its cost cards"
 	return ""
 
 

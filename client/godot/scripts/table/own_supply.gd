@@ -27,6 +27,8 @@ var _rows: Dictionary[String, TableControl] = {}
 var _costs := Node3D.new()
 var _seat := 0
 var _left := {"road": 0, "settlement": 0, "city": 0}
+## What the pieces and cost cards were last built from; an unchanged rack keeps its nodes (a rebuilt one blinks).
+var _built := 0
 
 
 func _init(controls: TableControls) -> void:
@@ -51,12 +53,17 @@ func show_supply(public: SiPublicPlayerView, own: SiOwnView, buildable: Dictiona
 	_seat = public.seat
 	_left = {"road": public.roads_left, "settlement": public.settlements_left, "city": public.cities_left}
 	var hand: Array[int] = [0, 0, 0, 0, 0] if own == null else own.hand
-	for child in _costs.get_children():
-		_costs.remove_child(child)
-		child.queue_free()
+	var built := hash([_seat, _left, hand])
+	var rebuild := built != _built
+	_built = built
+	if rebuild:
+		for child in _costs.get_children():
+			_costs.remove_child(child)
+			child.queue_free()
 	for kind in KINDS:
-		_fill_row(kind)
-		_show_cost(kind, hand)
+		if rebuild:
+			_fill_row(kind)
+			_show_cost(kind, hand)
 		var row := _rows[kind]
 		row.enabled = buildable.get(kind, false)
 		row.selected = build_actions[kind] == armed

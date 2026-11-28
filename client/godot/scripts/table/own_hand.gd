@@ -52,6 +52,10 @@ var _chosen: Array[int] = [0, 0, 0, 0, 0]
 var _owed: Array[SiAction] = []
 var _required := 0
 var _giving: Array[bool] = [false, false, false, false, false]
+## What each stack and the development fan were last built from; an unchanged one keeps its nodes, because a rebuilt
+## one is blank for a frame and the whole tray blinked on every refresh.
+var _stack_built: Array[Array] = [[], [], [], [], []]
+var _development_built := 0
 
 
 func _init(controls: TableControls) -> void:
@@ -210,11 +214,14 @@ func _show_stacks() -> void:
 	for slot in _stacks.size():
 		var count := _hand[slot]
 		var control := _stacks[slot]
-		_fill_stack(control, SiResource.VALUES[slot], count, _chosen[slot])
+		var built: Array = [count, _chosen[slot]]
+		if built != _stack_built[slot]:
+			_stack_built[slot] = built
+			_fill_stack(control, SiResource.VALUES[slot], count, _chosen[slot])
+			_show_chip(_stack_chips[slot], OwnSideArt.hand_slot(slot), count, SeatStationArt.count_chip())
 		control.visible = count > 0
 		var discarding := _required > 0 and _chosen[slot] < count and HudText.total(_chosen) < _required
 		control.enabled = discarding or (_required == 0 and _giving[slot])
-		_show_chip(_stack_chips[slot], OwnSideArt.hand_slot(slot), count, SeatStationArt.count_chip())
 
 
 func _fill_stack(control: TableControl, resource: String, count: int, lifted: int) -> void:
@@ -246,9 +253,13 @@ func _show_chip(holder: Node3D, slot: Transform3D, count: int, mesh: Mesh, shift
 
 
 func _show_development(own: SiOwnView, playable: Dictionary[String, bool]) -> void:
-	_clear_children(_fresh)
 	var kept: Array[String] = [] if own == null else own.development_cards
 	var fresh: Array[String] = [] if own == null else own.new_development_cards
+	var built := hash([kept, fresh, playable])
+	if built == _development_built:
+		return
+	_development_built = built
+	_clear_children(_fresh)
 	var entries: Array[Array] = []
 	for card in SiDevelopmentCard.VALUES:
 		for is_fresh in [false, true]:
