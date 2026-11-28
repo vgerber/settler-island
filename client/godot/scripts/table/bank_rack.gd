@@ -62,7 +62,7 @@ func _build_pile(index: int) -> Pile:
 	pile.name = "Pile%d" % index
 	pile.label = "Development deck" if pile.resource.is_empty() else "Bank %s" % pile.resource
 	pile.position = BankArt.bay_centre(index)
-	pile.pick_radius = PILE_PICK_RADIUS * BankAnchors.RACK_SCALE
+	pile.pick_radius = PILE_PICK_RADIUS * BankAnchors.BANK_SCALE
 	pile.pick_offset = Vector3(0.0, BankArt.BAY_FLOOR + PILE_PICK_HEIGHT, 0.0)
 	pile.set_rim_radius(BankArt.BAY_HALF_X)
 	# The heap stays on the table when the pile cannot be clicked.

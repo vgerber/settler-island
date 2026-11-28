@@ -182,7 +182,7 @@ func _table_steal() -> void:
 	var own: int = message["seat"]
 	view["phase"] = {"type": "Steal", "tile": 0, "resume": "Main"}
 	view["current"] = own
-	message["legal_actions"] = [{"type": "Steal", "victim": 1}, {"type": "Steal", "victim": 3}]
+	message["legal_actions"] = [{"type": "Steal", "victim": 0}, {"type": "Steal", "victim": 2}]
 	_show("table_steal", message)
 	_emit_dice(4, 3)
 

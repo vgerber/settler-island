@@ -4,10 +4,10 @@ extends TableAnchors
 ## They are the stacks' real positions: `TableBank` builds the rack and the mat at these origins and scales, so a
 ## card flight that ends here lands on the pile or the mat slot whose count it changes.
 
-const BANK_SHARE := Vector2(0.9, 0.5)
-const MAT_SHARE := Vector2(0.16, 0.79)
+const BANK_SHARE := Vector2(0.92, 0.57)
+const MAT_SHARE := Vector2(0.14, 0.62)
 ## The fixtures are drawn larger than the art's units so cards and text read from the default camera.
-const RACK_SCALE := 1.35
+const BANK_SCALE := 1.35
 const MAT_SCALE := 1.75
 ## Cards on the mat are smaller than the bank's, five per half.
 const SLOT_SCALE := 0.46
@@ -26,15 +26,15 @@ func mat_origin() -> Vector3:
 
 ## The foot of the pile of `resource` in the bank rack: the card that lies lowest.
 func bank_pile(resource: String) -> Vector3:
-	return bank_origin() + BankArt.pile_point(SiResource.VALUES.find(resource)) * RACK_SCALE
+	return bank_origin() + BankArt.pile_point(SiResource.VALUES.find(resource)) * BANK_SCALE
 
 
 func dev_deck() -> Vector3:
-	return bank_origin() + BankArt.pile_point(SiResource.VALUES.size()) * RACK_SCALE
+	return bank_origin() + BankArt.pile_point(SiResource.VALUES.size()) * BANK_SCALE
 
 
 func trade_token_point() -> Vector3:
-	return bank_origin() + TOKEN_OFFSET * RACK_SCALE
+	return bank_origin() + TOKEN_OFFSET * BANK_SCALE
 
 
 ## The foot of the card stack of resource `index` in the mat half `side` (-1 left, +1 right).

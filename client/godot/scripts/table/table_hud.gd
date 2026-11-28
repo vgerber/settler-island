@@ -66,7 +66,7 @@ func place(anchors: BankAnchors, board_bounds: Rect2) -> void:
 	hand.position = anchors.hand_point()
 	supply.position = anchors.rack_point()
 	stations.refresh()
-	bank.place(anchors, board_bounds)
+	bank.place(anchors, stations.anchors, board_bounds)
 
 
 ## Follows `event_player`; `seat_names` are the names the prompt uses.

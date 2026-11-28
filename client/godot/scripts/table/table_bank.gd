@@ -6,7 +6,7 @@ extends Node3D
 ## actions decide what can be clicked, as in the 2D HUD.
 
 const STEAL_SCALE := 2.2
-const STEAL_GAP := 0.9
+const STEAL_GAP := 1.3
 const STEAL_HEIGHT := 0.012
 const TOKEN_SCALE := 3.0
 const TOKEN_PICK_RADIUS := 0.18
@@ -28,13 +28,14 @@ var _pick: Script = null
 var _picks: Array[String] = []
 var _bounds := Rect2()
 var _anchors: BankAnchors = null
+var _seat_anchors: SeatAnchors = null
 
 
 func _init(controls: TableControls) -> void:
 	_controls = controls
 	name = "TableBank"
 	rack = BankRack.new(controls)
-	rack.scale = Vector3.ONE * BankAnchors.RACK_SCALE
+	rack.scale = Vector3.ONE * BankAnchors.BANK_SCALE
 	mat = TradeMat.new(controls)
 	add_child(rack)
 	add_child(mat)
@@ -51,8 +52,9 @@ func _init(controls: TableControls) -> void:
 		pile.activated.connect(_pile_clicked.bind(pile))
 
 
-func place(anchors: BankAnchors, board_bounds: Rect2) -> void:
+func place(anchors: BankAnchors, seat_anchors: SeatAnchors, board_bounds: Rect2) -> void:
 	_anchors = anchors
+	_seat_anchors = seat_anchors
 	_bounds = board_bounds
 	rack.position = anchors.bank_origin()
 	mat.position = anchors.mat_origin()
@@ -185,12 +187,12 @@ func _refresh_steals() -> void:
 		_steal_buttons[index].set_caption("Rob %s (%d)" % [_names.name_of(victim), cards])
 
 
-## A "Rob" button stands on the sea beside the victim's station, towards the island.
+## A "Rob" button stands beside the victim's name plate, towards the island.
 func _place_steal_buttons() -> void:
 	for index in _steal_buttons.size():
 		if _steal_victims[index] < 0:
 			continue
-		var stand: Vector3 = BoardArt.stand_placement(_steal_victims[index], _bounds)["position"]
+		var stand: Vector3 = _seat_anchors.plate_origin(_steal_victims[index])
 		var centre := Vector3(_bounds.get_center().x, 0.0, _bounds.get_center().y)
 		var point := stand + (centre - stand).normalized() * STEAL_GAP
 		_steal_buttons[index].position = Vector3(point.x, WaterArt.HEIGHT + STEAL_HEIGHT, point.z)
