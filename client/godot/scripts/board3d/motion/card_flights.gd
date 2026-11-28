@@ -10,10 +10,9 @@ const FLIGHT_SECONDS := 0.37
 const STAGGER_SECONDS := 0.05
 const BANK_DELAY_SECONDS := 0.15
 const MAX_PER_EVENT := 12
-## Of a burst only every third card clicks, at most four times and each a little softer: cards are frequent and a
-## click per card sounds like a machine gun.
+## Of a burst only every third card clicks (so at most four of `MAX_PER_EVENT`) and each a little softer: cards are
+## frequent and a click per card sounds like a machine gun.
 const LAND_SOUND_STRIDE := 3
-const LAND_SOUND_CAP := 4
 const LAND_SOUND_FALLOFF_DB := 2.0
 const APEX_FACTOR := 0.25
 const FLIP_TURNS := 2.0
@@ -260,10 +259,9 @@ func _send(counts: Array[int], stops_of: Callable, delay: float, stagger := STAG
 
 ## The landing volume offset of card `ordinal` in a burst; null when the card lands silently.
 func _burst_land_db(ordinal: int) -> Variant:
-	var rank := ordinal / LAND_SOUND_STRIDE
-	if ordinal % LAND_SOUND_STRIDE != 0 or rank >= LAND_SOUND_CAP:
+	if ordinal % LAND_SOUND_STRIDE != 0:
 		return null
-	return -LAND_SOUND_FALLOFF_DB * rank
+	return -LAND_SOUND_FALLOFF_DB * (ordinal / LAND_SOUND_STRIDE)
 
 
 ## One card along `stops`; the first stop's stack is held until the card departs, the last one's until it lands.
