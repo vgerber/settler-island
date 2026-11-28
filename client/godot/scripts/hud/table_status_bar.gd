@@ -4,6 +4,8 @@ extends Control
 ## is, the phase and the prompt of the shown view. Short messages for what just happened (a roll, a seven, an award, a
 ## refused action) fade in as small cards along the top and out after `hold_seconds`. Reads only the `EventPlayer`.
 
+signal leave_requested
+
 const MARGIN := 12.0
 ## The strip over the table that the island is fitted below: the messages (the corner buttons are lower than that).
 const MESSAGE_HEIGHT := 48.0
@@ -29,6 +31,8 @@ var _chip := HudSeatChip.new(0, 24.0)
 var _who := HudUi.label("", &"SubheadingLabel")
 var _phase := HudUi.label("", &"CountLabel")
 var _prompt := HudUi.label("", &"SmallLabel")
+## Stands under the prompt once the game is over: the one way back to the lobby browser.
+var back_button := HudUi.button("Back to lobbies", leave_requested.emit, &"AccentButton")
 var _messages := HBoxContainer.new()
 var _refresh_queued := false
 
@@ -50,6 +54,8 @@ func _init() -> void:
 	var column := HudUi.vbox(3)
 	column.add_child(title)
 	column.add_child(_prompt)
+	back_button.visible = false
+	column.add_child(back_button)
 	turn_card.add_child(column)
 	add_child(turn_card)
 	_messages.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -151,7 +157,14 @@ func _refresh() -> void:
 	else:
 		_who.text = "Your turn" if _player.is_my_turn() else _names.name_of(view.current)
 		_phase.text = HudText.phase_name(view.phase)
-	_prompt.text = HudText.prompt_line(_player, _names, _armed)
+	back_button.visible = finished
+	_prompt.text = _result_line(view) if finished else HudText.prompt_line(_player, _names, _armed)
+
+
+func _result_line(view: SiPlayerView) -> String:
+	var winner := (view.phase as SiPhaseFinished).winner
+	var who := "You win" if winner == _names.own_seat else "%s wins" % _names.name_of(winner)
+	return "%s with %d points" % [who, view.players[winner].points]
 
 
 func _push(text: String, kind: StringName) -> void:

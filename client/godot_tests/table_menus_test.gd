@@ -1,7 +1,7 @@
 extends SceneTree
 ## Runs inside a copy of the game project: the 3D table at 1280x720 has no widget over the board (only the sub viewport
 ## that draws it), every visible `Label3D` of the table is at least 13 px tall (nothing held up, the game-over sign, the trade
-## mat, a steal), and the game-over sign takes every click away from the board and offers the way back.
+## mat, a steal), and the game-over sign takes every click away from the board and offers one way back.
 ## Usage: godot --headless --path <copy of client/godot> -s table_menus_test.gd -- <fixtures.json>
 
 const MIN_PIXELS := 13.0
@@ -74,11 +74,29 @@ func _game_over_failure() -> String:
 	for clickable in board.clickables():
 		labels.append(str(clickable["label"]))
 	labels.sort()
-	if labels != ["Back to lobbies", "Show board"]:
+	if labels != ["Show board"]:
 		return "the game-over sign offers %s" % [labels]
 	if not board.table_hud.menus.is_open():
 		return "the game-over sign is not the open menu"
-	return ""
+	return await _way_back_failure(board)
+
+
+## The finished game offers exactly one visible way back, the button on the turn card, and pressing it asks to leave.
+func _way_back_failure(board: Board3D) -> String:
+	var status := TableStatusBar.new()
+	root.add_child(status)
+	status.bind(board.player, SeatNames.new())
+	await _frames(2)
+	var leaves := []
+	status.leave_requested.connect(func() -> void: leaves.append(true))
+	var ways := root.find_children("*", "Button", true, false).filter(func(node: Node) -> bool: return (node as Button).is_visible_in_tree() and (node as Button).text == "Back to lobbies")
+	var sign_ways := board.clickables().filter(func(clickable: Dictionary) -> bool: return str(clickable["label"]).contains("lobb"))
+	var failure := "" if ways.size() == 1 and sign_ways.is_empty() else "the game over offers %d buttons and %d table controls back" % [ways.size(), sign_ways.size()]
+	if failure.is_empty():
+		(ways[0] as Button).pressed.emit()
+		failure = "" if leaves.size() == 1 else "pressing the way back did not ask to leave"
+	status.free()
+	return failure
 
 
 ## The trade mat open with a card asked and one given shows its rates and counts.

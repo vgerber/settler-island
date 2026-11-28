@@ -57,7 +57,7 @@ func _ready() -> void:
 		_hud.armed_changed.connect(_status_bar.set_armed)
 		_hud.line_logged.connect(_ledger_popup.add_line)
 		_hud.notified.connect(_status_bar.notify)
-		table.table_hud.menus.leave_requested.connect(_leave)
+		_status_bar.leave_requested.connect(_leave)
 		table.table_hud.build_requested.connect(_hud.toggle_build)
 		table.table_hud.play_requested.connect(_hud.play_card)
 		_hud.pick_requested.connect(table.table_hud.bank.begin_pick)

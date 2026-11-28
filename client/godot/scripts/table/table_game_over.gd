@@ -1,15 +1,15 @@
 class_name TableGameOver
 extends Node3D
-## The sign at the end of the game: who won and with how many points, and two wood buttons, "Show board" to look at
-## the final position and "Back to lobbies". It stands over the table like the other menus.
+## The sign at the end of the game: who won and with how many points, and the wood button "Show board" to look at
+## the final position. The way back to the lobbies is the button on the turn card of the HUD. It stands over the table
+## like the other menus.
 
 signal show_board_requested
-signal leave_requested
 
 const SCALE := 2.6
 const TITLE_HEIGHT := 0.17
 const SUBTITLE_HEIGHT := 0.1
-const BUTTON_X := 0.5
+const BUTTON_X := 0.0
 const BUTTON_Z := 0.62
 
 var controls: Array[TableControl] = []
@@ -32,7 +32,6 @@ func _init(registry: TableControls) -> void:
 	add_child(_title)
 	add_child(_subtitle)
 	_add_button(registry, "Show board", BankArt.ButtonKind.WOOD, -BUTTON_X, show_board_requested)
-	_add_button(registry, "Back to lobbies", BankArt.ButtonKind.TEAL, BUTTON_X, leave_requested)
 
 
 func show_result(view: SiPlayerView, names: SeatNames) -> void:

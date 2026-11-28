@@ -233,13 +233,13 @@ func _leave(game_over: HudGameOver, board: BoardView) -> void:
 	_stage = Stage.LEAVING
 
 
-## The game-over sign of the 3D table opens by itself; its "Back to lobbies" wood button leaves.
+## The turn card of the 3D table gets a "Back to lobbies" button when the game is over; the sign has none.
 func _leave_from_sign(board: Board3D) -> void:
-	var back := board.clickables().filter(func(clickable: Dictionary) -> bool: return clickable["label"] == "Back to lobbies")
-	if back.is_empty():
-		_finish(1, "UI_GAME_FAILED the game is over but the 3D table shows no way back")
+	var back := _buttons_in(_screen()).filter(func(button: Button) -> bool: return button.text == "Back to lobbies")
+	if back.size() != 1 or not board.clickables().filter(func(clickable: Dictionary) -> bool: return str(clickable["label"]).contains("lobb")).is_empty():
+		_finish(1, "UI_GAME_FAILED the game is over but the 3D table shows %d ways back" % back.size())
 		return
-	_click_at(back[0]["screen_point"])
+	_click_button(back[0])
 	_stage = Stage.LEAVING
 
 

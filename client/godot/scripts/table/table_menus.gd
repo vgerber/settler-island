@@ -4,8 +4,6 @@ extends Node3D
 ## button that brings it back once the game is over. While it is open only its controls can be clicked. The settings
 ## and the history are 2D popups under the corner buttons of the game screen.
 
-signal leave_requested
-
 const BUTTON_SCALE := 1.6
 const HOLD_HEIGHT := 2.4
 
@@ -28,7 +26,6 @@ func _init(registry: TableControls) -> void:
 	results_button.visible = false
 	results_button.activated.connect(_toggle.bind(game_over))
 	game_over.show_board_requested.connect(_close)
-	game_over.leave_requested.connect(leave_requested.emit)
 
 
 ## Stands the button on the sea and holds the sign up.
