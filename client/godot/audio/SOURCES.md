@@ -4,11 +4,20 @@ All files are CC0 (licence confirmed on each source page on 2026-11-27, texts in
 converted to Ogg Vorbis (mono, 44.1 kHz for effects), trimmed of leading silence and peak-normalised to -3 dB; the
 build recipe is in the commit history of this file. `down x` means played slower by factor x (lower pitch).
 
-Kenney packs came from OpenGameArt because kenney.nl blocks scripted downloads, so the Casino Audio, Impact
-Sounds and RPG Audio packs from `doc/design/sounds.md` are not used.
+Kenney packs came from OpenGameArt because kenney.nl blocks scripted downloads (the Impact Sounds pack is not used).
+Cues with several files use `<hook>.ogg`, `<hook>_2.ogg`, `<hook>_3.ogg` ... as variants; `Sfx` picks one at random.
+Edits of the second set (2026-11-28): mono, 44.1 kHz, leading silence trimmed (-60 dB), cut to the length noted,
+short fade out, peak -3 dB; `ffmpeg` with `libvorbis -q:a 4`.
 The OpenGameArt "2 dice roll (29 throws)" pack is a .7z archive and was skipped.
 
 Packs (author, URL):
+- Casino Audio 1.1 (Kenney): https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips, `kenney_casino-audio.zip`, `Audio/`
+- RPG Audio (Kenney): https://opengameart.org/content/50-rpg-sound-effects, `RPGsounds_Kenney.zip`, `OGG/`
+- UI SFX Set (Kenney): https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks, `UI_SFX_Set.zip`
+- 100 CC0 metal and wood SFX (rubberduck): https://opengameart.org/content/100-cc0-metal-and-wood-sfx, `100-CC0-wood-metal-SFX.zip`
+- Level up, power up, Coin get (wobbleboxx): https://opengameart.org/content/level-up-power-up-coin-get-13-sounds, `SoundPack01.zip`
+- Swishes Sound Pack (artisticdude): https://opengameart.org/content/swishes-sound-pack, `swishes.zip`
+- Win Fanfare (gchoc): https://opengameart.org/content/win-fanfare, `winmelody.ogg`
 - Boardgame Pack v2 (Kenney): https://opengameart.org/content/boardgame-pack, `boardgamePack_v2.zip`, `Bonus/`
 - Interface Sounds 1.0 (Kenney): https://opengameart.org/content/interface-sounds, `kenney_interfaceSounds.zip`
 - RPG Sound Pack (artisticdude): https://opengameart.org/content/rpg-sound-pack, `rpg_sound_pack.zip`
@@ -55,6 +64,29 @@ Packs (author, URL):
 | sfx_game_over | Interface confirmation_003.ogg | down 0.8 |
 | sfx_ui_click | Interface click_002.ogg | |
 | sfx_ui_hover | Interface tick_001.ogg | |
+
+## Effects, second set (Casino = Casino Audio Audio/, Wood = 100 CC0 metal and wood SFX, UI = UI SFX Set, Level = SoundPack01)
+| Repo file | Original file | Edit |
+|---|---|---|
+| sfx_card_land_1..4 | Casino card-place-1..4.ogg | first 0.22 s |
+| sfx_card_leave_1..3 | Casino card-slide-1, 3, 5.ogg | first 0.3 s |
+| sfx_card_flip | Casino card-fan-1.ogg | first 0.35 s |
+| sfx_place_settlement_2, _3 | Wood wood_hit_01.ogg, wood_hit_05.ogg | first 0.3 s |
+| sfx_place_road_2, _3 | Wood wood_misc_05.ogg, wood_hit_09.ogg | first 0.3 s, 0.25 s |
+| sfx_build_city_2, _3 | Wood wood_slam_01.ogg, wood_slam_04.ogg | first 0.45 s |
+| sfx_robber_lift | RPG creak1.ogg | first 0.6 s |
+| sfx_robber_move_2 | Wood wood_slam_02.ogg | down 1.33 (0.75 speed), first 0.6 s |
+| sfx_trade_sent | Swishes swish-7.wav | first 0.2 s |
+| sfx_award_gain | Level Upper01.aif | first 1.2 s |
+| sfx_award_loss | Level Downer01.aif | up 1.15, first 0.9 s |
+| sfx_lose_sting | Level Downer01.aif | down 0.8, first 1.4 s |
+| sfx_win_fanfare | Win Fanfare winmelody.ogg | first 4 s |
+| sfx_ui_click_2, _3 | UI mouseclick1.wav, click3.wav | first 0.1 s |
+| sfx_ui_hover_2, _3 | UI rollover3.wav, rollover5.wav | first 0.1 s |
+| sfx_ui_disabled | UI click5.wav | down 0.7, first 0.15 s |
+| sfx_status_tick | UI rollover1.wav | first 0.1 s |
+
+Skipped: "Well Done" (looneybits) because its file is named `CCBY3`, and the CC-BY crowd and applause packs.
 
 ## Ambience and music
 | Repo file | Original file | Edit |

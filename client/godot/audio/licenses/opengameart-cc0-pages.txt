@@ -6,3 +6,12 @@ Pages confirmed as CC0 on 2026-11-27 (license shown on each page, https://creati
 - https://opengameart.org/content/rpg-sound-pack (artisticdude)
 - https://opengameart.org/content/boardgame-pack and https://opengameart.org/content/interface-sounds (Kenney, see their own licence files)
 CC0 1.0 Universal: the authors waive all rights; no credit is required, it is given in SOURCES.md anyway.
+
+Pages confirmed as CC0 on 2026-11-28 (license field shown on each page, https://creativecommons.org/publicdomain/zero/1.0/):
+- https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips (Kenney; pack text in kenney-casino-audio.txt)
+- https://opengameart.org/content/50-rpg-sound-effects (Kenney; pack text in kenney-rpg-audio.txt)
+- https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks (Kenney; pack text in kenney-ui-sfx-set.txt)
+- https://opengameart.org/content/100-cc0-metal-and-wood-sfx (rubberduck)
+- https://opengameart.org/content/level-up-power-up-coin-get-13-sounds (wobbleboxx)
+- https://opengameart.org/content/swishes-sound-pack (artisticdude)
+- https://opengameart.org/content/win-fanfare (gchoc)
