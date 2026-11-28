@@ -1,7 +1,7 @@
 class_name IconShapes
 extends RefCounted
 ## Flat icons as convex polygons in a unit box (-0.5..0.5, y down) for every resource and development card kind. One
-## source for the 3D card and port faces (`FlatIconArt`) and the 2D HUD (`ResourceArt.draw_development_icon`). A layer is
+## source for the 3D card and port faces (`FlatIconArt`) and the 2D HUD (`ResourceArt.draw_icon`). A layer is
 ## {points, fill, ink, group}: `ink` layers get an ink outline, and consecutive layers of one `group` (>= 0) share one
 ## outer outline (all outlines first, then all fills), which is how the fleece cloud and the star stay seamless.
 
@@ -83,11 +83,25 @@ static func _stroke(from: Vector2, to: Vector2, width: float) -> PackedVector2Ar
 	return PackedVector2Array([from - across, to - across, to + across, from + across])
 
 
+## A log lying on its side: a cut branch stub, bark with grooves, and the round end with growth rings.
 static func _wood(result: Array[Dictionary]) -> void:
-	var bark := Palette.resource_pattern_color(SiResource.WOOD)
-	_add(result, _rect(Vector2(-0.44, -0.2), Vector2(0.68, 0.4)), bark)
-	_add(result, _disc(Vector2(0.22, 0.0), 0.22), Palette.LOG_CUT)
-	_add(result, _disc(Vector2(0.22, 0.0), 0.09), bark, false)
+	var bark := Palette.LOG_BARK
+	var cut := Palette.LOG_CUT
+	var groove := bark.darkened(0.35)
+	_add(result, _rect(Vector2(-0.28, -0.36), Vector2(0.12, 0.2)), bark)
+	_add(result, _disc(Vector2(-0.22, -0.36), 0.06, 0.5, 6), cut)
+	_add(result, PackedVector2Array([
+		Vector2(-0.42, -0.2), Vector2(0.0, -0.22), Vector2(0.0, 0.22), Vector2(-0.42, 0.2), Vector2(-0.46, 0.0),
+	]), bark)
+	for groove_line: Array in [
+		[Vector2(-0.38, -0.1), Vector2(-0.08, -0.1)], [Vector2(-0.34, 0.02), Vector2(-0.04, 0.02)],
+		[Vector2(-0.38, 0.13), Vector2(-0.14, 0.13)],
+	]:
+		_add(result, _stroke(groove_line[0], groove_line[1], 0.035), groove, false)
+	_add(result, _disc(Vector2(0.0, 0.0), 0.14, 1.6), cut)
+	_add(result, _disc(Vector2(0.0, 0.0), 0.09, 1.55), cut.darkened(0.3), false)
+	_add(result, _disc(Vector2(0.0, 0.0), 0.045, 1.5), cut, false)
+	_add(result, _disc(Vector2(0.0, 0.0), 0.016, 1.0, 6), cut.darkened(0.3), false)
 
 
 static func _sheep(result: Array[Dictionary]) -> void:
@@ -96,20 +110,47 @@ static func _sheep(result: Array[Dictionary]) -> void:
 	_add(result, _disc(Vector2(0.37, -0.1), 0.1), Palette.INK)
 
 
+## A kite from `base` to `tip`, widest `half_width` at `bulge` of the way: a grain or a leaf.
+static func _kite(base: Vector2, tip: Vector2, half_width: float, bulge := 0.4) -> PackedVector2Array:
+	var across := (tip - base).orthogonal().normalized() * half_width
+	var middle := base.lerp(tip, bulge)
+	return PackedVector2Array([base, middle + across, tip, middle - across])
+
+
+## One stalk: leaves, a stem and an ear of staggered grains with awns on top.
 static func _wheat(result: Array[Dictionary]) -> void:
 	var straw := Palette.resource_pattern_color(SiResource.WHEAT)
-	for offset: float in [-0.16, 0.0, 0.16]:
-		_add(result, _rect(Vector2(offset - 0.035, -0.2), Vector2(0.07, 0.62)), straw)
-		_add(result, PackedVector2Array([
-			Vector2(offset, -0.48), Vector2(offset + 0.09, -0.28), Vector2(offset, -0.17), Vector2(offset - 0.09, -0.28),
-		]), straw)
-	_add(result, _rect(Vector2(-0.25, 0.06), Vector2(0.5, 0.09)), Palette.resource_pattern_color(SiResource.CLAY))
+	var leaf := straw.darkened(0.25)
+	_add(result, _kite(Vector2(0.0, 0.4), Vector2(-0.25, 0.2), 0.04), leaf)
+	_add(result, _kite(Vector2(0.0, 0.32), Vector2(0.25, 0.1), 0.04), leaf)
+	_add(result, _stroke(Vector2(0.0, 0.5), Vector2(0.0, 0.0), 0.05), leaf)
+	for awn_tip: Vector2 in [Vector2(-0.07, -0.5), Vector2(0.0, -0.5), Vector2(0.07, -0.5)]:
+		_add(result, _stroke(Vector2(0.0, -0.4), awn_tip, 0.025), straw.darkened(0.15), false)
+	for row in 3:
+		var left_base := Vector2(-0.01, 0.12 - row * 0.14)
+		var right_base := Vector2(0.01, 0.05 - row * 0.14)
+		_add(result, _kite(left_base, left_base + Vector2.from_angle(-PI * 0.5 - 0.5) * 0.2, 0.05), straw)
+		_add(result, _kite(right_base, right_base + Vector2.from_angle(-PI * 0.5 + 0.5) * 0.2, 0.05), straw)
+	_add(result, _kite(Vector2(0.0, -0.26), Vector2(0.0, -0.44), 0.05), straw)
 
 
+## Three bricks stacked as a pyramid, each with a lighter top face.
 static func _clay(result: Array[Dictionary]) -> void:
 	var brick := Palette.resource_pattern_color(SiResource.CLAY)
-	_add(result, _rect(Vector2(-0.44, 0.02), Vector2(0.84, 0.3)), brick)
-	_add(result, _rect(Vector2(-0.28, -0.32), Vector2(0.84, 0.3)), brick)
+	for corner: Vector2 in [Vector2(-0.47, 0.03), Vector2(0.03, 0.03), Vector2(-0.22, -0.29)]:
+		_add(result, _brick(corner), brick)
+		_add(result, _rect(corner + Vector2(0.05, 0.03), Vector2(0.34, 0.05)), brick.lightened(0.3), false)
+
+
+## A brick with chamfered corners; `corner` is its top left.
+static func _brick(corner: Vector2) -> PackedVector2Array:
+	var cut := 0.04
+	var extent := Vector2(0.44, 0.26)
+	return PackedVector2Array([
+		corner + Vector2(cut, 0.0), corner + Vector2(extent.x - cut, 0.0), corner + Vector2(extent.x, cut),
+		corner + Vector2(extent.x, extent.y - cut), corner + Vector2(extent.x - cut, extent.y),
+		corner + Vector2(cut, extent.y), corner + Vector2(0.0, extent.y - cut), corner + Vector2(0.0, cut),
+	])
 
 
 static func _ore(result: Array[Dictionary]) -> void:

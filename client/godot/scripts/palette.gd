@@ -70,6 +70,7 @@ const CREAM_DISABLED := Color("#BFAE9599")
 const TABLE_PANEL := Color("#3A2C23")
 const TABLE_PANEL_BORDER := Color("#4E3B2E")
 const LOG_CUT := Color("#C9A46A")
+const LOG_BARK := Color("#7A4E2B")
 ## Board-only colours: sea, props, targets.
 const SEA := Color("#2A6672")
 const WAVE := Color("#357A86")
