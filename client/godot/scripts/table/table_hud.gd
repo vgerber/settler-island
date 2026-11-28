@@ -24,7 +24,7 @@ var _armed: Script = null
 var _refresh_queued := false
 
 
-func _init(controls: TableControls, seat_stations: SeatStations, rig: CameraRig) -> void:
+func _init(controls: TableControls, seat_stations: SeatStations) -> void:
 	stations = seat_stations
 	name = "TableHud"
 	add_child(stations)
@@ -37,7 +37,7 @@ func _init(controls: TableControls, seat_stations: SeatStations, rig: CameraRig)
 	add_child(supply)
 	bank = TableBank.new(controls)
 	add_child(bank)
-	menus = TableMenus.new(controls, rig)
+	menus = TableMenus.new(controls)
 	add_child(menus)
 	hand.give_requested.connect(bank.mat.add_give)
 	bank.mat.refreshed.connect(_offer_giving)

@@ -1,8 +1,7 @@
 extends SceneTree
 ## Runs inside a copy of the game project: the 3D table at 1280x720 has no widget over the board (only the sub viewport
-## that draws it), every visible `Label3D` of the table is at least 13 px tall in each menu state (nothing held up, the
-## ledger, the settings board, the game-over sign), an open menu takes every click away from the board and the
-## other controls, and the game-over sign offers the way back.
+## that draws it), every visible `Label3D` of the table is at least 13 px tall (nothing held up, the game-over sign, the trade
+## mat, a steal), and the game-over sign takes every click away from the board and offers the way back.
 ## Usage: godot --headless --path <copy of client/godot> -s table_menus_test.gd -- <fixtures.json>
 
 const MIN_PIXELS := 13.0
@@ -34,7 +33,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_default_failure, _menus_failure, _game_over_failure, _trade_failure, _steal_failure]:
+	for check: Callable in [_default_failure, _game_over_failure, _trade_failure, _steal_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -64,27 +63,6 @@ func _default_failure() -> String:
 	return _board_target_failure(board)
 
 
-## A click on a board target must not pass through an open menu, and only the menu's controls are listed.
-func _menus_failure() -> String:
-	var board := await _board(_message("Main"))
-	var menus := board.table_hud.menus
-	for line in 8:
-		menus.add_line("Mira rolled 2 + %d = %d" % [line % 5 + 1, line % 5 + 3])
-	for entry: Array in [["ledger", menus.ledger_button], ["settings", menus.settings_button]]:
-		entry[1].activated.emit()
-		await _frames(2)
-		var failure := _label_failure(board, entry[0])
-		if not failure.is_empty():
-			return failure
-		for clickable in board.clickables():
-			if str(clickable["label"]).begins_with("target") or clickable["label"] == "Trade":
-				return "%s is open and still lists '%s'" % [entry[0], clickable["label"]]
-		entry[1].activated.emit()
-	if menus.is_open():
-		return "the menu buttons do not close their menu"
-	return ""
-
-
 func _game_over_failure() -> String:
 	var board := await _board(_message("Finished"))
 	if not board.table_hud.menus.game_over.visible:
@@ -98,6 +76,8 @@ func _game_over_failure() -> String:
 	labels.sort()
 	if labels != ["Back to lobbies", "Show board"]:
 		return "the game-over sign offers %s" % [labels]
+	if not board.table_hud.menus.is_open():
+		return "the game-over sign is not the open menu"
 	return ""
 
 
@@ -191,7 +171,7 @@ func _board(message: Dictionary) -> Board3D:
 	player.bind(GameState.new(client, started))
 	board.bind(player)
 	board.table_hud.bind(player, SeatNames.new())
-	board.table_hud.menus.bind(player, SeatNames.new(), root.get_node("Settings"))
+	board.table_hud.menus.bind(player, SeatNames.new())
 	board.set_fit_rect(Rect2(FIT_LEFT, 0.0, WINDOW.x - FIT_LEFT, WINDOW.y))
 	await _frames(2)
 	return board

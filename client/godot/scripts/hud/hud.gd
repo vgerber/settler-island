@@ -100,7 +100,7 @@ func _ready() -> void:
 
 
 ## In table mode the top bar, the bottom bar and the log column give way to the status bar, the bell, the hand tray, the
-## supply rack, the bank, the ledger, the settings board and the game-over sign of the table, and the
+## supply rack, the bank and the game-over sign of the table, and the
 ## status cards of the game screen; toasts, turn banner and result overlay are never shown. The board slot then fills
 ## the whole screen.
 func set_table_mode(table_mode: bool) -> void:

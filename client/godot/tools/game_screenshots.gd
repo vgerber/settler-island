@@ -187,7 +187,7 @@ func _table_steal() -> void:
 	_emit_dice(4, 3)
 
 
-## 3D table: the ledger book held up over the table after a few events.
+## 3D table: the history popup under the book button after a few events.
 func _table_ledger() -> void:
 	if _board_view != "3d":
 		return
@@ -197,10 +197,12 @@ func _table_ledger() -> void:
 	view["current"] = message["seat"]
 	message["legal_actions"] = _build_actions(view, message["seat"])
 	_show("table_ledger", message)
-	var menus := (_screen.get_node("%Board") as Board3D).table_hud.menus
+	var hud := _screen.get_node("%Hud") as Hud
 	for turn in 9:
-		menus.add_line("%s rolled 2 + %d = %d" % [OWN_SEAT_NAMES[turn % 4], 1 + turn % 6, 3 + turn % 6])
-	menus.ledger_button.activated.emit()
+		hud.line_logged.emit("%s rolled 2 + %d = %d" % [OWN_SEAT_NAMES[turn % 4], 1 + turn % 6, 3 + turn % 6], turn % 4)
+	await process_frame
+	await process_frame
+	(_screen.find_child("TableCornerButtons", true, false) as TableCornerButtons).book.pressed.emit()
 
 
 ## Own turn: the turn banner and an error toast over the board.
@@ -276,7 +278,7 @@ func _settings() -> void:
 	await process_frame
 	await process_frame
 	if _board_view == "3d":
-		(_screen.get_node("%Board") as Board3D).table_hud.menus.settings_button.activated.emit()
+		(_screen.find_child("TableCornerButtons", true, false) as TableCornerButtons).gear.pressed.emit()
 		return
 	_screen.call("_open_settings")
 

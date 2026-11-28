@@ -281,9 +281,9 @@ func _candidates(screen: Control, hud: Hud) -> Array[Dictionary]:
 	return candidates
 
 
-## The menus of the 3D table are not part of the game: the settings would change the run itself.
+## The result sign of the 3D table is not part of the game.
 func _is_menu(label: String) -> bool:
-	return label in ["Ledger", "Settings", "Results"] or label.begins_with("Settings ") or label.begins_with("Close ")
+	return label == "Results"
 
 
 func _open_dialog(hud: Hud) -> HudDialog:

@@ -84,7 +84,7 @@ Researched 2026-11-28 for the 3D table mode. Read with `doc/design/sounds.md` (e
 | Own hand card select / deselect / play, confirm and clear discard | none | `table/own_hand.gd:71,72,142,160` |
 | Bank piles, steal buttons, trade token, cancel pick | none | `table/table_bank.gd:48,54,231,239` |
 | Trade mat counters (+/-), send, answer buttons | none | `table/trade_mat.gd:76,376` |
-| Ledger / settings / results buttons and panels open or close | none | `table/table_menus.gd:44-46` |
+| Results button and sign open or close | none | `table/table_menus.gd` |
 | Settings volume sliders (no preview tick) | none | `table/table_settings.gd:11` |
 | Player status card buttons, 2D HUD buttons | none | `hud/player_status_card*.gd`, `hud/*.gd` |
 | Refused action / server error | `sfx_error` | `game_screen.gd:127` |

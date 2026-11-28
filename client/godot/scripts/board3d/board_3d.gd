@@ -22,7 +22,7 @@ var holds := CountHolds.new()
 var flight_ends := FlightEnds.new()
 var table_controls := TableControls.new(camera_rig)
 var seat_anchors := SeatAnchors.new(scene, camera_rig)
-var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_anchors), camera_rig)
+var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_anchors))
 
 var _viewport := SubViewport.new()
 var _picking := Picking.new(camera_rig)

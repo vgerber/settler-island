@@ -25,21 +25,25 @@ func add_events(events: Array[SiEvent], names: SeatNames) -> int:
 			continue
 		_add_line(event, names)
 		added += 1
-	while _line_count > MAX_LINES:
-		remove_paragraph(0)
-		_line_count -= 1
 	return added
 
 
 func _add_line(event: SiEvent, names: SeatNames) -> void:
+	add_line(HudText.event_line(event, names), seat_of(event))
+
+
+## Appends one line, led by the chip of `seat` when it is not negative.
+func add_line(text: String, seat: int) -> void:
 	if _line_count > 0:
 		newline()
-	var seat := seat_of(event)
 	if seat >= 0:
 		add_image(HudSeatChip.texture(seat), 16, 16)
 		add_text(" ")
-	add_text(HudText.event_line(event, names))
+	add_text(text)
 	_line_count += 1
+	while _line_count > MAX_LINES:
+		remove_paragraph(0)
+		_line_count -= 1
 
 
 ## The acting seat of an event, or -1; a steal names its seats `thief` and `victim`, not `seat`.

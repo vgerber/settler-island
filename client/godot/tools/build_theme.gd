@@ -263,12 +263,30 @@ func _hud_panels() -> void:
 	var compact := _style_box(Palette.PARCHMENT, Palette.BORDER, 2, 10, [12, 6, 12, 6], 8, Vector2(0, 4), 0.35)
 	compact.border_width_left = 6
 	theme.set_stylebox("panel", "PlayerPanelCompact", compact)
+	_card_button()
 	_variation("PlayerPanelCompactCurrent", "PanelContainer")
 	var compact_current := compact.duplicate() as StyleBoxFlat
 	compact_current.border_color = Palette.FOCUS_ON_DARK
 	compact_current.set_border_width_all(2)
 	compact_current.border_width_left = 6
 	theme.set_stylebox("panel", "PlayerPanelCompactCurrent", compact_current)
+
+
+## The square icon buttons in the corner of the 3D table: a card of the status-card style that presses in.
+func _card_button() -> void:
+	_variation("CardButton", "Button")
+	var card := _style_box(Palette.PARCHMENT, Palette.BORDER, 2, 10, [6, 6, 6, 6], 8, Vector2(0, 4), 0.35)
+	theme.set_stylebox("normal", "CardButton", card)
+	var lifted := card.duplicate() as StyleBoxFlat
+	lifted.bg_color = Palette.CARD_STOCK
+	lifted.border_color = Palette.BUTTON_HOVER_BORDER
+	theme.set_stylebox("hover", "CardButton", lifted)
+	var pushed := _style_box(Palette.PARCHMENT_DEEP, Palette.BUTTON_HOVER_BORDER, 2, 10, [6, 8, 6, 4])
+	theme.set_stylebox("pressed", "CardButton", pushed)
+	theme.set_stylebox("hover_pressed", "CardButton", pushed)
+	var focus := _style_box(Palette.CLEAR, Palette.FOCUS_ON_LIGHT, 2, 12, [0, 0, 0, 0])
+	focus.set_expand_margin_all(3)
+	theme.set_stylebox("focus", "CardButton", focus)
 
 
 ## One card style per resource: the terrain colour with the card border.

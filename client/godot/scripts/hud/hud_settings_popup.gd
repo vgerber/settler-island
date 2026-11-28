@@ -1,10 +1,9 @@
 class_name HudSettingsPopup
-extends PopupPanel
+extends HudCardPopup
 ## The small settings panel behind the gear button: animation speed, table view, graphics quality, skipping while unfocused, sound on or off
 ## and three volumes. Writes through the `Settings` autoload, which saves and applies them.
 
 const VOLUMES := {"sfx_volume": "Effects", "ambience_volume": "Ambience", "music_volume": "Music"}
-const GAP_BELOW_ANCHOR := 6
 
 
 func _init() -> void:
@@ -20,13 +19,6 @@ func _init() -> void:
 	for key: String in VOLUMES:
 		column.add_child(_volume_row(key, VOLUMES[key]))
 	add_child(column)
-
-
-## Opens right-aligned under `anchor`, a rect in the coordinates of the control that asked (the gear button).
-func open_below(anchor: Rect2) -> void:
-	var real := get_viewport().get_final_transform() * anchor
-	var width := get_contents_minimum_size().x
-	popup(Rect2i(Vector2i(int(real.end.x - width), int(real.end.y) + GAP_BELOW_ANCHOR), Vector2i.ZERO))
 
 
 func _speed_row() -> HBoxContainer:

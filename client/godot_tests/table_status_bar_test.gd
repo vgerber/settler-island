@@ -1,5 +1,5 @@
 extends SceneTree
-## Runs inside a copy of the game project: the status bar on top of the 3D table says the phase, whose turn it is and the
+## Runs inside a copy of the game project: the turn card on top of the 3D table says the phase, whose turn it is and the
 ## prompt of the shown view, and shows a short message for a rolled seven and an award that is gone after its hold time;
 ## at most three stand at once and events without news show nothing.
 ## Usage: godot --headless --path <copy of client/godot> -s table_status_bar_test.gd -- <fixtures.json>
@@ -64,7 +64,7 @@ func _prompt_failure() -> String:
 
 func _turn_failure() -> String:
 	var own := await _bar(_message(1, [{"type": "EndTurn"}]))
-	if not own.turn_text().begins_with("your turn"):
+	if not own.turn_text().begins_with("Your turn"):
 		return "the own turn reads '%s'" % own.turn_text()
 	var other := await _bar(_message(1, [], 2))
 	if not other.turn_text().begins_with("Seat 3"):
