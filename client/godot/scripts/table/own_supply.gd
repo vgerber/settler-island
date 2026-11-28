@@ -1,8 +1,9 @@
 class_name OwnSupply
 extends Node3D
 ## The own supply rack on the 3D table: it holds exactly the roads, settlements and cities the seat still has, and a
-## row of it is the build control. Under each row its cost stands as mini cards; one the hand cannot pay is a red
-## outline instead of the card. Clicking a row arms that build kind (`build_requested`); the armed row stays lifted.
+## row of it is the build control. Under each row its cost stands as mini cards, one per resource with its count; one
+## the hand cannot pay is a red outline instead of the card. Clicking a row arms that build kind (`build_requested`);
+## the armed row stays lifted.
 
 signal build_requested(kind: Script)
 
@@ -11,8 +12,11 @@ static var build_actions := {"road": SiActionBuildRoad, "settlement": SiActionBu
 const COST_KEYS := {"road": "Road", "settlement": "Settlement", "city": "City"}
 const ROW_PICK_RADIUS := 0.4
 ## The cost cards are drawn larger and wider apart than the art's default so they read at the rack's scale.
-const COST_CARD_SCALE := 0.36
-const COST_CARD_PITCH := 0.14
+const COST_CARD_SCALE := 0.5
+const COST_CARD_PITCH := 0.2
+## Count on a cost card, in card space (the card is 0.36 by 0.5 there).
+const COUNT_HEIGHT := 0.26
+const COUNT_OFFSET := Vector3(0.08, 0.03, 0.17)
 const OUTLINE_WIDTH := 0.025
 const OUTLINE_HEIGHT := 0.004
 
@@ -103,26 +107,34 @@ func _fill_row(kind: String) -> void:
 		control.visual.add_child(piece)
 
 
-## The cost of `kind` standing on its ledge: a card for every one the hand pays, a red outline for each it lacks.
+## The cost of `kind` standing on its ledge: one card per resource, a count on it when it is needed more than once,
+## and a red outline instead of the card when the hand lacks the full amount.
 func _show_cost(kind: String, hand: Array[int]) -> void:
 	var cost: Array = SiLimits.COSTS[COST_KEYS[kind]]
-	var wanted: Array[int] = []
+	var needed: Array[int] = []
 	for resource in cost.size():
-		for repeat in int(cost[resource]):
-			wanted.append(resource)
-	var ledge := OwnSideArt.supply_ledge(kind)
+		if int(cost[resource]) > 0:
+			needed.append(resource)
+	# The card's centre is its pivot, so it is lifted until its lower edge rests on the ledge.
+	var ledge := OwnSideArt.supply_ledge(kind) + Vector3(0.0, COST_CARD_SCALE * CardArt.HALF.y * sin(OwnSideArt.COST_CARD_LEAN), 0.0)
 	var turn := Basis(Vector3.RIGHT, OwnSideArt.COST_CARD_LEAN).scaled_local(Vector3.ONE * COST_CARD_SCALE)
-	var paid: Array[int] = [0, 0, 0, 0, 0]
-	for index in wanted.size():
-		var resource := wanted[index]
-		var foot := ledge + Vector3((index - (wanted.size() - 1) * 0.5) * COST_CARD_PITCH, 0.0, 0.0)
-		var covered: bool = paid[resource] < hand[resource]
-		paid[resource] += 1
+	for index in needed.size():
+		var resource := needed[index]
+		var amount := int(cost[resource])
+		var covered: bool = hand[resource] >= amount
 		var instance := MeshInstance3D.new()
 		instance.mesh = CardArt.resource_card(SiResource.VALUES[resource]) if covered else _outline()
 		instance.material_override = ClayMaterials.stock()
-		instance.transform = Transform3D(turn, foot)
+		instance.transform = Transform3D(turn, ledge + Vector3((index - (needed.size() - 1) * 0.5) * COST_CARD_PITCH, 0.0, 0.0))
+		if amount > 1:
+			instance.add_child(_count_label(amount, covered))
 		_costs.add_child(instance)
+
+
+## The count lies on the lower right of the card, in the card's own (scaled) space.
+func _count_label(amount: int, covered: bool) -> Label3D:
+	var flat := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), COUNT_OFFSET)
+	return TableText.label(str(amount), COUNT_HEIGHT, flat, Palette.INK if covered else Palette.DANGER)
 
 
 ## A thin red frame of a card's size, standing where the missing card would.

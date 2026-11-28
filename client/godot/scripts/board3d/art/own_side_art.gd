@@ -15,10 +15,8 @@ const DEV_PLUM := Color("#5B4378")
 const TAB_CLAY := Color(0.92, 0.92, 0.92)
 const BEVEL := 0.012
 
-## Cost cards on the rack ledges are real cards (CardArt) leaning against the tier above, at this scale and pitch.
-const COST_CARD_SCALE := 0.3
-const COST_CARD_LEAN := deg_to_rad(75.0)
-const COST_CARD_PITCH := 0.12
+## Cost cards on the rack ledges are real cards (CardArt) leaning against the tier above at this angle.
+const COST_CARD_LEAN := deg_to_rad(62.0)
 
 ## Supply rack: a low drawer, 2.8 wide and 0.6 deep, with a block per piece kind side by side (roads, settlements,
 ## cities) and a ledge for the cost cards in front of them. Pieces stand at `SUPPLY_PIECE_SCALE`, so the rack is
