@@ -65,10 +65,10 @@ func supply(seat: int, kind: String, arriving: bool) -> Dictionary:
 	return {"pose": seats.rack(seat) * OwnSideArt.supply_piece(kind, index), "key": key}
 
 
-## Where the award `kind` rests for `holder` (a seat, or null for the socket of the award board).
+## Where the award `kind` rests for `holder` (a seat, or null for where an unheld award waits).
 func award(holder: Variant, kind: String) -> Dictionary:
 	if holder == null:
-		var scale := Vector3.ONE * SeatAnchors.AWARD_BOARD_SCALE
+		var scale := Vector3.ONE * SeatAnchors.AWARD_HOME_SCALE
 		return {"pose": Transform3D(Basis.IDENTITY.scaled(scale), seats.award_socket(kind)), "key": ""}
 	var scale := Vector3.ONE * SeatAnchors.AWARD_SCALE
 	return {"pose": Transform3D(Basis.IDENTITY.scaled(scale), seats.seat_award(int(holder), kind)), "key": ""}

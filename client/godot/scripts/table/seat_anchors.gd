@@ -4,13 +4,12 @@ extends RefCounted
 ## and award plaques of a seat really stand. `SeatStations` builds from the same local layout, so a motion that flies
 ## to these points ends on the exact stack whose count changes. The own seat is in front (`BoardScene.own_seat`).
 
-## Opponents get the own side's tray and rack at this scale.
+## Opponents get the own side's tray at this scale and the rack at a smaller one.
 const OPPONENT_SCALE := 0.55
+const OPPONENT_RACK_SCALE := 0.45
 const PLATE_SCALE := 2.0
 ## Distance of a side plate from the middle of its stand, along the table's z.
-const SIDE_PLATE_GAP := 1.5
-## Count chips and knight shields lie on the stand's island edge, in front of the tray.
-const CHIP_Z := 0.26
+const SIDE_PLATE_GAP := 1.1
 const HAND_SLOTS := 5
 ## Later cards of a stack fan out to the side and toward the owner so every card shows.
 const LAYER_FAN := 0.07
@@ -26,13 +25,13 @@ const BACK_RACK_OFFSET := Vector3(-2.2, 0.0, 0.0)
 const SIDE_RACK_OFFSET := Vector3(0.0, 0.0, -0.62)
 const BACK_SLOT := 2
 ## The back plate stands beside its tray, on the side the rack does not use.
-const BACK_PLATE_OFFSET := Vector3(2.5, 0.0, 0.35)
-## Where the award board stands, as a share of the fit area of the default camera.
+const BACK_PLATE_OFFSET := Vector3(1.9, 0.0, 0.35)
+## Where an award that nobody holds waits (a plaque flies from here), as a share of the fit area of the default camera.
 const AWARD_SHARE := Vector2(0.9, 0.17)
-const AWARD_BOARD_SCALE := 1.9
 ## A held award is a plaque right of its holder's plate, or on the own stand.
 const AWARD_SCALE := 1.4
-const AWARD_PLATE_GAP := 0.45
+const AWARD_HOME_SCALE := 1.9
+const AWARD_PLATE_GAP := 0.5
 const AWARD_PITCH := 0.8
 const OWN_AWARD_X := 0.45
 ## Fixtures stand this far above the sea hexes, clear of the swell of their surface.
@@ -105,7 +104,7 @@ func seat_dev(seat: int, index := 0) -> Vector3:
 ## The rack of an opponent on the table top, at the opponent scale.
 func rack(seat: int) -> Transform3D:
 	var offset := BACK_RACK_OFFSET if slot_of(seat) == BACK_SLOT else SIDE_RACK_OFFSET
-	var local := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * OPPONENT_SCALE), offset + Vector3(0.0, WaterArt.HEIGHT + SEA_LIFT, 0.0))
+	var local := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * OPPONENT_RACK_SCALE), offset + Vector3(0.0, WaterArt.HEIGHT + SEA_LIFT, 0.0))
 	return ground_frame(seat) * local
 
 
@@ -114,7 +113,7 @@ func seat_supply(seat: int, kind: String, index: int) -> Vector3:
 	return (rack(seat) * OwnSideArt.supply_piece(kind, index)).origin
 
 
-## Where the name plate of `seat` stands (the origin of its frame at `PLATE_SCALE`); the own seat has none.
+## Where the answer token of `seat` stands (the origin of its frame at `PLATE_SCALE`); the own seat has none.
 func plate_origin(seat: int) -> Vector3:
 	var position: Vector3 = _scene.stand_placement(seat, geometry)["position"]
 	var plate_offset := SeatStationArt.PLATE_OFFSET * PLATE_SCALE
@@ -123,15 +122,14 @@ func plate_origin(seat: int) -> Vector3:
 	return position + Vector3(0.0, 0.0, -SIDE_PLATE_GAP) - plate_offset
 
 
-## Where the award `kind` lies once `seat` holds it: beside the plate, on the own stand for the own seat.
+## Where the award `kind` lies once `seat` holds it: beside the token, on the own stand for the own seat.
 func seat_award(seat: int, kind: String) -> Vector3:
 	var order := 0 if kind == SeatStationArt.LONGEST_ROAD else 1
 	if slot_of(seat) == 0:
 		var side := -1.0 if order == 0 else 1.0
 		return (frame(seat) * Transform3D(Basis.IDENTITY, Vector3(side * OWN_AWARD_X, SeatStationArt.STAND_TOP, 0.0))).origin
-	var plate := plate_origin(seat) + SeatStationArt.PLATE_OFFSET * PLATE_SCALE
-	var reach := SeatStationArt.PLATE_HALF_WIDTH * PLATE_SCALE + AWARD_PLATE_GAP
-	var point := Vector3(plate.x + reach, WaterArt.HEIGHT + SEA_LIFT, plate.z)
+	var token := plate_origin(seat) + SeatStationArt.PLATE_OFFSET * PLATE_SCALE
+	var point := Vector3(token.x + AWARD_PLATE_GAP, WaterArt.HEIGHT + SEA_LIFT, token.z)
 	# The back plate has room to its right; side plates stack their plaques toward the table edge.
 	if slot_of(seat) == BACK_SLOT:
 		point.x += AWARD_PITCH * order
@@ -140,16 +138,16 @@ func seat_award(seat: int, kind: String) -> Vector3:
 	return point
 
 
-## The award board's origin on the sea.
-func award_board() -> Vector3:
+## The sea point where an award that nobody holds waits.
+func award_home() -> Vector3:
 	var area := _rig.fit_area()
 	var point := _rig.default_ground_point(area.position + area.size * AWARD_SHARE)
 	return Vector3(point.x, WaterArt.HEIGHT + SEA_LIFT, point.z)
 
 
-## Where the award `kind` rests in its socket while nobody holds it.
+## Where the award `kind` waits while nobody holds it.
 func award_socket(kind: String) -> Vector3:
-	return award_board() + SeatStationArt.award_socket(kind).origin * AWARD_BOARD_SCALE
+	return award_home() + SeatStationArt.award_socket(kind).origin * AWARD_HOME_SCALE
 
 
 ## A card standing in a tray, face toward its owner at the table edge, back design toward the island.

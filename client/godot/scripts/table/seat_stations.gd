@@ -1,16 +1,11 @@
 class_name SeatStations
 extends Node3D
-## What every opponent keeps at their side of the table, built of meshes: a plate in the seat colour with the answer
-## token of a trade (name and points are on the player status cards), their hand as upright card backs (one per
-## card), the development card backs, one knight shield per knight played, a supply rack with their remaining
-## pieces, and the award plaques they hold. The award board stands on the sea and shows the plaques nobody holds.
+## What every opponent keeps at their side of the table, built of meshes: the answer token of a trade (name, points,
+## counts and knights are on the player status cards), their hand as upright card backs (one per card), the
+## development card backs, a small supply rack with their remaining pieces, and the award plaques they hold.
 ## Everything on the stand lifts with it (the seat on the move). Positions come from `SeatAnchors`, the same points
 ## the motion layer uses.
 
-## Chip digits are at least 0.19 tall: about 13 px on screen at 1280x720.
-const COUNT_CHIP_SCALE := 2.3
-const COUNT_CHIP_HEIGHT := 0.085
-const BOARD_LABEL_HEIGHT := 0.1
 const NO_HOLDER := -1
 const IN_THE_AIR := -2
 const KINDS: Array[String] = [SeatStationArt.ROAD, SeatStationArt.SETTLEMENT, SeatStationArt.CITY]
@@ -98,14 +93,13 @@ func _rebuild() -> void:
 	for seat in _view.players.size():
 		if seat != _scene.own_seat:
 			add_child(_build_station(seat))
-	_build_award_board()
 	_build_held_awards()
 	_process(0.0)
 
 
 ## Everything that changes what the stations show; the heights follow the stands every frame instead.
 func _signature_of() -> String:
-	var parts: Array[String] = [str(_scene.own_seat), str(anchors.geometry.bounds), str(anchors.award_board()), str(_view.largest_army), str(_view.longest_road)]
+	var parts: Array[String] = [str(_scene.own_seat), str(anchors.geometry.bounds), str(_view.largest_army), str(_view.longest_road)]
 	for kind in [SeatStationArt.LONGEST_ROAD, SeatStationArt.LARGEST_ARMY]:
 		parts.append(str(holds.award_flying(kind)))
 	for seat in _view.players.size():
@@ -130,11 +124,9 @@ func _build_station(seat: int) -> Node3D:
 	_add_mesh(tray, OwnSideArt.hand_tray(), ClayMaterials.terrain())
 	_add_cards(tray, "Hand", player.resource_count, CardArt.card_back(), func(index: int) -> Transform3D: return anchors.hand_card_local(seat, index))
 	_add_cards(tray, "Development", player.development_card_count, CardArt.dev_back(), func(index: int) -> Transform3D: return anchors.dev_card_local(seat, index))
-	_add_shields(stand, seat, player.knights_played)
-	_add_count_chips(root, seat, player)
 	root.add_child(_build_supply(seat, player))
 	if anchors.slot_of(seat) != 0:
-		root.add_child(_build_plate(seat))
+		root.add_child(_build_token_spot(seat))
 	return root
 
 
@@ -157,41 +149,6 @@ func _add_cards(tray: Node3D, group: String, count: int, mesh: Mesh, place: Call
 		_add_mesh(holder, mesh, ClayMaterials.stock(), place.call(index))
 
 
-func _add_shields(stand: Node3D, seat: int, knights: int) -> void:
-	for index in knights:
-		var shield := SeatStationArt.shield_slot(index)
-		shield.origin.z = SeatAnchors.CHIP_Z
-		_add_mesh(stand, SeatStationArt.knight_shield(), ClayMaterials.piece(seat), shield)
-
-
-## Count chips for the hand and the development cards, lying tilted toward the camera whatever side the seat is on.
-func _add_count_chips(root: Node3D, seat: int, player: SiPublicPlayerView) -> void:
-	var marks := Node3D.new()
-	marks.name = "Counts"
-	root.add_child(marks)
-	_raise_with_stand(marks, seat)
-	var frame := anchors.ground_frame(seat)
-	var hand_local := Vector3(-OwnSideArt.HAND_HALF_WIDTH * SeatAnchors.OPPONENT_SCALE, SeatStationArt.STAND_TOP, SeatAnchors.CHIP_Z)
-	_add_chip(marks, SeatStationArt.count_chip(), frame * hand_local, str(player.resource_count))
-	if player.development_card_count > 0:
-		var dev_local := Vector3(OwnSideArt.HAND_DEV_SLOT * SeatAnchors.OPPONENT_SCALE, SeatStationArt.STAND_TOP, SeatAnchors.CHIP_Z)
-		_add_chip(marks, SeatStationArt.dev_count_chip(), frame * dev_local, str(player.development_card_count))
-
-
-func _add_chip(parent: Node3D, mesh: Mesh, point: Vector3, text: String) -> void:
-	var tilt := Basis(Vector3.RIGHT, SeatStationArt.PLATE_TILT)
-	var chip := Transform3D(tilt.scaled(Vector3.ONE * COUNT_CHIP_SCALE), point)
-	_add_mesh(parent, mesh, ClayMaterials.stock(), chip)
-	parent.add_child(_chip_label(chip, text, COUNT_CHIP_HEIGHT))
-
-
-func _chip_label(chip: Transform3D, text: String, height: float) -> Label3D:
-	var transform := chip
-	transform.origin += chip.basis.y * (SeatStationArt.CHIP_TOP + 0.003)
-	transform.basis *= SeatStationArt.label_basis()
-	return TableText.label(text, height, transform, Palette.INK)
-
-
 func _build_supply(seat: int, player: SiPublicPlayerView) -> Node3D:
 	var rack := Node3D.new()
 	rack.name = "Rack"
@@ -210,22 +167,18 @@ func _build_supply(seat: int, player: SiPublicPlayerView) -> Node3D:
 	return rack
 
 
-func _build_plate(seat: int) -> Node3D:
-	var plate := Node3D.new()
-	plate.name = "Plate"
-	plate.position = anchors.plate_origin(seat)
-	plate.scale = Vector3.ONE * SeatAnchors.PLATE_SCALE
-	var base := Transform3D(Basis.IDENTITY, SeatStationArt.PLATE_OFFSET)
-	_add_mesh(plate, SeatStationArt.name_plate(), ClayMaterials.terrain(), base)
-	_add_mesh(plate, SeatStationArt.name_plate_stripe(), ClayMaterials.piece(seat), base)
+func _build_token_spot(seat: int) -> Node3D:
+	var spot := Node3D.new()
+	spot.name = "Plate"
+	spot.position = anchors.plate_origin(seat)
+	spot.scale = Vector3.ONE * SeatAnchors.PLATE_SCALE
 	var token := _token_of(seat)
 	if token != "":
-		var surface := SeatStationArt.plate_surface(SeatStationArt.PLATE_TOKEN_X)
-		_add_mesh(plate, SeatStationArt.token(token), ClayMaterials.stock(), surface)
-	return plate
+		_add_mesh(spot, SeatStationArt.token(token), ClayMaterials.stock(), Transform3D(Basis.IDENTITY, SeatStationArt.PLATE_OFFSET))
+	return spot
 
 
-## The token on the plate of `seat`: the offerer, and each addressed seat waiting, accepted or declined; the seats
+## The token by the hand of `seat`: the offerer, and each addressed seat waiting, accepted or declined; the seats
 ## that owe a discard.
 func _token_of(seat: int) -> String:
 	var phase := _view.phase
@@ -247,26 +200,7 @@ func _token_of(seat: int) -> String:
 	return SeatStationArt.WAITING
 
 
-func _build_award_board() -> void:
-	var board := Node3D.new()
-	board.name = "AwardBoard"
-	board.position = anchors.award_board()
-	board.scale = Vector3.ONE * SeatAnchors.AWARD_BOARD_SCALE
-	_add_mesh(board, SeatStationArt.award_board(), ClayMaterials.terrain())
-	var shadow := BlobShadow.create(1.0, 0.4)
-	shadow.scale = Vector3(SeatStationArt.BOARD_HALF.x * 2.4, 1.0, SeatStationArt.BOARD_HALF.z * 2.4)
-	board.add_child(shadow)
-	for kind in [SeatStationArt.LONGEST_ROAD, SeatStationArt.LARGEST_ARMY]:
-		var text := "Longest road" if kind == SeatStationArt.LONGEST_ROAD else "Largest army"
-		var label := SeatStationArt.award_label(kind)
-		label.basis *= SeatStationArt.label_basis()
-		board.add_child(TableText.label(text, BOARD_LABEL_HEIGHT, label, Palette.CREAM, false))
-		if _holder_of(kind) == NO_HOLDER:
-			_add_mesh(board, SeatStationArt.award_plaque(kind), ClayMaterials.terrain(), SeatStationArt.award_socket(kind))
-	add_child(board)
-
-
-## The plaques of the held awards lie beside their holder's plate, or on the own stand.
+## The plaques of the held awards lie beside their holder's token, or on the own stand.
 func _build_held_awards() -> void:
 	for kind in [SeatStationArt.LONGEST_ROAD, SeatStationArt.LARGEST_ARMY]:
 		var seat := _holder_of(kind)

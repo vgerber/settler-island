@@ -100,6 +100,8 @@ func sync_stands(view: SiPlayerView, geometry: BoardGeometry) -> void:
 			node.position.y = STAND_RAISE
 		elif lit:
 			_pending_stands.append(node)
+		# The own side stands on the hand tray and the supply rack, so its stand would be an empty bar.
+		node.visible = seat != own_seat
 		_stands.add_child(node)
 
 

@@ -94,9 +94,6 @@ func _station_failure(stations: SeatStations, player: SiPublicPlayerView) -> Str
 	for kind in KINDS:
 		if stations.supply_pieces(seat, kind).size() != left[kind]:
 			return "seat %d shows %d %s pieces, the view says %d" % [seat, stations.supply_pieces(seat, kind).size(), kind, left[kind]]
-	var shields := stations.station(seat).find_children("*", "MeshInstance3D", true, false).filter(func(node: Node) -> bool: return (node as MeshInstance3D).mesh == SeatStationArt.knight_shield())
-	if shields.size() != player.knights_played:
-		return "seat %d shows %d shields, the view says %d knights" % [seat, shields.size(), player.knights_played]
 	return ""
 
 

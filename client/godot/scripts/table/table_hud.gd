@@ -12,7 +12,7 @@ const CAPTION_HEIGHT := 0.13
 const CAPTION_Z := 0.5
 ## The fixtures are drawn larger than the art's units so their text reads from the default camera (layout map of
 ## doc/design/hud-drafts/crafted-table.md: the sign is about 470 px wide at 1600x900).
-const SIGN_SCALE := 1.8
+const SIGN_SCALE := 1.45
 const BELL_SCALE := 2.0
 const BELL_PICK_RADIUS := 0.45
 const BELL_PICK_HEIGHT := 0.2

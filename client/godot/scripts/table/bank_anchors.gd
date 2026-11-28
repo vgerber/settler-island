@@ -4,16 +4,16 @@ extends TableAnchors
 ## They are the stacks' real positions: `TableBank` builds the rack and the mat at these origins and scales, so a
 ## card flight that ends here lands on the pile or the mat slot whose count it changes.
 
-const BANK_SHARE := Vector2(0.92, 0.57)
-const MAT_SHARE := Vector2(0.14, 0.62)
+const BANK_SHARE := Vector2(0.885, 0.55)
+const MAT_SHARE := Vector2(0.06, 0.72)
 ## The fixtures are drawn larger than the art's units so cards and text read from the default camera.
-const BANK_SCALE := 1.35
-const MAT_SCALE := 1.75
+const BANK_SCALE := 1.1
+const MAT_SCALE := 1.5
 ## Cards on the mat are smaller than the bank's, five per half.
 const SLOT_SCALE := 0.46
 const SLOT_PITCH := 0.17
-## The trade token stands behind the rack, in rack units.
-const TOKEN_OFFSET := Vector3(-0.45, 0.0, -1.3)
+## The trade token stands at the front of the rack, in rack units.
+const TOKEN_OFFSET := Vector3(-1.15, 0.0, -0.2)
 
 
 func bank_origin() -> Vector3:
