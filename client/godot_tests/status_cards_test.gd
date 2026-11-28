@@ -30,7 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _fit_failure, _refresh_failure]:
+	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _click_failure, _fit_failure, _refresh_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -166,6 +166,45 @@ func _turn_button_failure() -> String:
 	if _client.sent.size() != 1 or not _client.sent[0] is SiActionEndTurn:
 		return "pressing End turn sent %s" % [_client.sent]
 	return ""
+
+
+## A click on the centre of the own turn button right after a refresh presses it, in each state and when the
+## refresh changes the state (the card changes its height between Roll dice and End turn).
+func _click_failure() -> String:
+	var message := _message(1)
+	message["legal_actions"] = [{"type": "EndTurn"}]
+	var column := await _column(message)
+	var own := column.get_child(0) as PlayerStatusCard
+	var states: Array[Script] = [SiActionRollDice, SiActionEndTurn, SiActionRollDice, SiActionEndTurn, SiActionEndTurn, SiActionRollDice]
+	var pressed := [0]
+	own.turn_button.pressed.connect(func() -> void: pressed[0] += 1)
+	for script in states:
+		var action := script.new() as SiAction
+		_player.shown_legal_actions = [action]
+		column.refresh()
+		var before: int = pressed[0]
+		var point := own.turn_button.get_global_rect().get_center()
+		_click(point)
+		if pressed[0] != before + 1:
+			return "a click at %s right after a refresh to '%s' did not press the button (rect %s)" % [point, own.turn_button.text, own.turn_button.get_global_rect()]
+		await process_frame
+	return ""
+
+
+## Pushes the click in window coordinates, as the stretch mode of the project scales the canvas into the window.
+func _click(canvas_point: Vector2) -> void:
+	var point := root.get_final_transform() * canvas_point
+	var motion := InputEventMouseMotion.new()
+	motion.position = point
+	motion.global_position = point
+	root.push_input(motion)
+	for is_pressed in [true, false]:
+		var button := InputEventMouseButton.new()
+		button.button_index = MOUSE_BUTTON_LEFT
+		button.pressed = is_pressed
+		button.position = point
+		button.global_position = point
+		root.push_input(button)
 
 
 func _fit_failure() -> String:

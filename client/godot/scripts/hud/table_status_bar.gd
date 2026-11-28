@@ -11,6 +11,9 @@ const MESSAGE_WIDTH := 300.0
 const GAP := 6.0
 const RESERVED_HEIGHT := MARGIN + MESSAGE_HEIGHT
 const MAX_VISIBLE := 3
+## The prompt always has room for two lines, so the cards under the turn card (and the Roll dice and End turn
+## button on the own one) never move when the prompt changes between one and two lines.
+const PROMPT_LINES := 2
 const HOLD_SECONDS := 2.6
 const FADE_SECONDS := 0.25
 
@@ -43,6 +46,7 @@ func _init() -> void:
 	title.add_child(_who)
 	title.add_child(_phase)
 	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_prompt.max_lines_visible = PROMPT_LINES
 	var column := HudUi.vbox(3)
 	column.add_child(title)
 	column.add_child(_prompt)
@@ -58,6 +62,19 @@ func _init() -> void:
 	_messages.offset_top = MARGIN
 	_messages.offset_bottom = MARGIN + MESSAGE_HEIGHT
 	add_child(_messages)
+
+
+func _ready() -> void:
+	_reserve_prompt()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_THEME_CHANGED and is_inside_tree():
+		_reserve_prompt()
+
+
+func _reserve_prompt() -> void:
+	_prompt.custom_minimum_size.y = (_prompt.get_line_height() + _prompt.get_theme_constant("line_spacing")) * PROMPT_LINES
 
 
 ## Where the status cards start: right under the turn card.

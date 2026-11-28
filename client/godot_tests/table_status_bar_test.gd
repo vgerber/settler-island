@@ -30,7 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_prompt_failure, _turn_failure, _messages_failure, _limit_failure]:
+	for check: Callable in [_prompt_failure, _stable_top_failure, _turn_failure, _messages_failure, _limit_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -44,6 +44,18 @@ func _finish(failure: String) -> bool:
 	else:
 		SiTestSupport.finish(self, 1, "STATUS_BAR_FAILED %s" % failure)
 	return true
+
+
+## The status cards stand under the turn card, so its height must not change with the prompt: the Roll dice and
+## End turn buttons on the own status card would move under the mouse (the prompts take one and two lines).
+func _stable_top_failure() -> String:
+	var tops := {}
+	for legal in [[{"type": "RollDice"}], [{"type": "EndTurn"}], []]:
+		var bar := await _bar(_message(1, legal))
+		tops[bar.prompt_text()] = bar.cards_top()
+	if tops.values().any(func(top: float) -> bool: return not is_equal_approx(top, tops.values()[0])):
+		return "the status cards start at a different height for each prompt: %s" % [tops]
+	return ""
 
 
 func _prompt_failure() -> String:
