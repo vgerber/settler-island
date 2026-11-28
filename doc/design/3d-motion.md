@@ -116,8 +116,8 @@ flip over the first 40%, landing flat; stagger 50 ms, at most 12 per seat (then 
 ## Event table
 | Event | 3D animation | ms | Sound hook |
 |---|---|---|---|
-| `DiceRolled` | scripted tumble to server faces, bounce, settle; chips pulse | 700 | `sfx_dice_shake` at 0; `sfx_dice_land` at 480 (`sfx_roll_seven` for 7) |
-| `ResourcesProduced` | tile to stand/hand flights, tile hop | 450 | `sfx_card_gain` (rate limited) |
+| `DiceRolled` | scripted tumble to server faces, bounce, settle; the producing tiles glow, hop and pulse their chips, a blocked robber tile darkens and the robber shakes; a 7 shows the `TableBanner` ("7! The robber moves", who discards) for 1.5 s and holds the beat 2.2 s | 700 | `sfx_dice_shake` at 0; `sfx_dice_land` at 480 (`sfx_roll_seven` for 7) |
+| `ResourcesProduced` | cards leave the lit tile 0.4 s after the dice rest, 0.09 s apart, into the hand | 450 | `sfx_card_gain` (rate limited) |
 | `ResourcesPaid` | hand/stand to bank | 350 | `sfx_pay` |
 | `SettlementPlaced` | ghost drop, squash, dust ring | 350 | `sfx_place_settlement` at contact (about 230) |
 | `RoadPlaced` | grow from network end, dust | 250 | `sfx_place_road` at 100 |
@@ -130,13 +130,13 @@ flip over the first 40%, landing flat; stagger 50 ms, at most 12 per seat (then 
 | `TradeAnswered` | badge check/cross, stand glow colour | 200 | `sfx_trade_accept` / `sfx_trade_reject` |
 | `TradeCompleted` | both sets cross over the table | 600 | `sfx_trade_done` |
 | `TradeCancelled` | badge clears | 200 | `sfx_trade_cancel` |
-| `DevelopmentCardBought` | deck to stand, face for buyer only | 450 | `sfx_dev_buy` |
+| `DevelopmentCardBought` | deck to the dev stack; the buyer sees it turn face up above the table (0.5 s) before it lands in the fresh row | 1500 | `sfx_dev_buy` |
 | `DevelopmentCardPlayed` | rise, flip, hold, drop to discard pile | 800 | `sfx_dev_play_<card>` |
 | `MonopolyTaken` | tokens from other stands to taker | 700 | `sfx_monopoly` |
 | `YearOfPlentyTaken` | bank to seat, two cards | 400 | `sfx_dev_gain` |
 | `LongestRoadChanged` | badge flies to holder's stand, road meshes glow | 600 | `sfx_award_road` |
 | `LargestArmyChanged` | same with army badge | 600 | `sfx_award_army` |
-| `TurnEnded` / `TurnStarted` | stand highlight fades / moves | 150 / 300 | `sfx_turn_start` for own seat (existing cue) |
+| `TurnEnded` / `TurnStarted` | stand highlight fades / moves; at the end of the own turn the fresh dev cards slide into the kept row | 150 / 300 | `sfx_turn_start` for own seat (existing cue) |
 | `PhaseChanged` | none | 0 | none |
 | `GameWon` | winner stand rises, confetti from pool | 2000+ | `sfx_victory` / `sfx_game_over` |
 
