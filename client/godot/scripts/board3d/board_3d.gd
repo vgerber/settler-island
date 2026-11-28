@@ -78,6 +78,12 @@ func bind(event_player: EventPlayer) -> void:
 	_sync()
 
 
+## The names the table says: the prompt sign and the banners.
+func show_names(seat_names: SeatNames) -> void:
+	table_hud.show_names(seat_names)
+	motion.banner.names = seat_names
+
+
 func set_target_filter(kinds: Array[Script]) -> void:
 	_filter = kinds
 	if geometry != null:

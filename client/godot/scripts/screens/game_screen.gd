@@ -81,7 +81,7 @@ func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
 		var seat_names := SeatNames.from_lobby(message.lobby, state.seat)
 		_hud.show_names(seat_names)
 		if _board is Board3D:
-			(_board as Board3D).table_hud.show_names(seat_names)
+			(_board as Board3D).show_names(seat_names)
 			(_board as Board3D).table_hud.menus.show_names(seat_names)
 			_status_cards.show_names(seat_names)
 

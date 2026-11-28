@@ -19,7 +19,13 @@ const HOLD_MILLISECONDS := {
 }
 
 
+## A 7 holds the beat while its banner stands (the dice rest after 700 ms, the banner stays 1.5 s) before the robber.
+const SEVEN_HOLD_MILLISECONDS := 2200
+
+
 static func hold_milliseconds(event: SiEvent) -> int:
+	if event is SiEventDiceRolled and (event as SiEventDiceRolled).first + (event as SiEventDiceRolled).second == 7:
+		return SEVEN_HOLD_MILLISECONDS
 	return HOLD_MILLISECONDS.get(variant(event), 0)
 
 

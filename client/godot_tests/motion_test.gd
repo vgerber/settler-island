@@ -34,8 +34,12 @@ func _run() -> void:
 	_build_board()
 	_check_every_roll()
 	await _check_animated_throw()
-	_check_dice_pulse_the_producing_tiles()
+	_check_dice_light_the_producing_tiles()
+	_check_robber_tile_shows_blocked()
 	_check_robber_tile_is_dimmed()
+	await _check_roll_sounds()
+	_check_banners()
+	await _check_production_sequence()
 	_check_dev_cards_monopoly_and_awards_fly()
 	await _check_win_celebration()
 	_check_burst_finishes_clean()
@@ -211,28 +215,137 @@ func _check_nothing_animates_when_off() -> void:
 	_expect(_board.motion.dice.top_value(0) == 4 and _board.motion.dice.top_value(1) == 4, "animation off: dice sit on their faces")
 
 
-## A roll of the number on some tile pulses that tile and its chip; the robber's tile and a 7 stay still.
-func _check_dice_pulse_the_producing_tiles() -> void:
+## The first numbered tile with a building on it that the robber does not stand on.
+func _producing_tile() -> int:
+	var board := _board.player.shown_view.board
+	for index in board.tiles.size():
+		var settled: bool = board.tiles[index].corners.any(func(corner: int) -> bool: return board.buildings[corner] != null)
+		if board.tiles[index].number != null and index != board.robber and settled:
+			return index
+	return -1
+
+
+## A roll of the number of a built-on tile lights that tile (glow, hop, chip); a 7 lights nothing.
+func _check_dice_light_the_producing_tiles() -> void:
 	var board := _board.player.shown_view.board
 	var pulses := _board.motion.pulses
-	var sum := 0
-	for index in board.tiles.size():
-		if board.tiles[index].number != null and index != board.robber:
-			sum = int(board.tiles[index].number)
-			break
-	_expect(sum > 0, "the fixture has a numbered tile")
+	var lit := _producing_tile()
+	_expect(lit >= 0, "the fixture has a numbered tile with a building")
+	var sum := int(board.tiles[lit].number)
 	_board.player.event_started.emit(_dice_event(1, 6))
-	_expect(pulses.running_tweens() == 0, "a 7 pulses nothing")
+	_expect(pulses.running_tweens() == 0 and pulses.glow_count() == 0, "a 7 lights nothing")
 	_board.motion.finish_all()
 	_board.player.event_started.emit(_dice_event(sum / 2, sum - sum / 2))
-	_expect(pulses.running_tweens() >= 2, "a roll of %d pulses the chip and tile" % sum)
+	_expect(pulses.running_tweens() >= 3, "a roll of %d lights the tile, the chip and the hop" % sum)
+	_expect(pulses.glow_count() >= 1, "a roll of %d puts a glow on a tile" % sum)
+	var glow_blend := _board.scene.tile_node(lit).find_children("*", "MeshInstance3D", false, false).filter(func(node: Node) -> bool: return (node as MeshInstance3D).mesh == TileGlowArt.glow())
+	_expect(glow_blend.size() == 1, "the lit tile carries one glow")
 	_board.motion.finish_all()
+	_expect(pulses.glow_count() == 0, "finish_all removes the glows")
 	for index in board.tiles.size():
 		var tile := _board.scene.tile_node(index)
 		_expect(is_zero_approx(tile.position.y), "finish_all puts tile %d back" % index)
 		var chip := tile.get_node_or_null("Chip") as Node3D
 		_expect(chip == null or chip.scale.is_equal_approx(Vector3.ONE), "finish_all resets chip %d" % index)
 	_expect_idle("after the pulses")
+
+
+## The robber's tile of the rolled number shows blocked: a darkening glow, not the light of the others.
+func _check_robber_tile_shows_blocked() -> void:
+	var board := _board.player.shown_view.board
+	var kept := board.robber
+	var blocked := _producing_tile()
+	var sum := int(board.tiles[blocked].number)
+	board.robber = blocked
+	_board.player.event_started.emit(_dice_event(sum / 2, sum - sum / 2))
+	var modes: Array[int] = []
+	for glow in _board.scene.tile_node(blocked).find_children("*", "MeshInstance3D", false, false):
+		if (glow as MeshInstance3D).mesh == TileGlowArt.glow():
+			modes.append(((glow as MeshInstance3D).material_override as StandardMaterial3D).blend_mode)
+	_expect(modes == [BaseMaterial3D.BLEND_MODE_MIX], "the tile under the robber glows dark, got %s" % [modes])
+	_board.motion.finish_all()
+	board.robber = kept
+
+
+## The sound of the roll plays from the 3D dice at their landing: shake first, then the 7 (or the land) cue.
+func _check_roll_sounds() -> void:
+	var player := _board.player
+	var sound := SoundStub.new()
+	player.sfx = sound
+	player.event_started.emit(_dice_event(3, 4))
+	await create_timer(0.9).timeout
+	_expect(sound.played == [&"sfx_dice_shake", &"sfx_roll_seven"], "a 7 plays shake then roll_seven, got %s" % [sound.played])
+	sound.played.clear()
+	player.event_started.emit(_dice_event(1, 2))
+	await create_timer(0.9).timeout
+	_expect(sound.played == [&"sfx_dice_shake", &"sfx_dice_land"], "another roll plays shake then land, got %s" % [sound.played])
+	player.sfx = null
+	sound.free()
+
+
+## A 7 shows the banner with who discards once, a normal roll shows none; awards show theirs.
+func _check_banners() -> void:
+	var player := _board.player
+	var banner := _board.motion.banner
+	var names := SeatNames.new()
+	names.own_seat = player.seat
+	banner.names = names
+	player.event_started.emit(_dice_event(2, 5))
+	_expect(banner.is_showing() and banner.text().begins_with("7! The robber moves"), "a 7 shows its banner, got '%s'" % banner.text())
+	_expect(EventCues.hold_milliseconds(_dice_event(2, 5)) >= 2000, "a 7 holds the beat while the banner stands")
+	_board.motion.finish_all()
+	_expect(not banner.is_showing(), "finish_all removes the banner")
+	player.event_started.emit(_dice_event(2, 3))
+	_expect(not banner.is_showing(), "a roll of 5 shows no banner")
+	var road_award := SiEventLongestRoadChanged.new()
+	road_award.length = 5
+	road_award.holder = (player.seat + 1) % player.shown_view.players.size()
+	player.event_started.emit(road_award)
+	_expect(banner.text().begins_with("Longest road!"), "the longest road shows its banner, got '%s'" % banner.text())
+	_board.motion.finish_all()
+	_expect_idle("after the banners")
+
+
+## Dice land, then the tile lights, then the cards leave it: no card is in the air before the glow is up.
+func _check_production_sequence() -> void:
+	var player := _board.player
+	var lit := _producing_tile()
+	var board := player.shown_view.board
+	var sum := int(board.tiles[lit].number)
+	var resource := SiResource.VALUES.find(board.tiles[lit].resource)
+	var counts: Array[int] = [0, 0, 0, 0, 0]
+	var seat := -1
+	for corner: int in board.tiles[lit].corners:
+		if board.buildings[corner] != null:
+			seat = board.buildings[corner].seat
+	counts[resource] = 1
+	player.event_started.emit(_dice_event(sum / 2, sum - sum / 2))
+	player.event_started.emit(_resource_event(seat, counts))
+	await create_timer(0.9).timeout
+	_expect(_visible_tokens() == 0, "no card flies while the dice roll and the tile lights up")
+	_expect(_board.motion.pulses.glow_count() >= 1, "the tile is lit before its card leaves")
+	await create_timer(0.35).timeout
+	_expect(_visible_tokens() >= 1, "the card flies once the tile is lit")
+	_board.motion.finish_all()
+
+
+func _visible_tokens() -> int:
+	return _board.motion.cards.get_children().filter(func(node: Node) -> bool: return node is CardToken3D and node.visible).size()
+
+
+func _resource_event(seat: int, counts: Array[int]) -> SiEventResourcesProduced:
+	var event := SiEventResourcesProduced.new()
+	event.seat = seat
+	event.resources = counts
+	return event
+
+
+class SoundStub extends Node:
+	var played: Array[StringName] = []
+
+	func play(hook: StringName) -> bool:
+		played.append(hook)
+		return true
 
 
 func _check_robber_tile_is_dimmed() -> void:
