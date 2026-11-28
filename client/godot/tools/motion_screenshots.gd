@@ -39,6 +39,9 @@ func _run() -> void:
 	await _dice_shots(player)
 	await _piece_shots(player)
 	await _card_shots(player)
+	await _roll_sequence(player)
+	await _seven_sequence(player)
+	await _dev_buy_sequence(player)
 	quit(0)
 
 
@@ -75,13 +78,68 @@ func _card_shots(player: EventPlayer) -> void:
 	produced.seat = player.seat
 	produced.resources = counts
 	player.event_started.emit(produced)
-	var other := SiEventResourcesPaid.new()
+	var other: SiEventResourcesPaid = SiEventResourcesPaid.new()
 	other.seat = (player.seat + 1) % player.shown_view.players.size()
 	other.resources = counts
 	player.event_started.emit(other)
 	await create_timer(0.25).timeout
 	_shoot("cards_mid")
 	await create_timer(0.7).timeout
+
+
+## A roll of the number of a built-on tile with the cards of its owner: the dice land, the tile lights, the cards fly.
+func _roll_sequence(player: EventPlayer) -> void:
+	var board := player.shown_view.board
+	var lit := -1
+	var seat := 0
+	for index in board.tiles.size():
+		for corner: int in board.tiles[index].corners:
+			if board.tiles[index].number != null and index != board.robber and board.buildings[corner] != null and lit < 0:
+				lit = index
+				seat = board.buildings[corner].seat
+	var sum := int(board.tiles[lit].number)
+	var dice := SiEventDiceRolled.new()
+	dice.seat = player.seat
+	dice.first = sum / 2
+	dice.second = sum - sum / 2
+	player.event_started.emit(dice)
+	var counts: Array[int] = [0, 0, 0, 0, 0]
+	counts[SiResource.VALUES.find(board.tiles[lit].resource)] = 2
+	var produced := SiEventResourcesProduced.new()
+	produced.seat = seat
+	produced.resources = counts
+	player.event_started.emit(produced)
+	await _frames("roll", 12, 0.15)
+	await create_timer(0.8).timeout
+
+
+func _seven_sequence(player: EventPlayer) -> void:
+	var dice := SiEventDiceRolled.new()
+	dice.seat = player.seat
+	dice.first = 3
+	dice.second = 4
+	player.event_started.emit(dice)
+	await _frames("seven", 14, 0.2)
+	await create_timer(0.5).timeout
+
+
+func _dev_buy_sequence(player: EventPlayer) -> void:
+	var bought := SiEventDevelopmentCardBought.new()
+	bought.seat = player.seat
+	bought.card = SiDevelopmentCard.KNIGHT
+	player.event_started.emit(bought)
+	await _frames("dev_buy", 10, 0.15)
+	var other := SiEventDevelopmentCardBought.new()
+	other.seat = (player.seat + 1) % player.shown_view.players.size()
+	player.event_started.emit(other)
+	await _frames("dev_buy_other", 5, 0.15)
+
+
+## `count` stills `step` seconds apart: `<output>/motion_<name>_<index>.png`.
+func _frames(frames_name: String, count: int, step: float) -> void:
+	for index in count:
+		await create_timer(step).timeout
+		_shoot("%s_%02d" % [frames_name, index])
 
 
 func _shoot(shot_name: String) -> void:
