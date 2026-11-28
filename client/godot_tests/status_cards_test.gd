@@ -64,6 +64,10 @@ func _values_failure() -> String:
 	message["view"]["largest_army"] = 3
 	var players: Array = message["view"]["players"]
 	players[1]["resource_count"] = 9
+	players[0]["points"] = 5
+	players[1]["points"] = 7
+	players[2]["points"] = 5
+	players[3]["points"] = 2
 	players[3]["development_card_count"] = 4
 	players[3]["knights_played"] = 3
 	var column := await _column(message)
@@ -77,23 +81,52 @@ func _values_failure() -> String:
 func _card_failure(card: PlayerStatusCard, view: SiPlayerView) -> String:
 	var player := view.players[card.seat]
 	var expected := {
-		"Points": "%d / %d" % [player.points, view.points_to_win],
-		"Hand": "%d cards" % player.resource_count,
-		"Dev": "dev %d" % player.development_card_count,
-		"Knights": "knights %d" % player.knights_played,
-		"Pieces": "roads %d  towns %d  cities %d" % [player.roads_left, player.settlements_left, player.cities_left],
+		"Points": str(player.points),
+		"Hand": str(player.resource_count),
+		"Dev": str(player.development_card_count),
+		"Knights": str(player.knights_played),
+		"Roads": str(player.roads_left),
+		"Towns": str(player.settlements_left),
+		"Cities": str(player.cities_left),
 	}
 	for key: String in expected:
-		var shown := (card.find_child(key, true, false) as Label).text
+		var node := card.find_child(key, true, false)
+		var shown := (node as Label).text if node is Label else (node as HudStatIcon).count_text()
 		if shown != expected[key]:
 			return "seat %d shows '%s' for %s, expected '%s'" % [card.seat, shown, key, expected[key]]
-	var awards := card.find_child("Awards", true, false) as Label
-	var expected_awards := ("Longest road" if card.seat == 1 else "") + ("Largest army" if card.seat == 3 else "")
-	if awards.text.replace("  ", "") != expected_awards or awards.visible != (not expected_awards.is_empty()):
-		return "seat %d shows awards '%s', expected '%s'" % [card.seat, awards.text, expected_awards]
-	var bar := card.find_children("*", "HudProgressBar", true, false)[0] as HudProgressBar
-	if absf(bar.fraction - float(player.points) / view.points_to_win) > 0.001:
-		return "seat %d fills its bar %.2f for %d of %d points" % [card.seat, bar.fraction, player.points, view.points_to_win]
+	var tooltips := {
+		"Dev": "Development cards: %d" % player.development_card_count,
+		"Knights": "Knights played: %d" % player.knights_played,
+		"Points": "%d victory points, %d to win" % [player.points, view.points_to_win],
+	}
+	for key: String in tooltips:
+		if (card.find_child(key, true, false) as Control).tooltip_text != tooltips[key]:
+			return "seat %d tooltip of %s is '%s'" % [card.seat, key, (card.find_child(key, true, false) as Control).tooltip_text]
+	return _awards_failure(card) + _rank_failure(card, view)
+
+
+func _awards_failure(card: PlayerStatusCard) -> String:
+	var holders := {"AwardRoad": 1, "AwardArmy": 3}
+	var titles := {"AwardRoad": "Longest road", "AwardArmy": "Largest army"}
+	for key: String in holders:
+		var icon := card.find_child(key, true, false) as HudStatIcon
+		var held: bool = holders[key] == card.seat
+		var wanted := "%s: %s" % [titles[key], "held" if held else "not held"]
+		if icon.held != held or not icon.tooltip_text.begins_with(wanted):
+			return "seat %d award %s held=%s tooltip '%s', expected '%s'" % [card.seat, key, icon.held, icon.tooltip_text, wanted]
+	return ""
+
+
+## Ties share the best rank, so the expected rank comes from the view itself.
+func _rank_failure(card: PlayerStatusCard, view: SiPlayerView) -> String:
+	var better := 0
+	for other in view.players:
+		if other.points > view.players[card.seat].points:
+			better += 1
+	var wanted: String = ["1st", "2nd", "3rd", "4th"][better]
+	var shown := (card.find_child("Rank", true, false) as Label).text
+	if shown != wanted:
+		return "seat %d shows rank '%s', expected '%s'" % [card.seat, shown, wanted]
 	return ""
 
 

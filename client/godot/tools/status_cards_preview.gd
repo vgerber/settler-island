@@ -24,7 +24,7 @@ func _init() -> void:
 	_fixtures = JSON.parse_string(FileAccess.get_file_as_string(arguments[0]))
 	_output_directory = arguments[1]
 	_suffix = arguments[2] if arguments.size() > 2 else ""
-	_steps = [_own_turn, _bot_thinking, _trade]
+	_steps = [_own_turn, _bot_thinking, _trade, _tooltip]
 
 
 func _process(_delta: float) -> bool:
@@ -60,6 +60,27 @@ func _trade() -> void:
 	message["view"]["current"] = 1
 	message["view"]["phase"] = {"type": "TradeOffered", "offer": {"offerer": 1, "give": [0, 2, 0, 0, 0], "receive": [0, 0, 0, 1, 0], "answers": [[2, false]], "addressed": null}}
 	_show("status_cards_trade", message)
+
+
+## The Longest road icon of the third card with its tooltip drawn by hand in the theme's tooltip styles: a -s script has
+## no real mouse, so the engine never shows the tooltip itself.
+func _tooltip() -> void:
+	var message := _message(0)
+	message["view"]["longest_road"] = 2
+	_show("status_cards_tooltip", message)
+	_frames_left = 100000
+	for frame in 3:
+		await root.get_tree().process_frame
+	var icon := root.find_children("AwardRoad", "HudStatIcon", true, false)[2] as Control
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = &"TooltipPanel"
+	var label := Label.new()
+	label.theme_type_variation = &"TooltipLabel"
+	label.text = icon.tooltip_text
+	panel.add_child(label)
+	panel.position = icon.get_global_rect().position + Vector2(-60.0, 26.0)
+	root.add_child(panel)
+	_frames_left = 6
 
 
 func _message(own: int) -> Dictionary:
@@ -103,7 +124,7 @@ func _names(own: int) -> SeatNames:
 
 func _release() -> void:
 	for node in root.get_children():
-		if node is ColorRect or node is EventPlayer or node is PlayerStatusCards:
+		if node is ColorRect or node is PanelContainer or node is EventPlayer or node is PlayerStatusCards:
 			node.free()
 	if _client != null:
 		_client.free()

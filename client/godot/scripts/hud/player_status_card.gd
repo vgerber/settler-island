@@ -1,6 +1,6 @@
 class_name PlayerStatusCard
 extends PanelContainer
-## One player on the left of the 3D table, as in other games: seat mark and name, points toward the win as a bar,
+## One player on the left of the 3D table, as in other games: seat mark and name, victory points as a number, a rank badge,
 ## cards in hand, development cards, knights, pieces left, the two awards and what the seat is doing now.
 ## Built once per seat; `show_player` only sets texts.
 
@@ -15,12 +15,16 @@ var seat := 0
 var _chip: HudSeatChip
 var _name_label := HudUi.label("", &"SubheadingLabel")
 var _points_label := HudUi.label("", &"CountLabel")
-var _bar := HudProgressBar.new()
-var _hand_label := HudUi.label("", &"CountLabel")
-var _dev_label := HudUi.label("", &"SmallLabel")
-var _knights_label := HudUi.label("", &"SmallLabel")
-var _pieces_label := HudUi.label("", &"SmallLabel")
-var _awards_label := HudUi.label("", &"SmallLabel")
+var _rank := HudUi.label("", &"SmallLabel")
+var _rank_badge := PanelContainer.new()
+var _hand := HudStatIcon.new("cards")
+var _dev := HudStatIcon.new("dev")
+var _knights := HudStatIcon.new("knight")
+var _road_pieces := HudStatIcon.new("road")
+var _town_pieces := HudStatIcon.new("town")
+var _city_pieces := HudStatIcon.new("city")
+var _army := HudStatIcon.new("knight", false, true)
+var _road_award := HudStatIcon.new("roads", false, true)
 var _status_label := HudUi.label("", &"MutedLabel")
 var _hourglass := HudHourglass.new()
 var turn_button := HudUi.button("End turn", _on_turn_pressed, &"AccentButton")
@@ -31,29 +35,24 @@ func _init(card_seat: int) -> void:
 	seat = card_seat
 	custom_minimum_size = Vector2(WIDTH, 0.0)
 	_chip = HudSeatChip.new(seat, 24.0)
-	_bar.seat = seat
+	_build_rank_badge()
 	var column := HudUi.vbox(3)
 	column.add_child(_title_row())
-	column.add_child(_bar)
 	column.add_child(_counts_row())
-	column.add_child(_pieces_label)
+	column.add_child(_pieces_row())
 	column.add_child(_status_row())
 	_build_turn_button()
 	column.add_child(turn_button)
 	add_child(column)
 	_name_label.name = &"Name"
 	_points_label.name = &"Points"
-	_hand_label.name = &"Hand"
-	_dev_label.name = &"Dev"
-	_knights_label.name = &"Knights"
-	_pieces_label.name = &"Pieces"
-	_awards_label.name = &"Awards"
+	_rank.name = &"Rank"
+	_points_label.add_theme_font_size_override("font_size", 22)
 	_status_label.name = &"Status"
-	_describe(_points_label, "Victory points toward the win")
-	_describe(_hand_label, "Resource cards in hand")
-	_describe(_dev_label, "Development cards")
-	_describe(_knights_label, "Knights played")
-	_describe(_pieces_label, "Pieces left: roads / settlements / cities")
+	for named: Array in [["Hand", _hand], ["Dev", _dev], ["Knights", _knights], ["Roads", _road_pieces], ["Towns", _town_pieces], ["Cities", _city_pieces], ["AwardArmy", _army], ["AwardRoad", _road_award]]:
+		(named[1] as Node).name = named[0]
+	for piece: HudStatIcon in [_road_pieces, _town_pieces, _city_pieces]:
+		piece.set_tint(Palette.seat_color(seat))
 	mouse_filter = Control.MOUSE_FILTER_PASS
 
 
@@ -61,15 +60,18 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 	theme_type_variation = &"PlayerPanelCompactCurrent" if not status.is_empty() else &"PlayerPanelCompact"
 	var bot := " (bot)" if names.is_bot(seat) else ""
 	_name_label.text = names.name_of(seat) + bot
-	_points_label.text = "%d / %d" % [player.points, view.points_to_win]
-	_bar.fraction = float(player.points) / maxf(1.0, float(view.points_to_win))
-	_hand_label.text = "%d cards" % player.resource_count
-	_hand_label.theme_type_variation = &"DangerLabel" if player.resource_count > HAND_WARNING else &"CountLabel"
-	_dev_label.text = "dev %d" % player.development_card_count
-	_knights_label.text = "knights %d" % player.knights_played
-	_pieces_label.text = "roads %d  towns %d  cities %d" % [player.roads_left, player.settlements_left, player.cities_left]
-	_awards_label.text = _awards_text(view)
-	_awards_label.visible = not _awards_label.text.is_empty()
+	_points_label.text = str(player.points)
+	_describe(_points_label, "%d victory points, %d to win" % [player.points, view.points_to_win])
+	_show_rank(_rank_of(view), view)
+	_hand.show_count(player.resource_count, "Resource cards in hand: %d" % player.resource_count)
+	_hand.warn(player.resource_count > HAND_WARNING)
+	_dev.show_count(player.development_card_count, "Development cards: %d" % player.development_card_count)
+	_knights.show_count(player.knights_played, "Knights played: %d" % player.knights_played)
+	_road_pieces.show_count(player.roads_left, "Roads left: %d" % player.roads_left)
+	_town_pieces.show_count(player.settlements_left, "Settlements left: %d" % player.settlements_left)
+	_city_pieces.show_count(player.cities_left, "Cities left: %d" % player.cities_left)
+	_show_award(_army, "Largest army", "3+ knights", view.largest_army)
+	_show_award(_road_award, "Longest road", "5+ roads in a row", view.longest_road)
 	_status_label.text = _status_text(status, names)
 	_status_label.visible = not _status_label.text.is_empty()
 
@@ -112,13 +114,45 @@ func _build_turn_button() -> void:
 		turn_button.add_theme_color_override(key, letters)
 
 
-func _awards_text(view: SiPlayerView) -> String:
-	var parts: PackedStringArray = []
-	if view.longest_road != null and int(view.longest_road) == seat:
-		parts.append("Longest road")
-	if view.largest_army != null and int(view.largest_army) == seat:
-		parts.append("Largest army")
-	return "  ".join(parts)
+## Rank by visible points: ties share the best rank (1, 1, 3, 4).
+func _rank_of(view: SiPlayerView) -> int:
+	var rank := 1
+	for other in view.players.size():
+		if view.players[other].points > view.players[seat].points:
+			rank += 1
+	return rank
+
+
+func _show_rank(rank: int, view: SiPlayerView) -> void:
+	var names := ["1st", "2nd", "3rd", "4th"]
+	_rank.text = names[mini(rank, 4) - 1]
+	var colors := [Color("#E8A93A"), Color("#B9BEC4"), Color("#B8794A"), Palette.CREAM_MUTED]
+	var box := _rank_badge.get_theme_stylebox("panel") as StyleBoxFlat
+	box.bg_color = colors[mini(rank, 4) - 1]
+	var tied := view.players.filter(func(other: SiPublicPlayerView) -> bool: return other.points == view.players[seat].points).size() > 1
+	_rank_badge.tooltip_text = "Rank %d by victory points%s" % [rank, " (tied)" if tied else ""]
+
+
+func _build_rank_badge() -> void:
+	var box := StyleBoxFlat.new()
+	box.set_corner_radius_all(9)
+	box.set_border_width_all(1)
+	box.border_color = Palette.INK
+	box.content_margin_left = 6.0
+	box.content_margin_right = 6.0
+	box.content_margin_top = 0.0
+	box.content_margin_bottom = 0.0
+	_rank_badge.add_theme_stylebox_override("panel", box)
+	_rank.add_theme_color_override("font_color", Palette.INK)
+	_rank_badge.add_child(_rank)
+	_rank_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_rank_badge.mouse_filter = Control.MOUSE_FILTER_PASS
+	_rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _show_award(icon: HudStatIcon, title: String, requirement: String, holder: Variant) -> void:
+	icon.held = holder != null and int(holder) == seat
+	icon.tooltip_text = "%s: %s\nNeeds %s" % [title, "held" if icon.held else "not held", requirement]
 
 
 func _status_text(status: String, names: SeatNames) -> String:
@@ -139,14 +173,27 @@ func _title_row() -> HBoxContainer:
 	_name_label.clip_text = true
 	row.add_child(_name_label)
 	row.add_child(_points_label)
+	row.add_child(_rank_badge)
 	return row
 
 
 func _counts_row() -> HBoxContainer:
+	var row := HudUi.hbox(8)
+	for icon: Control in [_hand, _dev, _knights]:
+		row.add_child(icon)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(spacer)
+	row.add_child(_army)
+	row.add_child(_road_award)
+	return row
+
+
+func _pieces_row() -> HBoxContainer:
 	var row := HudUi.hbox(10)
-	row.add_child(_hand_label)
-	row.add_child(_dev_label)
-	row.add_child(_knights_label)
+	for icon: Control in [_road_pieces, _town_pieces, _city_pieces]:
+		row.add_child(icon)
 	return row
 
 
@@ -154,7 +201,6 @@ func _status_row() -> HBoxContainer:
 	var row := HudUi.hbox(8)
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.clip_text = true
-	row.add_child(_awards_label)
 	row.add_child(_status_label)
 	row.add_child(_hourglass)
 	return row
