@@ -7,12 +7,15 @@ const LIBRARY := "props_wheat"
 const SOIL := Color("#6E4B30")
 const CROP_REACH := 0.76
 const ROW_PITCH := 0.08
-const ROW_HALF_WIDTH := 0.02
-const CROP_HEIGHT := 0.024
-## Rows are cut into dashes of this length with a gap between them, so the field reads as crop, not as slats.
-const DASH_LENGTH_MIN := 0.12
-const DASH_LENGTH_MAX := 0.2
-const DASH_GAP := 0.05
+const ROW_HALF_WIDTH := 0.036
+const CROP_HEIGHT := 0.026
+## Cross sections of a ridge as (half width fraction, height fraction) from the left furrow to the right one.
+const RIDGE_ROUND := [Vector2(-1.0, 0.0), Vector2(-0.6, 0.7), Vector2(-0.22, 1.0), Vector2(0.22, 1.0), Vector2(0.6, 0.7), Vector2(1.0, 0.0)]
+const RIDGE_ROOF := [Vector2(-1.0, 0.0), Vector2(-0.3, 0.75), Vector2(0.0, 1.0), Vector2(0.3, 0.75), Vector2(1.0, 0.0)]
+const RIDGE_STYLE := RIDGE_ROUND
+## Ridge ends sink and narrow over this length so a field edge fades into the ground instead of stepping.
+const TAPER_LENGTH := 0.045
+const TAPER_SINK := 0.3
 const TRACK_HALF := 0.035
 const MIN_ROW := 0.07
 const WINDMILL_HEIGHT := 0.55
@@ -52,20 +55,8 @@ static func _add_rows(result: ClayBuilder, generator: RandomNumberGenerator, ang
 	for row in range(-count, count + 1):
 		var shift := row * ROW_PITCH
 		for span in _free_spans(along, across, shift, normal, offset + TRACK_HALF, taken):
-			for dash in _dashes(span, generator):
-				_add_row(result, along, across * shift, dash, tone)
-
-
-## A span cut into dashes of seeded length with gaps, starting at a seeded offset so the field edge is ragged.
-static func _dashes(span: Vector2, generator: RandomNumberGenerator) -> Array[Vector2]:
-	var dashes: Array[Vector2] = []
-	var start := span.x + generator.randf() * (DASH_LENGTH_MIN + DASH_GAP) * 0.6
-	while start < span.y:
-		var end := minf(start + generator.randf_range(DASH_LENGTH_MIN, DASH_LENGTH_MAX), span.y)
-		if end - start >= MIN_ROW:
-			dashes.append(Vector2(start, end))
-		start = end + DASH_GAP
-	return dashes
+			if span.y - span.x >= MIN_ROW:
+				_add_row(result, along, across * shift, span, tone, generator.randf_range(0.85, 1.1))
 
 
 ## The stretches of a line (`across * shift + along * t`) that lie inside the crop disc and the half plane and
@@ -107,15 +98,46 @@ static func _cut_circle(spans: Array[Vector2], along: Vector2, origin: Vector2, 
 	return result
 
 
-## A low ridge of crop with a lighter line of ears along the top.
-static func _add_row(result: ClayBuilder, along: Vector2, origin: Vector2, span: Vector2, tone: Color) -> void:
-	var middle := origin + along * (span.x + span.y) * 0.5
-	var half_length := (span.y - span.x) * 0.5
-	var ground := TerrainPropsArt.ground_at(SiResource.WHEAT, middle.x, middle.y)
-	var heading := Basis(Vector3.UP, -atan2(along.y, along.x))
-	var half_height := CROP_HEIGHT * 0.5
-	result.add_box(Transform3D(heading, ground + Vector3(0.0, half_height, 0.0)), Vector3(half_length, half_height, ROW_HALF_WIDTH), tone, 0.6)
-	result.add_box(Transform3D(heading, ground + Vector3(0.0, CROP_HEIGHT + 0.002, 0.0)), Vector3(half_length, 0.003, ROW_HALF_WIDTH * 0.5), ClayPalette.shade(tone, 1.1), 1.0)
+## A continuous low ridge of crop: a faceted cross section with a lighter ear line on top and a furrow-side tone on
+## the lower slopes, sunk and narrowed at both ends.
+static func _add_row(result: ClayBuilder, along: Vector2, origin: Vector2, span: Vector2, tone: Color, height_scale: float) -> void:
+	var side := Vector2(-along.y, along.x)
+	var furrow := tone.lerp(ClayPalette.mute(SOIL), 0.3)
+	var ear := tone.lerp(ClayPalette.mute(ClayPalette.EAR_GOLD), 0.6)
+	var stops: Array[float] = [span.x, span.x + TAPER_LENGTH, span.y - TAPER_LENGTH, span.y]
+	var rings: Array[PackedVector3Array] = []
+	for stop in stops:
+		var taper := 1.0 if stop > span.x and stop < span.y else TAPER_SINK
+		var centre := origin + along * stop
+		var ring := PackedVector3Array()
+		for corner: Vector2 in RIDGE_STYLE:
+			var flat: Vector2 = centre + side * corner.x * ROW_HALF_WIDTH * lerpf(1.0, taper, 0.35)
+			var ground := TerrainPropsArt.ground_at(SiResource.WHEAT, flat.x, flat.y)
+			ring.append(ground + Vector3(0.0, corner.y * CROP_HEIGHT * height_scale * taper, 0.0))
+		rings.append(ring)
+	var points := PackedVector3Array()
+	var colors := PackedColorArray()
+	for index in rings.size() - 1:
+		for slot in RIDGE_STYLE.size() - 1:
+			var colour := _slope_tone(RIDGE_STYLE[slot], RIDGE_STYLE[slot + 1], ear, tone, furrow)
+			var quad := [rings[index][slot], rings[index][slot + 1], rings[index + 1][slot + 1], rings[index + 1][slot]]
+			points.append_array([quad[0], quad[1], quad[2], quad[0], quad[2], quad[3]])
+			colors.append_array([colour, colour])
+	for end in 2:
+		var ring := rings[0] if end == 0 else rings[rings.size() - 1]
+		for slot in range(1, ring.size() - 1):
+			points.append_array([ring[0], ring[slot], ring[slot + 1]] if end == 0 else [ring[0], ring[slot + 1], ring[slot]])
+			colors.append(tone)
+	result.add_facets(points, colors)
+
+
+## Ear gold on the facets that reach the top, furrow tone on the lowest ones, crop straw between.
+static func _slope_tone(low: Vector2, high: Vector2, ear: Color, tone: Color, furrow: Color) -> Color:
+	if maxf(low.y, high.y) >= 0.99 and minf(low.y, high.y) >= 0.7:
+		return ear
+	if maxf(low.y, high.y) <= 0.75 and minf(low.y, high.y) <= 0.0:
+		return furrow
+	return tone
 
 
 ## A pale packed-earth track between the fields.
