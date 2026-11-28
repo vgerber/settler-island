@@ -5,11 +5,15 @@ extends Control
 ## board is in table mode: it fills the window, fits the island into that free area, carries the prompt sign, the
 ## bell, the bank and the trade mat, and the HUD drops the widgets they replace.
 
+const CARDS_MARGIN := 12.0
+
 @onready var _hud: Hud = %Hud
 
 var state: GameState = null
 var player := EventPlayer.new()
 var _settings_popup: HudSettingsPopup = null
+## The player status cards on the left edge, only in the 3D table; the island never sits under them.
+var _status_cards: PlayerStatusCards = null
 var _board: BoardView = null
 
 
@@ -35,6 +39,8 @@ func _ready() -> void:
 	if _board is Board3D:
 		var table := board_3d()
 		_hud.set_table_mode(true)
+		_status_cards = PlayerStatusCards.new()
+		add_child(_status_cards)
 		_hud.armed_changed.connect(table.table_hud.set_armed)
 		table.table_hud.build_requested.connect(_hud.toggle_build)
 		table.table_hud.play_requested.connect(_hud.play_card)
@@ -64,6 +70,7 @@ func begin(started: SiServerMessageGameStarted) -> void:
 	_hud.bind(player, seat_names)
 	if _board is Board3D:
 		(_board as Board3D).table_hud.bind(player, seat_names)
+		_status_cards.bind(player, seat_names)
 
 
 func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
@@ -72,6 +79,7 @@ func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
 		_hud.show_names(seat_names)
 		if _board is Board3D:
 			(_board as Board3D).table_hud.show_names(seat_names)
+			_status_cards.show_names(seat_names)
 
 
 ## The board view named by `Settings.board_view`; unknown names give the 2D board.
@@ -87,7 +95,10 @@ func _fit_board() -> void:
 	if _board is Board3D:
 		_board.position = Vector2.ZERO
 		_board.size = size
-		(_board as Board3D).set_fit_rect(Rect2(slot.position - global_position, slot.size))
+		var free := Rect2(slot.position - global_position, slot.size)
+		_status_cards.position = free.position + Vector2(CARDS_MARGIN, CARDS_MARGIN)
+		var covered := CARDS_MARGIN * 2.0 + PlayerStatusCard.WIDTH
+		(_board as Board3D).set_fit_rect(Rect2(free.position + Vector2(covered, 0.0), free.size - Vector2(covered, 0.0)))
 		return
 	_board.position = slot.position - global_position
 	_board.size = slot.size

@@ -98,7 +98,8 @@ func _ready() -> void:
 
 
 ## In table mode the prompt line of the top bar, the End turn and build buttons, the hand and the development cards
-## hide (the sign, the bell, the supply rack and the hand tray replace them).
+## hide (the sign, the bell, the supply rack and the hand tray replace them), and so do the player panels and the
+## own summary (the status cards of the game screen replace them).
 func set_table_mode(table_mode: bool) -> void:
 	_table_mode = table_mode
 	_hand.visible = not table_mode
@@ -107,6 +108,7 @@ func set_table_mode(table_mode: bool) -> void:
 	_bottom_bar.custom_minimum_size.y = TABLE_BOTTOM_HEIGHT if table_mode else BOTTOM_HEIGHT
 	_action_bar.set_table_mode(table_mode)
 	_players.visible = not table_mode
+	_own_summary.visible = not table_mode
 	_queue_refresh()
 
 
