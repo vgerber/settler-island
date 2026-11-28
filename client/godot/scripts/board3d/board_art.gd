@@ -110,16 +110,22 @@ static func stand(seat: int, position: Vector3, yaw: float, lit: bool) -> Node3D
 	return node
 
 
-## Where the stand of `seat` sits around the island `bounds`: front, left, back, right; the yaw turns the long side.
-static func stand_placement(seat: int, bounds: Rect2) -> Dictionary:
+## Where the stand of `seat` sits around the island `bounds`: the own seat in front, the next seats clockwise at the
+## left, back and right; the yaw turns the long side.
+static func stand_placement(seat: int, bounds: Rect2, own_seat := 0, seat_count := 4) -> Dictionary:
 	var center := bounds.get_center()
 	var front := Vector3(center.x, 0.0, bounds.end.y + STAND_GAP)
 	var back := Vector3(center.x, 0.0, bounds.position.y - STAND_GAP)
 	var left := Vector3(bounds.position.x - STAND_GAP - 0.4, 0.0, center.y)
 	var right := Vector3(bounds.end.x + STAND_GAP + 0.4, 0.0, center.y)
 	var placements := [[front, 0.0], [left, PI / 2.0], [back, 0.0], [right, PI / 2.0]]
-	var placement: Array = placements[seat % placements.size()]
+	var placement: Array = placements[stand_slot(seat, own_seat, seat_count)]
 	return {"position": placement[0], "yaw": placement[1]}
+
+
+## The side of the table of `seat`: 0 front (the own seat), then left, back, right in seat order.
+static func stand_slot(seat: int, own_seat: int, seat_count: int) -> int:
+	return posmod(seat - own_seat, seat_count)
 
 
 static func _house(mesh: Mesh, seat: int, point: Vector2, grounded: bool) -> Node3D:

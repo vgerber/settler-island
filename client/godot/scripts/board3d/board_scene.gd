@@ -16,6 +16,9 @@ var _stands := Node3D.new()
 ## The stands that pulse, by node; refreshed by `sync_stands`.
 var _pending_stands: Array[Node3D] = []
 var _stands_signature := ""
+## Whose stand is in front and how many stand around the island, as of the last `sync_stands`.
+var own_seat := 0
+var seat_count := 4
 ## Key (`c<corner>`, `e<edge>`, `robber`) to `{node, signature}`.
 var _shown: Dictionary = {}
 var _built_corners := -1
@@ -76,16 +79,19 @@ func sync(board: SiBoard, geometry: BoardGeometry) -> void:
 func sync_stands(view: SiPlayerView, geometry: BoardGeometry) -> void:
 	var pending := HudText.pending_seats(view)
 	var winner := (view.phase as SiPhaseFinished).winner if view.phase is SiPhaseFinished else -1
-	var signature := "%d %d %s %d" % [view.players.size(), view.current, pending, winner]
+	var viewer := view.own.seat if view.own != null else 0
+	var signature := "%d %d %d %s %d" % [view.players.size(), viewer, view.current, pending, winner]
 	if signature == _stands_signature:
 		return
 	_stands_signature = signature
+	own_seat = viewer
+	seat_count = view.players.size()
 	for child in _stands.get_children():
 		_stands.remove_child(child)
 		child.queue_free()
 	_pending_stands.clear()
 	for seat in view.players.size():
-		var placement := BoardArt.stand_placement(seat, geometry.bounds)
+		var placement := stand_placement(seat, geometry)
 		var lit := pending.has(seat) or seat == view.current
 		var node := BoardArt.stand(seat, placement["position"], placement["yaw"], lit)
 		if seat == winner:
@@ -95,6 +101,11 @@ func sync_stands(view: SiPlayerView, geometry: BoardGeometry) -> void:
 		elif lit:
 			_pending_stands.append(node)
 		_stands.add_child(node)
+
+
+## Where the stand of `seat` is and how it is turned; the own seat is in front.
+func stand_placement(seat: int, geometry: BoardGeometry) -> Dictionary:
+	return BoardArt.stand_placement(seat, geometry.bounds, own_seat, seat_count)
 
 
 ## Pending stands that are not the current one breathe with the marker pulse (0.55 to 1).

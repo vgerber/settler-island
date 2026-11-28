@@ -144,7 +144,7 @@ func _tray_failure() -> String:
 			if not footprint.grow(-TableArt.TRAY_RIM_WIDTH).has_point(Vector2(rest.x, rest.z)):
 				return "die %d rests at %s outside the tray %s" % [index, rest, footprint]
 		for seat in board.player.shown_view.players.size():
-			var stand: Vector3 = BoardArt.stand_placement(seat, board.geometry.bounds)["position"]
+			var stand: Vector3 = board.scene.stand_placement(seat, board.geometry)["position"]
 			var point := layout.seat_point(seat)
 			if Vector2(point.x, point.z).distance_to(Vector2(stand.x, stand.z)) > 0.001:
 				return "flights to seat %d aim at %s, its stand is at %s" % [seat, point, stand]

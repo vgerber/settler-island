@@ -43,7 +43,7 @@ func center() -> Vector3:
 
 ## Where the stand of `seat` is, as the scene builds it.
 func seat_point(seat: int) -> Vector3:
-	var position: Vector3 = BoardArt.stand_placement(seat, geometry.bounds)["position"]
+	var position: Vector3 = _scene.stand_placement(seat, geometry)["position"]
 	return _scene.rest_point(Vector2(position.x, position.z))
 
 
