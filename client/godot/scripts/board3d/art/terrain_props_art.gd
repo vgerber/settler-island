@@ -393,79 +393,32 @@ static func _add_windmill(result: ClayBuilder, generator: RandomNumberGenerator,
 # --- Ore ----------------------------------------------------------------------------------------------------
 
 const ORE_GLINT := Color("#6FA6CC")
-## The massif stands at this radius on the back arc; its frame has local +z toward the chip, +x along the ring.
-const MASSIF_RADIUS := 0.56
-## The mine mouth sits at the right flank of the massif and its rail track runs on along +x.
-const MINE_X := 0.1
-## The mine faces this far from the ring tangent toward the camera side so its mouth and rails read from the table.
-const MINE_TURN := -0.7
+## The mine mouth sits at the start of the shelf of `OreMountainArt`; its rail track runs on along the shelf.
 const MINE_SIZE := 1.3
+## Where the blue ore crystal clusters show out of the rock faces (x, z) and how many crystals each has.
+const CRYSTAL_SPOTS: Array[Vector3] = [Vector3(-0.2, -0.38, 4), Vector3(0.22, -0.44, 3), Vector3(-0.55, -0.3, 3), Vector3(-0.08, -0.58, 3)]
 
 
 static func _add_ore(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3]) -> void:
-	var angle := deg_to_rad(generator.randf_range(-108.0, -66.0))
-	var inward := -Vector2(cos(angle), sin(angle))
-	var frame := Transform3D(Basis(Vector3.UP, atan2(inward.x, inward.y)), Vector3(cos(angle), 0.0, sin(angle)) * MASSIF_RADIUS)
-	_add_massif(result, generator, frame)
-	var mine := Transform3D(frame.basis * Basis(Vector3.UP, MINE_TURN).scaled(Vector3.ONE * MINE_SIZE), _local(frame, Vector3(MINE_X, 0.0, 0.0)))
+	var along := OreMountainArt.SHELF_END - OreMountainArt.SHELF_START
+	var start := OreMountainArt.SHELF_START
+	var mine := Transform3D(Basis(Vector3.UP, -along.angle()).scaled(Vector3.ONE * MINE_SIZE), _ground_at(SiResource.ORE, start.x, start.y))
 	_add_mine(result, generator, mine)
 	_add_rail(result, generator, mine)
 	_add_mine_props(result, generator, mine)
+	taken.append(Vector3(start.x + along.x * 0.5, along.length() * 0.6, start.y + along.y * 0.5))
+	for spot in CRYSTAL_SPOTS:
+		_add_crystals(result, generator, _ground_at(SiResource.ORE, spot.x, spot.y), int(spot.z))
 	for index in 4:
 		var boulder := _claim(SiResource.ORE, generator, taken, 0.06)
 		if boulder.is_finite():
 			_add_boulder(result, generator, boulder)
 
 
-## A point of the massif frame standing on the ground.
-static func _local(frame: Transform3D, local: Vector3) -> Vector3:
-	var world := frame * Vector3(local.x, 0.0, local.z)
-	return Vector3(world.x, HexSlabArt.ground(SiResource.ORE, world.x, world.z) - HexSlabArt.RELIEF_LIFT + local.y, world.z)
-
-
-## A frame standing on the ground at a local point, keeping the massif's heading turned by `yaw`.
+## A frame standing on the ground at a local point of `frame`, keeping the frame's heading turned by `yaw`.
 static func _stand(frame: Transform3D, local: Vector3, yaw := 0.0) -> Transform3D:
-	return Transform3D(frame.basis * Basis(Vector3.UP, yaw), _local(frame, local))
-
-
-## Three peaks joined by one shared plinth and ridge: stepped strata, snow only on the two highest tops.
-static func _add_massif(result: ClayBuilder, generator: RandomNumberGenerator, frame: Transform3D) -> void:
-	var rock := ClayPalette.mute(Palette.resource_pattern_color(SiResource.ORE))
-	var rock_dark := ClayPalette.mute(ClayPalette.STONE_DARK)
-	var plinth := PackedVector2Array([Vector2(-0.48, 0.0), Vector2(-0.4, -0.13), Vector2(-0.12, -0.15), Vector2(0.14, -0.11), Vector2(0.22, 0.0), Vector2(0.14, 0.09), Vector2(-0.12, 0.11), Vector2(-0.4, 0.1)])
-	result.add_prism(_stand(frame, Vector3.ZERO), plinth, 0.07, ClayPalette.shade(rock_dark, 1.05), 0.5)
-	var ridge := PackedVector2Array([Vector2(-0.42, 0.0), Vector2(-0.3, -0.1), Vector2(-0.04, -0.11), Vector2(0.14, -0.02), Vector2(0.04, 0.08), Vector2(-0.3, 0.08)])
-	result.add_prism(_stand(frame, Vector3(0.0, 0.07, 0.0)), ridge, 0.09, _varied(rock, generator), 0.5)
-	var peaks := [
-		[Vector3(-0.3, 0.16, 0.0), 0.21, 0.42, true],
-		[Vector3(-0.06, 0.16, -0.04), 0.18, 0.32, true],
-		[Vector3(0.2, 0.16, 0.02), 0.1, 0.2, false],
-	]
-	for peak: Array in peaks:
-		_add_peak(result, generator, _stand(frame, peak[0], generator.randf() * TAU), peak[1], peak[2], peak[3])
-	_add_crystals(result, generator, frame, Vector3(-0.16, 0.0, 0.12), 4)
-	_add_crystals(result, generator, frame, Vector3(-0.38, 0.0, 0.1), 3)
-
-
-## A peak on a stepped stratum base: a faceted cone with a ledge half way up and a lighter upper cone, snow-capped
-## on the highest tops.
-static func _add_peak(result: ClayBuilder, generator: RandomNumberGenerator, base: Transform3D, radius: float, height: float, snowy: bool) -> void:
-	var rock := ClayPalette.mute(Palette.resource_pattern_color(SiResource.ORE))
-	var rock_light := ClayPalette.mute(Palette.RESOURCE_COLORS[SiResource.ORE]).lightened(0.12)
-	var snow := ClayPalette.mute(Palette.PEAK_SNOW)
-	var stratum := height * 0.18
-	var turned := Transform3D(base.basis * Basis(Vector3.UP, generator.randf() * TAU), base.origin)
-	result.add_prism(turned, _rock_outline(generator, radius, 6), stratum, ClayPalette.shade(rock, 0.82), 0.5)
-	var cone := Transform3D(turned.basis, base.origin + Vector3(0.0, stratum, 0.0))
-	var rest := height - stratum
-	var body := PackedVector2Array([Vector2(radius * 0.86, 0.0), Vector2(radius * 0.7, rest * 0.34), Vector2(radius * 0.74, rest * 0.36), Vector2(radius * 0.48, rest * 0.66)])
-	result.add_lathe(body, cone, _varied(rock, generator), 0.5, 6)
-	var upper := PackedVector2Array([Vector2(radius * 0.48, rest * 0.66), Vector2(radius * 0.3, rest * 0.88), Vector2(0.0, rest)])
-	result.add_lathe(upper, cone, rock_light, 0.8, 6)
-	if not snowy:
-		return
-	var cap := PackedVector2Array([Vector2(radius * 0.4, rest * 0.74), Vector2(radius * 0.27, rest * 0.9), Vector2(0.0, rest + 0.004)])
-	result.add_lathe(cap, Transform3D(cone.basis.scaled(Vector3.ONE * 1.04), cone.origin), snow, 0.9, 6)
+	var world := frame * Vector3(local.x, 0.0, local.z)
+	return Transform3D(frame.basis * Basis(Vector3.UP, yaw), Vector3(world.x, HexSlabArt.ground(SiResource.ORE, world.x, world.z) - HexSlabArt.RELIEF_LIFT + local.y, world.z))
 
 
 ## A convex outline of `corners` points around the origin with a jittered radius.
@@ -478,13 +431,12 @@ static func _rock_outline(generator: RandomNumberGenerator, radius: float, corne
 
 
 ## A cluster of leaning bluish ore crystals showing out of the rock.
-static func _add_crystals(result: ClayBuilder, generator: RandomNumberGenerator, frame: Transform3D, local: Vector3, count: int) -> void:
+static func _add_crystals(result: ClayBuilder, generator: RandomNumberGenerator, spot: Vector3, count: int) -> void:
 	var glint := ClayPalette.mute(ORE_GLINT)
 	for index in count:
 		var offset := Vector3(generator.randf_range(-0.03, 0.03), 0.0, generator.randf_range(-0.02, 0.02))
 		var lean := Vector3(generator.randf_range(-0.35, 0.35), 0.0, generator.randf_range(-0.35, 0.35))
-		var stand := _stand(frame, local + offset, generator.randf() * TAU)
-		var shape := stand * Transform3D(Basis.from_euler(lean), Vector3.ZERO)
+		var shape := Transform3D(Basis.from_euler(lean) * Basis(Vector3.UP, generator.randf() * TAU), spot + offset)
 		var size := generator.randf_range(0.024, 0.036)
 		result.add_pyramid(shape, size * 0.6, size * 0.6, size * generator.randf_range(2.4, 3.6), _varied(glint, generator), 0.9)
 

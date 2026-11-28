@@ -58,6 +58,9 @@ static func builder(terrain: String) -> ClayBuilder:
 ## The tile top outside the chip disc as a ring grid of facets, each one of three shades of the terrain colour.
 ## It lies a hair above the slab's own flat top, which stays visible as the clear disc under the chip.
 static func _add_relief_top(result: ClayBuilder, terrain: String, top: Color, sand: Color) -> void:
+	if terrain == SiResource.ORE:
+		OreMountainArt.add_top(result, top, sand)
+		return
 	var points := PackedVector3Array()
 	var colors := PackedColorArray()
 	var generator := ClayRandom.for_tile(0, 0, terrain.hash())
@@ -94,9 +97,11 @@ static func _facet_color(terrain: String, top: Color, centre: Vector3, generator
 	return ClayPalette.shade(top, shade)
 
 
-## Height of the relief above the slab top (never below zero) at (`x`, `z`) of a tile; props sit on it. It fades out
-## at the chip disc and at the rim.
+## Height of the relief above the slab top (never below zero) at (`x`, `z`) of a tile; props sit on it. Most
+## terrains fade out at the chip disc and at the rim; an ore tile is a mountain with a plateau for the chip.
 static func ground(terrain: String, x: float, z: float) -> float:
+	if terrain == SiResource.ORE:
+		return RELIEF_LIFT + OreMountainArt.height(x, z)
 	var distance := Vector2(x, z).length()
 	var envelope := smoothstep(RELIEF_RINGS[0] - 0.05, RELIEF_RINGS[1], distance)
 	envelope *= 1.0 - smoothstep(0.7, 0.88, distance)
@@ -121,6 +126,22 @@ static func _relief(terrain: String, x: float, z: float) -> float:
 			return 0.07 * absf(_wave(x * 1.3, z * 1.3))
 		_:
 			return 0.04 * (sin(x * 4.5 + z * 1.8) * 0.5 + 0.5)
+
+
+static func terrain_of(resource: Variant) -> String:
+	return DESERT if resource == null else str(resource)
+
+
+## How far the number chip stands above the slab top: on the plateau of an ore mountain, else on the slab.
+static func chip_lift(terrain: String) -> float:
+	return RELIEF_LIFT + OreMountainArt.PLATEAU if terrain == SiResource.ORE else 0.0
+
+
+## How far the robber stands above the slab top: on the ledge of an ore mountain, else on the slab.
+static func robber_lift(terrain: String) -> float:
+	if terrain != SiResource.ORE:
+		return 0.0
+	return ground(terrain, TerrainPropsArt.ROBBER_SPOT.x, TerrainPropsArt.ROBBER_SPOT.y)
 
 
 static func terrain_color(terrain: String) -> Color:

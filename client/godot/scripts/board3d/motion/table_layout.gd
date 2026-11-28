@@ -34,7 +34,7 @@ func tile(index: int) -> Vector3:
 
 
 func robber(tile_index: int) -> Vector3:
-	return _scene.robber_point(geometry.tile_centers[tile_index])
+	return _scene.robber_point(tile_index, geometry.tile_centers[tile_index])
 
 
 func center() -> Vector3:

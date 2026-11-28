@@ -85,7 +85,8 @@ func _edge_direction(target: BoardTarget) -> Vector2:
 func _ghost_for(target: BoardTarget, seat: int) -> Node3D:
 	match target.kind:
 		BoardTarget.Kind.TILE:
-			return BoardArt.robber(target.point, false)
+			var terrain := HexSlabArt.terrain_of(_board.tiles[(target.action as SiActionMoveRobber).tile].resource)
+			return BoardArt.robber(target.point, terrain, false)
 		BoardTarget.Kind.EDGE:
 			var direction := _edge_direction(target)
 			return BoardArt.road(seat, target.point - direction / 2.0, target.point + direction / 2.0, false)

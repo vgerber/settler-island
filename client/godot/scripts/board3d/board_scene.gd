@@ -20,6 +20,7 @@ var _stands_signature := ""
 var _shown: Dictionary = {}
 var _built_corners := -1
 var _tiles: Array[Node3D] = []
+var _terrains: Array[String] = []
 var _dimmed_tile := -1
 
 
@@ -43,6 +44,7 @@ func build(board: SiBoard, geometry: BoardGeometry) -> void:
 		child.queue_free()
 	_shown.clear()
 	_tiles.clear()
+	_terrains.clear()
 	_dimmed_tile = -1
 	_island.add_child(BoardArt.table())
 	_island.add_child(BoardArt.water(WaterArt.cells(geometry.tile_centers)))
@@ -50,6 +52,7 @@ func build(board: SiBoard, geometry: BoardGeometry) -> void:
 		var tile := board.tiles[index]
 		var node := BoardArt.tile(tile.coordinates, geometry.tile_centers[index], tile.resource, tile.number)
 		_tiles.append(node)
+		_terrains.append(HexSlabArt.terrain_of(tile.resource))
 		_island.add_child(node)
 	for port in geometry.ports:
 		var corners: Array[Vector2] = []
@@ -65,7 +68,7 @@ func sync(board: SiBoard, geometry: BoardGeometry) -> void:
 	_sync_roads(board, geometry)
 	_dim_tile(board.robber)
 	var center := geometry.tile_centers[board.robber]
-	_show("robber", "tile %d" % board.robber, func() -> Node3D: return BoardArt.robber(center))
+	_show("robber", "tile %d" % board.robber, func() -> Node3D: return BoardArt.robber(center, _terrains[board.robber]))
 
 
 ## One stand per seat around the island; the seat on the move is raised and every pending seat lit, the winner of a
@@ -125,9 +128,10 @@ func rest_point(point: Vector2) -> Vector3:
 	return Vector3(point.x, BoardArt.SURFACE_HEIGHT, point.y)
 
 
-## Where the robber stands on the tile with this centre.
-func robber_point(tile_center: Vector2) -> Vector3:
-	return rest_point(tile_center + BoardArt.ROBBER_OFFSET)
+## Where the robber stands on tile `tile_index` (on the mountain ledge of an ore tile).
+func robber_point(tile_index: int, tile_center: Vector2) -> Vector3:
+	var point := rest_point(tile_center + BoardArt.ROBBER_OFFSET)
+	return point + Vector3(0.0, HexSlabArt.robber_lift(_terrains[tile_index]), 0.0)
 
 
 ## The static piece node of a key (`c<corner>`, `e<edge>`, `robber`), or null.

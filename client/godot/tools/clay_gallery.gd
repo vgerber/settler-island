@@ -59,6 +59,7 @@ func _initialize() -> void:
 		_shot("road_close", Vector3(-1.3, 0.15, 0.75), 1.4, deg_to_rad(52.0)),
 		_shot("wheat_close", Vector3(-1.73, 0.1, 0.1), 2.6, deg_to_rad(55.0)),
 		_shot("ore_close", Vector3(-0.87, 0.15, -1.75), 2.6, deg_to_rad(55.0)),
+		_shot("ore_robber", Vector3(-0.87, 0.2, -1.6), 2.0, deg_to_rad(52.0)),
 		_shot("wood_close", Vector3(0.87, 0.1, 1.6), 2.6, deg_to_rad(55.0)),
 	]
 
@@ -164,7 +165,7 @@ func _add_tile(q: int, r: int, terrain: String, number: int, origin := Vector3.Z
 	var top := centre + Vector3(0.0, HexSlabArt.HEIGHT, 0.0)
 	_add_mesh(TerrainPropsArt.props(terrain, q, r), ClayMaterials.terrain(), top)
 	if number > 0:
-		_add_mesh(ChipArt.chip(number), ClayMaterials.stock(), top)
+		_add_mesh(ChipArt.chip(number), ClayMaterials.stock(), top + Vector3(0.0, HexSlabArt.chip_lift(terrain), 0.0))
 
 
 ## The 2D position of corner `index` of the tile (angles as in BoardGeometry), on the slab top.
@@ -192,6 +193,8 @@ func _add_pieces_on_island() -> void:
 		_add_piece(PieceArt.road(), (index + 2) % 4, (start + end) * 0.5, atan2(-(end.z - start.z), end.x - start.x))
 	var robber := _add_mesh(RobberArt.robber(), ClayMaterials.robber(), _tile_position(0, 0) + Vector3(0.0, HexSlabArt.HEIGHT, 0.0))
 	robber.add_child(BlobShadow.create(0.22, 0.45))
+	var ore_spot := _tile_position(0, -1) + Vector3(BoardArt.ROBBER_OFFSET.x, HexSlabArt.HEIGHT + HexSlabArt.robber_lift(SiResource.ORE), BoardArt.ROBBER_OFFSET.y)
+	_add_mesh(RobberArt.robber(), ClayMaterials.robber(), ore_spot).add_child(BlobShadow.create(0.22, 0.45))
 
 
 func _add_ports() -> void:
