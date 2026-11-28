@@ -289,13 +289,14 @@ func set_active(active: bool) -> void:
 	_life.set_lively(_fresh, factor)
 
 
-## The count chip at the top corner of a stack of `count` cards lying at slot pose `slot`; hidden for an empty one.
+## The count chip at the top corner of a full-height stack lying at slot pose `slot`, so every chip sits on one line
+## whatever its stack holds; hidden for an empty one.
 func _show_chip(holder: Node3D, slot: Transform3D, count: int, mesh: Mesh, shift := 0.0) -> void:
 	_clear_children(holder)
 	holder.visible = count > 0
 	if count == 0:
 		return
-	var layer := mini(count, MAX_LAYERS) - 1
+	var layer := MAX_LAYERS - 1
 	var corner := CHIP_CORNER + Vector3(shift, 0.0, 0.0)
 	var pose := slot * _layer_pose(layer) * Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * CHIP_SCALE), corner)
 	var chip := MeshInstance3D.new()

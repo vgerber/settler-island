@@ -137,7 +137,10 @@ func _build_rows_failure() -> String:
 
 func _hand_failure() -> String:
 	var held := [2, 0, 1, 9, 4]
-	var bound := await _board([], func(view: Dictionary, _seat: int) -> void: view["own"]["hand"] = held)
+	var edit := func(view: Dictionary, _seat: int) -> void:
+		view["own"]["hand"] = held
+		view["own"]["development_cards"] = ["Knight", "Knight", "VictoryPoint"]
+	var bound := await _board([], edit)
 	var board := bound[0] as Board3D
 	var anchors := _anchors(board, bound[2])
 	for slot in SiResource.VALUES.size():
@@ -149,6 +152,21 @@ func _hand_failure() -> String:
 		for index in cards.size():
 			if (cards[index] as Node3D).global_position.distance_to(anchors.hand_card(resource, index)) > TOLERANCE:
 				return "%s card %d does not lie on its anchor" % [resource, index]
+	return _chip_line_failure(board)
+
+
+## Every count chip, whatever its stack holds, rests on one screen line instead of riding on its top card.
+func _chip_line_failure(board: Board3D) -> String:
+	var heights: Array[float] = []
+	for holder: Node3D in board.table_hud.hand.get_children().filter(func(node: Node) -> bool: return node.name.begins_with("Count") or node.name == "DevCount"):
+		if not holder.visible:
+			continue
+		var mesh := holder.get_child(0) as MeshInstance3D
+		heights.append(board.camera_rig.project(mesh.global_position).y)
+	if heights.size() < 4:
+		return "only %d count chips are visible on the tray" % heights.size()
+	if heights.max() - heights.min() > 1.0:
+		return "the tray's count chips sit on different lines: %s" % [heights]
 	return ""
 
 
