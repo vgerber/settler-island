@@ -26,6 +26,25 @@ never edit them by hand. The rest of `godot/` is the hand-written game project (
   The game screen owns it and hands it to `Board` (`scripts/board/`) and `Hud` (`scripts/hud/`) via `bind`.
 - The server's legal actions drive the UI: a button exists only for a legal action and sends that very action.
 
+### The 3D table UI
+
+In the default 3D view the board fills the window and the HUD is the table itself (`doc/plans/godot-table-ui.md`):
+
+- Status cards: `scripts/hud/player_status_cards.gd` is the one `Control` column over the board (left side); it shows
+  every seat's points, cards, dev cards, knights, pieces, awards and status from the view. The island is fitted to the
+  space right of it.
+- Table fixtures (`scripts/table/`, art in `scripts/board3d/art/`) are `TableControl`s picked in the 3D scene: the prompt
+  sign, the bell (end turn), the hand tray with the dev cards, the own supply rack (a row arms a build; costs stand as
+  cards with counts), the bank rack and dev deck, the trade mat, the "Rob" buttons at the seats, and the opponents'
+  stations. `Board3D.clickables()` lists them with the board targets for the mouse-only playtest.
+- Board targets are translucent ghost pieces in the seat colour (`TargetMarkers`); robber tiles get a gold ring.
+- Menus held up over the table: the ticker (messages), the ledger (log), the settings board and the game-over sign
+  (`scripts/table/table_menus.gd`); an open menu takes every click away from the board.
+- The 2D `Hud` still runs underneath for the legal actions and the log; its top bar, bottom bar and log column are hidden
+  in table mode. The 2D board view keeps all of them.
+- Text on the table is `Label3D` at least 13 px tall at 1280x720; `godot_tests/table_menus_test.gd` checks it for the
+  default, menu, trade, steal and game-over states.
+
 Run a local server (in-memory store) and the client:
 
 ```sh
