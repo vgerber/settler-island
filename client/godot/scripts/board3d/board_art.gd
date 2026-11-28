@@ -95,7 +95,7 @@ static func city(seat: int, point: Vector2, grounded := true) -> Node3D:
 static func robber(tile_center: Vector2, grounded := true) -> Node3D:
 	var node := _mesh(RobberArt.robber(), ClayMaterials.robber(), _world(tile_center + ROBBER_OFFSET, SURFACE_HEIGHT))
 	if grounded:
-		node.add_child(BlobShadow.create(0.22, 0.45))
+		node.add_child(BlobShadow.create(0.3, 0.45))
 	return node
 
 

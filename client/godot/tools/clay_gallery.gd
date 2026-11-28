@@ -53,7 +53,7 @@ func _initialize() -> void:
 		_shot("house_close", Vector3(-1.65, 0.15, 4.25), 1.8, deg_to_rad(45.0)),
 		_shot("dice_close", Vector3(-7.65, 0.1, 3.25), 1.6, deg_to_rad(55.0)),
 		_shot("chips_close", Vector3(1.8, 0.1, 0.0), 3.4, deg_to_rad(52.0)),
-		_shot("robber_close", Vector3(0.0, 0.2, 0.0), 1.1, deg_to_rad(52.0)),
+		_shot("robber_close", Vector3(0.0, 0.35, 0.0), 2.0, deg_to_rad(52.0)),
 		_shot("pier_close", Vector3(3.05, 0.1, 0.0), 2.0, deg_to_rad(52.0)),
 		_shot("pier_close_sheep", Vector3(-1.55, 0.1, 2.65), 2.0, deg_to_rad(52.0)),
 		_shot("road_close", Vector3(-1.3, 0.15, 0.75), 1.4, deg_to_rad(52.0)),

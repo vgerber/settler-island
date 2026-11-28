@@ -1,7 +1,7 @@
 class_name TerrainPropsArt
 extends RefCounted
 ## Clay props of one tile, placed by a hash of its cube coordinates (`q`, `r`), dense enough to read at the default
-## zoom: pine and broadleaf forests, sheep with a fence, ploughed wheat rows with a windmill, hay cart and stook, snowy peaks
+## zoom: pine and broadleaf forests, sheep with a fence, ploughed wheat rows with a windmill, hay cart and bales, snowy peaks
 ## with a mine, a terraced clay pit with a kiln, dunes with a cactus. The mesh origin is the tile centre on the
 ## slab top (y = `HexSlabArt.HEIGHT` on the table); every prop stands on `HexSlabArt.ground`. Props stay between
 ## radius `RING_MIN` and `RING_MAX` (the number chip owns the middle, the settlements the corners), tall ones
@@ -20,7 +20,7 @@ const FRONT_MIN_SCALE := 0.5
 const WINDMILL_SIZE := 1.2
 ## Where the robber stands (`BoardArt.ROBBER_OFFSET`) and how much room it needs.
 const ROBBER_SPOT := Vector2(-0.5, 0.05)
-const ROBBER_ROOM := 0.2
+const ROBBER_ROOM := 0.28
 
 static var _cache: Dictionary = {}
 
@@ -223,25 +223,23 @@ static func _add_flower(result: ClayBuilder, generator: RandomNumberGenerator, s
 # --- Wheat --------------------------------------------------------------------------------------------------
 
 const SOIL := Color("#6E4B30")
-const POPPY_RED := Color("#C8412F")
 const RIPENING_GREEN := Color("#A8A940")
 const RIPE_AMBER := Color("#C98A2E")
 const CROP_REACH := 0.76
 const ROW_PITCH := 0.046
 const TRACK_HALF := 0.035
 const MIN_ROW := 0.07
+## The hay cart is modelled at house size and shrunk so it reads as a small cart beside the windmill.
+const CART_SIZE := 0.55
 
 
 static func _add_wheat(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3]) -> void:
 	_add_windmill(result, generator, taken)
 	_add_hay_cart(result, generator, taken)
-	var stook := _claim(SiResource.WHEAT, generator, taken, 0.07)
-	if stook.is_finite():
-		_add_stook(result, generator, stook)
-	for index in 4:
-		var poppy := _claim(SiResource.WHEAT, generator, taken, 0.02)
-		if poppy.is_finite():
-			_add_poppy(result, generator, poppy)
+	for index in 2:
+		var bale := _claim(SiResource.WHEAT, generator, taken, 0.05)
+		if bale.is_finite():
+			_add_bale(result, generator, bale)
 	_add_field(result, generator, taken)
 
 
@@ -340,31 +338,21 @@ static func _add_track(result: ClayBuilder, angle: float, offset: float, taken: 
 		result.add_box(Transform3D(heading, ground + Vector3(0.0, 0.004, 0.0)), Vector3((span.y - span.x) * 0.5, 0.004, TRACK_HALF), track, 0.6)
 
 
-## A tied sheaf standing in the field: a fat straw cone with a band and a tuft of ears on top.
-static func _add_stook(result: ClayBuilder, generator: RandomNumberGenerator, spot: Vector3) -> void:
+## A round hay bale lying on its side: a low straw drum with darker end faces, no taller than the crop rows' ears.
+static func _add_bale(result: ClayBuilder, generator: RandomNumberGenerator, spot: Vector3) -> void:
 	var straw := ClayPalette.mute(ClayPalette.STRAW)
-	var band := ClayPalette.mute(ClayPalette.WOOD_BROWN)
-	var scale := _front_scale(spot, 0.22)
-	var transform := _placed(spot, Vector3.ONE * scale * generator.randf_range(0.9, 1.1), generator.randf() * TAU)
-	result.add_lathe(PackedVector2Array([Vector2(0.065, 0.0), Vector2(0.06, 0.05), Vector2(0.032, 0.14), Vector2(0.018, 0.17)]), transform, ClayPalette.shade(straw, 0.95), 0.5, 6)
-	result.add_lathe(PackedVector2Array([Vector2(0.04, 0.1), Vector2(0.04, 0.12)]), transform, band, 0.9, 6)
-	result.add_lathe(PackedVector2Array([Vector2(0.02, 0.16), Vector2(0.05, 0.19), Vector2(0.02, 0.25), Vector2(0.0, 0.27)]), transform, ClayPalette.mute(ClayPalette.EAR_GOLD), 0.8, 6)
-
-
-static func _add_poppy(result: ClayBuilder, generator: RandomNumberGenerator, spot: Vector3) -> void:
-	var stem := ClayPalette.mute(ClayPalette.BUSH_GREEN)
-	result.add_box(_placed(spot + Vector3(0.0, 0.035, 0.0), Vector3.ONE), Vector3(0.005, 0.035, 0.005), stem, 0.8)
-	result.add_sphere(_placed(spot + Vector3(0.0, 0.08, 0.0), Vector3(0.024, 0.016, 0.024), generator.randf() * TAU), _varied(ClayPalette.mute(POPPY_RED), generator), 0.9, 5)
+	var lying := _placed(spot + Vector3(0.0, 0.035, 0.0), Vector3.ONE, generator.randf() * TAU) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO)
+	result.add_lathe(PackedVector2Array([Vector2(0.0, -0.03), Vector2(0.035, -0.03), Vector2(0.038, -0.02), Vector2(0.038, 0.02), Vector2(0.035, 0.03), Vector2(0.0, 0.03)]), lying, ClayPalette.shade(straw, 0.95), 0.6, 7)
 
 
 ## A cart of hay: a plank bed on two wheels, a mound of straw and a pair of shafts.
 static func _add_hay_cart(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3]) -> void:
-	var spot := _claim(SiResource.WHEAT, generator, taken, 0.14)
+	var spot := _claim(SiResource.WHEAT, generator, taken, 0.14 * CART_SIZE)
 	if not spot.is_finite():
 		return
 	var wood := ClayPalette.mute(ClayPalette.WOOD_BROWN)
 	var straw := ClayPalette.mute(ClayPalette.STRAW)
-	var scale := _front_scale(spot, 0.2)
+	var scale := CART_SIZE * _front_scale(spot, 0.2 * CART_SIZE)
 	var base := _placed(spot, Vector3.ONE * scale, generator.randf() * TAU)
 	result.add_box(base * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.07, 0.0)), Vector3(0.12, 0.012, 0.07), wood, 0.6)
 	for side in [-1.0, 1.0]:
