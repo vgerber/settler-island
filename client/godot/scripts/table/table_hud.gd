@@ -35,7 +35,7 @@ func _init(controls: TableControls, seat_stations: SeatStations) -> void:
 	supply = OwnSupply.new(controls)
 	supply.build_requested.connect(build_requested.emit)
 	add_child(supply)
-	bank = TableBank.new(controls)
+	bank = TableBank.new(controls, hand.trade_control)
 	add_child(bank)
 	menus = TableMenus.new(controls)
 	add_child(menus)

@@ -1,22 +1,21 @@
 class_name TableBank
 extends Node3D
 ## The bank and trade fixtures of the 3D table: the bank rack with its piles and the development deck, the trade
-## token that opens the mat, the trade mat itself, the "Rob" buttons on the seats the thief may steal from and the
+## mat itself, the "Rob" buttons on the seats the thief may steal from and the
 ## cancel button of a pile pick (monopoly, year of plenty). It follows the `EventPlayer` and acts through it; legal
 ## actions decide what can be clicked, as in the 2D HUD.
 
 const STEAL_SCALE := 2.2
 const STEAL_GAP := 1.3
 const STEAL_HEIGHT := 0.012
-const TOKEN_SCALE := 3.0
-const TOKEN_PICK_RADIUS := 0.18
 const CANCEL_SCALE := 0.8
 
 var rack: BankRack
 ## What is in the air: the heaps show the bank counts after the flights that change them.
 var holds := CountHolds.new()
 var mat: TradeMat
-var token := TableControl.new()
+## The token on the own hand tray that opens the mat; this class enables it.
+var token: TableControl
 
 var _controls: TableControls
 var _player: EventPlayer = null
@@ -33,15 +32,16 @@ var _anchors: BankAnchors = null
 var _seat_anchors: SeatAnchors = null
 
 
-func _init(controls: TableControls) -> void:
+func _init(controls: TableControls, trade_token: TableControl) -> void:
 	_controls = controls
+	token = trade_token
 	name = "TableBank"
 	rack = BankRack.new(controls)
 	rack.scale = Vector3.ONE * BankAnchors.BANK_SCALE
 	mat = TradeMat.new(controls)
 	add_child(rack)
 	add_child(mat)
-	_build_token()
+	token.activated.connect(_toggle_mat)
 	_build_cancel()
 	for index in SiLimits.MAX_SEATS:
 		var button := TableButton.new(BankArt.ButtonKind.EMBER, STEAL_SCALE)
@@ -60,8 +60,7 @@ func place(anchors: BankAnchors, seat_anchors: SeatAnchors, board_bounds: Rect2)
 	_bounds = board_bounds
 	rack.position = anchors.bank_origin()
 	mat.position = anchors.mat_origin()
-	token.position = anchors.trade_token_point()
-	_cancel.position = anchors.trade_token_point()
+	_cancel.position = anchors.cancel_point()
 	_place_steal_buttons()
 
 
@@ -210,27 +209,6 @@ func _steal(index: int) -> void:
 		if (action as SiActionSteal).victim == _steal_victims[index]:
 			_player.act(action)
 			return
-
-
-func _build_token() -> void:
-	token.name = "TradeToken"
-	token.label = "Trade"
-	token.sends_action = false
-	token.scale = Vector3.ONE * TOKEN_SCALE
-	token.pick_radius = TOKEN_PICK_RADIUS * TOKEN_SCALE
-	token.pick_offset = Vector3(0.0, BankArt.TOKEN_HEIGHT, 0.0)
-	var body := MeshInstance3D.new()
-	body.mesh = BankArt.trade_token()
-	body.material_override = ClayMaterials.terrain()
-	token.visual.add_child(body)
-	token.set_rim_radius(BankArt.TOKEN_RADIUS + 0.03)
-	var shadow := BlobShadow.create(1.0, 0.4)
-	shadow.scale = Vector3(0.4, 1.0, 0.4)
-	token.add_child(shadow)
-	token.add_child(TableText.label("Trade", 0.09, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.002, 0.16))))
-	token.activated.connect(_toggle_mat)
-	_controls.add(token)
-	add_child(token)
 
 
 func _build_cancel() -> void:

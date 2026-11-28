@@ -29,8 +29,15 @@ const CHIP_CORNER := Vector3(CardArt.HALF.x - 0.02, 0.03, -CardArt.HALF.y - 0.05
 const TOKEN_TEXT_SIZE := 0.13
 const TOKEN_POSITIONS: Array[Vector3] = [Vector3(-0.55, 0.0, -0.62), Vector3(0.55, 0.0, -0.62)]
 const TOKEN_PICK_RADIUS := 0.32
+## The trade token stands at the tray's left end, outside the cheek, drawn larger than the art.
+const TRADE_SCALE := 2.6
+const TRADE_PICK_RADIUS := 0.18
+const TRADE_POSITION := Vector3(-OwnSideArt.HAND_HALF_WIDTH - 0.8, 0.0, -0.15)
 ## Dev cards whose click opens a picker instead of sending an action.
 const PICKER_CARDS: Array[String] = [SiDevelopmentCard.YEAR_OF_PLENTY, SiDevelopmentCard.MONOPOLY]
+
+## Opens and closes the trade mat; `TableBank` enables it while trading is legal.
+var trade_control := TableControl.new()
 
 var _controls: TableControls
 var _stacks: Array[TableControl] = []
@@ -70,6 +77,7 @@ func _init(controls: TableControls) -> void:
 	_clear = _build_token("Put back", TOKEN_POSITIONS[0], false)
 	_confirm.activated.connect(_send_discard)
 	_clear.activated.connect(_put_back)
+	_build_trade_token()
 
 
 ## The pose of card number `layer` (0 the lowest) of tray slot `slot`, in tray space.
@@ -175,6 +183,27 @@ func _build_token(text: String, position: Vector3, sends: bool) -> TableControl:
 	_controls.add(control)
 	add_child(control)
 	return control
+
+
+func _build_trade_token() -> void:
+	trade_control.name = "TradeToken"
+	trade_control.label = "Trade"
+	trade_control.sends_action = false
+	trade_control.position = TRADE_POSITION
+	trade_control.scale = Vector3.ONE * TRADE_SCALE
+	trade_control.pick_radius = TRADE_PICK_RADIUS * TRADE_SCALE * scale.x
+	trade_control.pick_offset = Vector3(0.0, BankArt.TOKEN_HEIGHT, 0.0)
+	var body := MeshInstance3D.new()
+	body.mesh = BankArt.trade_token()
+	body.material_override = ClayMaterials.terrain()
+	trade_control.visual.add_child(body)
+	trade_control.set_rim_radius(BankArt.TOKEN_RADIUS + 0.03)
+	var shadow := BlobShadow.create(1.0, 0.4)
+	shadow.scale = Vector3(0.4, 1.0, 0.4)
+	trade_control.add_child(shadow)
+	trade_control.add_child(TableText.label("Trade", 0.09, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0.0, 0.002, 0.16))))
+	_controls.add(trade_control)
+	add_child(trade_control)
 
 
 func _show_stacks() -> void:

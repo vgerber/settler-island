@@ -167,7 +167,7 @@ func _table_trade() -> void:
 	_show("table_trade", message)
 	_emit_dice(3, 5)
 	var bank := ((_screen.get_node("%Board") as Board3D).table_hud.bank)
-	bank.token.activated.emit()
+	((_screen.get_node("%Board") as Board3D).table_hud.hand.trade_control).activated.emit()
 	for click in 4:
 		bank.mat.slot_at(1, 0).activated.emit()
 	bank.mat.slot_at(-1, 4).activated.emit()

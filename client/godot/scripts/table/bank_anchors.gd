@@ -15,9 +15,9 @@ const SLOT_PITCH := 0.18
 ## The menu buttons stand at the bottom left; an open menu is held up at the middle.
 const MENU_SHARE := Vector2(-0.06, 0.93)
 const OVERLAY_SHARE := Vector2(0.5, 0.5)
-## The trade token stands in front of the rack, below the count chips, in rack units: at its left side it met the harbour
+## The cancel button of a pile pick stands in front of the rack, below the count chips, in rack units: at its left side it met the harbour
 ## ship and the right seat's rack.
-const TOKEN_OFFSET := Vector3(0.0, 0.0, 1.45)
+const CANCEL_OFFSET := Vector3(0.0, 0.0, 1.45)
 
 
 func bank_origin() -> Vector3:
@@ -45,8 +45,8 @@ func dev_deck() -> Vector3:
 	return bank_origin() + BankArt.pile_point(SiResource.VALUES.size()) * BANK_SCALE
 
 
-func trade_token_point() -> Vector3:
-	return bank_origin() + TOKEN_OFFSET * BANK_SCALE
+func cancel_point() -> Vector3:
+	return bank_origin() + CANCEL_OFFSET * BANK_SCALE
 
 
 ## The foot of the card stack of resource `index` in the mat half `side` (-1 left, +1 right).

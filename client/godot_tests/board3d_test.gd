@@ -5,7 +5,7 @@ extends SceneTree
 ## second commit builds no node twice and that a camera drag sends no action.
 ## Projection is the rig's own camera formula, so everything runs headless; one check compares it with
 ## `Camera3D.unproject_position`.
-## The table controls: picking by projected disc (nearest wins, resting pose only), the trade token enabled exactly when
+## The table controls: picking by projected disc (nearest wins, resting pose only), the trade token on the hand tray enabled exactly when
 ## a trade may start, `clickables()` listing only shown enabled controls
 ## plus the board targets, build targets winning over a control only while a kind is armed, and the plate.
 ## Usage: godot --headless --path <copy of client/godot> -s board3d_test.gd -- <fixtures.json>
@@ -41,7 +41,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure]:
+	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -364,8 +364,8 @@ func _table_clickables_failure() -> String:
 	await _settle()
 	var listed := _labels(board)
 	if listed != ["Trade"]:
-		return "an own Main turn lists %s, wanted only the trade token (End turn is on the status card)" % [listed]
-	var token := board.table_hud.bank.token
+		return "an own Main turn lists %s, wanted only the trade token on the hand tray (End turn is on the status card)" % [listed]
+	var token := board.table_hud.hand.trade_control
 	var point: Vector2 = board.clickables()[0]["screen_point"]
 	if not Rect2(Vector2.ZERO, board.size).has_point(point) or board.table_controls.pick(point) != token:
 		return "the token's clickable point %s does not pick the token" % point
@@ -377,8 +377,8 @@ func _table_clickables_failure() -> String:
 func _covered_and_priority_failure() -> String:
 	var waiting := _table_board(_turn_message([]))[0] as Board3D
 	await _settle()
-	if not _labels(waiting).is_empty() or waiting.table_hud.bank.token.enabled:
-		return "the trade token is not covered while trading is illegal"
+	if not _labels(waiting).is_empty() or waiting.table_hud.hand.trade_control.enabled:
+		return "the trade token on the hand tray is not covered while trading is illegal"
 	var setup := _table_board(_fixtures["setup"])[0] as Board3D
 	await _settle()
 	var targets := setup.targets().size()
@@ -387,7 +387,51 @@ func _covered_and_priority_failure() -> String:
 	return await _armed_priority_failure()
 
 
-## With a road armed (Main phase, targets shown) a click on a target that lies over the trade token places the road.
+## A discard of 7 with the confirm and put-back tokens shown and the trade token enabled, at the window shapes a real
+## game has: every clickable control lies in the viewport and is the one picked at its own point.
+func _window_sizes_failure() -> String:
+	for size in [Vector2(1280.0, 720.0), Vector2(1600.0, 900.0), Vector2(1280.0, 1024.0), Vector2(1600.0, 1250.0)]:
+		var failure := await _controls_on_screen_failure(size, true)
+		if failure.is_empty():
+			failure = await _controls_on_screen_failure(size, false)
+		if not failure.is_empty():
+			return "window %s: %s" % [size, failure]
+	return ""
+
+
+func _controls_on_screen_failure(size: Vector2, discarding: bool) -> String:
+	var message := _turn_message([{"type": "EndTurn"}, {"type": "BankTrade", "give": "Clay", "receive": "Ore"}])
+	message["view"]["own"]["hand"] = [4, 3, 1, 2, 2]
+	if discarding:
+		message["view"]["phase"] = {"type": "Discard", "owed": [{"seat": message["seat"], "cards": 7}]}
+		message["legal_actions"] = [{"type": "Discard", "resources": [2, 2, 1, 1, 1]}]
+	var bound := _bound_board(message, size)
+	var board := bound[0] as Board3D
+	board.table_hud.bind(board.player, SeatNames.new())
+	# The game screen fits the table into the window right of the status cards and below the status bar.
+	var covered := 24.0 + PlayerStatusCard.WIDTH
+	board.set_fit_rect(Rect2(Vector2(covered, TableStatusBar.RESERVED_HEIGHT), size - Vector2(covered, TableStatusBar.RESERVED_HEIGHT)))
+	await _settle()
+	var hand := board.table_hud.hand
+	if discarding:
+		for resource in [SiResource.CLAY, SiResource.CLAY, SiResource.WOOD, SiResource.WOOD, SiResource.SHEEP, SiResource.WHEAT, SiResource.ORE]:
+			hand.stack_control(resource).activated.emit()
+		await _settle()
+	var expected := 3 if discarding else 1
+	var clickables := board.clickables()
+	if clickables.size() < expected:
+		return "%d clickables, wanted at least %d" % [clickables.size(), expected]
+	for clickable in clickables:
+		var point: Vector2 = clickable["screen_point"]
+		if not Rect2(Vector2.ZERO, size).has_point(point):
+			return "'%s' stands at %s outside the viewport" % [clickable["label"], point]
+		var picked := board.table_controls.pick(point)
+		if picked == null or picked.label != clickable["label"]:
+			return "'%s' at %s is not the control picked there" % [clickable["label"], point]
+	return ""
+
+
+## With a road armed (Main phase, targets shown) a click on a target that lies over the trade token on the hand tray places the road.
 func _armed_priority_failure() -> String:
 	var message := _turn_message([{"type": "EndTurn"}, {"type": "BuildRoad", "edge": 0}])
 	var bound := _bound_board(message, SLOT_SIZES[0])
@@ -396,7 +440,7 @@ func _armed_priority_failure() -> String:
 	await _settle()
 	board.set_target_filter([SiActionBuildRoad])
 	var target := board.targets()[0]
-	board.table_hud.bank.token.position = Picking.surface_point(target.point)
+	board.table_hud.hand.trade_control.global_position = Picking.surface_point(target.point)
 	var point := board.camera_rig.project(Picking.surface_point(target.point))
 	_mouse_button(board, MOUSE_BUTTON_LEFT, true, point)
 	if client.sent.size() != 1 or not client.sent[0] is SiActionBuildRoad:
@@ -462,7 +506,7 @@ func _table_trade_failure() -> String:
 	var client := bound[1] as SiRecordingClient
 	await _settle()
 	if not await _click_label(board, "Trade") or not board.table_hud.bank.mat.visible:
-		return "the trade token did not open the mat"
+		return "the trade token on the hand tray did not open the mat"
 	for click in 4:
 		await _click_label(board, SiResource.CLAY)
 	await _click_label(board, "Bank %s" % SiResource.ORE)

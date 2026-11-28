@@ -89,7 +89,7 @@ func _trade_failure() -> String:
 	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BankTrade", "give": "Clay", "receive": "Ore"}]
 	var board := await _board(message)
 	var bank := board.table_hud.bank
-	bank.token.activated.emit()
+	board.table_hud.hand.trade_control.activated.emit()
 	for click in 4:
 		bank.mat.slot_at(1, 0).activated.emit()
 	bank.mat.slot_at(-1, 4).activated.emit()
