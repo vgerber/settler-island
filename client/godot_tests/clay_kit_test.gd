@@ -236,6 +236,9 @@ func _check_model_library() -> void:
 		"pieces": ["road", "settlement", "city"],
 		"robber": ["robber"],
 		"dice": ["die"],
+		"props_wheat": ["windmill_a", "windmill_b", "hay_cart_a", "hay_cart_b", "bale_a", "bale_b"],
+		"props_clay": ["mound_a", "mound_b", "mound_c", "brick_stack_a", "brick_stack_b", "brick_stack_c", "kiln_a", "kiln_b", "clump_a", "clump_b"],
+		"props_ore": ["mine_entrance", "rail_segment", "ore_cart_a", "ore_cart_b", "crystals_a", "crystals_b", "crystals_c", "crate_a", "crate_b", "lantern_a", "lantern_b", "boulder_a", "boulder_b", "boulder_c", "spoil_a", "spoil_b"],
 	}
 	for library: String in models:
 		for model: String in models[library]:

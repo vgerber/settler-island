@@ -1,18 +1,18 @@
 class_name WheatPropsArt
 extends RefCounted
-## Props of a wheat tile: straight crop rows in two fields, a windmill, a hay cart and bales. Placed by `TerrainPropsArt` helpers, seeded per tile.
+## Props of a wheat tile: straight low crop rows in two fields, and a windmill, a small hay cart and bales modelled in
+## Blender (`tools/blender/props_wheat.blend`, variants picked by the tile's seed). Placed by `TerrainPropsArt` helpers.
 
-const WINDMILL_SIZE := 1.2
-
+const LIBRARY := "props_wheat"
 const SOIL := Color("#6E4B30")
 const RIPENING_GREEN := Color("#A8A940")
 const RIPE_AMBER := Color("#C98A2E")
 const CROP_REACH := 0.76
-const ROW_PITCH := 0.046
+const ROW_PITCH := 0.05
 const TRACK_HALF := 0.035
 const MIN_ROW := 0.07
-## The hay cart is modelled at house size and shrunk so it reads as a small cart beside the windmill.
-const CART_SIZE := 0.55
+const WINDMILL_HEIGHT := 0.55
+const CART_HEIGHT := 0.11
 
 
 static func add(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3]) -> void:
@@ -120,53 +120,29 @@ static func _add_track(result: ClayBuilder, angle: float, offset: float, taken: 
 		result.add_box(Transform3D(heading, ground + Vector3(0.0, 0.004, 0.0)), Vector3((span.y - span.x) * 0.5, 0.004, TRACK_HALF), track, 0.6)
 
 
-## A round hay bale lying on its side: a low straw drum with darker end faces, no taller than the crop rows' ears.
+## A hay bale, lying or standing, whichever variant the seed picks.
 static func _add_bale(result: ClayBuilder, generator: RandomNumberGenerator, spot: Vector3) -> void:
-	var straw := ClayPalette.mute(ClayPalette.STRAW)
-	var lying := TerrainPropsArt.placed(spot + Vector3(0.0, 0.035, 0.0), Vector3.ONE, generator.randf() * TAU) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO)
-	result.add_lathe(PackedVector2Array([Vector2(0.0, -0.03), Vector2(0.035, -0.03), Vector2(0.038, -0.02), Vector2(0.038, 0.02), Vector2(0.035, 0.03), Vector2(0.0, 0.03)]), lying, ClayPalette.shade(straw, 0.95), 0.6, 7)
+	_add_model(result, generator, "bale_", spot, 1.0)
 
 
-## A cart of hay: a plank bed on two wheels, a mound of straw and a pair of shafts.
+## A small cart of hay or an empty one, turned at random.
 static func _add_hay_cart(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3]) -> void:
-	var spot := TerrainPropsArt.claim(SiResource.WHEAT, generator, taken, 0.14 * CART_SIZE)
-	if not spot.is_finite():
-		return
-	var wood := ClayPalette.mute(ClayPalette.WOOD_BROWN)
-	var straw := ClayPalette.mute(ClayPalette.STRAW)
-	var scale := CART_SIZE * TerrainPropsArt.front_scale(spot, 0.2 * CART_SIZE)
-	var base := TerrainPropsArt.placed(spot, Vector3.ONE * scale, generator.randf() * TAU)
-	result.add_box(base * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.07, 0.0)), Vector3(0.12, 0.012, 0.07), wood, 0.6)
-	for side in [-1.0, 1.0]:
-		result.add_box(base * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.1, side * 0.068)), Vector3(0.12, 0.02, 0.008), ClayPalette.shade(wood, 1.12), 0.7)
-		var wheel := base * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0.0, 0.055, side * 0.08))
-		result.add_lathe(PackedVector2Array([Vector2(0.0, -0.008), Vector2(0.055, -0.008), Vector2(0.055, 0.008), Vector2(0.0, 0.008)]), wheel, ClayPalette.shade(wood, 0.8), 0.6, 6)
-		result.add_box(base * Transform3D(Basis(Vector3.BACK, 0.12 * side), Vector3(-0.2, 0.07, side * 0.03)), Vector3(0.09, 0.008, 0.008), wood, 0.8)
-	result.add_sphere(base * Transform3D(Basis.from_scale(Vector3(0.115, 0.07, 0.065)), Vector3(0.0, 0.13, 0.0)), straw, 0.55, 7)
-	result.add_sphere(base * Transform3D(Basis.from_scale(Vector3(0.07, 0.05, 0.05)), Vector3(0.03, 0.17, 0.0)), ClayPalette.shade(straw, 1.1), 0.8, 6)
+	var spot := TerrainPropsArt.claim(SiResource.WHEAT, generator, taken, 0.12)
+	if spot.is_finite():
+		_add_model(result, generator, "hay_cart_", spot, TerrainPropsArt.front_scale(spot, CART_HEIGHT))
 
 
-## A plastered tower on a stone foot with a red cap, a door and four lattice sails turned toward the camera.
+## A plastered tower with a red cap and four sails facing the camera; tall ones in front of the chip shrink.
 static func _add_windmill(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3]) -> void:
 	var spot := TerrainPropsArt.claim(SiResource.WHEAT, generator, taken, 0.15)
 	if not spot.is_finite():
 		return
-	var wall := ClayPalette.mute(ClayPalette.PLASTER)
-	var cap := ClayPalette.mute(ClayPalette.BARN_RED)
-	var wood := ClayPalette.mute(ClayPalette.WOOD_BROWN)
-	var stone := ClayPalette.mute(ClayPalette.STONE_GREY)
-	var base := Transform3D(Basis.from_scale(Vector3.ONE * WINDMILL_SIZE * TerrainPropsArt.front_scale(spot, 0.6)), spot)
-	result.add_lathe(PackedVector2Array([Vector2(0.125, 0.0), Vector2(0.115, 0.07)]), base, stone, 0.5, 7)
-	result.add_lathe(PackedVector2Array([Vector2(0.105, 0.07), Vector2(0.07, 0.32)]), base, wall, 0.55, 7)
-	result.add_lathe(PackedVector2Array([Vector2(0.085, 0.32), Vector2(0.088, 0.335), Vector2(0.0, 0.46)]), base, cap, 0.8, 7)
-	result.add_box(base * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.07, 0.1)), Vector3(0.025, 0.04, 0.012), wood, 0.7)
-	result.add_box(base * Transform3D(Basis.IDENTITY, Vector3(0.0, 0.22, 0.082)), Vector3(0.016, 0.02, 0.01), wood, 0.7)
-	var hub := Vector3(0.0, 0.32, 0.09)
-	result.add_box(base * Transform3D(Basis.IDENTITY, hub), Vector3(0.018, 0.018, 0.022), wood, 1.0)
-	var sail_turn := generator.randf() * PI * 0.5
-	for arm in 4:
-		var turn := Basis(Vector3.BACK, sail_turn + arm * PI * 0.5)
-		var frame := base * Transform3D(turn, hub + turn * Vector3(0.0, 0.12, 0.03))
-		result.add_box(frame, Vector3(0.006, 0.12, 0.004), wood, 0.9)
-		var cloth := base * Transform3D(turn, hub + turn * Vector3(0.016, 0.145, 0.034))
-		result.add_box(cloth, Vector3(0.016, 0.08, 0.003), ClayPalette.mute(ClayPalette.PLASTER), 0.9)
+	var variants := ModelLibrary.models(LIBRARY, "windmill_")
+	var scale := TerrainPropsArt.front_scale(spot, WINDMILL_HEIGHT)
+	result.merge(ModelLibrary.placed(LIBRARY, variants[generator.randi() % variants.size()], Transform3D(Basis.from_scale(Vector3.ONE * scale), spot)))
+
+
+static func _add_model(result: ClayBuilder, generator: RandomNumberGenerator, prefix: String, spot: Vector3, scale: float) -> void:
+	var variants := ModelLibrary.models(LIBRARY, prefix)
+	var model := variants[generator.randi() % variants.size()]
+	result.merge(ModelLibrary.placed(LIBRARY, model, TerrainPropsArt.placed(spot, Vector3.ONE * scale, generator.randf() * TAU)))

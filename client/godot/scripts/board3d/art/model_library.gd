@@ -35,6 +35,17 @@ static func builder(library: String, model: String, offset := Vector3.ZERO) -> C
 	return result
 
 
+## The model turned, scaled and moved by `placement` (uniform scale), for props scattered over a tile.
+static func placed(library: String, model: String, placement: Transform3D) -> ClayBuilder:
+	var result := ClayBuilder.new()
+	var entry := _entry(library, model)
+	if entry.is_empty():
+		return result
+	var points: PackedVector3Array = entry["points"]
+	result.add_facets(placement * points, entry["colors"], false)
+	return result
+
+
 ## The names of a library's models that start with `prefix` (`pine_` gives `pine_a`, `pine_b`, ...), sorted.
 static func models(library: String, prefix: String) -> PackedStringArray:
 	var result := PackedStringArray()
