@@ -12,18 +12,18 @@ const IN_THE_AIR := -2
 const SWAY_TILT := 0.02
 const ACTIVE_LIVELINESS := 1.8
 const FANS: Array[String] = ["Hand", "Development"]
-## A fan moved further than this (a new layout) is not eased.
-const MAX_GLIDE := 0.4
 const KINDS: Array[String] = [SeatStationArt.ROAD, SeatStationArt.SETTLEMENT, SeatStationArt.CITY]
 
 var anchors: SeatAnchors
 ## What is in the air: the counts and awards the stations show wait for their flights.
 var holds := CountHolds.new()
-## Sways the card backs and eases a fan into its new spread; the table hud shares its one.
+## Sways the card backs; the table hud shares its one.
 var life := CardLife.new()
 
 var _view: SiPlayerView = null
-var _signature := ""
+var _layout := ""
+var _awards := ""
+var _stations_raised := 0
 var _raised: Array[Node3D] = []
 var _raised_seats: Array[int] = []
 var _scene: BoardScene
@@ -89,40 +89,36 @@ func _children_of(seat: int, group: String) -> Array[Node]:
 	return found
 
 
+## Builds the stations once per layout; every later change updates the nodes in place, because a re-created node is
+## blank for a frame and the whole station blinked on every count change.
 func _rebuild() -> void:
 	if _view == null or anchors.geometry == null:
 		return
-	var signature := _signature_of()
-	if signature == _signature:
-		return
-	_signature = signature
-	var spread := _spread_now()
+	var layout := "%s %s %s" % [_scene.own_seat, anchors.geometry.bounds, _view.players.size()]
+	if layout != _layout:
+		_layout = layout
+		_build_stations()
+	for seat in _view.players.size():
+		if seat != _scene.own_seat:
+			_update_station(seat)
+	_update_awards()
+
+
+func _build_stations() -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
 	_raised.clear()
 	_raised_seats.clear()
+	_awards = ""
 	for seat in _view.players.size():
 		if seat != _scene.own_seat:
 			add_child(_build_station(seat))
-	_build_held_awards()
+	_stations_raised = _raised.size()
 	_process(0.0)
-	_ease_into(spread)
-
-
-## Everything that changes what the stations show; the heights follow the stands every frame instead.
-func _signature_of() -> String:
-	var parts: Array[String] = [str(_scene.own_seat), str(anchors.geometry.bounds), str(_view.largest_army), str(_view.longest_road)]
-	for kind in [SeatStationArt.LONGEST_ROAD, SeatStationArt.LARGEST_ARMY]:
-		parts.append(str(holds.award_flying(kind)))
-	for seat in _view.players.size():
-		var player := _player_of(seat)
-		parts.append("%s %s %s %s %s %s %s" % [player.resource_count, player.development_card_count, player.roads_left, player.settlements_left, player.cities_left, player.knights_played, _token_of(player.seat)])
-	return "|".join(parts)
 
 
 func _build_station(seat: int) -> Node3D:
-	var player := _player_of(seat)
 	var root := Node3D.new()
 	root.name = "Seat%d" % seat
 	var stand := Node3D.new()
@@ -135,12 +131,26 @@ func _build_station(seat: int) -> Node3D:
 	tray.transform = SeatAnchors.tray_local()
 	stand.add_child(tray)
 	_add_mesh(tray, OwnSideArt.hand_tray(), ClayMaterials.terrain())
-	_add_cards(tray, "Hand", player.resource_count, CardArt.card_back(), func(index: int) -> Transform3D: return anchors.hand_card_local(seat, index))
-	_add_cards(tray, "Development", player.development_card_count, CardArt.dev_back(), func(index: int) -> Transform3D: return anchors.dev_card_local(seat, index))
-	root.add_child(_build_supply(seat, player))
+	_add_holder(tray, "Hand")
+	_add_holder(tray, "Development")
+	root.add_child(_build_supply(seat))
 	if anchors.slot_of(seat) != 0:
 		root.add_child(_build_token_spot(seat))
 	return root
+
+
+## Brings the cards, pieces and token of `seat` to what the view shows, touching only what differs.
+func _update_station(seat: int) -> void:
+	var player := _player_of(seat)
+	_fit_cards(_holder(seat, "Hand"), player.resource_count, CardArt.card_back(), func(index: int) -> Transform3D: return anchors.hand_card_local(seat, index))
+	_fit_cards(_holder(seat, "Development"), player.development_card_count, CardArt.dev_back(), func(index: int) -> Transform3D: return anchors.dev_card_local(seat, index))
+	var left := [player.roads_left, player.settlements_left, player.cities_left]
+	var meshes := [PieceArt.road(), PieceArt.settlement(), PieceArt.city()]
+	for kind_index in KINDS.size():
+		_fit_pieces(_holder(seat, "Supply_" + KINDS[kind_index]), KINDS[kind_index], left[kind_index], meshes[kind_index], seat)
+	var spot := station(seat).get_node_or_null("Plate")
+	if spot != null:
+		_show_token(spot, _token_of(seat))
 
 
 ## The public state of `seat` as the table shows it: counts and points wait for the flights that change them.
@@ -154,30 +164,47 @@ func _raise_with_stand(node: Node3D, seat: int) -> void:
 	_raised_seats.append(seat)
 
 
-func _add_cards(tray: Node3D, group: String, count: int, mesh: Mesh, place: Callable) -> void:
+func _add_holder(tray: Node3D, group: String) -> void:
 	var holder := Node3D.new()
 	holder.name = group
 	tray.add_child(holder)
-	for index in count:
-		_add_mesh(holder, mesh, ClayMaterials.stock(), place.call(index))
 	life.watch(holder, SWAY_TILT)
 
 
-func _build_supply(seat: int, player: SiPublicPlayerView) -> Node3D:
+## Card `index` is always at the same place, so a fan grows and shrinks at its end and keeps every other node.
+func _fit_cards(holder: Node3D, count: int, mesh: Mesh, place: Callable) -> void:
+	while holder.get_child_count() > count:
+		_drop(holder.get_child(holder.get_child_count() - 1))
+	for index in range(holder.get_child_count(), count):
+		_add_mesh(holder, mesh, ClayMaterials.stock(), place.call(index))
+
+
+## Pieces are named by their place in the rack; the ones used leave from the front, so the others stay.
+func _fit_pieces(holder: Node3D, kind: String, left: int, mesh: Mesh, seat: int) -> void:
+	var count: int = OwnSideArt.RACK_ROWS[kind]["count"]
+	for index in count:
+		var piece := holder.get_node_or_null(str(index))
+		var wanted := index >= count - mini(left, count)
+		if piece != null and not wanted:
+			_drop(piece)
+		if piece == null and wanted:
+			_add_mesh(holder, mesh, ClayMaterials.piece(seat), OwnSideArt.supply_piece(kind, index)).name = str(index)
+
+
+func _drop(node: Node) -> void:
+	node.get_parent().remove_child(node)
+	node.queue_free()
+
+
+func _build_supply(seat: int) -> Node3D:
 	var rack := Node3D.new()
 	rack.name = "Rack"
 	rack.transform = anchors.rack(seat)
 	_add_mesh(rack, OwnSideArt.supply_rack(), ClayMaterials.terrain())
-	var meshes := [PieceArt.road(), PieceArt.settlement(), PieceArt.city()]
-	var left := [player.roads_left, player.settlements_left, player.cities_left]
-	for kind_index in KINDS.size():
-		var kind := KINDS[kind_index]
+	for kind in KINDS:
 		var holder := Node3D.new()
 		holder.name = "Supply_" + kind
 		rack.add_child(holder)
-		var count: int = OwnSideArt.RACK_ROWS[kind]["count"]
-		for index in range(count - mini(left[kind_index], count), count):
-			_add_mesh(holder, meshes[kind_index], ClayMaterials.piece(seat), OwnSideArt.supply_piece(kind, index))
 	return rack
 
 
@@ -186,10 +213,18 @@ func _build_token_spot(seat: int) -> Node3D:
 	spot.name = "Plate"
 	spot.position = anchors.plate_origin(seat)
 	spot.scale = Vector3.ONE * SeatAnchors.PLATE_SCALE
-	var token := _token_of(seat)
+	return spot
+
+
+## Shows `token` on the plate; the same token stays as it is.
+func _show_token(spot: Node3D, token: String) -> void:
+	if spot.get_meta("token", "") == token:
+		return
+	spot.set_meta("token", token)
+	for child in spot.get_children():
+		_drop(child)
 	if token != "":
 		_add_mesh(spot, SeatStationArt.token(token), ClayMaterials.stock(), Transform3D(Basis.IDENTITY, SeatStationArt.PLATE_OFFSET))
-	return spot
 
 
 ## The token by the hand of `seat`: the offerer, and each addressed seat waiting, accepted or declined; the seats
@@ -214,7 +249,24 @@ func _token_of(seat: int) -> String:
 	return SeatStationArt.WAITING
 
 
-## The plaques of the held awards lie beside their holder's token, or on the own stand.
+## The plaques of the held awards lie beside their holder's token, or on the own stand; they are built again only
+## when an award changes hands or flies.
+func _update_awards() -> void:
+	var holders: Array[int] = []
+	for kind in [SeatStationArt.LONGEST_ROAD, SeatStationArt.LARGEST_ARMY]:
+		holders.append(_holder_of(kind))
+	var held := str(holders)
+	if held == _awards:
+		return
+	_awards = held
+	for child in get_children():
+		if child.name.begins_with("Award"):
+			_drop(child)
+	_raised.resize(_stations_raised)
+	_raised_seats.resize(_stations_raised)
+	_build_held_awards()
+
+
 func _build_held_awards() -> void:
 	for kind in [SeatStationArt.LONGEST_ROAD, SeatStationArt.LARGEST_ARMY]:
 		var seat := _holder_of(kind)
@@ -225,6 +277,7 @@ func _build_held_awards() -> void:
 		if anchors.slot_of(seat) == 0:
 			# On the own stand the plaque rides with the stand.
 			parent = Node3D.new()
+			parent.name = "Award_Stand_" + kind
 			add_child(parent)
 			_raise_with_stand(parent, seat)
 			point.y -= anchors.frame(seat).origin.y
@@ -232,6 +285,7 @@ func _build_held_awards() -> void:
 		plaque.name = "Award_" + kind
 		plaque.scale = Vector3.ONE * SeatAnchors.AWARD_SCALE
 		plaque.position = point
+	_process(0.0)
 
 
 ## The seat that holds the award `kind`, `NO_HOLDER` when nobody does, `IN_THE_AIR` while its plaque flies.
@@ -249,32 +303,6 @@ func _add_mesh(parent: Node3D, mesh: Mesh, material: Material, transform := Tran
 	instance.transform = transform
 	parent.add_child(instance)
 	return instance
-
-
-## The card backs of every shown fan by where they rest now, keyed by seat and group.
-func _spread_now() -> Dictionary[String, Array]:
-	var spread: Dictionary[String, Array] = {}
-	for seat in _view.players.size():
-		for group in FANS:
-			var origins: Array[Vector3] = []
-			for card in _children_of(seat, group):
-				origins.append(CardLife.rest_of(card as Node3D).origin)
-			spread["%d:%s" % [seat, group]] = origins
-	return spread
-
-
-## Each card back that stood in the fan before glides from its old place to the new one, so a fan re-spreads
-## instead of snapping.
-func _ease_into(spread: Dictionary[String, Array]) -> void:
-	for seat in _view.players.size():
-		for group in FANS:
-			var before: Array = spread.get("%d:%s" % [seat, group], [])
-			var cards := _children_of(seat, group)
-			for index in mini(before.size(), cards.size()):
-				var card := cards[index] as Node3D
-				var offset: Vector3 = before[index] - card.position
-				if offset.length() < MAX_GLIDE:
-					life.enter(card, offset)
 
 
 func _set_lively() -> void:

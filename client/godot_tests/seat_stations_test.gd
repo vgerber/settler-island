@@ -33,7 +33,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_front_failure, _counts_failure, _anchors_failure, _awards_failure, _token_failure]:
+	for check: Callable in [_front_failure, _counts_failure, _keeps_nodes_failure, _anchors_failure, _awards_failure, _token_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -95,6 +95,46 @@ func _station_failure(stations: SeatStations, player: SiPublicPlayerView) -> Str
 		if stations.supply_pieces(seat, kind).size() != left[kind]:
 			return "seat %d shows %d %s pieces, the view says %d" % [seat, stations.supply_pieces(seat, kind).size(), kind, left[kind]]
 	return ""
+
+
+## A count change grows or shrinks a fan at its end and takes one piece from the rack; every other node of every
+## station stays the same instance, because a re-created node is blank for a frame (the stations blinked).
+func _keeps_nodes_failure() -> String:
+	var board := await _board(_message(0))
+	var stations := board.table_hud.stations
+	var view := board.player.shown_view
+	var before := _node_ids(stations)
+	view.players[1].resource_count += 2
+	view.players[2].resource_count -= 3
+	view.players[1].roads_left -= 1
+	view.players[3].development_card_count += 1
+	stations.refresh()
+	await _frames(2)
+	var after := _node_ids(stations)
+	var lost: Array[String] = []
+	for key: String in before:
+		if after.get(key, 0) != before[key]:
+			lost.append(key)
+	# Only the three card backs of seat 2 and the road piece of seat 1 that left may be gone.
+	var left := lost.filter(func(key: String) -> bool: return (key.begins_with("2/") and key.contains("Hand")) or (key.begins_with("1/") and key.contains("Supply_road")))
+	if lost.size() != 4 or left.size() != 4:
+		return "a count change re-created or lost nodes beyond the 4 that left: %s" % ", ".join(lost)
+	if stations.hand_cards(1).size() != view.players[1].resource_count or stations.hand_cards(2).size() != view.players[2].resource_count:
+		return "the fans do not show the new counts"
+	return _station_failure(stations, view.players[1])
+
+
+## Instance id of every card back, development back, supply piece and station root, by a path-like key.
+func _node_ids(stations: SeatStations) -> Dictionary[String, int]:
+	var ids: Dictionary[String, int] = {}
+	for seat in 4:
+		var root := stations.station(seat)
+		if root == null:
+			continue
+		ids["seat%d" % seat] = root.get_instance_id()
+		for node in root.find_children("*", "MeshInstance3D", true, false):
+			ids["%d/%s" % [seat, root.get_path_to(node)]] = node.get_instance_id()
+	return ids
 
 
 ## Every anchor is the built position of its stack, with the stand at rest and lifted, and the next index is free.
