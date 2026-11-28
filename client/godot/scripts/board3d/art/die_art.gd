@@ -1,6 +1,6 @@
 class_name DieArt
 extends RefCounted
-## One die: an ivory clay cube with chamfered edges and a square dimple for every pip on all six faces, modelled in
+## One die: an ivory clay cube with chamfered edges and a round-ish (8-sided) ink pip for every point on all six faces, modelled in
 ## Blender (`tools/blender/dice.blend`, read through `ModelLibrary`). Origin at the centre, so the die rests at
 ## y = `HALF` over the surface. Opposite faces add up to 7. The motion agent lands a die on value `v` by
 ## using `orientation(v, yaw)`: it maps the local normal `FACE_NORMALS[v]` onto world +y (up) for any yaw, so
@@ -8,10 +8,11 @@ extends RefCounted
 
 const LIBRARY := "dice"
 const HALF := 0.14
-## How deep a pip dimple sinks into its face.
+## How far below the surface the test still looks for pip vertices. A pip is a flat octagon lying 0.003 over its face
+## (a real dimple with 8 sides would cost over 390 triangles, the die budget is 300).
 const PIP_DEPTH := 0.018
-## Vertices one dimple contributes to the mesh: four triangles of three, all in the pip colour.
-const PIP_VERTICES := 12
+## Vertices one pip contributes to the mesh: an octagon of six triangles, all in the pip colour.
+const PIP_VERTICES := 18
 
 ## Local outward normal of the face that shows each value.
 const FACE_NORMALS := {
