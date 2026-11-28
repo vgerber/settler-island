@@ -9,6 +9,7 @@ func _init() -> void:
 	custom_minimum_size = Vector2(40.0, 40.0)
 	tooltip_text = "Settings"
 	theme_type_variation = &"GhostButton"
+	UiSounds.attach(self)
 
 
 func _draw() -> void:

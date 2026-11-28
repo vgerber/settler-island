@@ -76,6 +76,11 @@ func is_clickable() -> bool:
 	return enabled and is_visible_in_tree()
 
 
+## True for a disabled control that stays on the table under its lid (a hidden one cannot be clicked).
+func shows_disabled() -> bool:
+	return not enabled and _lid != null and is_visible_in_tree()
+
+
 func set_hovered(hovered: bool) -> void:
 	_hovered = hovered
 	_apply_pose()

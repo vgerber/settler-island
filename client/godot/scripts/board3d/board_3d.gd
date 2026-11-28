@@ -176,6 +176,8 @@ func _set_hovered(target: BoardTarget, control: TableControl) -> void:
 		_hovered_control = control
 		if control != null:
 			control.set_hovered(true)
+			if control.enabled:
+				UiSounds.play(&"sfx_ui_hover")
 	if target == _hovered:
 		_apply_cursor()
 		return
@@ -248,10 +250,13 @@ func _click(pixel: Vector2) -> void:
 		control = null
 	if control != null:
 		accept_event()
+		UiSounds.play(&"sfx_ui_click")
 		control.activated.emit()
 		_update_hover()
 		return
 	if target == null:
+		if table_controls.pick_disabled(pixel) != null:
+			UiSounds.play(&"sfx_ui_disabled")
 		return
 	accept_event()
 	player.act(target.action)

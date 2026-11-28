@@ -39,6 +39,7 @@ func _speed_row() -> HBoxContainer:
 		choice.add_item(name)
 	choice.select(Settings.animation_speed)
 	choice.custom_minimum_size = Vector2(130.0, 40.0)
+	UiSounds.attach(choice)
 	choice.item_selected.connect(func(index: int) -> void: Settings.update("animation_speed", index))
 	row.add_child(choice)
 	return row
@@ -54,6 +55,7 @@ func _table_row() -> HBoxContainer:
 		choice.add_item(name.to_upper())
 	choice.select(Settings.BOARD_VIEWS.find(Settings.board_view))
 	choice.custom_minimum_size = Vector2(130.0, 40.0)
+	UiSounds.attach(choice)
 	choice.item_selected.connect(func(index: int) -> void: Settings.update("board_view", Settings.BOARD_VIEWS[index]))
 	row.add_child(choice)
 	return row
@@ -69,6 +71,7 @@ func _graphics_row() -> HBoxContainer:
 		choice.add_item(name)
 	choice.select(Settings.GRAPHICS_NAMES.find(Settings.graphics_quality))
 	choice.custom_minimum_size = Vector2(130.0, 40.0)
+	UiSounds.attach(choice)
 	choice.item_selected.connect(func(index: int) -> void: Settings.update("graphics_quality", Settings.GRAPHICS_NAMES[index]))
 	row.add_child(choice)
 	return row
@@ -86,6 +89,7 @@ func _toggle_row(text: String, key: String) -> HBoxContainer:
 	toggle.custom_minimum_size = Vector2(80.0, 40.0)
 	toggle.set_pressed_no_signal(Settings.get(key))
 	toggle.text = "On" if toggle.button_pressed else "Off"
+	UiSounds.attach(toggle)
 	toggle.toggled.connect(func(pressed: bool) -> void:
 		toggle.text = "On" if pressed else "Off"
 		Settings.update(key, pressed))
@@ -111,6 +115,7 @@ func _volume_row(key: String, text: String) -> HBoxContainer:
 	percent.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	row.add_child(percent)
 	slider.value_changed.connect(func(value: float) -> void:
+		UiSounds.play(&"sfx_ui_hover")
 		percent.text = _percent(value)
 		Settings.update(key, value))
 	return row

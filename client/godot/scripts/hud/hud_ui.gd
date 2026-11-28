@@ -26,6 +26,7 @@ static func button(text: String, on_pressed: Callable, variation: StringName = &
 	created.theme_type_variation = variation
 	created.custom_minimum_size = MIN_BUTTON
 	created.pressed.connect(on_pressed)
+	UiSounds.attach(created)
 	return created
 
 

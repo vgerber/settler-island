@@ -53,6 +53,14 @@ func pick(pixel: Vector2) -> TableControl:
 	return best
 
 
+## A shown control whose lid says it is disabled right now, under `pixel`: a click on it gets the refusal sound.
+func pick_disabled(pixel: Vector2) -> TableControl:
+	for control in _modal if is_modal() else _controls:
+		if control.shows_disabled() and pixel.distance_to(screen_point(control)) <= radius_pixels(control):
+			return control
+	return null
+
+
 ## The pick radius as seen from the camera, never below the touch minimum.
 func radius_pixels(control: TableControl) -> float:
 	var centre := control.pick_point()
