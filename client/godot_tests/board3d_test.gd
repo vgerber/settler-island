@@ -41,7 +41,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure]:
+	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -431,6 +431,35 @@ func _game_screen_failure() -> String:
 			if not failure.is_empty():
 				return "game screen %s speed %s: %s" % [size, speed, failure]
 	return ""
+
+
+## The 3D view renders at the window's physical pixels after any resize (also at the same aspect, where the UI's
+## virtual size stays put), and the camera fit follows an aspect change.
+func _render_size_failure() -> String:
+	var message := _turn_message([])
+	var screen = (load("res://scenes/game.tscn") as PackedScene).instantiate()
+	root.size = Vector2i(1600, 900)
+	await process_frame
+	root.add_child(screen)
+	screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	screen.begin(SiServerMessage.from_dict(message) as SiServerMessageGameStarted)
+	var board := screen.board_3d() as Board3D
+	var failure := ""
+	var fit := Rect2()
+	for window in [Vector2i(1600, 900), Vector2i(2560, 1440), Vector2i(1600, 1000), Vector2i(1280, 720)]:
+		root.size = window
+		for _frame in 10:
+			await process_frame
+		if board.render_size() != window:
+			failure = "render %s in a window of %s" % [board.render_size(), window]
+			break
+		if window == Vector2i(1600, 1000) and board.camera_rig.fit_rect == fit:
+			failure = "fit rect %s unchanged after an aspect change" % fit
+			break
+		fit = board.camera_rig.fit_rect
+	screen.free()
+	root.size = Vector2i(1600, 900)
+	return failure
 
 
 func _game_screen_discard_failure(size: Vector2, speed: float) -> String:

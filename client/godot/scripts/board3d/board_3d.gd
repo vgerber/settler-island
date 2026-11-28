@@ -24,6 +24,7 @@ var table_controls := TableControls.new(camera_rig)
 var seat_anchors := SeatAnchors.new(scene, camera_rig)
 var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_anchors))
 
+var _container := SubViewportContainer.new()
 var _viewport := SubViewport.new()
 var _picking := Picking.new(camera_rig)
 var _anchors := BankAnchors.new(camera_rig)
@@ -35,20 +36,23 @@ var _drag_distance := 0.0
 
 
 func _ready() -> void:
-	var container := SubViewportContainer.new()
-	container.stretch = true
-	container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(container)
+	# Not stretched: the container's own stretch would render at the UI's virtual size (canvas_items stretch) and
+	# upscale; `_match_render_size` sizes the viewport in physical pixels and scales the container back instead.
+	_container.stretch = false
+	_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_container)
 	_viewport.own_world_3d = true
 	_viewport.msaa_3d = Viewport.MSAA_2X
-	container.add_child(_viewport)
+	_container.add_child(_viewport)
+	_viewport.size_2d_override_stretch = true
 	_viewport.add_child(scene)
 	_viewport.add_child(motion)
 	_viewport.add_child(markers)
 	_viewport.add_child(table_hud)
 	_viewport.add_child(camera_rig)
 	resized.connect(_on_resized)
+	get_window().size_changed.connect(_match_render_size)
+	item_rect_changed.connect(_match_render_size)
 	mouse_exited.connect(func() -> void: _set_hovered(null, null))
 	set_process(false)
 
@@ -138,7 +142,26 @@ func _sync() -> void:
 	set_process(not _targets.is_empty() or scene.has_pulsing_stands())
 
 
+## Renders the 3D view at the window's real pixels (the UI is laid out in virtual pixels); the 2D size override keeps
+## the camera, fixtures and picking in the control's own pixels.
+func _match_render_size() -> void:
+	var factor := (get_viewport().get_stretch_transform() * get_global_transform_with_canvas()).get_scale()
+	var physical := Vector2i((size * factor).round())
+	if physical.x < 1 or physical.y < 1:
+		return
+	_container.scale = Vector2.ONE / factor
+	_container.size = size * factor
+	_viewport.size = physical
+	_viewport.size_2d_override = Vector2i(size.round())
+
+
+## The 3D render target's size in physical pixels.
+func render_size() -> Vector2i:
+	return _viewport.size
+
+
 func _on_resized() -> void:
+	_match_render_size()
 	camera_rig.set_viewport_size(size)
 	_place_fixtures()
 	_update_hover()
