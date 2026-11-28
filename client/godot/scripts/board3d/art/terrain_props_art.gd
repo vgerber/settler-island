@@ -91,3 +91,15 @@ static func placed(position: Vector3, scale: Vector3, yaw := 0.0, tilt := Vector
 
 static func varied(color: Color, generator: RandomNumberGenerator) -> Color:
 	return ClayPalette.shade(color, generator.randf_range(0.88, 1.12))
+
+
+## A seeded variant of the library's `prefix` models (`pine_` picks one of `pine_a`, `pine_b`, ...) merged at `spot`
+## with a random yaw and `size`; `yaw` replaces the random one.
+static func add_variant(result: ClayBuilder, library: String, prefix: String, generator: RandomNumberGenerator, spot: Vector3, size: float, yaw := NAN) -> void:
+	var variants := ModelLibrary.models(library, prefix)
+	if variants.is_empty():
+		push_error("model library %s has no %s models" % [library, prefix])
+		return
+	var variant := variants[generator.randi() % variants.size()]
+	var heading := generator.randf() * TAU if is_nan(yaw) else yaw
+	result.merge(ModelLibrary.placed(library, variant, placed(spot, Vector3.ONE * size, heading)))
