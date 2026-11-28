@@ -36,6 +36,7 @@ func _init() -> void:
 	_check_triangle_budgets()
 	_check_flat_shading()
 	_check_icons_are_centred()
+	_check_cards_print_the_current_icons()
 	_check_icon_facets_carry_no_ink()
 	_check_water_cells()
 	_check_hot_numbers()
@@ -184,6 +185,30 @@ func _check_icons_are_centred() -> void:
 		_expect(box.get_center().length() <= ICON_CENTRE_TOLERANCE, "icon %s is off centre by %s" % [icon, box.get_center()])
 		var fill := maxf(box.size.x, box.size.y)
 		_expect(fill >= ICON_FILL_MIN and fill <= ICON_FILL_MAX, "icon %s fills %.2f of the box" % [icon, fill])
+
+
+## The cards every part of the game draws (hand, bank, mat, rack, flights) come from `CardArt`; each must carry every
+## colour of the current `IconShapes` layers of its icon, so a stale or cached face shows up as a missing colour.
+func _check_cards_print_the_current_icons() -> void:
+	var meshes: Dictionary[String, ArrayMesh] = {}
+	for resource in SiResource.VALUES:
+		meshes[resource] = CardArt.resource_card(resource)
+	for kind in SiDevelopmentCard.VALUES:
+		meshes[kind] = CardArt.development_card(kind)
+	for icon in meshes:
+		var printed := meshes[icon].surface_get_arrays(0)[Mesh.ARRAY_COLOR] as PackedColorArray
+		var icon_layers := IconShapes.layers(icon)
+		for part in IconShapes.parts(icon_layers):
+			for print_layer in IconShapes.part_prints(icon_layers, part, FlatIconArt.INK_SHARE):
+				_expect(_has_colour(printed, print_layer["fill"]), "the %s card does not print the colour %s of its current icon" % [icon, print_layer["fill"]])
+
+
+## Vertex colours are stored in 8 bits, so compare within one step.
+func _has_colour(colors: PackedColorArray, wanted: Color) -> bool:
+	for color in colors:
+		if absf(color.r - wanted.r) < 0.01 and absf(color.g - wanted.g) < 0.01 and absf(color.b - wanted.b) < 0.01:
+			return true
+	return false
 
 
 ## An inked layer lying inside an earlier layer is a facet of that part: its outline would cut through the shape.
