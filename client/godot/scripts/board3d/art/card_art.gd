@@ -34,6 +34,9 @@ const BRASS_DARK := Color("#8E6A28")
 const DEV_FIELD := Color("#BFB1D3")
 ## How far a resource field is pulled toward card stock.
 const FIELD_PALE := 0.3
+## Brightest a resource field may be (HSV value), so naturally bright resources (sheep, wheat) don't glare next to
+## the darker ones; the saturated side bands keep the resource colour at full strength.
+const FIELD_MAX_VALUE := 0.7
 const INK_PLUM := Color("#3E2C57")
 ## Icon edge on the field, and where its centre sits.
 const ICON_SIZE_RESOURCE := 0.22
@@ -63,6 +66,7 @@ static func resource_builder(resource: String) -> ClayBuilder:
 	var result := ClayBuilder.new()
 	var resource_color: Color = Palette.RESOURCE_COLORS[resource]
 	var field := ClayPalette.mute(resource_color).lerp(ClayPalette.CHIP_FACE, FIELD_PALE)
+	field = Color.from_hsv(field.h, field.s, minf(field.v, FIELD_MAX_VALUE))
 	_add_underside(result)
 	_add_body(result, _outline(false), ClayPalette.mute(ClayPalette.CHIP_FACE))
 	_add_face(result, false, field, ClayPalette.mute(resource_color))
