@@ -24,6 +24,18 @@ the requirements in `doc/design/hud-drafts/README.md`.
    longest road and largest army badges, and live status (active turn, thinking, offline, waiting for an answer).
    Compact, readable at 1280x720, never over the island (the 3D fit area excludes the column). The seat stations on
    the table keep the physical things (card backs, supply, tokens) and drop their name plates and points chips.
+7. Turn controls on the status card (user, 2026-11-28): "the end turn should be next to the player who is playing
+   in the player list hud". End turn (and Roll when a roll is due) is a button on the own status card while it is
+   the own turn; the bell goes. Other players' cards show only their status.
+8. Production is legible (user, 2026-11-28): after a roll the producing tiles light up (tile glow and chip pulse,
+   blocked tile under the robber shown as blocked), then each card flies from its tile into the receiving hand
+   (own hand tray stack, opponent fan), counts change on arrival.
+9. Drawing a development card is a visible animation: the card leaves the deck, the buyer sees it flip face up and
+   land in the dev fan; opponents see a back fly to the buyer.
+10. A rolled 7 plays its sound and shows a short banner ("7: the robber moves", who discards); the robber step
+   follows.
+11. Every card change is an animation (production, payment, discard, steal, trade, bank, monopoly, year of plenty,
+   dev buy/play, road building): no hand, fan, bank pile or deck count changes without a card flying.
 
 ## Decisions (refining the draft)
 - **Supply rack is the build control.** The draft's build slab and the user's pieces-left wish merge: a wooden rack at
