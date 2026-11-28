@@ -52,10 +52,13 @@ flag text and icons, blob shadows, the 3D table UI fixtures and cards.
 - Wave 1 (two agents, file-disjoint):
   - A: `pieces.blend`, `robber.blend`, `dice.blend`; `piece_art.gd`, `robber_art.gd`, `die_art.gd` load them.
   - B: `ports.blend` (pier, boat, crates, flag pole and cloth); `port_art.gd` loads them, flag text and icons stay.
-- Wave 2: C: `props_wood.blend`, `props_sheep.blend`, `props_desert.blend`, and `terrain_props_art.gd` scatters
-  library variants for those terrains.
-- Wave 3: D: `props_wheat.blend`, `props_clay.blend`, `props_ore.blend` (mine, cart, crystals), rest of
-  `terrain_props_art.gd`.
+- Props live in one file per terrain (`<terrain>_props_art.gd`, `class_name <Terrain>PropsArt`, entry `add`);
+  `terrain_props_art.gd` dispatches and holds the shared placement helpers (`claim`, `front_scale`, `ground_at`,
+  `placed`, `varied`). So waves 2 and 3 run in parallel, each as soon as a wave 1 slot frees.
+- Wave 2: C: `props_wood.blend`, `props_sheep.blend`, `props_desert.blend`; `wood_`, `sheep_`, `desert_props_art.gd`
+  scatter library variants.
+- Wave 3: D: `props_wheat.blend`, `props_clay.blend`, `props_ore.blend` (mine, cart, crystals); `wheat_`, `clay_`,
+  `ore_props_art.gd`.
 - Wave 4: style review (fresh agent, renders every gallery shot, lists mismatches between libraries) and one fix agent.
 
 ## Acceptance
