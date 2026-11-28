@@ -12,7 +12,8 @@ const CARDS_MARGIN := 12.0
 var state: GameState = null
 var player := EventPlayer.new()
 var _settings_popup: HudSettingsPopup = null
-## The player status cards on the left edge, only in the 3D table; the island never sits under them.
+## The player status cards on the left edge, only in the 3D table; the island never sits under them. They are the only
+## 2D widget there: the settings, the history and the result are menus of the table.
 var _status_cards: PlayerStatusCards = null
 var _board: BoardView = null
 
@@ -32,8 +33,8 @@ func _ready() -> void:
 	Settings.changed.connect(_apply_settings)
 	_settings_popup = HudSettingsPopup.new()
 	add_child(_settings_popup)
+	_hud.leave_requested.connect(_leave)
 	_hud.settings_requested.connect(_open_settings)
-	_hud.leave_requested.connect(func() -> void: Net.client.send_leave_lobby())
 	_hud.target_filter_changed.connect(_board.set_target_filter)
 	if _board is Board3D:
 		var table := board_3d()
@@ -41,6 +42,9 @@ func _ready() -> void:
 		_status_cards = PlayerStatusCards.new()
 		add_child(_status_cards)
 		_hud.armed_changed.connect(table.table_hud.set_armed)
+		_hud.line_logged.connect(func(text: String, _seat: int) -> void: table.table_hud.menus.add_line(text))
+		_hud.notified.connect(table.table_hud.menus.ticker.notify)
+		table.table_hud.menus.leave_requested.connect(_leave)
 		table.table_hud.build_requested.connect(_hud.toggle_build)
 		table.table_hud.play_requested.connect(_hud.play_card)
 		_hud.pick_requested.connect(table.table_hud.bank.begin_pick)
@@ -68,6 +72,7 @@ func begin(started: SiServerMessageGameStarted) -> void:
 	_hud.bind(player, seat_names)
 	if _board is Board3D:
 		(_board as Board3D).table_hud.bind(player, seat_names)
+		(_board as Board3D).table_hud.menus.bind(player, seat_names, Settings)
 		_status_cards.bind(player, seat_names)
 
 
@@ -77,6 +82,7 @@ func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
 		_hud.show_names(seat_names)
 		if _board is Board3D:
 			(_board as Board3D).table_hud.show_names(seat_names)
+			(_board as Board3D).table_hud.menus.show_names(seat_names)
 			_status_cards.show_names(seat_names)
 
 
@@ -107,11 +113,15 @@ func _apply_settings() -> void:
 	player.skip_when_unfocused = Settings.skip_when_unfocused
 
 
+func _leave() -> void:
+	Net.client.send_leave_lobby()
+
+
 func _open_settings() -> void:
 	_settings_popup.open_below(_hud.settings_anchor())
 
 
 ## A refused action shows at once, never queued behind the events being played.
 func _on_refused(message: String) -> void:
-	_hud.toasts.push(message, &"error")
+	_hud.notify(message, &"error")
 	Sfx.play(&"sfx_error")

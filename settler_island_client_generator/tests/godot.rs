@@ -901,6 +901,23 @@ fn seat_stations_show_every_opponent_hand_and_supply_at_the_anchors_the_motion_f
 }
 
 #[test]
+fn table_menus_leave_no_widget_over_the_board_and_keep_every_label_readable_at_1280x720() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-menus-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "table_menus_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "MENUS_OK",
+    );
+}
+
+#[test]
 fn player_status_cards_show_every_seat_of_the_view_with_the_own_card_first() {
     let Some(godot) = godot_binary() else {
         return;

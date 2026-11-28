@@ -7,7 +7,7 @@ extends Node3D
 const SIGN_LONG_TEXT := 26
 const SIGN_LONGER_TEXT := 44
 const SIGN_TEXT_HEIGHTS: Array[float] = [0.2, 0.15, 0.115]
-## The bell's caption lies on its base, tilted toward the camera like the gallery's.
+## The bell's caption ("Roll dice" or "End turn") lies on its base, tilted toward the camera like the gallery's.
 const CAPTION_HEIGHT := 0.13
 const CAPTION_Z := 0.5
 ## The fixtures are drawn larger than the art's units so their text reads from the default camera (layout map of
@@ -29,6 +29,7 @@ var supply: OwnSupply = null
 
 var stations: SeatStations = null
 var bank: TableBank
+var menus: TableMenus
 ## What is in the air; the hand, the rack and the stations show their counts after the flights.
 var holds := CountHolds.new()
 
@@ -43,7 +44,7 @@ var _sign_label: Label3D = null
 var _refresh_queued := false
 
 
-func _init(controls: TableControls, seat_stations: SeatStations) -> void:
+func _init(controls: TableControls, seat_stations: SeatStations, rig: CameraRig) -> void:
 	_controls = controls
 	stations = seat_stations
 	name = "TableHud"
@@ -59,6 +60,8 @@ func _init(controls: TableControls, seat_stations: SeatStations) -> void:
 	add_child(supply)
 	bank = TableBank.new(controls)
 	add_child(bank)
+	menus = TableMenus.new(controls, rig)
+	add_child(menus)
 	hand.give_requested.connect(bank.mat.add_give)
 	bank.mat.refreshed.connect(_offer_giving)
 
@@ -71,6 +74,7 @@ func place(anchors: BankAnchors, board_bounds: Rect2) -> void:
 	supply.position = anchors.rack_point()
 	stations.refresh()
 	bank.place(anchors, stations.anchors, board_bounds)
+	menus.place(anchors)
 
 
 ## Shows the counts `count_holds` lets through and redraws whenever it changes.
@@ -166,7 +170,10 @@ func _refresh() -> void:
 	_show_prompt(HudText.prompt_line(_player, _names, _armed))
 	_tab.material_override = ClayMaterials.piece(_player.shown_view.current)
 	stations.show_view(_player.shown_view)
-	bell.enabled = _legal.has(SiActionEndTurn)
+	var rolling := _legal.has(SiActionRollDice)
+	bell.enabled = rolling or _legal.has(SiActionEndTurn)
+	bell.label = "Roll dice" if rolling else "End turn"
+	_caption.text = bell.label
 	_caption.visible = bell.enabled
 	_refresh_own_side()
 
@@ -204,7 +211,10 @@ func _player_act(action: SiAction) -> void:
 	_player.act(action)
 
 
+## The bell rolls the dice while a roll is due, and ends the turn otherwise.
 func _end_turn() -> void:
-	var matching := _player.legal_of(SiActionEndTurn)
+	var matching := _player.legal_of(SiActionRollDice)
+	if matching.is_empty():
+		matching = _player.legal_of(SiActionEndTurn)
 	if not matching.is_empty():
 		_player.act(matching[0])

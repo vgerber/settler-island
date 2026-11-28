@@ -34,7 +34,7 @@ func add_events(events: Array[SiEvent], names: SeatNames) -> int:
 func _add_line(event: SiEvent, names: SeatNames) -> void:
 	if _line_count > 0:
 		newline()
-	var seat := _seat_of(event)
+	var seat := seat_of(event)
 	if seat >= 0:
 		add_image(HudSeatChip.texture(seat), 16, 16)
 		add_text(" ")
@@ -43,7 +43,7 @@ func _add_line(event: SiEvent, names: SeatNames) -> void:
 
 
 ## The acting seat of an event, or -1; a steal names its seats `thief` and `victim`, not `seat`.
-func _seat_of(event: SiEvent) -> int:
+func seat_of(event: SiEvent) -> int:
 	if event is SiEventResourceStolen:
 		return (event as SiEventResourceStolen).thief
 	var seat: Variant = event.get("seat")

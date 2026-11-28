@@ -7,8 +7,10 @@ extends Node3D
 const CARD_JITTER := 0.006
 const PILE_PICK_RADIUS := 0.2
 const PILE_PICK_HEIGHT := 0.1
-const CHIP_GAP := 0.2
-const CHIP_TEXT_HEIGHT := 0.11
+const CHIP_GAP := 0.3
+## The chips are drawn larger than the art so their digits read at 13 px at 1280x720.
+const CHIP_SCALE := 1.65
+const CHIP_TEXT_HEIGHT := 0.18
 
 ## One bay: `cards` are the meshes of the heap, as many as the bank holds.
 class Pile:
@@ -68,7 +70,7 @@ func _build_pile(index: int) -> Pile:
 	# The heap stays on the table when the pile cannot be clicked.
 	pile.set_lid(Node3D.new())
 	var side := -1.0 if pile.position.z < 0.0 else 1.0
-	var chip := Transform3D(Basis(Vector3.RIGHT, SeatStationArt.PLATE_TILT), Vector3(pile.position.x, 0.0, pile.position.z + side * (BankArt.BAY_HALF_Z + CHIP_GAP)))
+	var chip := Transform3D(Basis(Vector3.RIGHT, SeatStationArt.PLATE_TILT).scaled(Vector3.ONE * CHIP_SCALE), Vector3(pile.position.x, 0.0, pile.position.z + side * (BankArt.BAY_HALF_Z + CHIP_GAP)))
 	var chip_mesh := MeshInstance3D.new()
 	chip_mesh.mesh = SeatStationArt.dev_count_chip() if pile.resource.is_empty() else SeatStationArt.count_chip()
 	chip_mesh.material_override = ClayMaterials.stock()

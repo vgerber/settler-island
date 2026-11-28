@@ -8,6 +8,8 @@ const MIN_PIXELS := 20.0
 
 var _rig: CameraRig
 var _controls: Array[TableControl] = []
+## While a menu is held up only its controls can be clicked (and no board target); empty when none is.
+var _modal: Array[TableControl] = []
 
 
 func _init(rig: CameraRig) -> void:
@@ -18,10 +20,18 @@ func add(control: TableControl) -> void:
 	_controls.append(control)
 
 
+func set_modal(controls: Array[TableControl]) -> void:
+	_modal = controls
+
+
+func is_modal() -> bool:
+	return not _modal.is_empty()
+
+
 ## The clickable controls in registration order.
 func clickable() -> Array[TableControl]:
 	var found: Array[TableControl] = []
-	for control in _controls:
+	for control in _modal if is_modal() else _controls:
 		if control.is_clickable():
 			found.append(control)
 	return found

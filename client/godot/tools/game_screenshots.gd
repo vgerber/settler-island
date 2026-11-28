@@ -44,7 +44,7 @@ func _init() -> void:
 	if arguments.size() > 4 and arguments[4] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_steal, _game_over, _feedback_turn, _feedback_waiting, _settings]
+	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_steal, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _settings]
 
 
 func _process(delta: float) -> bool:
@@ -187,6 +187,22 @@ func _table_steal() -> void:
 	_emit_dice(4, 3)
 
 
+## 3D table: the ledger book held up over the table after a few events.
+func _table_ledger() -> void:
+	if _board_view != "3d":
+		return
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	view["phase"] = {"type": "Main"}
+	view["current"] = message["seat"]
+	message["legal_actions"] = _build_actions(view, message["seat"])
+	_show("table_ledger", message)
+	var menus := (_screen.get_node("%Board") as Board3D).table_hud.menus
+	for turn in 9:
+		menus.add_line("%s rolled 2 + %d = %d" % [OWN_SEAT_NAMES[turn % 4], 1 + turn % 6, 3 + turn % 6])
+	menus.ledger_button.activated.emit()
+
+
 ## Own turn: the turn banner and an error toast over the board.
 func _feedback_turn() -> void:
 	var message := _middle_message()
@@ -197,6 +213,9 @@ func _feedback_turn() -> void:
 	message["legal_actions"] = _build_actions(view, message["seat"])
 	_show("feedback-turn", message)
 	var hud := _screen.get_node("%Hud") as Hud
+	if _board_view == "3d":
+		hud.notify("Not enough resources for a city", &"error")
+		return
 	var log := hud.get("_log") as HudEventLog
 	for turn in 14:
 		var rolled := SiEvent.from_dict({"type": "DiceRolled", "seat": turn % 4, "first": 2, "second": 1 + turn % 6})
@@ -228,6 +247,9 @@ func _settings() -> void:
 	# The gear button has its place only after the first layout pass.
 	await process_frame
 	await process_frame
+	if _board_view == "3d":
+		(_screen.get_node("%Board") as Board3D).table_hud.menus.settings_button.activated.emit()
+		return
 	_screen.call("_open_settings")
 
 

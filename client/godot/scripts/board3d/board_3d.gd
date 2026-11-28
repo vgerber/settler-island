@@ -22,7 +22,7 @@ var holds := CountHolds.new()
 var flight_ends := FlightEnds.new()
 var table_controls := TableControls.new(camera_rig)
 var seat_anchors := SeatAnchors.new(scene, camera_rig)
-var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_anchors))
+var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_anchors), camera_rig)
 
 var _viewport := SubViewport.new()
 var _picking := Picking.new(camera_rig)
@@ -48,7 +48,6 @@ func _ready() -> void:
 	_viewport.add_child(markers)
 	_viewport.add_child(table_hud)
 	_viewport.add_child(camera_rig)
-	add_child(_reset_button())
 	resized.connect(_on_resized)
 	mouse_exited.connect(func() -> void: _set_hovered(null, null))
 	set_process(false)
@@ -104,13 +103,15 @@ func clickables() -> Array[Dictionary]:
 	var to_global := get_global_transform_with_canvas()
 	for control in table_controls.clickable():
 		found.append({"label": control.label, "enabled": true, "sends": control.sends_action, "screen_point": to_global * table_controls.screen_point(control)})
-	for target in _targets:
+	for target in [] if table_controls.is_modal() else _targets:
 		found.append({"label": "target %s" % target.action.to_dict()["type"], "enabled": true, "sends": true, "screen_point": screen_point(target)})
 	return found
 
 
-## The target under a pixel of this control, null when there is none.
+## The target under a pixel of this control, null when there is none (or a menu is held up).
 func target_at(pixel: Vector2) -> BoardTarget:
+	if table_controls.is_modal():
+		return null
 	return _picking.pick(_targets, pixel)
 
 
@@ -160,7 +161,7 @@ func _hover_at(pixel: Vector2) -> void:
 
 ## Board targets win over a table control only while a build kind is armed (the Main phase shows targets then).
 func _targets_first() -> bool:
-	return player != null and player.shown_view.phase is SiPhaseMain and not _targets.is_empty()
+	return player != null and not table_controls.is_modal() and player.shown_view.phase is SiPhaseMain and not _targets.is_empty()
 
 
 func _set_hovered(target: BoardTarget, control: TableControl) -> void:
@@ -181,18 +182,6 @@ func _set_hovered(target: BoardTarget, control: TableControl) -> void:
 func _apply_cursor() -> void:
 	var hot := _hovered != null or _hovered_control != null
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hot else Control.CURSOR_ARROW
-
-
-func _reset_button() -> Button:
-	var button := Button.new()
-	button.name = "ResetViewButton"
-	button.text = "Reset view"
-	button.tooltip_text = "Reset the camera (Home)"
-	button.custom_minimum_size = Vector2(40.0, 40.0)
-	button.position = Vector2(8.0, 8.0)
-	button.focus_mode = Control.FOCUS_NONE
-	button.pressed.connect(_reset_camera)
-	return button
 
 
 func _reset_camera() -> void:

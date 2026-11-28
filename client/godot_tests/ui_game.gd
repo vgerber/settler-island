@@ -174,7 +174,7 @@ func _step_game() -> void:
 	var hud := screen.get_node("%Hud") as Hud
 	var game_over := _first_of(hud, HudGameOver) as HudGameOver
 	if state.is_finished():
-		_leave(game_over)
+		_leave(game_over, screen.get_node("%Board") as BoardView)
 		return
 	var candidates := _candidates(screen, hud)
 	if candidates.is_empty():
@@ -218,7 +218,10 @@ func _describe_state() -> String:
 	return "(phase %s, legal %s)" % [JSON.stringify(state.view.phase.to_dict()), ", ".join(types)]
 
 
-func _leave(game_over: HudGameOver) -> void:
+func _leave(game_over: HudGameOver, board: BoardView) -> void:
+	if board is Board3D:
+		_leave_from_sign(board as Board3D)
+		return
 	if game_over == null or not game_over.visible:
 		_finish(1, "UI_GAME_FAILED the game is over but no result overlay shows")
 		return
@@ -227,6 +230,16 @@ func _leave(game_over: HudGameOver) -> void:
 		_finish(1, "UI_GAME_FAILED the result overlay has no way back")
 		return
 	_click_button(back[0])
+	_stage = Stage.LEAVING
+
+
+## The game-over sign of the 3D table opens by itself; its "Back to lobbies" wood button leaves.
+func _leave_from_sign(board: Board3D) -> void:
+	var back := board.clickables().filter(func(clickable: Dictionary) -> bool: return clickable["label"] == "Back to lobbies")
+	if back.is_empty():
+		_finish(1, "UI_GAME_FAILED the game is over but the 3D table shows no way back")
+		return
+	_click_at(back[0]["screen_point"])
 	_stage = Stage.LEAVING
 
 
@@ -256,11 +269,18 @@ func _candidates(screen: Control, hud: Hud) -> Array[Dictionary]:
 	if board is Board3D:
 		# The table's controls (bell) and the board targets, as a player sees them on the 3D table.
 		for clickable in (board as Board3D).clickables():
+			if _is_menu(str(clickable["label"])):
+				continue
 			candidates.append({"clickable": clickable, "board": board})
 		return candidates
 	for target in board.targets():
 		candidates.append({"target": target, "board": board})
 	return candidates
+
+
+## The menus of the 3D table are not part of the game: the settings would change the run itself.
+func _is_menu(label: String) -> bool:
+	return label in ["Ledger", "Settings", "Results"] or label.begins_with("Settings ") or label.begins_with("Close ")
 
 
 func _open_dialog(hud: Hud) -> HudDialog:

@@ -13,11 +13,27 @@ const MAT_SCALE := 1.5
 const SLOT_SCALE := 0.46
 const SLOT_PITCH := 0.17
 ## The trade token stands at the front of the rack, in rack units.
-const TOKEN_OFFSET := Vector3(-1.15, 0.0, -0.2)
+## The ticker stands at the top right, the menu buttons at the bottom left; an open menu is held up at the middle.
+const TICKER_SHARE := Vector2(0.74, 0.05)
+const MENU_SHARE := Vector2(-0.06, 0.93)
+const OVERLAY_SHARE := Vector2(0.5, 0.5)
+const TOKEN_OFFSET := Vector3(-1.45, 0.0, -0.2)
 
 
 func bank_origin() -> Vector3:
 	return _ground(BANK_SHARE)
+
+
+func ticker_point() -> Vector3:
+	return _ground(TICKER_SHARE)
+
+
+func menu_point() -> Vector3:
+	return _ground(MENU_SHARE)
+
+
+func overlay_point() -> Vector3:
+	return _ground(OVERLAY_SHARE)
 
 
 func mat_origin() -> Vector3:

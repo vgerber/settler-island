@@ -13,11 +13,13 @@ signal target_filter_changed(kinds: Array[Script])
 signal armed_changed(kind: Script)
 ## In table mode the monopoly and year of plenty plays ask the 3D bank piles for their picks (the play action's class).
 signal pick_requested(script: Script)
+## A message for the player (a refused action, news from a while away); the 3D table shows it on its ticker.
+signal notified(text: String, kind: StringName)
+## A log line of an event that just started; the 3D table keeps them on its ticker and in its ledger.
+signal line_logged(text: String, seat: int)
 
 const SIDE_WIDTH := 340.0
 const BOTTOM_HEIGHT := 176.0
-## Without the hand the bottom bar only holds the summary, the dice and the buttons; the table gets the rest.
-const TABLE_BOTTOM_HEIGHT := 112.0
 ## Windows lower than this many real pixels get the compact layout.
 const COMPACT_BELOW := 800
 
@@ -97,18 +99,17 @@ func _ready() -> void:
 	_apply_compact()
 
 
-## In table mode the prompt line of the top bar, the End turn and build buttons, the hand and the development cards
-## hide (the sign, the bell, the supply rack and the hand tray replace them), and so do the player panels and the
-## own summary (the status cards of the game screen replace them).
+## In table mode no 2D widget stays: the top bar, the bottom bar, the log column, the toasts, the turn banner and the
+## result overlay give way to the sign, the bell, the hand tray, the supply rack, the bank, the ticker, the ledger,
+## the settings board and the game-over sign of the table, and the status cards of the game screen. The board slot
+## then fills the whole screen.
 func set_table_mode(table_mode: bool) -> void:
 	_table_mode = table_mode
-	_hand.visible = not table_mode
-	_dev_row.visible = not table_mode
-	_hand_divider.visible = not table_mode
-	_bottom_bar.custom_minimum_size.y = TABLE_BOTTOM_HEIGHT if table_mode else BOTTOM_HEIGHT
-	_action_bar.set_table_mode(table_mode)
-	_players.visible = not table_mode
-	_own_summary.visible = not table_mode
+	_top_bar.visible = not table_mode
+	_bottom_bar.visible = not table_mode
+	_side_column.visible = not table_mode
+	toasts.visible = not table_mode
+	_turn_banner.visible = false
 	_queue_refresh()
 
 
@@ -133,10 +134,17 @@ func bind(event_player: EventPlayer, seat_names: SeatNames = null) -> void:
 	player.beat_started.connect(_on_beat_started)
 	player.event_started.connect(_on_event_started)
 	player.committed.connect(_on_committed)
-	player.toast_requested.connect(toasts.push)
+	player.toast_requested.connect(notify)
 	player.turn_cue.connect(_on_turn_cue)
 	_unread_lines = 0
 	_refresh()
+
+
+## Shows `text` as a toast, or on the table's ticker.
+func notify(text: String, kind: StringName = &"info") -> void:
+	notified.emit(text, kind)
+	if not _table_mode:
+		toasts.push(text, kind)
 
 
 ## Takes the seats of a newer `LobbyState`, as players leave and rejoin during the game.
@@ -306,6 +314,8 @@ func _on_beat_started(events: Array[SiEvent]) -> void:
 ## The log line appears when the event starts, so the log never runs ahead of the shown state.
 func _on_event_started(event: SiEvent) -> void:
 	var added := _log.add_events([event] as Array[SiEvent], names)
+	if added > 0:
+		line_logged.emit(HudText.event_line(event, names), _log.seat_of(event))
 	_fit_log.call_deferred()
 	if _compact and not _log_panel.visible:
 		_unread_lines += added
@@ -315,6 +325,8 @@ func _on_event_started(event: SiEvent) -> void:
 
 ## The own turn starts or a duty (discard, answer) falls to the own seat.
 func _on_turn_cue(kind: StringName) -> void:
+	if _table_mode:
+		return
 	_turn_banner.announce("Your turn" if kind == &"turn" else "Your move", player.speed_factor > 0.0)
 	if player.speed_factor > 0.0:
 		HudGlow.pulse(_own_summary)
@@ -356,7 +368,7 @@ func _refresh() -> void:
 	_keep_armed_kind_valid()
 	var view := player.shown_view
 	var prompt := "" if _table_mode else HudText.prompt_line(player, names, _armed)
-	var results_available := player.is_finished() and not _game_over.visible
+	var results_available := player.is_finished() and not _game_over.visible and not _table_mode
 	_top_bar.show_state(player, names, prompt, results_available)
 	var breathing := player.animated()
 	toasts.animated = breathing
@@ -373,7 +385,7 @@ func _refresh() -> void:
 		_trade_card.show_trade(player, names)
 	_refresh_dialogs()
 	_refresh_target_filter()
-	if player.is_finished() and not _result_shown:
+	if player.is_finished() and not _result_shown and not _table_mode:
 		_result_shown = true
 		_game_over.show_result(view, names)
 

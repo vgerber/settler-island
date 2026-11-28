@@ -560,7 +560,9 @@ func _steal_failure() -> String:
 func _labels(board: Board3D) -> Array[String]:
 	var labels: Array[String] = []
 	for entry in board.clickables():
-		labels.append(entry["label"])
+		# The menu buttons are always there; table_menus_test.gd covers them.
+		if not entry["label"] in ["Ledger", "Settings", "Results"]:
+			labels.append(entry["label"])
 	return labels
 
 
