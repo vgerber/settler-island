@@ -151,6 +151,15 @@ static func prompt(state: EventPlayer, names: SeatNames, armed: Script) -> Strin
 	return _waiting_prompt(view, names)
 
 
+## The prompt with the note about what happened while the player was away.
+static func prompt_line(state: EventPlayer, names: SeatNames, armed: Script) -> String:
+	var line := prompt(state, names, armed)
+	var away := names.away_note()
+	if away.is_empty() or state.is_finished():
+		return line
+	return away if line.is_empty() else "%s  |  %s" % [line, away]
+
+
 static func _forced_prompt(state: EventPlayer, legal: HudLegal) -> String:
 	var phase := state.shown_view.phase
 	if legal.has(SiActionPlaceSettlement):

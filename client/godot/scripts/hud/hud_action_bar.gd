@@ -13,6 +13,8 @@ var _build: Dictionary[Script, Button] = {}
 var _card := HudUi.button("Card", _on_card)
 var _trade := HudUi.button("Trade", trade_requested.emit)
 var _primary_script: Script = SiActionEndTurn
+## The 3D table's bell ends the turn, so the primary button then only ever shows as Roll dice.
+var _table_mode := false
 
 
 func _init() -> void:
@@ -39,10 +41,18 @@ func _init() -> void:
 	add_child(others)
 
 
+func set_table_mode(table_mode: bool) -> void:
+	_table_mode = table_mode
+
+
 func show_actions(legal: HudLegal, armed: Script) -> void:
 	_primary_script = SiActionRollDice if legal.has(SiActionRollDice) else SiActionEndTurn
 	_primary.text = "Roll dice" if _primary_script == SiActionRollDice else "End turn"
 	_primary.disabled = not legal.has(_primary_script)
+	# Faded out and disabled, not hidden, so the other buttons keep their places.
+	var replaced := _table_mode and _primary_script == SiActionEndTurn
+	_primary.disabled = _primary.disabled or replaced
+	_primary.modulate.a = 0.0 if replaced else 1.0
 	for script in _build:
 		_build[script].disabled = not legal.has(script)
 		_build[script].set_pressed_no_signal(script == armed)

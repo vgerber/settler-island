@@ -1,7 +1,9 @@
 class_name GameScreen
 extends Control
 ## Owns the `GameState` of the running game and its `EventPlayer`, and hands the player to its `BoardView` and `Hud`.
-## The board fills the HUD's free middle area, so the HUD decides the layout and the board follows it.
+## The 2D board fills the HUD's free middle area, so the HUD decides the layout and the board follows it. The 3D
+## board is in table mode: it fills the window, fits the island into that free area, carries the prompt sign and the
+## bell, and the HUD drops the widgets they replace.
 
 @onready var _hud: Hud = %Hud
 
@@ -30,6 +32,10 @@ func _ready() -> void:
 	_hud.leave_requested.connect(func() -> void: Net.client.send_leave_lobby())
 	_board.hand_slot = _hud.hand_slot_center
 	_hud.target_filter_changed.connect(_board.set_target_filter)
+	if _board is Board3D:
+		_hud.set_table_mode(true)
+		_hud.armed_changed.connect((_board as Board3D).table_hud.set_armed)
+		resized.connect(_fit_board)
 	Net.client.lobby_state_received.connect(_on_lobby_state)
 	_hud.board_slot.item_rect_changed.connect(_fit_board)
 	_fit_board()
@@ -45,12 +51,18 @@ func begin(started: SiServerMessageGameStarted) -> void:
 	state.refused.connect(_on_refused)
 	player.bind(state)
 	_board.bind(player)
-	_hud.bind(player, SeatNames.from_lobby(Net.lobby, started.seat))
+	var seat_names := SeatNames.from_lobby(Net.lobby, started.seat)
+	_hud.bind(player, seat_names)
+	if _board is Board3D:
+		(_board as Board3D).table_hud.bind(player, seat_names)
 
 
 func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
 	if state != null:
-		_hud.show_names(SeatNames.from_lobby(message.lobby, state.seat))
+		var seat_names := SeatNames.from_lobby(message.lobby, state.seat)
+		_hud.show_names(seat_names)
+		if _board is Board3D:
+			(_board as Board3D).table_hud.show_names(seat_names)
 
 
 ## The board view named by `Settings.board_view`; unknown names give the 2D board.
@@ -60,9 +72,14 @@ func _new_board() -> BoardView:
 	return Board.new()
 
 
-## Places the board over the HUD's board slot, whatever mode the HUD is in.
+## Places the 2D board over the HUD's board slot; the 3D board fills the window and fits its island into the slot.
 func _fit_board() -> void:
 	var slot := _hud.board_slot.get_global_rect()
+	if _board is Board3D:
+		_board.position = Vector2.ZERO
+		_board.size = size
+		(_board as Board3D).set_fit_rect(Rect2(slot.position - global_position, slot.size))
+		return
 	_board.position = slot.position - global_position
 	_board.size = slot.size
 

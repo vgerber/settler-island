@@ -253,6 +253,11 @@ func _candidates(screen: Control, hud: Hud) -> Array[Dictionary]:
 	if (_board_view == "3d") != (board is Board3D):
 		_finish(1, "UI_GAME_FAILED the board view %s drew %s" % [_board_view, board])
 		return []
+	if board is Board3D:
+		# The table's controls (bell) and the board targets, as a player sees them on the 3D table.
+		for clickable in (board as Board3D).clickables():
+			candidates.append({"clickable": clickable, "board": board})
+		return candidates
 	for target in board.targets():
 		candidates.append({"target": target, "board": board})
 	return candidates
@@ -315,6 +320,8 @@ func _pick(candidates: Array[Dictionary], state: GameState) -> Dictionary:
 func _weight(candidate: Dictionary, state: GameState) -> float:
 	if candidate.has("target"):
 		return 6.0
+	if candidate.has("clickable"):
+		return 1.0 if candidate["clickable"]["label"] == "End turn" else 6.0
 	var button := candidate["button"] as Button
 	if _inside_dialog(button):
 		return _dialog_weight(button)
@@ -367,6 +374,9 @@ func _click_candidate(candidate: Dictionary) -> void:
 	if candidate.has("target"):
 		_click_target(candidate["board"], candidate["target"])
 		return
+	if candidate.has("clickable"):
+		_click_clickable(candidate["board"], candidate["clickable"])
+		return
 	var button := candidate["button"] as Button
 	_note_use(button)
 	_click_button(button)
@@ -405,6 +415,15 @@ func _click_target(board: BoardView, target: BoardTarget) -> void:
 	_click_at(point)
 	if not state.shown_legal_actions.is_empty():
 		_finish(1, "UI_GAME_FAILED clicking the highlighted target at %s sent nothing %s" % [point, _describe_state()])
+
+
+## A table control or board target of the 3D table: a click on its point must send an action.
+func _click_clickable(board: BoardView, clickable: Dictionary) -> void:
+	var point: Vector2 = clickable["screen_point"]
+	_used["3d " + str(clickable["label"])] = true
+	_click_at(point)
+	if not board.player.shown_legal_actions.is_empty():
+		_finish(1, "UI_GAME_FAILED clicking '%s' at %s sent nothing %s" % [clickable["label"], point, _describe_state()])
 
 
 func _click_button(button: Button) -> void:

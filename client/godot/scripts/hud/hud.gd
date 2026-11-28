@@ -9,6 +9,8 @@ signal leave_requested
 signal settings_requested
 ## The action variants whose board targets are shown: everything, or only the armed build kind in `Main`.
 signal target_filter_changed(kinds: Array[Script])
+## The build kind that board clicks place changed (null: none); the 3D table's prompt sign follows it.
+signal armed_changed(kind: Script)
 
 const SIDE_WIDTH := 340.0
 const BOTTOM_HEIGHT := 176.0
@@ -58,6 +60,8 @@ var _refresh_queued := false
 var toasts := HudToasts.new()
 var _turn_banner := HudTurnBanner.new()
 var _beat_events: Array[SiEvent] = []
+## The 3D table shows the prompt on its sign and ends the turn with its bell, so those 2D widgets give way.
+var _table_mode := false
 
 
 func _init() -> void:
@@ -84,6 +88,13 @@ func _init() -> void:
 func _ready() -> void:
 	get_window().size_changed.connect(_apply_compact)
 	_apply_compact()
+
+
+## In table mode the prompt line of the top bar and the End turn button hide (the sign and the bell replace them).
+func set_table_mode(table_mode: bool) -> void:
+	_table_mode = table_mode
+	_action_bar.set_table_mode(table_mode)
+	_queue_refresh()
 
 
 ## The global centre of the hand card of `resource`.
@@ -297,7 +308,7 @@ func _on_turn_cue(kind: StringName) -> void:
 
 func _on_committed() -> void:
 	if _armed != null and not _shift_on_click and _built_by_own_seat(_beat_events):
-		_armed = null
+		_set_armed(null)
 	_beat_events = []
 	_queue_refresh()
 
@@ -329,10 +340,7 @@ func _refresh() -> void:
 	_refresh_queued = false
 	_keep_armed_kind_valid()
 	var view := player.shown_view
-	var prompt := HudText.prompt(player, names, _armed)
-	var away := names.away_note()
-	if not away.is_empty() and not player.is_finished():
-		prompt = away if prompt.is_empty() else "%s  |  %s" % [prompt, away]
+	var prompt := "" if _table_mode else HudText.prompt_line(player, names, _armed)
 	var results_available := player.is_finished() and not _game_over.visible
 	_top_bar.show_state(player, names, prompt, results_available)
 	var breathing := player.animated()
@@ -357,10 +365,10 @@ func _keep_armed_kind_valid() -> void:
 	if _armed == null:
 		return
 	if not player.shown_view.phase is SiPhaseMain:
-		_armed = null
+		_set_armed(null)
 	# An empty list is the moment between an action and its answer, not a verdict.
 	elif not player.shown_legal_actions.is_empty() and not _legal.has(_armed):
-		_armed = null
+		_set_armed(null)
 
 
 func _refresh_target_filter() -> void:
@@ -390,14 +398,21 @@ func _refresh_dialogs() -> void:
 		_open_steal(steals)
 
 
+func _set_armed(script: Script) -> void:
+	if script == _armed:
+		return
+	_armed = script
+	armed_changed.emit(script)
+
+
 func _arm(script: Script) -> void:
 	if player.shown_view.phase is SiPhaseMain and _legal.has(script):
-		_armed = script
+		_set_armed(script)
 		_queue_refresh()
 
 
 func _disarm() -> void:
-	_armed = null
+	_set_armed(null)
 	_queue_refresh()
 
 
