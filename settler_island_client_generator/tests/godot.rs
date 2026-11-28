@@ -988,6 +988,23 @@ fn table_own_side_shows_the_supply_the_hand_and_takes_a_discard() {
 }
 
 #[test]
+fn table_cards_sway_and_lift_only_while_animations_run() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-card-life-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+    run_script(
+        &godot,
+        Project::Game,
+        "card_life_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "CARD_LIFE_OK",
+    );
+}
+
+#[test]
 fn board3d_motion_lands_dice_on_the_server_faces_and_leaves_nothing_in_flight() {
     let Some(godot) = godot_binary() else {
         return;

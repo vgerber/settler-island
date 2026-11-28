@@ -8,11 +8,19 @@ extends Node3D
 
 const NO_HOLDER := -1
 const IN_THE_AIR := -2
+## Idle sway of an opponent's card backs in radians, and how much more the seat on the move sways.
+const SWAY_TILT := 0.02
+const ACTIVE_LIVELINESS := 1.8
+const FANS: Array[String] = ["Hand", "Development"]
+## A fan moved further than this (a new layout) is not eased.
+const MAX_GLIDE := 0.4
 const KINDS: Array[String] = [SeatStationArt.ROAD, SeatStationArt.SETTLEMENT, SeatStationArt.CITY]
 
 var anchors: SeatAnchors
 ## What is in the air: the counts and awards the stations show wait for their flights.
 var holds := CountHolds.new()
+## Sways the card backs and eases a fan into its new spread; the table hud shares its one.
+var life := CardLife.new()
 
 var _view: SiPlayerView = null
 var _signature := ""
@@ -31,6 +39,7 @@ func _init(board_scene: BoardScene, seat_anchors: SeatAnchors) -> void:
 func show_view(view: SiPlayerView) -> void:
 	_view = view
 	_rebuild()
+	_set_lively()
 
 
 ## Builds again when the layout changed under the same view.
@@ -67,12 +76,14 @@ func _stand_height(seat: int) -> float:
 	return node.position.y if node != null else 0.0
 
 
-func _children_of(seat: int, group: String) -> Array[Node]:
+func _holder(seat: int, group: String) -> Node:
 	var root := station(seat)
+	return null if root == null else root.find_child(group, true, false)
+
+
+func _children_of(seat: int, group: String) -> Array[Node]:
 	var found: Array[Node] = []
-	if root == null:
-		return found
-	var holder := root.find_child(group, true, false)
+	var holder := _holder(seat, group)
 	if holder != null:
 		found.assign(holder.get_children())
 	return found
@@ -85,6 +96,7 @@ func _rebuild() -> void:
 	if signature == _signature:
 		return
 	_signature = signature
+	var spread := _spread_now()
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -95,6 +107,7 @@ func _rebuild() -> void:
 			add_child(_build_station(seat))
 	_build_held_awards()
 	_process(0.0)
+	_ease_into(spread)
 
 
 ## Everything that changes what the stations show; the heights follow the stands every frame instead.
@@ -147,6 +160,7 @@ func _add_cards(tray: Node3D, group: String, count: int, mesh: Mesh, place: Call
 	tray.add_child(holder)
 	for index in count:
 		_add_mesh(holder, mesh, ClayMaterials.stock(), place.call(index))
+	life.watch(holder, SWAY_TILT)
 
 
 func _build_supply(seat: int, player: SiPublicPlayerView) -> Node3D:
@@ -235,3 +249,37 @@ func _add_mesh(parent: Node3D, mesh: Mesh, material: Material, transform := Tran
 	instance.transform = transform
 	parent.add_child(instance)
 	return instance
+
+
+## The card backs of every shown fan by where they rest now, keyed by seat and group.
+func _spread_now() -> Dictionary[String, Array]:
+	var spread: Dictionary[String, Array] = {}
+	for seat in _view.players.size():
+		for group in FANS:
+			var origins: Array[Vector3] = []
+			for card in _children_of(seat, group):
+				origins.append(CardLife.rest_of(card as Node3D).origin)
+			spread["%d:%s" % [seat, group]] = origins
+	return spread
+
+
+## Each card back that stood in the fan before glides from its old place to the new one, so a fan re-spreads
+## instead of snapping.
+func _ease_into(spread: Dictionary[String, Array]) -> void:
+	for seat in _view.players.size():
+		for group in FANS:
+			var before: Array = spread.get("%d:%s" % [seat, group], [])
+			var cards := _children_of(seat, group)
+			for index in mini(before.size(), cards.size()):
+				var card := cards[index] as Node3D
+				var offset: Vector3 = before[index] - card.position
+				if offset.length() < MAX_GLIDE:
+					life.enter(card, offset)
+
+
+func _set_lively() -> void:
+	for seat in _view.players.size():
+		for group in FANS:
+			var holder := _holder(seat, group)
+			if holder != null:
+				life.set_lively(holder, ACTIVE_LIVELINESS if seat == _view.current else 1.0)

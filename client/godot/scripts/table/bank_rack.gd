@@ -11,6 +11,8 @@ const CHIP_GAP := 0.36
 ## The chips are drawn large enough that a two-number count at CHIP_TEXT_HEIGHT sits inside them (13 px at 1280x720).
 const CHIP_SCALE := 2.2
 const CHIP_TEXT_HEIGHT := 0.12
+## Idle sway of the pile cards in radians; the heaps are still, a breath only.
+const PILE_SWAY := 0.012
 
 ## One bay: `cards` are the meshes of the heap, as many as the bank holds.
 class Pile:
@@ -19,11 +21,16 @@ class Pile:
 	var resource := ""
 	var cards: Array[MeshInstance3D] = []
 	var count_label: Label3D = null
+	var chip := Node3D.new()
+	var seen := false
 
 var piles: Array[Pile] = []
 
+var _life: CardLife
 
-func _init(controls: TableControls) -> void:
+
+func _init(controls: TableControls, card_life := CardLife.new()) -> void:
+	_life = card_life
 	name = "BankRack"
 	var body := MeshInstance3D.new()
 	body.mesh = BankArt.bank_rack()
@@ -35,6 +42,8 @@ func _init(controls: TableControls) -> void:
 	for index in BankArt.BAY_COUNT:
 		var pile := _build_pile(index)
 		piles.append(pile)
+		_life.watch(pile.visual, PILE_SWAY, pile)
+		_life.watch_chip(pile.chip)
 		controls.add(pile)
 		add_child(pile)
 
@@ -75,15 +84,22 @@ func _build_pile(index: int) -> Pile:
 	chip_mesh.mesh = SeatStationArt.dev_count_chip() if pile.resource.is_empty() else SeatStationArt.count_chip()
 	chip_mesh.material_override = ClayMaterials.stock()
 	chip_mesh.transform = chip
-	add_child(chip_mesh)
+	pile.chip.name = "Chip%d" % index
+	add_child(pile.chip)
+	pile.chip.add_child(chip_mesh)
 	var label_transform := Transform3D(chip.basis * SeatStationArt.label_basis(), chip.origin + chip.basis.y * (SeatStationArt.CHIP_TOP + 0.003))
 	pile.count_label = TableText.label("0", CHIP_TEXT_HEIGHT, label_transform, SeatStationArt.INK)
-	add_child(pile.count_label)
+	pile.chip.add_child(pile.count_label)
 	return pile
 
 
 func _set_height(pile: Pile, count: int) -> void:
 	pile.count_label.text = str(count)
+	var before := pile.cards.size()
+	if pile.seen and count != before:
+		_life.kick(pile.visual, 0.8)
+		_life.kick(pile.chip)
+	pile.seen = true
 	var mesh: Mesh = CardArt.dev_back() if pile.resource.is_empty() else CardArt.resource_card(pile.resource)
 	while pile.cards.size() < count:
 		var card := MeshInstance3D.new()
@@ -95,3 +111,5 @@ func _set_height(pile: Pile, count: int) -> void:
 		pile.cards.append(card)
 	while pile.cards.size() > count:
 		pile.cards.pop_back().queue_free()
+	if count > before and count - before < 4 and not pile.cards.is_empty():
+		_life.enter(pile.cards.back(), Vector3(0.0, 0.012, 0.0))

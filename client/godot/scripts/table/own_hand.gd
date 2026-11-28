@@ -18,6 +18,12 @@ const LAYER_SHIFT := 0.008
 ## Cards drawn per stack; a bigger stack is told by its chip.
 const MAX_LAYERS := 6
 const SELECT_LIFT := 0.1
+## Idle sway of the hand cards in radians, and what a card chosen for a discard or give leans by and starts from.
+const SWAY_TILT := 0.03
+const SELECT_ROLL := 0.1
+const SELECT_ENTRY := 0.07
+## The seat on the move sways this much more.
+const ACTIVE_LIVELINESS := 1.8
 const STACK_PICK_RADIUS := 0.2
 const FAN_PITCH := 0.22
 const FAN_REACH := 0.56
@@ -40,6 +46,7 @@ const PICKER_CARDS: Array[String] = [SiDevelopmentCard.YEAR_OF_PLENTY, SiDevelop
 var trade_control := TableControl.new()
 
 var _controls: TableControls
+var _life: CardLife
 var _stacks: Array[TableControl] = []
 var _stack_chips: Array[Node3D] = []
 var _dev_controls: Dictionary[String, TableControl] = {}
@@ -58,8 +65,9 @@ var _stack_built: Array[Array] = [[], [], [], [], []]
 var _development_built := 0
 
 
-func _init(controls: TableControls) -> void:
+func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 	_controls = controls
+	_life = card_life
 	name = "OwnHand"
 	scale = Vector3.ONE * TableAnchors.HAND_SCALE
 	var tray := MeshInstance3D.new()
@@ -77,6 +85,8 @@ func _init(controls: TableControls) -> void:
 	add_child(_fresh)
 	_dev_chip.name = "DevCount"
 	add_child(_dev_chip)
+	_life.watch(_fresh, SWAY_TILT)
+	_life.watch_chip(_dev_chip)
 	_confirm = _build_token("Discard", TOKEN_POSITIONS[1], true)
 	_clear = _build_token("Put back", TOKEN_POSITIONS[0], false)
 	_confirm.activated.connect(_send_discard)
@@ -155,9 +165,12 @@ func _build_stack(slot: int) -> void:
 	_controls.add(control)
 	add_child(control)
 	_stacks.append(control)
+	_life.watch(control.visual, SWAY_TILT, control)
+	_life.glow(control)
 	var chip := Node3D.new()
 	chip.name = "Count%s" % resource
 	add_child(chip)
+	_life.watch_chip(chip)
 	_stack_chips.append(chip)
 
 
@@ -173,6 +186,8 @@ func _build_dev_control(card: String) -> void:
 	_controls.add(control)
 	add_child(control)
 	_dev_controls[card] = control
+	_life.watch(control.visual, SWAY_TILT, control)
+	_life.glow(control)
 
 
 func _build_token(text: String, position: Vector3, sends: bool) -> TableControl:
@@ -216,9 +231,11 @@ func _show_stacks() -> void:
 		var control := _stacks[slot]
 		var built: Array = [count, _chosen[slot]]
 		if built != _stack_built[slot]:
+			var previous := _stack_built[slot]
 			_stack_built[slot] = built
 			_fill_stack(control, SiResource.VALUES[slot], count, _chosen[slot])
 			_show_chip(_stack_chips[slot], OwnSideArt.hand_slot(slot), count, SeatStationArt.count_chip())
+			_react(slot, previous)
 		control.visible = count > 0
 		var discarding := _required > 0 and _chosen[slot] < count and HudText.total(_chosen) < _required
 		control.enabled = discarding or (_required == 0 and _giving[slot])
@@ -231,7 +248,35 @@ func _fill_stack(control: TableControl, resource: String, count: int, lifted: in
 		var pose := _layer_pose(layer)
 		if layer >= shown - lifted:
 			pose.origin.y += SELECT_LIFT
+			pose.basis = pose.basis * Basis(Vector3.BACK, -SELECT_ROLL)
 		control.visual.add_child(_card(CardArt.resource_card(resource), pose))
+
+
+## The stack of `slot` answers a change from the `previous` build: the stack wobbles (harder once its extra cards
+## only join the heap) and the chip pops; a card chosen for a discard rises and one put back settles.
+func _react(slot: int, previous: Array) -> void:
+	if previous.is_empty():
+		return
+	var cards := _stacks[slot].visual.get_children()
+	var count := _hand[slot]
+	if count != previous[0]:
+		var overflow: bool = count > MAX_LAYERS and previous[0] >= MAX_LAYERS
+		_life.kick(_stacks[slot].visual, 1.8 if overflow else (1.0 if count > previous[0] else 0.6))
+		_life.kick(_stack_chips[slot], 1.0)
+	var change: int = _chosen[slot] - previous[1]
+	for index in absi(change):
+		if index < cards.size():
+			_life.enter(cards[cards.size() - 1 - index] as Node3D, Vector3(0.0, -SELECT_ENTRY * signf(change), 0.0))
+
+
+## The seat on the move (this one, on its turn) has livelier cards.
+func set_active(active: bool) -> void:
+	var factor := ACTIVE_LIVELINESS if active else 1.0
+	for control in _stacks:
+		_life.set_lively(control.visual, factor)
+	for control in _dev_controls.values():
+		_life.set_lively(control.visual, factor)
+	_life.set_lively(_fresh, factor)
 
 
 ## The count chip at the top corner of a stack of `count` cards lying at slot pose `slot`; hidden for an empty one.
@@ -258,6 +303,7 @@ func _show_development(own: SiOwnView, playable: Dictionary[String, bool]) -> vo
 	var built := hash([kept, fresh, playable])
 	if built == _development_built:
 		return
+	var changed := _development_built != 0
 	_development_built = built
 	_clear_children(_fresh)
 	var entries: Array[Array] = []
@@ -274,6 +320,8 @@ func _show_development(own: SiOwnView, playable: Dictionary[String, bool]) -> vo
 	for index in entries.size():
 		_place_development(entries[index], index, entries.size(), playable)
 	_show_chip(_dev_chip, OwnSideArt.hand_slot(DEV_SLOT), total, SeatStationArt.dev_count_chip(), FAN_REACH * 0.5)
+	if changed:
+		_life.kick(_dev_chip)
 
 
 func _place_development(entry: Array, index: int, entry_count: int, playable: Dictionary[String, bool]) -> void:

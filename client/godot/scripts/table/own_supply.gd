@@ -22,7 +22,11 @@ const OUTLINE_HEIGHT := 0.004
 
 static var _outline_mesh: ArrayMesh = null
 
+## Idle sway of the cost cards in radians.
+const COST_SWAY := 0.03
+
 var _controls: TableControls
+var _life: CardLife
 var _rows: Dictionary[String, TableControl] = {}
 var _costs := Node3D.new()
 var _seat := 0
@@ -31,8 +35,9 @@ var _left := {"road": 0, "settlement": 0, "city": 0}
 var _built := 0
 
 
-func _init(controls: TableControls) -> void:
+func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 	_controls = controls
+	_life = card_life
 	name = "OwnSupply"
 	scale = Vector3.ONE * TableAnchors.RACK_SCALE
 	var rack := MeshInstance3D.new()
@@ -44,6 +49,7 @@ func _init(controls: TableControls) -> void:
 	add_child(shadow)
 	_costs.name = "Costs"
 	add_child(_costs)
+	_life.watch(_costs, COST_SWAY)
 	for kind in KINDS:
 		_build_row(kind)
 
@@ -67,6 +73,11 @@ func show_supply(public: SiPublicPlayerView, own: SiOwnView, buildable: Dictiona
 		var row := _rows[kind]
 		row.enabled = buildable.get(kind, false)
 		row.selected = build_actions[kind] == armed
+
+
+## The seat on the move (this one, on its turn) has livelier cost cards.
+func set_active(active: bool) -> void:
+	_life.set_lively(_costs, 1.8 if active else 1.0)
 
 
 func row_control(kind: String) -> TableControl:

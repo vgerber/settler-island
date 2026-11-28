@@ -86,6 +86,10 @@ func set_hovered(hovered: bool) -> void:
 	_apply_pose()
 
 
+func is_hovered() -> bool:
+	return _hovered
+
+
 func set_pressed(pressed: bool) -> void:
 	_pressed = pressed
 	_apply_pose()

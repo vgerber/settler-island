@@ -17,6 +17,8 @@ var bank: TableBank
 var menus: TableMenus
 ## What is in the air; the hand, the rack and the stations show their counts after the flights.
 var holds := CountHolds.new()
+## Moves the cards of every part of the table: sway, hover, wobbles and glows.
+var life := CardLife.new()
 
 var _player: EventPlayer = null
 var _legal: HudLegal = null
@@ -26,16 +28,17 @@ var _refresh_queued := false
 
 func _init(controls: TableControls, seat_stations: SeatStations) -> void:
 	stations = seat_stations
+	stations.life = life
 	name = "TableHud"
 	add_child(stations)
-	hand = OwnHand.new(controls)
+	hand = OwnHand.new(controls, life)
 	hand.play_requested.connect(play_requested.emit)
 	hand.discard_chosen.connect(_player_act)
 	add_child(hand)
-	supply = OwnSupply.new(controls)
+	supply = OwnSupply.new(controls, life)
 	supply.build_requested.connect(build_requested.emit)
 	add_child(supply)
-	bank = TableBank.new(controls, hand.trade_control)
+	bank = TableBank.new(controls, hand.trade_control, life)
 	add_child(bank)
 	menus = TableMenus.new(controls)
 	add_child(menus)
@@ -81,6 +84,11 @@ func set_armed(script: Script) -> void:
 	_queue_refresh()
 
 
+func _process(delta: float) -> void:
+	life.rate = _player.speed_factor if _player != null and _player.animated() else 0.0
+	life.advance(delta)
+
+
 func _queue_refresh() -> void:
 	if _player == null or _refresh_queued:
 		return
@@ -96,6 +104,8 @@ func _refresh() -> void:
 
 func _refresh_own_side() -> void:
 	var view := _player.shown_view
+	hand.set_active(view.current == _player.seat)
+	supply.set_active(view.current == _player.seat)
 	var playable: Dictionary[String, bool] = {}
 	for card: String in HudDevRow.play_actions:
 		playable[card] = _legal.has(HudDevRow.play_actions[card])

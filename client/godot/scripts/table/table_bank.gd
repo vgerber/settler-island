@@ -32,13 +32,13 @@ var _anchors: BankAnchors = null
 var _seat_anchors: SeatAnchors = null
 
 
-func _init(controls: TableControls, trade_token: TableControl) -> void:
+func _init(controls: TableControls, trade_token: TableControl, card_life := CardLife.new()) -> void:
 	_controls = controls
 	token = trade_token
 	name = "TableBank"
-	rack = BankRack.new(controls)
+	rack = BankRack.new(controls, card_life)
 	rack.scale = Vector3.ONE * BankAnchors.BANK_SCALE
-	mat = TradeMat.new(controls)
+	mat = TradeMat.new(controls, card_life)
 	add_child(rack)
 	add_child(mat)
 	token.activated.connect(_toggle_mat)

@@ -27,6 +27,8 @@ const SMALL_TEXT_HEIGHT := 0.11
 const RATE_TEXT_HEIGHT := 0.12
 const SIDES: Array[int] = [-1, 1]
 const EVERYONE := -1
+## Idle sway of the mat cards in radians.
+const MAT_SWAY := 0.025
 
 ## One resource card stack of a mat half; clicking a get stack adds a card, the give cards come from the hand tray.
 class Slot:
@@ -35,6 +37,7 @@ class Slot:
 	var side := 0
 	var index := 0
 	var cards := Node3D.new()
+	var chip := Node3D.new()
 	var count_label: Label3D = null
 	var rate_label: Label3D = null
 	var minus := TableControl.new()
@@ -56,9 +59,11 @@ var _button_actions: Array[Callable] = []
 var _titles: Dictionary[int, Label3D] = {}
 var _answers: Label3D = null
 var _ghost := StandardMaterial3D.new()
+var _life: CardLife
 
 
-func _init(controls: TableControls) -> void:
+func _init(controls: TableControls, card_life := CardLife.new()) -> void:
+	_life = card_life
 	name = "TradeMat"
 	scale = Vector3.ONE * BankAnchors.MAT_SCALE
 	_ghost.vertex_color_use_as_albedo = true
@@ -368,7 +373,11 @@ func _build_slot(controls: TableControls, side: int, index: int) -> void:
 	slot.set_lid(Node3D.new())
 	var count_point := Vector3(0.0, 0.002, COUNT_Z - BankArt.MAT_CARD_Z)
 	slot.count_label = TableText.label("", TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), count_point))
-	slot.add_child(slot.count_label)
+	slot.chip.name = "Chip"
+	slot.add_child(slot.chip)
+	slot.chip.add_child(slot.count_label)
+	_life.watch(slot.cards, MAT_SWAY, slot)
+	_life.watch_chip(slot.chip)
 	var rate_point := Vector3(0.0, 0.002, RATE_Z - BankArt.MAT_CARD_Z)
 	slot.rate_label = TableText.label("", RATE_TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), rate_point))
 	slot.add_child(slot.rate_label)
@@ -404,6 +413,7 @@ func _show_stack(slot: Slot, count: int) -> void:
 	slot.count_label.text = str(count)
 	if slot.shown == count:
 		return
+	var before := slot.shown
 	slot.shown = count
 	for child in slot.cards.get_children():
 		slot.cards.remove_child(child)
@@ -415,3 +425,9 @@ func _show_stack(slot: Slot, count: int) -> void:
 		card.material_override = _ghost if count == 0 else ClayMaterials.stock()
 		card.position = Vector3(0.012 * layer, layer * CardArt.THICKNESS, 0.0)
 		slot.cards.add_child(card)
+	if before < 0 or count == before:
+		return
+	_life.kick(slot.cards, 1.0 if count > before else 0.6)
+	_life.kick(slot.chip)
+	if count > before:
+		_life.enter(slot.cards.get_child(slot.cards.get_child_count() - 1) as Node3D, Vector3(0.0, 0.012, 0.0))
