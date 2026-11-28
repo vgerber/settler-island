@@ -34,6 +34,11 @@ the requirements in `doc/design/hud-drafts/README.md`.
    land in the dev fan; opponents see a back fly to the buyer.
 10. A rolled 7 plays its sound and shows a short banner ("7: the robber moves", who discards); the robber step
    follows.
+12. Game status in the 2D HUD (user, 2026-11-28): "the game status and what is going on should no longer be 3d, but in
+   the HUD (maybe top?) and the status messages should fade in". A slim top status bar replaces the 3D prompt sign,
+   the 3D ticker and the 3D table banner: phase and whose turn, the current prompt ("Place a road", "Discard 4
+   cards"), and event messages (rolls, a 7, awards, refused actions, trades) that fade/slide in and out, a short queue,
+   never covering the island. The status cards stay on the left.
 11. Every card change is an animation (production, payment, discard, steal, trade, bank, monopoly, year of plenty,
    dev buy/play, road building): no hand, fan, bank pile or deck count changes without a card flying.
 
