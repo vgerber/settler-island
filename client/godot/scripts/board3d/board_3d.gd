@@ -18,7 +18,8 @@ var scene := BoardScene.new()
 var markers := TargetMarkers.new()
 var motion := BoardMotion.new()
 var table_controls := TableControls.new(camera_rig)
-var table_hud := TableHud.new(table_controls)
+var seat_anchors := SeatAnchors.new(scene, camera_rig)
+var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_anchors))
 
 var _viewport := SubViewport.new()
 var _picking := Picking.new(camera_rig)
@@ -128,6 +129,7 @@ func _on_resized() -> void:
 
 
 func _place_fixtures() -> void:
+	seat_anchors.geometry = geometry
 	table_hud.place(_anchors)
 
 

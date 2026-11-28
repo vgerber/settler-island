@@ -884,6 +884,23 @@ fn board3d_picks_every_target_type_frames_the_island_and_syncs_once() {
 }
 
 #[test]
+fn seat_stations_show_every_opponent_hand_and_supply_at_the_anchors_the_motion_flies_to() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-seats-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "seat_stations_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "SEATS_OK",
+    );
+}
+
+#[test]
 fn board3d_motion_lands_dice_on_the_server_faces_and_leaves_nothing_in_flight() {
     let Some(godot) = godot_binary() else {
         return;

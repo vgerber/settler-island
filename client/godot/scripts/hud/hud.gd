@@ -94,6 +94,7 @@ func _ready() -> void:
 func set_table_mode(table_mode: bool) -> void:
 	_table_mode = table_mode
 	_action_bar.set_table_mode(table_mode)
+	_players.visible = not table_mode
 	_queue_refresh()
 
 

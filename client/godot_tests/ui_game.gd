@@ -286,13 +286,22 @@ func _first_of(parent: Node, script: Script) -> Node:
 	return null
 
 
+## Whether an open popup other than the button's own covers the button's centre: a click there closes the popup.
+func _under_popup(button: Button) -> bool:
+	for node in root.find_children("*", "Popup", true, false):
+		var popup := node as Popup
+		if popup.visible and not popup.is_ancestor_of(button) and Rect2(popup.position, popup.size).has_point(_centre(button)):
+			return true
+	return false
+
+
 ## Enabled buttons shown on screen; one shown outside the window fails the test, a player could not reach it.
 func _buttons_in(scope: Node) -> Array[Button]:
 	var found: Array[Button] = []
 	var window := Rect2(Vector2.ZERO, Vector2(root.size))
 	for node in scope.find_children("*", "Button", true, false):
 		var button := node as Button
-		if not button.is_visible_in_tree() or button.disabled:
+		if not button.is_visible_in_tree() or button.disabled or _under_popup(button):
 			continue
 		if not window.has_point(_centre(button)):
 			_finish(1, "UI_GAME_FAILED button '%s' is outside the window at %s" % [button.text, _centre(button)])

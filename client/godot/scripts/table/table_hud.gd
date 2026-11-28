@@ -20,6 +20,8 @@ const BELL_PICK_HEIGHT := 0.2
 var sign_node := Node3D.new()
 var bell := TableControl.new()
 
+var stations: SeatStations = null
+
 var _controls: TableControls
 var _player: EventPlayer = null
 var _legal: HudLegal = null
@@ -31,9 +33,11 @@ var _sign_label: Label3D = null
 var _refresh_queued := false
 
 
-func _init(controls: TableControls) -> void:
+func _init(controls: TableControls, seat_stations: SeatStations) -> void:
 	_controls = controls
+	stations = seat_stations
 	name = "TableHud"
+	add_child(stations)
 	_build_sign()
 	_build_bell()
 
@@ -42,6 +46,7 @@ func _init(controls: TableControls) -> void:
 func place(anchors: TableAnchors) -> void:
 	sign_node.position = anchors.sign_point()
 	bell.position = anchors.bell_point()
+	stations.refresh()
 
 
 ## Follows `event_player`; `seat_names` are the names the prompt uses.
@@ -125,6 +130,7 @@ func _refresh() -> void:
 	_refresh_queued = false
 	_show_prompt(HudText.prompt_line(_player, _names, _armed))
 	_tab.material_override = ClayMaterials.piece(_player.shown_view.current)
+	stations.show_view(_player.shown_view, _names)
 	bell.enabled = _legal.has(SiActionEndTurn)
 	_caption.visible = bell.enabled
 
