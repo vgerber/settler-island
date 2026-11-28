@@ -68,12 +68,20 @@ Packs (author, URL):
 ## Effects, second set (Casino = Casino Audio Audio/, Wood = 100 CC0 metal and wood SFX, UI = UI SFX Set, Level = SoundPack01)
 | Repo file | Original file | Edit |
 |---|---|---|
-| sfx_card_land_1..4 | Casino card-place-1..4.ogg | first 0.22 s |
-| sfx_card_leave_1..3 | Casino card-slide-1, 3, 5.ogg | first 0.3 s |
+| sfx_card_land_1 | Casino card-place-1.ogg | first 0.22 s |
+| sfx_card_land_2 | Casino card-place-2.ogg | first 0.22 s |
+| sfx_card_land_3 | Casino card-place-3.ogg | first 0.22 s |
+| sfx_card_land_4 | Casino card-place-4.ogg | first 0.22 s |
+| sfx_card_leave_1 | Casino card-slide-1.ogg | first 0.3 s |
+| sfx_card_leave_2 | Casino card-slide-3.ogg | first 0.3 s |
+| sfx_card_leave_3 | Casino card-slide-5.ogg | first 0.3 s |
 | sfx_card_flip | Casino card-fan-1.ogg | first 0.35 s |
-| sfx_place_settlement_2, _3 | Wood wood_hit_01.ogg, wood_hit_05.ogg | first 0.3 s |
-| sfx_place_road_2, _3 | Wood wood_misc_05.ogg, wood_hit_09.ogg | first 0.3 s, 0.25 s |
-| sfx_build_city_2, _3 | Wood wood_slam_01.ogg, wood_slam_04.ogg | first 0.45 s |
+| sfx_place_settlement_2 | Wood wood_hit_01.ogg | first 0.3 s |
+| sfx_place_settlement_3 | Wood wood_hit_05.ogg | first 0.3 s |
+| sfx_place_road_2 | Wood wood_misc_05.ogg | first 0.3 s |
+| sfx_place_road_3 | Wood wood_hit_09.ogg | first 0.25 s |
+| sfx_build_city_2 | Wood wood_slam_01.ogg | first 0.45 s |
+| sfx_build_city_3 | Wood wood_slam_04.ogg | first 0.45 s |
 | sfx_robber_lift | RPG creak1.ogg | first 0.6 s |
 | sfx_robber_move_2 | Wood wood_slam_02.ogg | down 1.33 (0.75 speed), first 0.6 s |
 | sfx_trade_sent | Swishes swish-7.wav | first 0.2 s |
@@ -81,8 +89,10 @@ Packs (author, URL):
 | sfx_award_loss | Level Downer01.aif | up 1.15, first 0.9 s |
 | sfx_lose_sting | Level Downer01.aif | down 0.8, first 1.4 s |
 | sfx_win_fanfare | Win Fanfare winmelody.ogg | first 4 s |
-| sfx_ui_click_2, _3 | UI mouseclick1.wav, click3.wav | first 0.1 s |
-| sfx_ui_hover_2, _3 | UI rollover3.wav, rollover5.wav | first 0.1 s |
+| sfx_ui_click_2 | UI mouseclick1.wav | first 0.1 s |
+| sfx_ui_click_3 | UI click3.wav | first 0.1 s |
+| sfx_ui_hover_2 | UI rollover3.wav | first 0.1 s |
+| sfx_ui_hover_3 | UI rollover5.wav | first 0.1 s |
 | sfx_ui_disabled | UI click5.wav | down 0.7, first 0.15 s |
 | sfx_status_tick | UI rollover1.wav | first 0.1 s |
 
@@ -92,7 +102,10 @@ Skipped: "Well Done" (looneybits) because its file is named `CCBY3`, and the CC-
 | Repo file | Original file | Edit |
 |---|---|---|
 | ambience/waves_loop | Beach Ocean Waves wave_01..04_cc0-18363__jasinski__alkaibeach.flac | joined with 0.4 s crossfades, tail mixed into the head for a seamless loop |
-| ambience/gull_1..4 | Solo Seagull `Seagull Ambient 1..4.wav` | mono, loudness-normalised |
+| ambience/gull_1 | Solo Seagull `Seagull Ambient 1.wav` | mono, loudness-normalised |
+| ambience/gull_2 | Solo Seagull `Seagull Ambient 2.wav` | mono, loudness-normalised |
+| ambience/gull_3 | Solo Seagull `Seagull Ambient 3.wav` | mono, loudness-normalised |
+| ambience/gull_4 | Solo Seagull `Seagull Ambient 4.wav` | mono, loudness-normalised |
 | ambience/gull_5 | Solo Seagull `Seagull Big Ambient.wav` | mono, loudness-normalised |
 | music/menu_snow_theme | Snow Theme `bgm_snow_theme_loop.ogg` | re-encoded |
 | music/table_old_tower_inn | Old Tower Inn `Loop_The_Old_Tower_Inn.wav` | re-encoded |
