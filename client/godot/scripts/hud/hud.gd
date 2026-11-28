@@ -99,23 +99,16 @@ func _ready() -> void:
 	_apply_compact()
 
 
-## In table mode no 2D widget stays: the top bar, the bottom bar, the log column, the toasts, the turn banner and the
-## result overlay give way to the sign, the bell, the hand tray, the supply rack, the bank, the ticker, the ledger,
-## the settings board and the game-over sign of the table, and the status cards of the game screen. The board slot
-## then fills the whole screen.
+## In table mode the top bar, the bottom bar and the log column give way to the sign, the bell, the hand tray, the
+## supply rack, the bank, the ticker, the ledger, the settings board and the game-over sign of the table, and the
+## status cards of the game screen; toasts, turn banner and result overlay are never shown. The board slot then fills
+## the whole screen.
 func set_table_mode(table_mode: bool) -> void:
 	_table_mode = table_mode
 	_top_bar.visible = not table_mode
 	_bottom_bar.visible = not table_mode
 	_side_column.visible = not table_mode
-	toasts.visible = not table_mode
-	_turn_banner.visible = false
 	_queue_refresh()
-
-
-## The global centre of the hand card of `resource`.
-func hand_slot_center(resource: String) -> Vector2:
-	return _hand.slot_center(resource)
 
 
 ## The gear button's rect in this control's coordinates, where the settings popup opens.
