@@ -183,16 +183,19 @@ static func _clay(result: Array[Dictionary]) -> void:
 		_facet(result, _rect(corner + Vector2(0.0, 0.19), Vector2(extent.x, 0.07)), brick.darkened(0.22))
 
 
-## A faceted rock with a light left and a dark right side and a crystal.
+## Two faceted lumps of dark iron ore with rust-red streaks and a dull metallic glint.
 static func _ore(result: Array[Dictionary]) -> void:
-	var slate := Palette.resource_pattern_color(SiResource.ORE)
+	var iron := ClayPalette.IRON_DARK.lightened(0.12)
 	_add(result, PackedVector2Array([
-		Vector2(-0.44, 0.3), Vector2(-0.34, -0.12), Vector2(0.0, -0.4), Vector2(0.36, -0.14), Vector2(0.44, 0.3),
-	]), slate)
-	_facet(result, PackedVector2Array([Vector2(-0.44, 0.3), Vector2(-0.34, -0.12), Vector2(0.0, -0.4), Vector2(-0.02, 0.3)]), slate.lightened(0.18))
-	_facet(result, PackedVector2Array([Vector2(0.0, -0.4), Vector2(0.36, -0.14), Vector2(0.44, 0.3), Vector2(-0.02, 0.3)]), slate.darkened(0.2))
-	_add(result, PackedVector2Array([Vector2(0.14, 0.0), Vector2(0.24, -0.12), Vector2(0.32, 0.0), Vector2(0.24, 0.2)]), slate.lightened(0.55))
-	_facet(result, PackedVector2Array([Vector2(0.14, 0.0), Vector2(0.24, -0.12), Vector2(0.24, 0.2)]), slate.lightened(0.75))
+		Vector2(-0.46, 0.3), Vector2(-0.4, -0.08), Vector2(-0.12, -0.38), Vector2(0.2, -0.3), Vector2(0.3, 0.3),
+	]), iron)
+	_facet(result, PackedVector2Array([Vector2(-0.46, 0.3), Vector2(-0.4, -0.08), Vector2(-0.12, -0.38), Vector2(-0.1, 0.3)]), iron.lightened(0.22))
+	_facet(result, PackedVector2Array([Vector2(-0.12, -0.38), Vector2(0.2, -0.3), Vector2(0.3, 0.3), Vector2(-0.1, 0.3)]), iron.darkened(0.3))
+	_facet(result, PackedVector2Array([Vector2(-0.3, 0.02), Vector2(-0.12, -0.08), Vector2(-0.04, 0.12), Vector2(-0.24, 0.2)]), ClayPalette.IRON_RUST)
+	_facet(result, PackedVector2Array([Vector2(0.06, -0.12), Vector2(0.2, -0.3), Vector2(0.26, 0.0), Vector2(0.12, 0.08)]), ClayPalette.IRON_RUST_LIGHT)
+	_facet(result, PackedVector2Array([Vector2(-0.28, -0.16), Vector2(-0.16, -0.3), Vector2(-0.14, -0.16)]), iron.lightened(0.55))
+	_add(result, PackedVector2Array([Vector2(0.24, 0.3), Vector2(0.28, 0.08), Vector2(0.42, -0.02), Vector2(0.48, 0.3)]), iron.darkened(0.1))
+	_facet(result, PackedVector2Array([Vector2(0.24, 0.3), Vector2(0.28, 0.08), Vector2(0.42, -0.02), Vector2(0.36, 0.3)]), ClayPalette.IRON_RUST)
 
 
 ## A shield with a gold cross and a sword behind it.
