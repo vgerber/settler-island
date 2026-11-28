@@ -81,7 +81,7 @@ func _check_off() -> void:
 func _check_sound_claim() -> void:
 	_player.speed_factor = 0.0
 	_sfx.played.clear()
-	_push(1)
+	_push(1, 4)
 	_expect(_sfx.played == [&"sfx_roll_seven"], "sound: unclaimed roll plays its hook, got %s" % [_sfx.played])
 	_sfx.played.clear()
 	var claim := func() -> void: pass
@@ -141,14 +141,14 @@ func _check_resync() -> void:
 	_expect(_finished == 2, "resync: the consumer is finished again, got %d" % _finished)
 
 
-## One server update with `count` dice rolls of another seat and a fresh view.
-func _push(count: int) -> SiServerMessageGameUpdate:
+## One server update with `count` dice rolls of another seat (a 6 unless `second` makes it a 7, which holds the beat for its banner) and a fresh view.
+func _push(count: int, second := 3) -> SiServerMessageGameUpdate:
 	var update := SiServerMessageGameUpdate.new()
 	for _index in count:
 		var roll := SiEventDiceRolled.new()
 		roll.seat = OTHER_SEAT
 		roll.first = 3
-		roll.second = 4
+		roll.second = second
 		update.events.append(roll)
 	update.view = SiPlayerView.from_dict(_started.view.to_dict())
 	update.legal_actions = _state.legal_actions
