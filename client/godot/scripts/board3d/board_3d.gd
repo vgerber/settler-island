@@ -61,6 +61,8 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	_pulse_time += delta
 	var pulse := 0.775 + 0.225 * sin(_pulse_time * TAU * 0.8) if player.animated() else STILL_PULSE
+	# The gold rings would crowd the banner's text; they wait until it has gone.
+	markers.visible = not motion.banner.is_showing()
 	markers.set_pulse(pulse)
 	scene.set_pulse(pulse)
 
