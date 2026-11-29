@@ -527,11 +527,9 @@ func _build_minus(controls: TableControls, slot: Slot) -> void:
 	minus.pick_offset = Vector3(0.0, 0.04, 0.0)
 	minus.set_rim_radius(MINUS_RADIUS)
 	var body := MeshInstance3D.new()
-	body.mesh = BankArt.trade_token()
+	body.mesh = BankArt.minus_token()
 	body.material_override = ClayMaterials.terrain()
 	minus.visual.add_child(body)
-	var sign_point := Vector3(0.0, BankArt.TOKEN_HEIGHT + 0.002, 0.0)
-	minus.visual.add_child(TableText.label("-", 0.14, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), sign_point)))
 	controls.add(minus)
 	slot.add_child(minus)
 

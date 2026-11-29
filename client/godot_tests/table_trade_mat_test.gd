@@ -41,7 +41,7 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var failure := ""
 	await _open_board()
-	for check: Callable in [_stack_failure, _count_failure, _grey_failure, _in_place_failure, _centred_failure, _push_down_failure, _close_failure]:
+	for check: Callable in [_stack_failure, _count_failure, _grey_failure, _in_place_failure, _minus_failure, _centred_failure, _push_down_failure, _close_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -146,6 +146,36 @@ func _in_place_failure() -> String:
 	for index in before.size():
 		if before[index] != after[index]:
 			return "card %d of the give stack was re-created by a count change" % index
+	return ""
+
+
+## Every slot owns a minus token directly under it: shown and clickable only while the slot holds cards, the same node
+## through count changes, and named for the playtest ("less give Clay").
+func _minus_failure() -> String:
+	var mat := _mat()
+	mat.give = [0, 0, 0, 0, 0]
+	mat.receive = [0, 0, 0, 0, 0]
+	mat.give[2] = 1
+	mat.refresh()
+	var kept := {}
+	for side in [-1, 1]:
+		for index in SiResource.VALUES.size():
+			var slot := mat.slot_at(side, index)
+			kept[slot.name] = slot.minus
+			var holds: bool = side > 0 and index == 2
+			if slot.minus.visual.visible != holds or slot.minus.enabled != holds:
+				return "the minus of %s is %s with %s" % [slot.name, "shown" if slot.minus.visual.visible else "hidden", "cards" if holds else "no cards"]
+			if not is_zero_approx(slot.minus.position.x) or slot.minus.position.z <= 0.0:
+				return "the minus of %s is not under its slot: %s" % [slot.name, slot.minus.position]
+			if slot.minus.label != "less %s" % slot.label:
+				return "the minus of %s is named %s" % [slot.name, slot.minus.label]
+	mat.give[2] = 3
+	mat.refresh()
+	for side in [-1, 1]:
+		for index in SiResource.VALUES.size():
+			var slot := mat.slot_at(side, index)
+			if kept[slot.name] != slot.minus:
+				return "a count change re-created the minus of %s" % slot.name
 	return ""
 
 

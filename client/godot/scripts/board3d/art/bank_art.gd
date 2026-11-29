@@ -125,6 +125,11 @@ static func trade_token() -> ArrayMesh:
 	return _mesh("token", _build_token)
 
 
+## A plain light-wood disc with a dark bar inlaid as a minus sign; it takes a card back from a mat slot.
+static func minus_token() -> ArrayMesh:
+	return _mesh("minus_token", _build_minus_token)
+
+
 ## Felt mat with a light-wood border, a frame per half (`gives` left, `you give` right) and a brass arrow.
 static func trade_mat() -> ArrayMesh:
 	return _mesh("mat", _build_mat)
@@ -258,6 +263,14 @@ static func _build_token(result: ClayBuilder) -> void:
 	for side in [-1.0, 1.0]:
 		_box(result, Vector3(side * 0.036 * grow, TOKEN_HEIGHT + 0.0485 * grow, 0.0), Vector3(0.0025, 0.0075, 0.0025) * grow, BRASS_DARK, 0.9)
 		_box(result, Vector3(side * 0.036 * grow, TOKEN_HEIGHT + 0.008 * grow, 0.0), Vector3(0.017, 0.003, 0.014) * grow, BRASS, 0.9)
+
+
+static func _build_minus_token(result: ClayBuilder) -> void:
+	var profile := PackedVector2Array(
+		[Vector2(0.0, 0.0), Vector2(TOKEN_RADIUS, 0.0), Vector2(TOKEN_RADIUS, 0.026), Vector2(TOKEN_RADIUS - 0.01, TOKEN_HEIGHT), Vector2(0.0, TOKEN_HEIGHT)]
+	)
+	result.add_lathe(profile, Transform3D.IDENTITY, LIGHT_WOOD, 0.75, 8)
+	_box(result, Vector3(0.0, TOKEN_HEIGHT + 0.002, 0.0), Vector3(TOKEN_RADIUS * 0.6, 0.003, TOKEN_RADIUS * 0.17), WALNUT_DARK, 1.0)
 
 
 static func _build_mat(result: ClayBuilder) -> void:
