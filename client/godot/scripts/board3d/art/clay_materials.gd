@@ -73,7 +73,7 @@ static func water() -> ShaderMaterial:
 		material.set_shader_parameter("deep_color", ClayPalette.mute(Palette.SEA))
 		material.set_shader_parameter("crest_color", ClayPalette.mute(Palette.WAVE))
 		material.set_shader_parameter("shoal_color", ClayPalette.mute(ClayPalette.SHOAL_LIGHT))
-		material.set_shader_parameter("bob_height", WaterArt.BOB)
+		material.set_shader_parameter("wave_height", WaterArt.WAVE)
 		material.set_shader_parameter("shoal_lift", WaterArt.SHOAL_LIFT)
 		_cache["water"] = material
 	return _cache["water"]

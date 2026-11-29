@@ -1,7 +1,7 @@
 class_name WaterArt
 extends RefCounted
 ## The sea as hexes on the lattice of the land: one low chamfered, flat-shaded hex mesh (`water.gdshader` varies
-## colour and bob per instance) in every free lattice cell of a rectangle around the island. Water tops are lower
+## colour per instance and the wave per vertex) in every free lattice cell of a rectangle around the island. Water tops are lower
 ## than land tops (`HexSlabArt.HEIGHT`), so the island stands out; piers stand on the coastal hexes. The mesh sits
 ## on y = 0 and is `HEIGHT` high.
 
@@ -14,12 +14,10 @@ const COLUMNS := 12
 const HALF_WIDTH := 8.0
 const HALF_DEPTH := 5.0
 const CELL_EPSILON := 0.05
-## Rings of the swell top as shares of the outline; the last one is the foam ring.
-const SWELL_RINGS: Array[float] = [0.0, 0.5, 0.78, 0.91, 1.0]
-const SWELL := 0.007
-const SWELL_LIFT := 0.003
-## Peak of the slow bob of a water hex and the lift of the shoal beside land (`water.gdshader` uniforms).
-const BOB := 0.009
+## Steps along a hex edge of the triangular grid that tiles the top (6 sectors of GRID_STEPS squared triangles each).
+const GRID_STEPS := 4
+## Peak of the travelling wave on the water top and the lift of the shoal beside land (`water.gdshader` uniforms).
+const WAVE := 0.016
 const SHOAL_LIFT := 0.008
 ## Shoal level of a water hex next to land and of one a ring further out.
 const SHOAL_NEAR := 1.0
@@ -37,45 +35,53 @@ static func hex() -> ArrayMesh:
 static func builder() -> ClayBuilder:
 	var result := ClayBuilder.new()
 	var grey := Color(0.85, 0.85, 0.85)
-	result.add_slab(outline, HEIGHT, BEVEL, Color.WHITE, grey, Color(0.6, 0.6, 0.6), 0.8, 1, COLUMNS)
+	result.add_slab(outline, HEIGHT, BEVEL, Color.WHITE, grey, Color(0.6, 0.6, 0.6), 0.8, 0, COLUMNS)
 	_add_swell_top(result)
 	return result
 
 
-## Rings of facets on the top, a hair above the slab's flat top. Red is the grey AO (darker in the swell's
-## dips), (red minus blue) twice is the foam weight (1 on the outermost ring: the shader shows it only toward land).
-## The swell fades to zero at the rim, so neighbouring hexes meet without a step.
+## A triangular grid on the top, from the slab's rim inward: six sectors from the centre to two neighbouring corners,
+## each cut into `GRID_STEPS` rows, flat here and moved by the shader's wave. The outline is the hex itself, so edges
+## stay straight. Red is the grey AO, (red minus blue) twice is the foam weight (1 on the outermost row: the shader
+## shows it only toward land). The wave comes from world positions, so neighbouring hexes meet without a step.
 static func _add_swell_top(result: ClayBuilder) -> void:
-	var rings: Array[PackedVector3Array] = []
-	for share in SWELL_RINGS:
-		var ring_points := PackedVector3Array()
-		for column in COLUMNS:
-			var angle := TAU * column / COLUMNS
-			var radius: float = share * outline(angle, BEVEL if share == 1.0 else 0.0)
-			var position := Vector2(cos(angle), sin(angle)) * radius
-			var swell := SWELL * sin(position.x * 6.1 + 0.4) * sin(position.y * 5.3) * (1.0 - smoothstep(0.55, 0.95, share))
-			ring_points.append(Vector3(position.x, HEIGHT + SWELL_LIFT + swell, position.y))
-		rings.append(ring_points)
 	var points := PackedVector3Array()
 	var colors := PackedColorArray()
-	for ring in rings.size() - 1:
-		var foam := 1.0 if ring == rings.size() - 2 else 0.0
-		for column in COLUMNS:
-			var next := (column + 1) % COLUMNS
-			var inner_first: Vector3 = rings[ring][column]
-			var inner_second: Vector3 = rings[ring][next]
-			var outer_first: Vector3 = rings[ring + 1][column]
-			var outer_second: Vector3 = rings[ring + 1][next]
-			for corners in [[inner_first, outer_first, outer_second], [inner_first, outer_second, inner_second]]:
-				points.append_array(corners)
-				var shade := 0.9 + 0.1 * clampf((corners[0].y + corners[1].y + corners[2].y) / 3.0 - HEIGHT, 0.0, SWELL) / SWELL
-				colors.append(Color(shade, shade, shade - foam * 0.5, 1.0))
+	for sector in 6:
+		var first := _top_corner(sector)
+		var second := _top_corner(sector + 1)
+		for row in range(1, GRID_STEPS + 1):
+			var foam := 1.0 if row == GRID_STEPS else 0.0
+			var color := Color(0.95, 0.95, 0.95 - foam * 0.5, 1.0)
+			for step in row:
+				var inner_first := _grid_point(first, second, row - 1, step)
+				var inner_second := _grid_point(first, second, row - 1, step + 1)
+				var outer_first := _grid_point(first, second, row, step)
+				var outer_second := _grid_point(first, second, row, step + 1)
+				points.append_array([outer_first, outer_second, inner_first])
+				colors.append(color)
+				if step < row - 1:
+					points.append_array([inner_first, outer_second, inner_second])
+					colors.append(color)
 	result.add_facets(points, colors)
 
 
-## The highest the water top ever reaches above the table: slab, swell, bob and shoal lift together.
+static func _top_corner(index: int) -> Vector3:
+	var angle := deg_to_rad(30.0 + 60.0 * index)
+	var radius := outline(angle, BEVEL)
+	return Vector3(cos(angle) * radius, HEIGHT, sin(angle) * radius)
+
+
+## Vertex `step` of grid row `row` in the sector between corners `first` and `second` (row 0 is the centre).
+static func _grid_point(first: Vector3, second: Vector3, row: int, step: int) -> Vector3:
+	var along := float(step) / row if row > 0 else 0.0
+	var at_row := first.lerp(second, along)
+	return Vector3(at_row.x, HEIGHT, at_row.z) * Vector3(float(row) / GRID_STEPS, 1.0, float(row) / GRID_STEPS)
+
+
+## The highest the water top ever reaches above the table: slab, wave and shoal lift together.
 static func max_surface() -> float:
-	return HEIGHT + SWELL_LIFT + SWELL + BOB + SHOAL_LIFT
+	return HEIGHT + WAVE + SHOAL_LIFT
 
 
 static func outline(angle: float, inset: float) -> float:

@@ -154,7 +154,7 @@ func _table_rim_failure() -> String:
 	return ""
 
 
-## The highest the sea ever rises (swell, bob, shoal lift) stays under the pier deck, so the planks never go under.
+## The highest the sea ever rises (wave, shoal lift) stays under the pier deck, so the planks never go under.
 func _pier_above_water_failure() -> String:
 	var deck := BoardArt.PIER_LIFT + PortArt.DECK_HEIGHT
 	if WaterArt.max_surface() + PIER_CLEARANCE > deck:

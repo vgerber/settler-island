@@ -17,7 +17,8 @@ const BUDGET_ROBBER := 600
 const BUDGET_DIE := 300
 const BUDGET_PORT := 900
 const BUDGET_TABLE := 1500
-const BUDGET_WATER := 200
+## Water hex: triangular top grid (4 steps per edge) so the wave tilts individually shaded triangles.
+const BUDGET_WATER := 240
 const BUDGET_TILE := 3100
 const BUDGET_CARD := 160
 ## Icon bounding boxes sit this close to the box centre and fill this share of it (longest side).
