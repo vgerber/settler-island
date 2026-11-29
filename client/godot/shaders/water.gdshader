@@ -4,17 +4,18 @@ shader_type spatial;
 // different directions plus a smooth per-vertex offset) whose phase is the vertex's WORLD position, so vertices
 // that two hexes share move together and the facets tilt individually; the chamfer follows through the vertex
 // alpha. The fragment shader takes the face normal from screen derivatives, so each triangle shades as one facet. INSTANCE_CUSTOM carries the coast: x is a bitmask of the hex edges
-// that touch land (foam on those edges), y the shoal level (lighter, shallower water beside the island).
+// that touch land (a foam line runs along those edges), y the shoal level (lighter, shallower water beside the island).
 // `clock` is advanced by the board while animations run, so Animation Off (reduced motion) freezes the sea: the
 // facets shimmer in steps (a facet changes shade a few times a minute, never a smooth fade), the swell rolls across
-// the board as a slow travelling wave and a few facets next to land flash foam. No screen-space reads.
-// The vertex colour holds a grey AO in red, the foam weight as (red - blue) * 2 and the bob weight in alpha.
+// the board as a slow travelling wave and a few facets next to land flash foam. The shore foam is one thin hard-edged line per land edge, worked out from the
+// distance to that edge's line, so it runs on across neighbouring hexes. Only derivatives, no screen-space reads.
+// The vertex colour holds a grey AO in red and the bob weight in alpha.
 render_mode diffuse_lambert, specular_schlick_ggx;
 
 uniform vec4 deep_color : source_color = vec4(0.165, 0.4, 0.447, 1.0);
 uniform vec4 crest_color : source_color = vec4(0.208, 0.478, 0.525, 1.0);
 uniform vec4 shoal_color : source_color = vec4(0.28, 0.6, 0.6, 1.0);
-uniform vec4 foam_color : source_color = vec4(0.88, 0.95, 0.92, 1.0);
+uniform vec4 foam_color : source_color = vec4(0.957, 0.98, 0.973, 1.0);
 uniform float clock = 0.0;
 // Peak height of the wave (sum of the three sines) and how fast it travels.
 uniform float wave_height = 0.016;
@@ -28,13 +29,19 @@ uniform float facet_range = 0.06;
 // How much the facets' tilt away from level is exaggerated in the lighting.
 uniform float tilt_gain = 3.0;
 uniform float shoal_lift = 0.008;
+// Shore line, measured from the edge of the flat top (apothem less bevel): it breathes between `line_near` (at the land) and `line_far` out, one breath per `line_period` seconds.
+uniform float apothem = 0.83;
+uniform float line_near = 0.02;
+uniform float line_far = 0.08;
+uniform float line_width = 0.025;
+uniform float line_period = 5.0;
 
 varying float variation;
 varying float occlusion;
-varying float foam_weight;
 varying float shoal;
 varying float land_edges;
 varying vec2 hex_position;
+varying vec2 world_position;
 varying flat float facet;
 
 float hash(vec2 point) {
@@ -59,7 +66,7 @@ void vertex() {
 	VERTEX.y += wave(world) * wave_height * COLOR.a;
 	VERTEX.y += shoal * shoal_lift * COLOR.a;
 	occlusion = COLOR.r;
-	foam_weight = (COLOR.r - COLOR.b) * 2.0;
+	world_position = world;
 	hex_position = VERTEX.xz;
 	facet = hash(floor((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz * 37.0));
 }
@@ -76,12 +83,23 @@ void fragment() {
 	color *= 1.0 + shimmer * shimmer_range;
 	color *= mix(1.0, occlusion, 0.8);
 	float foam = 0.0;
-	// atan is undefined at the hex centre, so the sector is only worked out on the foam ring.
-	if (foam_weight > 0.05 && land_edges > 0.5) {
-		float sector = mod(floor(atan(hex_position.y, hex_position.x) / 1.0471976 + 0.5 + 6.0), 6.0);
-		float toward_land = mod(floor(land_edges / exp2(sector) + 0.01), 2.0);
-		// The foam edge is broken up by the facet hash, so it reads as surf and not as a drawn line.
-		foam = toward_land * smoothstep(0.35, 0.75, foam_weight) * (0.15 + 0.4 * facet);
+	if (land_edges > 0.5) {
+		float edge_distance = 1e3;
+		for (int side = 0; side < 6; side++) {
+			if (mod(floor(land_edges / exp2(float(side)) + 0.01), 2.0) < 0.5) {
+				continue;
+			}
+			float angle = 1.0471976 * float(side);
+			edge_distance = min(edge_distance, apothem - dot(hex_position, vec2(cos(angle), sin(angle))));
+		}
+		// The phase drifts with the world position so the coast does not pulse in lockstep.
+		float breath = 0.5 + 0.5 * sin(clock * 6.2831853 / line_period + dot(world_position, vec2(0.7, 0.45)));
+		float offset = mix(line_near, line_far, breath);
+		float fade = 1.0 - 0.7 * breath;
+		float smoothing = max(fwidth(edge_distance), 1e-4);
+		float main_line = clamp((line_width * 0.5 - abs(edge_distance - offset)) / smoothing + 0.5, 0.0, 1.0);
+		float outer_line = clamp((line_width * 0.5 - abs(edge_distance - offset - 0.07)) / smoothing + 0.5, 0.0, 1.0);
+		foam = max(main_line * fade, outer_line * fade * 0.35);
 	}
 	// A few facets beside the coast catch the light in turn.
 	float spark = shoal * step(0.9, facet) * step(0.0, sin(clock * 1.1 + facet * 90.0));

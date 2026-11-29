@@ -1,9 +1,9 @@
 extends SceneTree
 ## Renders the sea of a small island at given `clock` values, to judge the wave: stills at clock 0 and 3, or with the
-## argument `sequence` a numbered frame series (clock steps of 0.12) of a close-up. Writes
+## argument `sequence` (close-up) or `wide_sequence` a numbered frame series (clock steps of 0.12). Writes
 ## `<output directory>/water_<renderer>_<name>.png` at 1280x720; needs a window, quits by itself.
 ## Usage: godot --path client/godot --position 200,200 --rendering-method gl_compatibility \
-##   -s tools/water_preview.gd -- <output directory> [sequence]
+##   -s tools/water_preview.gd -- <output directory> [sequence|wide_sequence]
 
 const SIZE := Vector2i(1280, 720)
 const SEQUENCE_FRAMES := 40
@@ -22,7 +22,7 @@ var _wait := SETTLE_FRAMES
 func _initialize() -> void:
 	var arguments := OS.get_cmdline_user_args()
 	if arguments.is_empty():
-		push_error("usage: -s tools/water_preview.gd -- <output directory> [sequence]")
+		push_error("usage: -s tools/water_preview.gd -- <output directory> [sequence|wide_sequence]")
 		quit(1)
 		return
 	_output_directory = arguments[0]
@@ -37,9 +37,11 @@ func _initialize() -> void:
 	_camera.fov = 38.0
 	_viewport.add_child(_camera)
 	_build_scene()
-	if arguments.size() > 1 and arguments[1] == "sequence":
+	if arguments.size() > 1 and arguments[1] in ["sequence", "wide_sequence"]:
+		var wide: bool = arguments[1] == "wide_sequence"
+		var target := Vector3(0.0, 0.0, 0.5) if wide else Vector3(-3.5, 0.1, 1.0)
 		for frame in SEQUENCE_FRAMES:
-			_shots.append({"name": "seq_%02d" % frame, "clock": frame * CLOCK_STEP, "target": Vector3(-3.5, 0.1, 1.0), "distance": 4.5})
+			_shots.append({"name": "seq_%02d" % frame, "clock": frame * CLOCK_STEP, "target": target, "distance": 11.0 if wide else 4.5})
 		return
 	for clock in [0.0, 3.0]:
 		_shots.append({"name": "wide_%d" % int(clock), "clock": clock, "target": Vector3(0.0, 0.0, 0.5), "distance": 11.0})

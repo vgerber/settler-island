@@ -42,8 +42,7 @@ static func builder() -> ClayBuilder:
 
 ## A triangular grid on the top, from the slab's rim inward: six sectors from the centre to two neighbouring corners,
 ## each cut into `GRID_STEPS` rows, flat here and moved by the shader's wave. The outline is the hex itself, so edges
-## stay straight. Red is the grey AO, (red minus blue) twice is the foam weight (1 on the outermost row: the shader
-## shows it only toward land). The wave comes from world positions, so neighbouring hexes meet without a step.
+## stay straight. Red is the grey AO. The wave comes from world positions, so neighbouring hexes meet without a step.
 static func _add_swell_top(result: ClayBuilder) -> void:
 	var points := PackedVector3Array()
 	var colors := PackedColorArray()
@@ -51,8 +50,7 @@ static func _add_swell_top(result: ClayBuilder) -> void:
 		var first := _top_corner(sector)
 		var second := _top_corner(sector + 1)
 		for row in range(1, GRID_STEPS + 1):
-			var foam := 1.0 if row == GRID_STEPS else 0.0
-			var color := Color(0.95, 0.95, 0.95 - foam * 0.5, 1.0)
+			var color := Color(0.95, 0.95, 0.95, 1.0)
 			for step in row:
 				var inner_first := _grid_point(first, second, row - 1, step)
 				var inner_second := _grid_point(first, second, row - 1, step + 1)
