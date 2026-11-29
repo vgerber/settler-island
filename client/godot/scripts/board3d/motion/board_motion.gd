@@ -79,6 +79,13 @@ func commit(geometry: BoardGeometry) -> void:
 	pieces.finish_all()
 
 
+## The middle of the dice tray's front edge in world units, INF before the first commit.
+func tray_front() -> Vector3:
+	if _layout == null:
+		return Vector3.INF
+	return _layout.tray_center() + Vector3(0.0, 0.0, TableLayout.TRAY_SIZE.y / 2.0)
+
+
 ## With animations off nothing lands, so a claimed event gets its plain cue at once (the dice play their own).
 func _cue_without_motion(event: SiEvent) -> void:
 	if CLAIMED_SOUNDS.has(EventCues.variant(event)) and not event is SiEventDiceRolled:

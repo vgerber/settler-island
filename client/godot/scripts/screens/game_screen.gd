@@ -18,6 +18,7 @@ var _ledger_popup: HudLedgerPopup = null
 var _corner: TableCornerButtons = null
 var _status_bar: TableStatusBar = null
 var _status_cards: PlayerStatusCards = null
+var _turn_button: TableTurnButton = null
 var _board: BoardView = null
 
 
@@ -47,6 +48,8 @@ func _ready() -> void:
 		_hud.set_table_mode(true)
 		_status_cards = PlayerStatusCards.new()
 		add_child(_status_cards)
+		_turn_button = TableTurnButton.new()
+		add_child(_turn_button)
 		_status_bar = TableStatusBar.new()
 		add_child(_status_bar)
 		_hud.armed_changed.connect(table.table_hud.set_armed)
@@ -66,6 +69,11 @@ func _ready() -> void:
 	Net.client.lobby_state_received.connect(_on_lobby_state)
 	_hud.board_slot.item_rect_changed.connect(_fit_board)
 	_fit_board()
+
+
+func _process(_delta: float) -> void:
+	if _turn_button != null:
+		_turn_button.dock(board_3d().tray_front_pixel() + board_3d().position)
 
 
 func board_3d() -> Board3D:
@@ -88,6 +96,7 @@ func begin(started: SiServerMessageGameStarted) -> void:
 		(_board as Board3D).table_hud.bind(player, seat_names)
 		(_board as Board3D).table_hud.menus.bind(player, seat_names)
 		_status_cards.bind(player, seat_names)
+		_turn_button.bind(player)
 		_status_bar.bind(player, seat_names)
 
 

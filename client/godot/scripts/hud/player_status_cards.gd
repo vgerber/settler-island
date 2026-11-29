@@ -6,7 +6,6 @@ extends VBoxContainer
 var _player: EventPlayer = null
 var _names := SeatNames.new()
 var _cards: Array[PlayerStatusCard] = []
-var _legal: HudLegal = null
 
 
 func _init() -> void:
@@ -17,7 +16,6 @@ func _init() -> void:
 func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
 	_player = event_player
 	_names = seat_names
-	_legal = HudLegal.new(_player)
 	_player.committed.connect(refresh)
 	refresh()
 
@@ -37,23 +35,7 @@ func refresh() -> void:
 	for card in _cards:
 		var player := view.players[card.seat]
 		card.show_player(player, view, _names, _status(view, card.seat))
-		card.show_turn_action(_turn_action(card.seat))
 		card.mark(playing and view.current == card.seat, playing and pending.has(card.seat), _names.is_bot(card.seat), _player.animated())
-
-
-## Only the own card carries the button: Roll dice while a roll is due, else End turn, each only when legal.
-func _turn_action(seat: int) -> Script:
-	if seat != _player.seat:
-		return null
-	if _legal.has(SiActionRollDice):
-		return SiActionRollDice
-	return SiActionEndTurn if _legal.has(SiActionEndTurn) else null
-
-
-func _act(script: Script) -> void:
-	var matching := _player.legal_of(script)
-	if not matching.is_empty():
-		_player.act(matching[0])
 
 
 func _status(view: SiPlayerView, seat: int) -> String:
@@ -68,6 +50,5 @@ func _status(view: SiPlayerView, seat: int) -> String:
 func _create_cards(seat_count: int) -> void:
 	for offset in seat_count:
 		var card := PlayerStatusCard.new((_player.seat + offset) % seat_count)
-		card.turn_action_requested.connect(_act)
 		_cards.append(card)
 		add_child(card)

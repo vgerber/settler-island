@@ -537,7 +537,7 @@ func _table_clickables_failure() -> String:
 	await _settle()
 	var listed := _labels(board)
 	if listed != ["Trade"]:
-		return "an own Main turn lists %s, wanted only the trade token on the hand tray (End turn is on the status card)" % [listed]
+		return "an own Main turn lists %s, wanted only the trade token on the hand tray (End turn is the button by the dice tray)" % [listed]
 	var token := board.table_hud.hand.trade_control
 	var point: Vector2 = board.clickables()[0]["screen_point"]
 	if not Rect2(Vector2.ZERO, board.size).has_point(point) or board.table_controls.pick(point) != token:

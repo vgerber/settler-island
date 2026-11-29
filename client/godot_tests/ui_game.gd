@@ -289,10 +289,10 @@ func _candidates(screen: Control, hud: Hud) -> Array[Dictionary]:
 		_finish(1, "UI_GAME_FAILED the board view %s drew %s" % [_board_view, board])
 		return []
 	if board is Board3D:
-		# Roll and End turn are buttons on the own status card; the table's controls and the board targets follow.
-		for cards: Node in screen.find_children("*", "PlayerStatusCards", true, false):
-			for button in _buttons_in(cards):
-				candidates.append({"button": button})
+		# Roll and End turn are the button by the dice tray; the table's controls and the board targets follow.
+		var turn := screen.find_child("TurnButton", true, false) as Button
+		if turn != null and turn.is_visible_in_tree() and Rect2(Vector2.ZERO, Vector2(root.size)).has_point(_centre(turn)):
+			candidates.append({"button": turn})
 		for button in _buttons_in((board as Board3D).trade_panel):
 			candidates.append({"button": button})
 		for clickable in (board as Board3D).clickables():

@@ -1,8 +1,8 @@
 extends SceneTree
 ## Runs inside a copy of the game project: the player status cards of the 3D table. Checks that the own card comes
 ## first and the others follow in seat order, that every card shows the values of the shown view (points toward the win,
-## hand, development cards, knights, pieces, awards, status), that only the own card carries a Roll dice or End
-## turn button, shown only while that action is legal, and sending it when pressed, and that the column fits a 1280x720 window.
+## hand, development cards, knights, pieces, awards, status), that no card carries a Roll dice or End
+## turn button (it is the `TableTurnButton` by the dice tray, shown only while that action is legal, sending it when pressed), and that the column fits a 1280x720 window.
 ## Usage: godot --headless --path <copy of client/godot> -s status_cards_test.gd -- <fixtures.json>
 
 var _fixtures: Dictionary = {}
@@ -30,7 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _click_failure, _fit_failure, _refresh_failure]:
+	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _fit_failure, _refresh_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -163,63 +163,28 @@ func _status_failure() -> String:
 	return ""
 
 
+## The Roll dice or End turn button stands by the dice tray, not on a card: it shows only while that action is legal
+## and sends it when pressed.
 func _turn_button_failure() -> String:
 	var cases := [[[], ""], [[{"type": "EndTurn"}], "End turn"], [[{"type": "RollDice"}], "Roll dice"]]
 	for entry: Array in cases:
 		var message := _message(1)
 		message["legal_actions"] = entry[0]
 		var column := await _column(message)
-		for card: PlayerStatusCard in column.get_children():
-			var wanted: String = entry[1] if card.seat == 1 else ""
-			var shown := card.turn_button.text if card.turn_button.visible else ""
-			if shown != wanted:
-				return "seat %d shows the turn button '%s' for legal %s, expected '%s'" % [card.seat, shown, entry[0], wanted]
-	var message := _message(1)
-	message["legal_actions"] = [{"type": "EndTurn"}]
-	var own := (await _column(message)).get_child(0) as PlayerStatusCard
-	own.turn_button.pressed.emit()
-	if _client.sent.size() != 1 or not _client.sent[0] is SiActionEndTurn:
-		return "pressing End turn sent %s" % [_client.sent]
+		if column.find_children("TurnButton", "", true, false).size() > 0:
+			return "a status card still carries the turn button"
+		var button := TableTurnButton.new()
+		_nodes.append(button)
+		root.add_child(button)
+		button.bind(_player)
+		var shown := button.text if button.visible else ""
+		if shown != entry[1]:
+			return "the turn button shows '%s' for legal %s, expected '%s'" % [shown, entry[0], entry[1]]
+		if entry[1] == "End turn":
+			button.pressed.emit()
+			if _client.sent.size() != 1 or not _client.sent[0] is SiActionEndTurn:
+				return "pressing End turn sent %s" % [_client.sent]
 	return ""
-
-
-## A click on the centre of the own turn button right after a refresh presses it, in each state and when the
-## refresh changes the state (the card changes its height between Roll dice and End turn).
-func _click_failure() -> String:
-	var message := _message(1)
-	message["legal_actions"] = [{"type": "EndTurn"}]
-	var column := await _column(message)
-	var own := column.get_child(0) as PlayerStatusCard
-	var states: Array[Script] = [SiActionRollDice, SiActionEndTurn, SiActionRollDice, SiActionEndTurn, SiActionEndTurn, SiActionRollDice]
-	var pressed := [0]
-	own.turn_button.pressed.connect(func() -> void: pressed[0] += 1)
-	for script in states:
-		var action := script.new() as SiAction
-		_player.shown_legal_actions = [action]
-		column.refresh()
-		var before: int = pressed[0]
-		var point := own.turn_button.get_global_rect().get_center()
-		_click(point)
-		if pressed[0] != before + 1:
-			return "a click at %s right after a refresh to '%s' did not press the button (rect %s)" % [point, own.turn_button.text, own.turn_button.get_global_rect()]
-		await process_frame
-	return ""
-
-
-## Pushes the click in window coordinates, as the stretch mode of the project scales the canvas into the window.
-func _click(canvas_point: Vector2) -> void:
-	var point := root.get_final_transform() * canvas_point
-	var motion := InputEventMouseMotion.new()
-	motion.position = point
-	motion.global_position = point
-	root.push_input(motion)
-	for is_pressed in [true, false]:
-		var button := InputEventMouseButton.new()
-		button.button_index = MOUSE_BUTTON_LEFT
-		button.pressed = is_pressed
-		button.position = point
-		button.global_position = point
-		root.push_input(button)
 
 
 func _fit_failure() -> String:

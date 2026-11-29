@@ -9,9 +9,6 @@ const WIDTH := 232.0
 const ANSWER_TEXTS := {"waiting": "Waiting", "accepted": "Accepted", "declined": "Declined"}
 const ANSWER_PILLS := {"waiting": &"AnswerPillWaiting", "accepted": &"AnswerPillAccepted", "declined": &"AnswerPillDeclined"}
 
-## The own card's Roll or End turn button was pressed; carries the action script.
-signal turn_action_requested(script: Script)
-
 var seat := 0
 var _chip: HudSeatChip
 var _name_label := HudUi.label("", &"SubheadingLabel")
@@ -30,8 +27,6 @@ var _status_label := HudUi.label("", &"MutedLabel")
 var _hourglass := HudHourglass.new()
 var _answer_badge := PanelContainer.new()
 var _answer_label := HudUi.label("", &"SmallLabel")
-var turn_button := HudUi.button("End turn", _on_turn_pressed, &"PrimaryButton")
-var _turn_script: Script = null
 
 
 func _init(card_seat: int) -> void:
@@ -45,8 +40,6 @@ func _init(card_seat: int) -> void:
 	column.add_child(_counts_row())
 	column.add_child(_pieces_row())
 	column.add_child(_status_row())
-	_build_turn_button()
-	column.add_child(turn_button)
 	add_content(column)
 	_name_label.name = &"Name"
 	_points_label.name = &"Points"
@@ -82,29 +75,10 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 	_show_answer(answer)
 
 
-## Shows Roll dice or End turn for `script` (`SiActionRollDice`, `SiActionEndTurn`) and hides the button for null.
-func show_turn_action(script: Script) -> void:
-	_turn_script = script
-	turn_button.visible = script != null
-	turn_button.text = "Roll dice" if script == SiActionRollDice else "End turn"
-	turn_button.tooltip_text = "Space" if script == SiActionRollDice else "Enter"
-
-
 ## The active-seat glow and the hourglass of a seat the game waits for.
 func mark(active: bool, waiting: bool, bot: bool, breathing: bool) -> void:
 	_hourglass.visible = waiting
 	HudGlow.apply(self, seat, active, bot, breathing)
-
-
-func _on_turn_pressed() -> void:
-	turn_action_requested.emit(_turn_script)
-
-
-func _build_turn_button() -> void:
-	turn_button.name = &"TurnButton"
-	turn_button.visible = false
-	turn_button.focus_mode = Control.FOCUS_NONE
-	turn_button.custom_minimum_size = Vector2(0.0, 40.0)
 
 
 ## Rank by visible points: ties share the best rank (1, 1, 3, 4).

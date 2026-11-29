@@ -204,6 +204,12 @@ func tray_top() -> float:
 	return top - TRADE_CHIP_REACH
 
 
+## The pixel of this control under the dice tray's front edge; infinite while the tray has no place yet.
+func tray_front_pixel() -> Vector2:
+	var point := motion.tray_front()
+	return Vector2(INF, INF) if point == Vector3.INF else camera_rig.project(point)
+
+
 func _place_fixtures() -> void:
 	seat_anchors.geometry = geometry
 	table_hud.place(_anchors, geometry.bounds if geometry != null else Rect2())
