@@ -1,6 +1,6 @@
 extends SceneTree
 ## Renders stills of the bank, trade and menu fixtures (`BankArt`) on a small island: the bank rack with
-## card piles, the trade token, an open trade mat with cards and two buttons, the
+## card piles, the trade token, the
 ## settings board, both ledgers and the game-over sign with `Label3D` texts. The stills go to
 ## `<output directory>/bank_<renderer>_<shot>.png` at 1600x900; the triangle counts are printed. Needs a window,
 ## quits by itself.
@@ -46,7 +46,6 @@ func _initialize() -> void:
 		_shot("overview", Vector3(0.0, 0.0, 0.5), 17.0, PITCH),
 		_shot("rack", Vector3(5.4, sea + 0.1, -1.0), 3.4, PITCH),
 		_shot("token", Vector3(-3.6, sea + 0.02, -1.2), 0.6, PITCH),
-		_shot("mat", Vector3(-4.8, sea + 0.05, 3.3), 3.0, PITCH),
 		_shot("settings", Vector3(4.8, sea + 0.05, 3.2), 3.2, PITCH),
 		_shot("ledger", Vector3(-6.3, sea + 0.05, -2.5), 3.4, PITCH),
 		_shot("sign", Vector3(0.0, sea + 0.4, -4.1), 3.4, PITCH),
@@ -116,7 +115,6 @@ func _build_scene() -> void:
 	var sea := WaterArt.HEIGHT
 	_add_rack(Vector3(5.4, sea, -1.0))
 	_add_token(Vector3(-3.6, sea, -1.2))
-	_add_mat(Vector3(-4.8, sea, 3.3))
 	_add_settings(Vector3(4.8, sea, 3.2))
 	_add_ledgers(Vector3(-6.3, sea, -2.5))
 	_add_sign(Vector3(0.0, sea, -4.1))
@@ -126,7 +124,6 @@ func _print_triangle_counts() -> void:
 	var meshes := {
 		"bank_rack": BankArt.bank_rack(),
 		"trade_token": BankArt.trade_token(),
-		"trade_mat": BankArt.trade_mat(),
 		"wood_button": BankArt.wood_button(),
 		"settings_board": BankArt.settings_board(),
 		"slider_knob": BankArt.slider_knob(),
@@ -227,27 +224,6 @@ func _bay_mesh(index: int) -> Mesh:
 
 func _add_token(origin: Vector3) -> void:
 	_fixture(BankArt.trade_token(), ClayMaterials.terrain(), origin, Vector2(0.07, 0.07))
-
-
-func _add_mat(origin: Vector3) -> void:
-	var mat := _fixture(BankArt.trade_mat(), ClayMaterials.terrain(), origin, Vector2(BankArt.MAT_HALF_WIDTH, BankArt.MAT_HALF_DEPTH))
-	_add_pile(mat, BankArt.mat_card_point(-1) + Vector3(-0.1, 0.0, 0.0), 1, CardArt.resource_card(SiResource.WOOD))
-	_add_pile(mat, BankArt.mat_card_point(-1) + Vector3(0.1, 0.0, 0.0), 1, CardArt.resource_card(SiResource.WOOD))
-	_add_pile(mat, BankArt.mat_card_point(1), 1, CardArt.resource_card(SiResource.WHEAT))
-	_add_label(mat, "Bot 2 gives", _flat(Vector3(-BankArt.MAT_HALF_X, BankArt.MAT_FELT + 0.002, BankArt.MAT_LABEL_Z)), 0.1)
-	_add_label(mat, "You give", _flat(Vector3(BankArt.MAT_HALF_X, BankArt.MAT_FELT + 0.002, BankArt.MAT_LABEL_Z)), 0.1)
-	_add_button(mat, -1, BankArt.ButtonKind.TEAL, "Accept")
-	_add_button(mat, 1, BankArt.ButtonKind.EMBER, "Decline")
-
-
-func _add_button(mat: Node3D, side: int, kind: BankArt.ButtonKind, text: String) -> void:
-	var point := BankArt.mat_button_point(side)
-	var button := MeshInstance3D.new()
-	button.mesh = BankArt.wood_button(kind)
-	button.material_override = ClayMaterials.terrain()
-	button.position = point
-	mat.add_child(button)
-	_add_label(button, text, _flat(Vector3(0.0, BankArt.BUTTON_TOP + 0.002, 0.0)), 0.1, true)
 
 
 func _add_settings(origin: Vector3) -> void:

@@ -5,7 +5,6 @@ extends RefCounted
 ## Cards of a stack lie where `TableAnchors` and `SeatAnchors` say, so a landed card is the card the stack then shows.
 
 const HEAP_CLEARANCE := 0.01
-const MAT_LIFT := Vector3(0.0, 0.01, 0.0)
 const DISCARD_OFFSET := Vector3(0.0, 0.0, 0.5)
 ## Cards leave a tile from this far above it.
 const TILE_LIFT := 0.3
@@ -95,12 +94,6 @@ func deck(arriving: bool) -> Dictionary:
 ## Where played development cards go: beside the foot of the deck.
 func discard_pile() -> Dictionary:
 	return {"pose": Transform3D(Basis.IDENTITY, table.dev_deck() + DISCARD_OFFSET), "key": "", "hidden": false}
-
-
-## The mat slot of resource `index` in the half `side` of the trade mat (-1 what the own seat gets, +1 what it gives).
-func mat_slot(side: int, index: int) -> Dictionary:
-	var basis := table.mat_pose().basis.scaled(Vector3.ONE * BankAnchors.SLOT_SCALE)
-	return {"pose": Transform3D(basis, table.mat_slot(side, index) + MAT_LIFT), "key": "", "hidden": false}
 
 
 ## The card number `index` of a heap that starts at `foot`.

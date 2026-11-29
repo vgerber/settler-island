@@ -1,11 +1,11 @@
 class_name BankArt
 extends RefCounted
-## Table fixtures around the bank and the menus: the bank rack with six card bays, the trade token, the trade mat
-## and its wood buttons, the settings board with its sliders, the history ledger and the game-over sign. Style
+## Table fixtures around the bank and the menus: the bank rack with six card bays, the trade token, the wood buttons,
+## the settings board with its sliders, the history ledger and the game-over sign. Style
 ## and budgets: doc/design/table-ui-style.md. Every mesh rests on y = 0, faces +z and is built from `ClayBuilder`
 ## primitives only; the `*_point` helpers give the spots where cards, knobs and `Label3D` texts go.
 
-enum ButtonKind { WOOD, TEAL, EMBER }
+enum ButtonKind { WOOD }
 
 const WALNUT := Color("#5A3E2A")
 const WALNUT_TOP := Color("#7B5634")
@@ -40,18 +40,6 @@ const MARKER_RADIUS := 0.13
 ## Trade token: a clay disc.
 const TOKEN_RADIUS := 0.08
 const TOKEN_HEIGHT := 0.036
-
-## Trade mat: the felt top is at `MAT_FELT`, the border rises to `MAT_BORDER`.
-const MAT_HALF_WIDTH := 1.32
-const MAT_HALF_DEPTH := 0.84
-const MAT_FELT := 0.03
-const MAT_BORDER := 0.05
-const MAT_BORDER_WIDTH := 0.06
-const MAT_HALF_X := 0.68
-const MAT_CARD_Z := -0.26
-const MAT_LABEL_Z := -0.74
-const MAT_BUTTON_Z := 0.5
-const MAT_BUTTON_X := 0.5
 
 ## Wood button: walnut foot and a tinted cap; labels lie on `BUTTON_TOP`.
 const BUTTON_HALF_WIDTH := 0.33
@@ -123,25 +111,6 @@ static func bay_color(index: int) -> Color:
 ## A brass and light-wood disc with a raised balance scale; it opens trading.
 static func trade_token() -> ArrayMesh:
 	return _mesh("token", _build_token)
-
-
-## A plain light-wood disc with a dark bar inlaid as a minus sign; it takes a card back from a mat slot.
-static func minus_token() -> ArrayMesh:
-	return _mesh("minus_token", _build_minus_token)
-
-
-## Felt mat with a light-wood border, a frame per half (`gives` left, `you give` right) and a brass arrow.
-static func trade_mat() -> ArrayMesh:
-	return _mesh("mat", _build_mat)
-
-
-## Card spot of a mat half: -1 is the left (`gives`) half, +1 the right (`you give`) half.
-static func mat_card_point(side: int) -> Vector3:
-	return Vector3(side * MAT_HALF_X, MAT_FELT, MAT_CARD_Z)
-
-
-static func mat_button_point(side: int) -> Vector3:
-	return Vector3(side * MAT_BUTTON_X, MAT_BORDER, MAT_BUTTON_Z)
 
 
 ## A chunky push button (Accept, Decline, Confirm, Play again); the cap is tinted by `kind`.
@@ -265,69 +234,8 @@ static func _build_token(result: ClayBuilder) -> void:
 		_box(result, Vector3(side * 0.036 * grow, TOKEN_HEIGHT + 0.008 * grow, 0.0), Vector3(0.017, 0.003, 0.014) * grow, BRASS, 0.9)
 
 
-static func _build_minus_token(result: ClayBuilder) -> void:
-	var profile := PackedVector2Array(
-		[Vector2(0.0, 0.0), Vector2(TOKEN_RADIUS, 0.0), Vector2(TOKEN_RADIUS, 0.026), Vector2(TOKEN_RADIUS - 0.01, TOKEN_HEIGHT), Vector2(0.0, TOKEN_HEIGHT)]
-	)
-	result.add_lathe(profile, Transform3D.IDENTITY, LIGHT_WOOD, 0.75, 8)
-	_box(result, Vector3(0.0, TOKEN_HEIGHT + 0.002, 0.0), Vector3(TOKEN_RADIUS * 0.6, 0.003, TOKEN_RADIUS * 0.17), WALNUT_DARK, 1.0)
-
-
-static func _build_mat(result: ClayBuilder) -> void:
-	_box(result, Vector3(0.0, MAT_FELT * 0.5, 0.0), Vector3(MAT_HALF_WIDTH, MAT_FELT * 0.5, MAT_HALF_DEPTH), FELT, 0.8)
-	_add_mat_border(result)
-	for side in [-1, 1]:
-		_add_half_frame(result, side)
-	_add_mat_arrow(result)
-
-
-static func _add_mat_border(result: ClayBuilder) -> void:
-	var half_height := MAT_BORDER * 0.5
-	var border := MAT_BORDER_WIDTH * 0.5
-	for side in [-1.0, 1.0]:
-		var long_half := Vector3(MAT_HALF_WIDTH, half_height, border)
-		_bevelled(result, Vector3(0.0, half_height, side * (MAT_HALF_DEPTH - border)), long_half, 0.012, LIGHT_WOOD, 0.7)
-		var short_half := Vector3(border, half_height, MAT_HALF_DEPTH - MAT_BORDER_WIDTH)
-		_bevelled(result, Vector3(side * (MAT_HALF_WIDTH - border), half_height, 0.0), short_half, 0.012, ClayPalette.shade(LIGHT_WOOD, 0.92), 0.7)
-
-
-## A thin darker line rectangle that marks where the cards of one half go.
-static func _add_half_frame(result: ClayBuilder, side: int) -> void:
-	var line_color := ClayPalette.shade(FELT, 0.7)
-	var half_width := 0.56
-	var half_depth := 0.42
-	var line := 0.007
-	var centre := Vector3(side * MAT_HALF_X, MAT_FELT + 0.0015, MAT_CARD_Z)
-	for edge in [-1.0, 1.0]:
-		_box(result, centre + Vector3(0.0, 0.0, edge * half_depth), Vector3(half_width, 0.0015, line), line_color, 1.0)
-		_box(result, centre + Vector3(edge * half_width, 0.0, 0.0), Vector3(line, 0.0015, half_depth), line_color, 1.0)
-
-
-static func _add_mat_arrow(result: ClayBuilder) -> void:
-	var height := MAT_FELT + 0.002
-	_box(result, Vector3(-0.05, height + 0.003, MAT_CARD_Z), Vector3(0.07, 0.003, 0.014), BRASS, 1.0)
-	var outline := PackedVector2Array([Vector2(0.0, -0.07), Vector2(0.09, 0.0), Vector2(0.0, 0.07)])
-	var head := Transform3D(Basis.IDENTITY, Vector3(0.0, height, MAT_CARD_Z))
-	result.add_prism(head, outline, 0.006, BRASS, 1.0)
-
-
-## The button with the cap in the colour of `seat`, for a choice that names a player.
-static func seat_button(seat: int) -> ArrayMesh:
-	var key := "button_seat%d" % (seat % Palette.SEAT_COLORS.size())
-	if not _meshes.has(key):
-		var result := ClayBuilder.new()
-		_build_button_cap(result, Palette.seat_color(seat))
-		_meshes[key] = result.to_mesh()
-	return _meshes[key]
-
-
 static func _build_button(result: ClayBuilder, kind: ButtonKind) -> void:
-	var cap_color := LIGHT_WOOD
-	if kind == ButtonKind.TEAL:
-		cap_color = TEAL
-	if kind == ButtonKind.EMBER:
-		cap_color = EMBER
-	_build_button_cap(result, cap_color)
+	_build_button_cap(result, LIGHT_WOOD)
 
 
 static func _build_button_cap(result: ClayBuilder, cap_color: Color) -> void:

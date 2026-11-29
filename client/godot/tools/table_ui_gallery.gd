@@ -42,7 +42,6 @@ const ANCHORS := {
 	"awards": Vector2(1490.0, 140.0),
 	"bank": Vector2(1484.0, 612.0),
 	"token": Vector2(1400.0, 520.0),
-	"mat": Vector2(190.0, 665.0),
 	"settings": Vector2(190.0, 665.0),
 	"ledger": Vector2(1290.0, 105.0),
 	"title": Vector2(485.0, 95.0),
@@ -155,7 +154,6 @@ func _plan_shots() -> Array[Dictionary]:
 		{"name": "closeup_rack", "state": "turn", "look": "rack", "distance": 3.2},
 		{"name": "closeup_opponent", "state": "trade", "look": "left", "distance": 4.4},
 		{"name": "closeup_bank", "state": "turn", "look": "bank", "distance": 4.4},
-		{"name": "closeup_trade", "state": "trade", "look": "mat", "distance": 4.0},
 		{"name": "closeup_menus", "state": "menus", "look": "settings", "distance": 4.2},
 	]
 
@@ -216,8 +214,6 @@ func _build_state(state: String) -> void:
 		_build_station(seat, state)
 	_build_awards()
 	_build_bank()
-	if state == "trade":
-		_build_trade_mat()
 	if state == "menus":
 		_build_menus()
 
@@ -508,28 +504,6 @@ func _add_pile(parent: Node3D, base: Vector3, count: int, mesh: Mesh) -> void:
 		var layer := base + Vector3(0.006 * sin(index * 1.7), index * CardArt.THICKNESS, 0.0)
 		_mesh(parent, mesh, ClayMaterials.stock(), Transform3D(Basis(Vector3.UP, 0.05 * sin(index * 2.3)), layer))
 
-
-func _build_trade_mat() -> void:
-	var mat := _frame(_anchor_point("mat"))
-	_mesh(mat, BankArt.trade_mat(), ClayMaterials.terrain())
-	_shadow(mat, Vector2(BankArt.MAT_HALF_WIDTH, BankArt.MAT_HALF_DEPTH))
-	var gives := BankArt.mat_card_point(-1)
-	for index in 2:
-		_mesh(mat, CardArt.resource_card(SiResource.WOOD), ClayMaterials.stock(), Transform3D(Basis.IDENTITY, gives + Vector3((index - 0.5) * 0.2, index * CardArt.THICKNESS, 0.0)))
-	_mesh(mat, CardArt.resource_card(SiResource.WHEAT), ClayMaterials.stock(), Transform3D(Basis.IDENTITY, BankArt.mat_card_point(1)))
-	_label(mat, "Bot 2 gives", _flat(Vector3(-BankArt.MAT_HALF_X, BankArt.MAT_FELT + 0.002, BankArt.MAT_LABEL_Z)), 0.1)
-	_label(mat, "You give", _flat(Vector3(BankArt.MAT_HALF_X, BankArt.MAT_FELT + 0.002, BankArt.MAT_LABEL_Z)), 0.1)
-	for side in [-1, 1]:
-		_add_button(mat, side)
-
-
-func _add_button(mat: Node3D, side: int) -> void:
-	var kind := BankArt.ButtonKind.TEAL if side < 0 else BankArt.ButtonKind.EMBER
-	var button := _mesh(mat, BankArt.wood_button(kind), ClayMaterials.terrain(), Transform3D(Basis.IDENTITY, BankArt.mat_button_point(side)))
-	_label(button, "Accept" if side < 0 else "Decline", _flat(Vector3(0.0, BankArt.BUTTON_TOP + 0.002, 0.0)), 0.1)
-
-
-# Menus: settings board, ledger and the title sign.
 
 func _build_menus() -> void:
 	var board := _frame(_anchor_point("settings"))

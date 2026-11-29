@@ -35,12 +35,6 @@ func set_kind(kind: BankArt.ButtonKind) -> void:
 		_caption.modulate = Palette.CREAM
 
 
-## The cap in the colour of `seat`.
-func set_seat(seat: int) -> void:
-	_body.mesh = BankArt.seat_button(seat)
-	_caption.modulate = Palette.readable_on(Palette.seat_color(seat))
-
-
 ## `name_for_clicks` is what the control is called to anyone who lists the table's controls.
 func set_caption(text: String, name_for_clicks := "") -> void:
 	label = text if name_for_clicks.is_empty() else name_for_clicks

@@ -363,10 +363,6 @@ func _heap(foot: Vector3, index: int) -> Vector3:
 	return foot + Vector3.UP * (index * CardArt.THICKNESS + FlightEnds.HEAP_CLEARANCE) * BankAnchors.BANK_SCALE
 
 
-func _mat(side: int, resource: int) -> Vector3:
-	return _anchors.mat_slot(side, resource) + FlightEnds.MAT_LIFT
-
-
 func _resource_event(script: GDScript, seat: int, counts: Array[int]) -> SiEvent:
 	var event: SiEvent = script.new()
 	event.seat = seat
