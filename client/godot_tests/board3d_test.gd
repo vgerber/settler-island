@@ -672,32 +672,28 @@ func _table_bank_failure() -> String:
 		return "the dev deck holds %d cards, the view says 9" % bank.rack.pile_of("").cards.size()
 	if bank.rack.to_global(BankArt.pile_point(5)).distance_to(anchors.dev_deck()) > 0.001:
 		return "the dev deck anchor is not where the deck stands"
-	for side in [-1, 1]:
-		for index in SiResource.VALUES.size():
-			var slot := bank.mat.slot_at(side, index)
-			if bank.mat.to_global(BankAnchors.mat_slot_local(side, index)).distance_to(slot.global_position) > 0.001 or slot.global_position.distance_to(anchors.mat_slot(side, index)) > 0.001:
-				return "the mat anchor of slot %d/%d is not where the stack stands" % [side, index]
 	if not await _click_label(board, "Development deck") or client.sent.size() != 1 or not client.sent[0] is SiActionBuyDevelopmentCard:
 		return "clicking the dev deck did not buy a card"
 	return ""
 
 
-## The mat builds offers from clicks on the hand tray stacks and the bank piles, and its buttons send exactly them.
+## The trade panel builds offers from clicks on the hand tray stacks and the bank piles, and its tile and button send exactly them.
 func _table_trade_failure() -> String:
 	var legal := [{"type": "EndTurn"}, {"type": "BankTrade", "give": SiResource.CLAY, "receive": SiResource.ORE}]
 	var bound := _table_board(_bank_message(legal))
 	var board := bound[0] as Board3D
 	var client := bound[1] as SiRecordingClient
 	await _settle()
-	if not await _click_label(board, "Trade") or not board.table_hud.bank.mat.visible:
-		return "the trade token on the hand tray did not open the mat"
+	if not await _click_label(board, "Trade") or not board.trade_panel._frame.visible:
+		return "the trade token on the hand tray did not open the trade panel"
 	for click in 4:
 		await _click_label(board, SiResource.CLAY)
 	await _click_label(board, "Bank %s" % SiResource.ORE)
-	if board.table_hud.bank.mat.give != [4, 0, 0, 0, 0] or board.table_hud.bank.mat.receive != [0, 0, 0, 0, 1]:
-		return "the mat holds give %s, get %s" % [board.table_hud.bank.mat.give, board.table_hud.bank.mat.receive]
-	if not await _click_label(board, "Bank trade") or client.sent.size() != 1 or not client.sent[0] is SiActionBankTrade:
-		return "the mat's bank trade was not sent"
+	if board.trade_panel.give != [4, 0, 0, 0, 0] or board.trade_panel.receive != [0, 0, 0, 0, 1]:
+		return "the mat holds give %s, get %s" % [board.trade_panel.give, board.trade_panel.receive]
+	board.trade_panel._bank_tile.pressed.emit()
+	if client.sent.size() != 1 or not client.sent[0] is SiActionBankTrade:
+		return "the bank tile's trade was not sent"
 	var trade := client.sent[0] as SiActionBankTrade
 	if trade.give != SiResource.CLAY or trade.receive != SiResource.ORE:
 		return "the bank trade is %s for %s" % [trade.give, trade.receive]
@@ -713,10 +709,11 @@ func _offer_failure() -> String:
 	await _click_label(board, SiResource.CLAY)
 	await _click_label(board, SiResource.CLAY)
 	await _click_label(board, SiResource.WOOD)
-	await _click_label(board, "less give %s" % SiResource.WOOD)
+	board.trade_panel._give_slots[1].removed.emit()
 	await _click_label(board, "Bank %s" % SiResource.WHEAT)
-	if not await _click_label(board, "Offer") or client.sent.size() != 1 or not client.sent[0] is SiActionOfferTrade:
-		return "the mat's offer was not sent"
+	board.trade_panel._primary.pressed.emit()
+	if client.sent.size() != 1 or not client.sent[0] is SiActionOfferTrade:
+		return "the panel's offer was not sent"
 	var offer := client.sent[0] as SiActionOfferTrade
 	if offer.give != [2, 0, 0, 0, 0] or offer.receive != [0, 0, 0, 1, 0] or offer.to != null:
 		return "the offer is give %s, get %s, to %s" % [offer.give, offer.receive, offer.to]

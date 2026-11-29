@@ -1,10 +1,11 @@
 extends SceneTree
 ## Runs inside a copy of the game project (client/godot): the answers of a trade offer on the 3D table. The offerer sees a
-## "Trade with <name>" button per accepter (and "Waiting for answers" while there is none), the stations show a token
-## per answer that clears with the offer, and an addressed seat with auto-decline refuses once and never sees the mat.
+## player tile per other seat with its answer and may confirm an accepter by a click on the tile (the panel says "Waiting
+## for answers" while there is none), the stations show a token per answer that clears with the offer, and an addressed
+## seat with auto-decline refuses once and never sees the panel.
 ## Usage: godot --headless --path <copy of client/godot> -s table_trade_answers_test.gd -- <fixtures.json>
 
-## A count chip reaches about this far above its centre on screen at 1280x720.
+## A count chip reaches about this far above its centre on screen.
 const CHIP_RADIUS_PIXELS := 18.0
 const SLOT := Vector2(1600.0, 900.0)
 const OFFER := {"give": [0, 2, 0, 0, 0], "receive": [0, 0, 0, 1, 0], "addressed": null}
@@ -33,7 +34,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_caption_failure, _confirm_failure, _waiting_failure, _chip_failure, _chip_click_failure, _tray_failure, _recipient_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
+	for check: Callable in [_confirm_failure, _waiting_failure, _tile_failure, _tile_click_failure, _withdraw_failure, _incoming_failure, _tray_failure, _recipient_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -87,108 +88,114 @@ func _board(message: Dictionary, auto_decline := false) -> Board3D:
 	return board
 
 
-func _labels(board: Board3D) -> Array:
-	return board.clickables().map(func(entry: Dictionary) -> String: return entry["label"])
+func _panel(board: Board3D) -> TradePanel:
+	return board.trade_panel
 
 
-## The caption of a seat-coloured button reads on every seat colour (WCAG AA, 4.5:1).
-func _caption_failure() -> String:
-	var button := TableButton.new(BankArt.ButtonKind.WOOD, 1.0)
-	for seat in Palette.SEAT_COLORS.size():
-		button.set_seat(seat)
-		var ratio := Palette.contrast(button._caption.modulate, Palette.seat_color(seat))
-		if ratio < 4.5:
-			button.free()
-			return "the caption on seat %d has a contrast of %.2f" % [seat, ratio]
-	button.free()
-	return ""
+func _note(board: Board3D) -> String:
+	return _panel(board)._frame._note_label.text
+
+
+func _tile_of(board: Board3D, seat: int) -> ChoiceTile:
+	var panel := _panel(board)
+	for index in panel._player_tiles.size():
+		if panel._player_tiles[index].visible and panel._tile_seats[index] == seat:
+			return panel._player_tiles[index]
+	return null
+
+
+## What a tile shows: its theme variation and the badge of its avatar.
+func _shown(tile: ChoiceTile) -> Array:
+	return [tile.theme_type_variation, tile.avatar.badge]
 
 
 func _confirm_failure() -> String:
 	var legal := [{"type": "ConfirmTrade", "with": 1}, {"type": "ConfirmTrade", "with": 3}, {"type": "CancelTrade"}]
 	var board := await _board(_message(0, [[1, true], [2, false], [3, true]], legal))
-	var names := SeatNames.new()
-	var labels := _labels(board)
+	var panel := _panel(board)
 	for seat in [1, 3]:
-		if not labels.has("Trade with %s" % names.name_of(seat)):
-			return "no confirm button for the accepter %d among %s" % [seat, labels]
-	if labels.has("Trade with %s" % names.name_of(2)):
-		return "the decliner has a confirm button"
-	if not labels.has("Withdraw"):
-		return "no Withdraw button among %s" % [labels]
-	if board.table_hud.bank.mat._answers.text != "Choose who to trade with":
-		return "the mat reads '%s' with accepters" % board.table_hud.bank.mat._answers.text
+		var tile := _tile_of(board, seat)
+		if tile == null or tile.disabled or tile._hint_label.text != "Click to trade":
+			return "no confirm tile for the accepter %d" % seat
+	if not _tile_of(board, 2).disabled:
+		return "the decliner has a confirm tile"
+	if panel._secondary.text != "Withdraw" or not panel._secondary.visible:
+		return "no Withdraw button, the secondary reads '%s'" % panel._secondary.text
+	if not _note(board).contains("Choose who to trade with"):
+		return "the panel reads '%s' with accepters" % _note(board)
 	return ""
 
 
 func _waiting_failure() -> String:
 	var board := await _board(_message(0, [[2, false]], [{"type": "CancelTrade"}]))
-	for label in _labels(board):
-		if (label as String).begins_with("Trade with"):
-			return "a confirm button without an accepter: %s" % label
-	if board.table_hud.bank.mat._answers.text != "Waiting for answers":
-		return "the mat reads '%s' without accepters" % board.table_hud.bank.mat._answers.text
+	for seat in [1, 2, 3]:
+		if not _tile_of(board, seat).disabled:
+			return "a confirm tile without an accepter: seat %d" % seat
+	if _note(board) != "Waiting for answers":
+		return "the panel reads '%s' without accepters" % _note(board)
 	return ""
 
 
-func _chip_of(board: Board3D, seat: int) -> TradeChip:
-	for chip in board.table_hud.bank.mat._chips:
-		if chip.visible and chip.seat == seat:
-			return chip
-	return null
-
-
-## The `SeatStationArt` kind of the token a chip shows, "" when it shows none.
-func _token_of(chip: TradeChip) -> String:
-	if not chip._token.visible:
-		return ""
-	for kind in [SeatStationArt.WAITING, SeatStationArt.ACCEPTED, SeatStationArt.DECLINED, SeatStationArt.OFFERING]:
-		if chip._token.mesh == SeatStationArt.token(kind):
-			return kind
-	return "unknown"
-
-
-func _dimmed(chip: TradeChip) -> bool:
-	return chip._body.mesh == TradeChip._plate(chip.seat, true)
-
-
-## Accepted, declined and waiting chips show their answer; a seat the offer does not go to is dimmed and bare.
-func _chip_failure() -> String:
+## Accepted, declined and waiting tiles show their answer; a seat the offer does not go to is dashed and bare.
+func _tile_failure() -> String:
 	var offer := _message(0, [[1, true], [2, false]], [{"type": "ConfirmTrade", "with": 1}, {"type": "CancelTrade"}])
 	var board := await _board(offer)
-	var expected := {1: [SeatStationArt.ACCEPTED, false], 2: [SeatStationArt.DECLINED, true], 3: [SeatStationArt.WAITING, false]}
+	var expected := {1: [&"ChoiceTileReady", AvatarDisc.Badge.ACCEPTED], 2: [&"ChoiceTileDeclined", AvatarDisc.Badge.DECLINED], 3: [&"ChoiceTile", AvatarDisc.Badge.WAITING]}
 	for seat: int in expected:
-		var chip := _chip_of(board, seat)
-		if chip == null or _token_of(chip) != expected[seat][0] or _dimmed(chip) != expected[seat][1]:
-			return "the chip of seat %d does not read %s" % [seat, expected[seat]]
+		var tile := _tile_of(board, seat)
+		if tile == null or _shown(tile) != expected[seat]:
+			return "the tile of seat %d shows %s, not %s" % [seat, _shown(tile) if tile != null else "nothing", expected[seat]]
 	var narrowed := _message(0, [[2, true]], [{"type": "CancelTrade"}])
 	narrowed["view"]["phase"]["offer"]["addressed"] = 2
 	board = await _board(narrowed)
 	for seat in [1, 3]:
-		if _token_of(_chip_of(board, seat)) != "" or not _dimmed(_chip_of(board, seat)):
-			return "the chip of the unaddressed seat %d is not dimmed and bare" % seat
-	if _dimmed(_chip_of(board, 2)) or _token_of(_chip_of(board, 2)) != SeatStationArt.ACCEPTED:
-		return "the addressed chip does not show its answer"
+		if _shown(_tile_of(board, seat)) != [&"ChoiceTileUnavailable", AvatarDisc.Badge.NONE]:
+			return "the tile of the unaddressed seat %d is not dashed and bare" % seat
+	if _shown(_tile_of(board, 2)) != [&"ChoiceTileReady", AvatarDisc.Badge.ACCEPTED]:
+		return "the addressed tile does not show its answer"
 	return ""
 
 
-## Only the chip of an accepter confirms; a click on it sends ConfirmTrade for that seat.
-func _chip_click_failure() -> String:
+## Only the tile of an accepter confirms; a click on it sends ConfirmTrade for that seat.
+func _tile_click_failure() -> String:
 	var legal := [{"type": "ConfirmTrade", "with": 1}, {"type": "CancelTrade"}]
 	var board := await _board(_message(0, [[1, true], [2, false]], legal))
-	if _chip_of(board, 2).is_clickable() or _chip_of(board, 3).is_clickable():
-		return "a chip without an acceptance can be clicked"
-	var accepted := _chip_of(board, 1)
-	if not accepted.is_clickable():
-		return "the chip of the accepter cannot be clicked"
-	accepted.activated.emit()
+	if not _tile_of(board, 2).disabled or not _tile_of(board, 3).disabled:
+		return "a tile without an acceptance can be clicked"
+	var accepted := _tile_of(board, 1)
+	if accepted.disabled:
+		return "the tile of the accepter cannot be clicked"
+	accepted.pressed.emit()
 	var sent := _clients[-1].sent
 	if sent.size() != 1 or not sent[0] is SiActionConfirmTrade or (sent[0] as SiActionConfirmTrade).with != 1:
-		return "clicking the accepted chip sent %s" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict()))]
+		return "clicking the accepted tile sent %s" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict()))]
 	return ""
 
 
-## While building, the chips show who gets the offer; clicking one picks the recipient, clicking it again goes back to everyone.
+func _withdraw_failure() -> String:
+	var board := await _board(_message(0, [[2, false]], [{"type": "CancelTrade"}]))
+	_panel(board)._secondary.pressed.emit()
+	var sent := _clients[-1].sent
+	if sent.size() != 1 or not sent[0] is SiActionCancelTrade:
+		return "Withdraw sent %s" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict()))]
+	return ""
+
+
+## An offer of another seat shows its cards from the own side with Accept and Decline, and the answers of the others.
+func _incoming_failure() -> String:
+	var board := await _board(_message(1, [[2, false]], _answer_actions()))
+	var panel := _panel(board)
+	if panel._primary.text != "Accept" or panel._secondary.text != "Decline":
+		return "the actions read '%s' and '%s'" % [panel._primary.text, panel._secondary.text]
+	if panel._give_slots[3].count != 1 or panel._get_slots[1].count != 2:
+		return "the offer's cards are not shown from the own side"
+	panel._primary.pressed.emit()
+	if _clients[-1].sent.size() != 1 or not _clients[-1].sent[0] is SiActionAcceptTrade:
+		return "Accept did not send AcceptTrade"
+	return ""
+
+
+## While building, clicking a player tile picks the recipient and another click goes back to everyone.
 func _recipient_failure() -> String:
 	var building := (_fixtures["middle"] as Dictionary).duplicate(true)
 	building["view"]["phase"] = {"type": "Main"}
@@ -198,39 +205,35 @@ func _recipient_failure() -> String:
 	board.table_hud.hand.trade_control.activated.emit()
 	for _frame in 4:
 		await process_frame
-	var mat: TradeMat = board.table_hud.bank.mat
+	var panel := _panel(board)
 	var others: Array[int] = []
-	for chip in mat._chips:
-		if chip.visible:
-			others.append(chip.seat)
-			if _dimmed(chip):
-				return "a chip is dimmed while the offer goes to everyone"
+	for index in panel._player_tiles.size():
+		if panel._player_tiles[index].visible:
+			others.append(panel._tile_seats[index])
+			if panel._player_tiles[index].theme_type_variation != &"ChoiceTile":
+				return "a tile is dimmed while the offer goes to everyone"
 	if others.size() < 2:
-		return "fewer than two player chips while building"
-	_chip_of(board, others[1]).activated.emit()
-	if mat.recipient != others[1] or _dimmed(_chip_of(board, others[0])) == false or _dimmed(_chip_of(board, others[1])):
-		return "choosing a chip did not address that seat only"
-	_chip_of(board, others[1]).activated.emit()
-	if mat.recipient != TradeMat.EVERYONE or _dimmed(_chip_of(board, others[0])):
-		return "choosing the chosen chip again did not go back to everyone"
+		return "fewer than two player tiles while building"
+	_tile_of(board, others[1]).pressed.emit()
+	if panel.recipient != others[1] or _shown(_tile_of(board, others[0]))[0] != &"ChoiceTileUnavailable" or _shown(_tile_of(board, others[1]))[0] != &"ChoiceTile":
+		return "choosing a tile did not address that seat only"
+	_tile_of(board, others[1]).pressed.emit()
+	if panel.recipient != TradePanel.EVERYONE or _shown(_tile_of(board, others[0]))[0] != &"ChoiceTile":
+		return "choosing the chosen tile again did not go back to everyone"
 	return ""
 
 
-## The mat, drawn at its middle, never covers the count chips of the own hand tray.
+## The panel, drawn in its place, never covers the count chips of the own hand tray.
 func _tray_failure() -> String:
 	var board := await _board(_message(0, [[1, true]], [{"type": "CancelTrade"}]))
 	for size in [Vector2i(1600, 900), Vector2i(1280, 720)]:
 		board.size = Vector2(size)
 		for _frame in 4:
 			await process_frame
-		var mat: TradeMat = board.table_hud.bank.mat
-		var rig := board.camera_rig
-		var quad := PackedVector2Array()
-		for corner in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]:
-			quad.append(rig.project(mat.to_global(Vector3(corner.x * BankArt.MAT_HALF_WIDTH, BankArt.MAT_FELT, corner.z * BankArt.MAT_HALF_DEPTH))))
-		for chip: Node3D in board.table_hud.hand._stack_chips:
-			if Geometry2D.is_point_in_polygon(rig.project(chip.global_position) - Vector2(0.0, CHIP_RADIUS_PIXELS), quad):
-				return "the mat covers the hand count chip %s at %s" % [chip.name, size]
+		var rect := _panel(board)._frame.get_global_rect()
+		for point in board.table_hud.hand.chip_points():
+			if rect.end.y > board.camera_rig.project(point).y - CHIP_RADIUS_PIXELS:
+				return "the panel (bottom %f) covers a hand count chip at %s" % [rect.end.y, size]
 	return ""
 
 
@@ -272,8 +275,8 @@ func _auto_decline_failure() -> String:
 		await process_frame
 	if _clients[-1].sent.size() != 1:
 		return "auto-decline sent %d actions after more frames" % _clients[-1].sent.size()
-	if board.table_hud.bank.mat.visible:
-		return "the mat opened for an automatically declined offer"
+	if _panel(board)._frame.visible:
+		return "the panel opened for an automatically declined offer"
 	return ""
 
 
@@ -281,8 +284,8 @@ func _manual_failure() -> String:
 	var board := await _board(_message(1, [], _answer_actions()), false)
 	if not _clients[-1].sent.is_empty():
 		return "an offer was answered without the setting"
-	if not board.table_hud.bank.mat.visible:
-		return "the mat did not open for an offer to answer"
+	if not _panel(board)._frame.visible:
+		return "the panel did not open for an offer to answer"
 	return ""
 
 
@@ -295,11 +298,14 @@ func _toggle_failure() -> String:
 	board.table_hud.hand.trade_control.activated.emit()
 	for _frame in 4:
 		await process_frame
-	var labels := _labels(board)
-	if not labels.has("Auto-decline: off"):
-		return "no auto-decline toggle on the mat among %s" % [labels]
-	board.table_hud.bank.mat._toggle_auto_decline()
+	var panel := _panel(board)
+	if panel._auto_decline.button_pressed or panel._auto_decline.disabled:
+		return "the auto-decline switch is %s while building" % ("on" if panel._auto_decline.button_pressed else "disabled")
+	panel._auto_decline.button_pressed = true
 	await process_frame
-	if not board.player.auto_decline or not _labels(board).has("Auto-decline: on"):
-		return "the toggle did not switch auto-decline on"
+	if not board.player.auto_decline:
+		return "the switch did not turn auto-decline on"
+	board.player.auto_decline = false
+	if panel._auto_decline.button_pressed:
+		return "the switch did not follow auto-decline turned off elsewhere"
 	return ""

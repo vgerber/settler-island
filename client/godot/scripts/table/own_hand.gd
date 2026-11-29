@@ -299,6 +299,15 @@ func set_active(active: bool) -> void:
 	_life.set_lively(_fresh, factor)
 
 
+## The world points of the count chips of the five resource stacks, where they stand whatever the counts; the trade
+## panel keeps clear of them.
+func chip_points() -> Array[Vector3]:
+	var points: Array[Vector3] = []
+	for slot in SiResource.VALUES.size():
+		points.append(to_global(slot_pose(slot, MAX_LAYERS - 1) * CHIP_CORNER))
+	return points
+
+
 ## The count chip at the top corner of a full-height stack lying at slot pose `slot`, so every chip sits on one line
 ## whatever its stack holds; hidden for an empty one.
 func _show_chip(holder: Node3D, slot: Transform3D, count: int, mesh: Mesh, shift := 0.0) -> void:

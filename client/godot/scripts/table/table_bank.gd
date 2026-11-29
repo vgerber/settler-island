@@ -1,7 +1,8 @@
 class_name TableBank
 extends Node3D
-## The bank and trade fixtures of the 3D table: the bank rack with its piles and the development deck, the trade
-## mat itself and the cancel button of a pile pick (monopoly, year of plenty). It follows the `EventPlayer` and acts through it; legal
+## The bank and trade fixtures of the 3D table: the bank rack with its piles and the development deck, the
+## handle on the 2D trade panel and the cancel button of a pile pick (monopoly, year of plenty). It follows the
+## `EventPlayer` and acts through it; legal
 ## actions decide what can be clicked, as in the 2D HUD.
 
 const CANCEL_SCALE := 0.8
@@ -9,8 +10,8 @@ const CANCEL_SCALE := 0.8
 var rack: BankRack
 ## What is in the air: the heaps show the bank counts after the flights that change them.
 var holds := CountHolds.new()
-var mat: TradeMat
-## The token on the own hand tray that opens the mat; this class enables it.
+var panel: TradePanel
+## The token on the own hand tray that opens the trade panel; this class enables it.
 var token: TableControl
 
 var _controls: TableControls
@@ -24,18 +25,16 @@ var _picks: Array[String] = []
 var _anchors: BankAnchors = null
 
 
-func _init(controls: TableControls, trade_token: TableControl, card_life := CardLife.new()) -> void:
+func _init(controls: TableControls, trade_token: TableControl, trade_panel: TradePanel, card_life := CardLife.new()) -> void:
 	_controls = controls
 	token = trade_token
 	name = "TableBank"
 	rack = BankRack.new(controls, card_life)
 	rack.scale = Vector3.ONE * BankAnchors.BANK_SCALE
-	mat = TradeMat.new(controls, card_life)
+	panel = trade_panel
 	add_child(rack)
-	add_child(mat)
-	add_child(mat.tab)
-	mat.state_changed.connect(refresh)
-	token.activated.connect(_toggle_mat)
+	panel.state_changed.connect(refresh)
+	token.activated.connect(_toggle_panel)
 	_build_cancel()
 	for pile in rack.piles:
 		pile.activated.connect(_pile_clicked.bind(pile))
@@ -44,7 +43,6 @@ func _init(controls: TableControls, trade_token: TableControl, card_life := Card
 func place(anchors: BankAnchors, _seat_anchors: SeatAnchors, _board_bounds: Rect2) -> void:
 	_anchors = anchors
 	rack.position = anchors.bank_origin()
-	mat.dock(anchors)
 	_cancel.position = anchors.cancel_point()
 
 
@@ -52,14 +50,14 @@ func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
 	_player = event_player
 	_names = seat_names
 	_legal = HudLegal.new(event_player)
-	mat.bind(event_player, seat_names)
+	panel.bind(event_player, seat_names)
 	_player.committed.connect(refresh)
 	refresh()
 
 
 func show_names(seat_names: SeatNames) -> void:
 	_names = seat_names
-	mat.show_names(seat_names)
+	panel.show_names(seat_names)
 	refresh()
 
 
@@ -85,10 +83,10 @@ func refresh() -> void:
 	var offered := view.phase is SiPhaseTradeOffered
 	var can_trade := _legal.has(SiActionBankTrade) or _legal.can_offer_trade()
 	if not can_trade and not offered:
-		mat.set_opened(false)
-	token.enabled = _pick == null and not offered and (can_trade or mat.opened)
+		panel.set_opened(false)
+	token.enabled = _pick == null and not offered and (can_trade or panel.opened)
 	_cancel.enabled = _pick != null
-	mat.refresh()
+	panel.refresh()
 	_refresh_piles(offered)
 
 
@@ -107,7 +105,7 @@ func _pile_pickable(resource: String, offered: bool) -> bool:
 	if _pick != null:
 		return resource in _pick_options()
 	var index := SiResource.VALUES.find(resource)
-	return mat.interactive() and not offered and mat.receive_room(index)
+	return panel.interactive() and not offered and panel.receive_room(index)
 
 
 ## The resources the next pick may take among the legal plays.
@@ -136,7 +134,7 @@ func _pile_clicked(pile: BankRack.Pile) -> void:
 	elif _pick != null:
 		_pick_resource(pile.resource)
 	else:
-		mat.add_receive(SiResource.VALUES.find(pile.resource))
+		panel.add_receive(SiResource.VALUES.find(pile.resource))
 
 
 func _pick_resource(resource: String) -> void:
@@ -169,11 +167,11 @@ func _build_cancel() -> void:
 	add_child(_cancel)
 
 
-func _toggle_mat() -> void:
-	if mat.opened and mat.minimised:
-		mat.minimised = false
+func _toggle_panel() -> void:
+	if panel.opened and panel.minimised:
+		panel.minimised = false
 	else:
-		mat.set_opened(not mat.opened)
+		panel.set_opened(not panel.opened)
 	refresh()
 
 

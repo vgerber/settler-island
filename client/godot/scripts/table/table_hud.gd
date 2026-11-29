@@ -26,7 +26,7 @@ var _armed: Script = null
 var _refresh_queued := false
 
 
-func _init(controls: TableControls, seat_stations: SeatStations) -> void:
+func _init(controls: TableControls, seat_stations: SeatStations, trade_panel: TradePanel) -> void:
 	stations = seat_stations
 	stations.life = life
 	name = "TableHud"
@@ -38,12 +38,12 @@ func _init(controls: TableControls, seat_stations: SeatStations) -> void:
 	supply = OwnSupply.new(controls, life)
 	supply.build_requested.connect(build_requested.emit)
 	add_child(supply)
-	bank = TableBank.new(controls, hand.trade_control, life)
+	bank = TableBank.new(controls, hand.trade_control, trade_panel, life)
 	add_child(bank)
 	menus = TableMenus.new(controls)
 	add_child(menus)
-	hand.give_requested.connect(bank.mat.add_give)
-	bank.mat.refreshed.connect(_offer_giving)
+	hand.give_requested.connect(trade_panel.add_give)
+	trade_panel.refreshed.connect(_offer_giving)
 
 
 ## Stands the fixtures on the sea at the anchors; called again whenever the layout changes.
@@ -118,7 +118,7 @@ func _refresh_own_side() -> void:
 
 
 func _offer_giving() -> void:
-	hand.set_giving(bank.mat.giving_rooms())
+	hand.set_giving(bank.panel.giving_rooms())
 
 
 func _player_act(action: SiAction) -> void:

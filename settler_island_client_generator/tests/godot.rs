@@ -1043,19 +1043,19 @@ fn table_own_side_shows_the_supply_the_hand_and_takes_a_discard() {
 }
 
 #[test]
-fn table_trade_mat_stacks_cards_apart_and_counts_what_is_held() {
+fn table_trade_panel_counts_what_is_held_trades_with_the_bank_and_pushes_down() {
     let Some(godot) = godot_binary() else {
         return;
     };
     let fixtures_path =
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-table-trade-mat-fixtures.json");
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-table-trade-panel-fixtures.json");
     fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
     run_script(
         &godot,
         Project::Game,
-        "table_trade_mat_test.gd",
+        "table_trade_panel_test.gd",
         fixtures_path.to_str().unwrap(),
-        "TABLE_TRADE_MAT_OK",
+        "TABLE_TRADE_PANEL_OK",
     );
 }
 

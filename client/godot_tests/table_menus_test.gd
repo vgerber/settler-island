@@ -106,11 +106,10 @@ func _trade_failure() -> String:
 	message["view"]["own"]["bank_rates"] = [4, 3, 4, 2, 4]
 	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BankTrade", "give": "Clay", "receive": "Ore"}]
 	var board := await _board(message)
-	var bank := board.table_hud.bank
 	board.table_hud.hand.trade_control.activated.emit()
 	for click in 4:
-		bank.mat.slot_at(1, 0).activated.emit()
-	bank.mat.slot_at(-1, 4).activated.emit()
+		board.trade_panel.add_give(0)
+	board.trade_panel.add_receive(4)
 	await create_timer(0.9).timeout
 	await _frames(2)
 	return _label_failure(board, "trade")

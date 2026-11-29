@@ -46,7 +46,7 @@ func _init() -> void:
 	if arguments.size() > 4 and arguments[4] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_down, _table_steal, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _settings_autodecline]
+	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_incoming, _settings_autodecline]
 
 
 func _process(delta: float) -> bool:
@@ -154,17 +154,22 @@ func _trade() -> void:
 	_emit_dice(2, 5)
 
 
-## 3D table: own Main turn with the trade mat open at the middle and an offer half built (2 of 4 clay for 1 ore).
+## 3D table: own Main turn with the trade panel open and a bank trade built (4 clay for 1 ore).
 func _table_trade() -> void:
-	_trade_mat("table_trade", false)
+	_trade_panel("table_trade", 4, false)
 
 
-## The same state with the mat pushed down to its tab so the map shows.
+## The same with too little clay for the bank: the bank tile says what is missing.
+func _table_trade_short() -> void:
+	_trade_panel("table_trade_short", 2, false)
+
+
+## The same state with the panel pushed down to its tab so the map shows.
 func _table_trade_down() -> void:
-	_trade_mat("table_trade_down", true)
+	_trade_panel("table_trade_down", 2, true)
 
 
-func _trade_mat(key: String, pushed_down: bool) -> void:
+func _trade_panel(key: String, clay: int, pushed_down: bool) -> void:
 	if _board_view != "3d":
 		return
 	var message := _middle_message()
@@ -178,14 +183,13 @@ func _trade_mat(key: String, pushed_down: bool) -> void:
 	_show(key, message)
 	_emit_dice(3, 5)
 	var board := _screen.get_node("%Board") as Board3D
-	var bank := board.table_hud.bank
 	board.table_hud.hand.trade_control.activated.emit()
-	for click in 2:
-		bank.mat.add_give(0)
-	bank.mat.add_receive(4)
+	for click in clay:
+		board.trade_panel.add_give(0)
+	board.trade_panel.add_receive(4)
 	if pushed_down:
-		bank.mat.minimised = true
-		bank.state_changed_by_test() if false else bank.refresh()
+		board.trade_panel.minimised = true
+		board.trade_panel.refresh()
 	_frames_left = TRADE_SLIDE_FRAMES
 
 
@@ -311,6 +315,21 @@ func _trade_answers() -> void:
 	view["phase"] = {"type": "TradeOffered", "offer": {"offerer": own, "give": [2, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1], "answers": [[1, true], [2, false]], "addressed": null}}
 	message["legal_actions"] = [{"type": "ConfirmTrade", "with": 1}, {"type": "CancelTrade"}]
 	_show("trade_answers", message)
+	_emit_dice(3, 5)
+	_frames_left = TRADE_SLIDE_FRAMES
+
+
+## 3D table: another seat's offer to the own seat, answered with Accept or Decline.
+func _trade_incoming() -> void:
+	if _board_view != "3d":
+		return
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	view["current"] = 1
+	view["own"]["hand"] = [1, 4, 2, 3, 1]
+	view["phase"] = {"type": "TradeOffered", "offer": {"offerer": 1, "give": [0, 2, 0, 0, 0], "receive": [0, 0, 0, 1, 0], "answers": [[2, false]], "addressed": null}}
+	message["legal_actions"] = [{"type": "AcceptTrade"}, {"type": "RejectTrade"}]
+	_show("trade_incoming", message)
 	_emit_dice(3, 5)
 	_frames_left = TRADE_SLIDE_FRAMES
 

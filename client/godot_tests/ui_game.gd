@@ -293,6 +293,8 @@ func _candidates(screen: Control, hud: Hud) -> Array[Dictionary]:
 		for cards: Node in screen.find_children("*", "PlayerStatusCards", true, false):
 			for button in _buttons_in(cards):
 				candidates.append({"button": button})
+		for button in _buttons_in((board as Board3D).trade_panel):
+			candidates.append({"button": button})
 		for clickable in (board as Board3D).clickables():
 			if _is_menu(str(clickable["label"])):
 				continue
@@ -377,6 +379,8 @@ func _weight(candidate: Dictionary, state: GameState) -> float:
 	if candidate.has("clickable"):
 		return _table_weight(str(candidate["clickable"]["label"]))
 	var button := candidate["button"] as Button
+	if _is_in_trade_panel(button):
+		return _trade_panel_weight(button)
 	if _inside_dialog(button):
 		return _dialog_weight(button)
 	match button.text:
@@ -390,28 +394,43 @@ func _weight(candidate: Dictionary, state: GameState) -> float:
 	return 3.0
 
 
-## The 3D table's controls: answers and sent trades make progress at once, the mat's building clicks come second to
-## everything else, so a trade is only now and then built; ending the turn is last.
+## The 3D table's controls: sent trades make progress at once, the building clicks on the hand tray and the bank piles
+## come second to everything else, so a trade is only now and then built; ending the turn is last.
 func _table_weight(label: String) -> float:
 	if label == "End turn":
 		return 1.0
-	if label == "Offer":
-		return 0.0 if _offered_on_turn == _turn() else 1000.0
-	if label in ["Bank trade", "Accept", "Decline", "Withdraw"] or label.begins_with("Trade with") or label.begins_with("Rob "):
-		return 1000.0
-	if label.begins_with("Auto-decline"):
-		return 0.0
 	if label == "Cancel":
 		return 0.1
-	if label in ["Push down", "Close trade"]:
-		return 0.1
-	if label == "Show trade":
-		return 2.0
-	if label == "Trade" or label.begins_with("To ") or label.begins_with("Send to ") or label.begins_with("less "):
+	if label == "Trade":
 		return 0.3
-	if label.begins_with("get ") or label.begins_with("Bank "):
+	if label.begins_with("Bank "):
 		return 1.0
 	return 6.0
+
+
+func _is_in_trade_panel(button: Button) -> bool:
+	var parent := button.get_parent()
+	while parent != null:
+		if parent is TradePanel:
+			return true
+		parent = parent.get_parent()
+	return false
+
+
+## The trade panel: answers, confirmations and the bank tile make progress at once, one offer per turn, choosing a
+## recipient, pushing down and closing rarely; the auto-decline switch is left alone.
+func _trade_panel_weight(button: Button) -> float:
+	if button is CheckButton:
+		return 0.0
+	if button is ChoiceTile:
+		return 1000.0 if button.theme_type_variation == &"ChoiceTileReady" else 0.3
+	if button.text.begins_with("Ask "):
+		return 0.0 if _offered_on_turn == _turn() else 1000.0
+	if button.text in ["Accept", "Decline", "Withdraw"]:
+		return 1000.0
+	if button.text == "Show trade":
+		return 2.0
+	return 0.1
 
 
 func _is_in(node: Node, script: Script) -> bool:
@@ -456,6 +475,8 @@ func _click_candidate(candidate: Dictionary) -> void:
 		_click_clickable(candidate["board"], candidate["clickable"])
 		return
 	var button := candidate["button"] as Button
+	if button.text.begins_with("Ask ") and _is_in_trade_panel(button):
+		_offered_on_turn = _turn()
 	_note_use(button)
 	_click_button(button)
 
@@ -504,8 +525,6 @@ func _click_clickable(board: BoardView, clickable: Dictionary) -> void:
 	var point: Vector2 = clickable["screen_point"]
 	_used["3d " + str(clickable["label"])] = true
 	_click_at(point)
-	if clickable["label"] == "Offer":
-		_offered_on_turn = _turn()
 	var retry := _remeasured(board, clickable)
 	if clickable["sends"] and not board.player.shown_legal_actions.is_empty() and retry.has("screen_point"):
 		point = retry["screen_point"]

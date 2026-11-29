@@ -14,6 +14,8 @@ const KEY_PAN_PIXELS := 40.0
 const STILL_PULSE := 0.8
 ## A side beyond what every GPU can allocate as a render target is clamped; the container scales it back up.
 const MAX_RENDER_SIDE := 8192
+## A count chip reaches this far above its point on screen, plus a gap, in pixels.
+const TRADE_CHIP_REACH := 28.0
 
 var camera_rig := CameraRig.new()
 var _sea_clock := 0.0
@@ -25,7 +27,8 @@ var holds := CountHolds.new()
 var flight_ends := FlightEnds.new()
 var table_controls := TableControls.new(camera_rig)
 var seat_anchors := SeatAnchors.new(scene, camera_rig)
-var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_anchors))
+var trade_panel := TradePanel.new()
+var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_anchors), trade_panel)
 
 var _container := SubViewportContainer.new()
 var _viewport := SubViewport.new()
@@ -54,6 +57,8 @@ func _ready() -> void:
 	_viewport.add_child(markers)
 	_viewport.add_child(table_hud)
 	_viewport.add_child(camera_rig)
+	trade_panel.tray_top = _tray_top
+	add_child(trade_panel)
 	resized.connect(_on_resized)
 	get_window().size_changed.connect(_request_render_size)
 	mouse_exited.connect(func() -> void: _set_hovered(null, null))
@@ -110,6 +115,7 @@ func set_fit_rect(rect: Rect2) -> void:
 	_anchors.set_table_area(rect)
 	camera_rig.set_fit_rect(_anchors.island_area())
 	_place_fixtures()
+	trade_panel.dock(rect)
 	_update_hover()
 
 
@@ -183,6 +189,14 @@ func _on_resized() -> void:
 	camera_rig.set_viewport_size(size)
 	_place_fixtures()
 	_update_hover()
+
+
+## The top edge of the own hand tray's count chips in pixels of this control, where the trade panel's bottom edge stands.
+func _tray_top() -> float:
+	var top := size.y
+	for point in table_hud.hand.chip_points():
+		top = minf(top, camera_rig.project(point).y)
+	return top - TRADE_CHIP_REACH
 
 
 func _place_fixtures() -> void:
