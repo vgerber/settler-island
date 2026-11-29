@@ -394,6 +394,13 @@ func _keep_armed_kind_valid() -> void:
 		_set_armed(null)
 
 
+## The 3D table stands the steal choice above its hand tray instead of in the middle of the board.
+func dock_steal(area: Rect2, bottom: Callable) -> void:
+	if _steal_list.get_parent() != board_slot:
+		_steal_list.reparent(board_slot)
+	_steal_list.dock(area, bottom)
+
+
 func _refresh_target_filter() -> void:
 	var kinds: Array[Script] = BoardTarget.all_scripts
 	if player.shown_view.phase is SiPhaseMain:

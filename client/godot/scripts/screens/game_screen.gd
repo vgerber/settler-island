@@ -122,10 +122,17 @@ func _fit_board() -> void:
 		_corner.position = free.position + Vector2(free.size.x - TableStatusBar.MARGIN - TableCornerButtons.WIDTH, TableStatusBar.MARGIN)
 		var covered := CARDS_MARGIN * 2.0 + PlayerStatusCard.WIDTH
 		var top := TableStatusBar.RESERVED_HEIGHT
-		(_board as Board3D).set_fit_rect(Rect2(free.position + Vector2(covered, top), free.size - Vector2(covered, top)))
+		var table_area := Rect2(free.position + Vector2(covered, top), free.size - Vector2(covered, top))
+		(_board as Board3D).set_fit_rect(table_area)
+		_hud.dock_steal(Rect2(table_area.position + global_position, table_area.size), _steal_bottom)
 		return
 	_board.position = slot.position - global_position
 	_board.size = slot.size
+
+
+## The top of the own hand tray's count chips in global pixels.
+func _steal_bottom() -> float:
+	return _board.global_position.y + (_board as Board3D).tray_top()
 
 
 func _apply_settings() -> void:

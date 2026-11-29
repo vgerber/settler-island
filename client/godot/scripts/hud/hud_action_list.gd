@@ -6,6 +6,9 @@ signal chosen(action: SiAction)
 
 const TILE_GAP := 10
 
+var _area := Rect2()
+var _bottom := Callable()
+
 
 ## `entries` holds `[label: String, line: String, action: SiAction, seat: int]` quadruples.
 func open(title: String, entries: Array, script: Script) -> void:
@@ -21,6 +24,21 @@ func open(title: String, entries: Array, script: Script) -> void:
 		row.add_child(tile)
 	body.add_child(row)
 	show()
+
+
+## Stands the list centred in `area` (global pixels) with its bottom edge at `bottom` (a Callable returning a global y),
+## above the hand tray like the trade panel, instead of in the middle of the board.
+func dock(area: Rect2, bottom: Callable) -> void:
+	_area = area
+	_bottom = bottom
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	if not visible or not _bottom.is_valid():
+		return
+	size = get_combined_minimum_size()
+	global_position = Vector2(_area.get_center().x - size.x / 2.0, _bottom.call() - size.y)
 
 
 func _choose(action: SiAction) -> void:

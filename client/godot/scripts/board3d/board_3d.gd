@@ -57,7 +57,7 @@ func _ready() -> void:
 	_viewport.add_child(markers)
 	_viewport.add_child(table_hud)
 	_viewport.add_child(camera_rig)
-	trade_panel.tray_top = _tray_top
+	trade_panel.tray_top = tray_top
 	add_child(trade_panel)
 	resized.connect(_on_resized)
 	get_window().size_changed.connect(_request_render_size)
@@ -192,7 +192,7 @@ func _on_resized() -> void:
 
 
 ## The top edge of the own hand tray's count chips in pixels of this control, where the trade panel's bottom edge stands.
-func _tray_top() -> float:
+func tray_top() -> float:
 	var top := size.y
 	for point in table_hud.hand.chip_points():
 		top = minf(top, camera_rig.project(point).y)
