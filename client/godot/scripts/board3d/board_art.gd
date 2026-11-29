@@ -44,15 +44,17 @@ static func water(cells: Array[Vector2]) -> MultiMeshInstance3D:
 	return instance
 
 
-static func tile(coordinates: SiCubeCoordinates, center: Vector2, resource: Variant, number: Variant) -> Node3D:
+## A flat tile has a slab and a printed icon in place of the relief and props; both keep the child "Props".
+static func tile(coordinates: SiCubeCoordinates, center: Vector2, resource: Variant, number: Variant, flat := false) -> Node3D:
 	var terrain := HexSlabArt.terrain_of(resource)
-	var node := _mesh(HexSlabArt.slab(terrain), ClayMaterials.terrain(), _world(center, 0.0))
+	var node := _mesh(HexSlabArt.slab(terrain, flat), ClayMaterials.terrain(), _world(center, 0.0))
 	var top := Vector3(0.0, HexSlabArt.HEIGHT, 0.0)
-	var props := _mesh(TerrainPropsArt.props(terrain, coordinates.q, coordinates.r), ClayMaterials.terrain(), top)
+	var decor := FlatTileArt.icon(terrain) if flat else TerrainPropsArt.props(terrain, coordinates.q, coordinates.r)
+	var props := _mesh(decor, ClayMaterials.terrain(), top)
 	props.name = "Props"
 	node.add_child(props)
 	if number != null:
-		var chip := _mesh(ChipArt.chip(int(number)), ClayMaterials.stock(), top + Vector3(0.0, HexSlabArt.chip_lift(terrain), 0.0))
+		var chip := _mesh(ChipArt.chip(int(number)), ClayMaterials.stock(), top + Vector3(0.0, HexSlabArt.chip_lift(terrain, flat), 0.0))
 		chip.name = "Chip"
 		node.add_child(chip)
 	return node
@@ -94,8 +96,8 @@ static func city(seat: int, point: Vector2, grounded := true) -> Node3D:
 
 
 ## The robber stands beside the number chip of its tile, given the tile's centre and terrain.
-static func robber(tile_center: Vector2, terrain: String, grounded := true) -> Node3D:
-	var node := _mesh(RobberArt.robber(), ClayMaterials.robber(), _world(tile_center + ROBBER_OFFSET, SURFACE_HEIGHT + HexSlabArt.robber_lift(terrain)))
+static func robber(tile_center: Vector2, terrain: String, grounded := true, flat := false) -> Node3D:
+	var node := _mesh(RobberArt.robber(), ClayMaterials.robber(), _world(tile_center + ROBBER_OFFSET, SURFACE_HEIGHT + HexSlabArt.robber_lift(terrain, flat)))
 	if grounded:
 		node.add_child(BlobShadow.create(0.3, 0.45))
 	return node

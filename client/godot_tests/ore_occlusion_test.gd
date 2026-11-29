@@ -6,7 +6,9 @@ extends SceneTree
 ## cities have to be seen: the plateau and the mine shelf rise over a road behind them there, and a top shows a house.
 ## The second argument `strict` demands everything at the lowest pitch too (the known limitation, see the ignored
 ## Rust test).
-## Usage: godot --headless --path <copy of client/godot> -s ore_occlusion_test.gd -- <fixtures.json> [strict]
+## The second argument `flat` runs the same checks against a flat ore tile (slab, icon and chip as built for the
+## "Flat" tile style) and is always strict: nothing may block a sight line at any pitch.
+## Usage: godot --headless --path <copy of client/godot> -s ore_occlusion_test.gd -- <fixtures.json> [strict|flat]
 
 ## Neighbouring tile centres are 1.74 apart, their far corners reach 1 further.
 const NEIGHBOURHOOD := 2.75
@@ -53,7 +55,7 @@ func _failure(message: Dictionary) -> String:
 
 ## Lines of sight blocked by the mountain, for each ore tile position and each piece in its neighbourhood.
 func _hidden_pieces(eye: Vector3, geometry: BoardGeometry, pitch: float) -> PackedStringArray:
-	var mountain := ModelLibrary.triangles(OreMountainArt.LIBRARY, OreMountainArt.MODEL)
+	var mountain := _flat_ore_triangles() if SiTestSupport.argument(1) == "flat" else ModelLibrary.triangles(OreMountainArt.LIBRARY, OreMountainArt.MODEL)
 	var settlement := PieceArt.settlement().get_aabb()
 	var city := PieceArt.city().get_aabb()
 	var road := PieceArt.road().get_aabb()
@@ -73,7 +75,7 @@ func _hidden_pieces(eye: Vector3, geometry: BoardGeometry, pitch: float) -> Pack
 
 func _check_piece(hidden: PackedStringArray, eye: Vector3, mountain: PackedVector3Array, origin: Vector3, spot: Vector2, box: AABB, kind: String, pitch: float) -> void:
 	var base := Vector3(spot.x, HexSlabArt.HEIGHT, spot.y)
-	var strict: bool = pitch == CameraRig.DEFAULT_PITCH or SiTestSupport.argument(1) == "strict"
+	var strict: bool = pitch == CameraRig.DEFAULT_PITCH or SiTestSupport.argument(1) in ["strict", "flat"]
 	if not strict and kind == "road":
 		return
 	var heights := [box.end.y, box.get_center().y] if strict else [box.end.y]
@@ -97,3 +99,17 @@ func _first_hit(eye: Vector3, target: Vector3, mountain: PackedVector3Array, ori
 		if hit != null:
 			return hit
 	return null
+
+
+## Every triangle of a flat ore tile (slab, icon, chip) in tile coordinates with y = 0 on the slab top, like the mountain model.
+func _flat_ore_triangles() -> PackedVector3Array:
+	var coordinates := SiCubeCoordinates.new()
+	var tile := BoardArt.tile(coordinates, Vector2.ZERO, SiResource.ORE, 8, true)
+	var result := PackedVector3Array()
+	var parts: Array[Node] = [tile]
+	parts.append_array(tile.get_children())
+	for part: MeshInstance3D in parts:
+		for point in part.mesh.get_faces():
+			result.append(part.transform * point - Vector3(0.0, HexSlabArt.HEIGHT, 0.0))
+	tile.free()
+	return result

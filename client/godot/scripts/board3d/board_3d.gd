@@ -23,6 +23,13 @@ var geometry: BoardGeometry = null
 var camera_rig := CameraRig.new()
 var _sea_clock := 0.0
 var scene := BoardScene.new()
+## Whether the tiles are flat (`Settings.tile_style`); a change rebuilds the tiles at once, except during the opening
+## deal, where the next commit does it.
+var flat_tiles := false:
+	set(value):
+		flat_tiles = value
+		if geometry != null and scene.flat_tiles != value and not motion.deal.is_playing():
+			_sync()
 var markers := TargetMarkers.new()
 var motion := BoardMotion.new()
 ## What is in the air; the table shows counts and awards after the flights that change them.
@@ -167,7 +174,8 @@ func _sync() -> void:
 		geometry = BoardGeometry.new(board)
 		camera_rig.set_viewport_size(size)
 		camera_rig.frame(geometry)
-	var built := scene.build(board, geometry)
+	markers.flat_tiles = flat_tiles
+	var built := scene.build(board, geometry, flat_tiles)
 	scene.sync(board, geometry)
 	motion.commit(geometry)
 	if built:

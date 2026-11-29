@@ -26,6 +26,8 @@ var _tiles: Array[Node3D] = []
 var _ports: Array[Node3D] = []
 var _terrains: Array[String] = []
 var _dimmed_tile := -1
+## Whether the tiles are built flat (see `Settings.tile_style`).
+var flat_tiles := false
 
 
 func _ready() -> void:
@@ -38,10 +40,13 @@ func _ready() -> void:
 	TableLight.add_to(self)
 
 
-## Builds the tiles and ports of a new game's board; the same layout is kept. True when it built.
-func build(board: SiBoard, geometry: BoardGeometry) -> bool:
-	if board.corners.size() == _built_corners:
+## Builds the tiles and ports of a new game's board; the same layout in the same style is kept. A change of `flat`
+## rebuilds the board in place. True when a new layout was built.
+func build(board: SiBoard, geometry: BoardGeometry, flat := false) -> bool:
+	var new_layout := board.corners.size() != _built_corners
+	if not new_layout and flat == flat_tiles:
 		return false
+	flat_tiles = flat
 	_built_corners = board.corners.size()
 	for child in _island.get_children() + _pieces.get_children():
 		child.get_parent().remove_child(child)
@@ -55,7 +60,7 @@ func build(board: SiBoard, geometry: BoardGeometry) -> bool:
 	_island.add_child(BoardArt.water(WaterArt.cells(geometry.tile_centers)))
 	for index in board.tiles.size():
 		var tile := board.tiles[index]
-		var node := BoardArt.tile(tile.coordinates, geometry.tile_centers[index], tile.resource, tile.number)
+		var node := BoardArt.tile(tile.coordinates, geometry.tile_centers[index], tile.resource, tile.number, flat)
 		_tiles.append(node)
 		_terrains.append(HexSlabArt.terrain_of(tile.resource))
 		_island.add_child(node)
@@ -67,7 +72,7 @@ func build(board: SiBoard, geometry: BoardGeometry) -> bool:
 		_ports.append(pier)
 		_island.add_child(pier)
 	_stands_signature = ""
-	return true
+	return new_layout
 
 
 ## Adds, replaces and removes pieces until they equal `board`.
@@ -76,7 +81,7 @@ func sync(board: SiBoard, geometry: BoardGeometry) -> void:
 	_sync_roads(board, geometry)
 	_dim_tile(board.robber)
 	var center := geometry.tile_centers[board.robber]
-	_show("robber", "tile %d" % board.robber, func() -> Node3D: return BoardArt.robber(center, _terrains[board.robber]))
+	_show("robber", "tile %d" % board.robber, func() -> Node3D: return BoardArt.robber(center, _terrains[board.robber], true, flat_tiles))
 
 
 ## One stand per seat around the island; the seat on the move is raised and every pending seat lit, the winner of a
@@ -159,7 +164,7 @@ func rest_point(point: Vector2) -> Vector3:
 ## Where the robber stands on tile `tile_index` (on the mountain ledge of an ore tile).
 func robber_point(tile_index: int, tile_center: Vector2) -> Vector3:
 	var point := rest_point(tile_center + BoardArt.ROBBER_OFFSET)
-	return point + Vector3(0.0, HexSlabArt.robber_lift(_terrains[tile_index]), 0.0)
+	return point + Vector3(0.0, HexSlabArt.robber_lift(_terrains[tile_index], flat_tiles), 0.0)
 
 
 ## The static piece node of a key (`c<corner>`, `e<edge>`, `robber`), or null.

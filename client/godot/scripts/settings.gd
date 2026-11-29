@@ -11,6 +11,7 @@ const SPEED_NAMES := ["Off", "Fast", "Normal", "Relaxed"]
 ## Tween speed multiplier per `AnimationSpeed`; 0 means every beat commits at once.
 const SPEED_FACTORS := [0.0, 2.0, 1.0, 0.75]
 const GRAPHICS_NAMES := ["Standard", "High"]
+const TILE_STYLE_NAMES := ["Detailed", "Flat"]
 ## Godot reads this file from the executable's directory at start-up; it can switch the renderer.
 const OVERRIDE_FILE := "override.cfg"
 const BUSES := {"sfx_volume": "Sfx", "ambience_volume": "Ambience", "music_volume": "Music"}
@@ -25,11 +26,17 @@ var music_volume := 0.0
 var auto_decline_trades := false
 ## `GRAPHICS_NAMES` entry; `High` runs Forward+ after a restart and is not offered on the web.
 var graphics_quality := "Standard"
+## `TILE_STYLE_NAMES` entry; Flat shows every land tile as a plain slab with a flat icon, so nothing hides a piece.
+var tile_style := "Detailed"
 
 
 func _ready() -> void:
 	_load()
 	apply_volumes()
+
+
+func flat_tiles() -> bool:
+	return tile_style == "Flat"
 
 
 func speed_factor() -> float:
@@ -89,6 +96,8 @@ func _load() -> void:
 	skip_when_unfocused = bool(file.get_value("feedback", "skip_when_unfocused", skip_when_unfocused))
 	var quality := str(file.get_value("table", "graphics_quality", graphics_quality))
 	graphics_quality = quality if GRAPHICS_NAMES.has(quality) else "Standard"
+	var style := str(file.get_value("table", "tile_style", tile_style))
+	tile_style = style if TILE_STYLE_NAMES.has(style) else "Detailed"
 	auto_decline_trades = bool(file.get_value("table", "auto_decline_trades", auto_decline_trades))
 	sound_enabled = bool(file.get_value("sound", "sound_enabled", sound_enabled))
 	for key: String in BUSES:
@@ -100,6 +109,7 @@ func _save() -> void:
 	file.set_value("feedback", "animation_speed", int(animation_speed))
 	file.set_value("feedback", "skip_when_unfocused", skip_when_unfocused)
 	file.set_value("table", "graphics_quality", graphics_quality)
+	file.set_value("table", "tile_style", tile_style)
 	file.set_value("table", "auto_decline_trades", auto_decline_trades)
 	file.set_value("sound", "sound_enabled", sound_enabled)
 	for key: String in BUSES:

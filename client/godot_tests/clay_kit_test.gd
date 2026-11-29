@@ -34,6 +34,7 @@ func _init() -> void:
 	_check_meshes_are_not_empty()
 	_check_props_are_deterministic()
 	_check_props_stay_on_the_tile()
+	_check_flat_tiles_are_low()
 	_check_triangle_budgets()
 	_check_flat_shading()
 	_check_icons_are_centred()
@@ -95,6 +96,18 @@ func _check_props_are_deterministic() -> void:
 		_expect(first.same_geometry_as(second), "props of %s differ between two builds of one tile" % terrain)
 		var elsewhere := TerrainPropsArt.builder(terrain, -1, 4)
 		_expect(not first.same_geometry_as(elsewhere), "props of %s ignore the tile coordinates" % terrain)
+
+
+## A flat tile has no relief, props or mountain: slab and icon stay at the slab top, the icon sits on it, and the lifts
+## of chip and robber are zero for every terrain.
+func _check_flat_tiles_are_low() -> void:
+	for terrain in HexSlabArt.terrains():
+		var slab := HexSlabArt.slab(terrain, true)
+		_expect(slab.get_aabb().end.y <= HexSlabArt.HEIGHT + 0.0001, "flat slab of %s is %.3f high" % [terrain, slab.get_aabb().end.y])
+		var icon := FlatTileArt.icon(terrain)
+		_expect(icon.get_aabb().end.y <= 0.03, "flat icon of %s is %.3f high" % [terrain, icon.get_aabb().end.y])
+		_expect(terrain == HexSlabArt.DESERT or icon.get_surface_count() > 0, "flat tile of %s has no icon" % terrain)
+		_expect(HexSlabArt.chip_lift(terrain, true) == 0.0 and HexSlabArt.robber_lift(terrain, true) == 0.0, "flat %s lifts chip or robber" % terrain)
 
 
 ## Props stay off the number chip in the middle and inside the slab: a mound or tree on the chip hides the number.

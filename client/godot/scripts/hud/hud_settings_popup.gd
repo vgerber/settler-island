@@ -1,6 +1,6 @@
 class_name HudSettingsPopup
 extends HudCardPopup
-## The small settings panel behind the gear button: animation speed, table view, graphics quality, skipping while unfocused, sound on or off
+## The small settings panel behind the gear button: animation speed, tile style, graphics quality, skipping while unfocused, sound on or off
 ## and three volumes. Writes through the `Settings` autoload, which saves and applies them.
 
 const VOLUMES := {"sfx_volume": "Effects", "ambience_volume": "Ambience", "music_volume": "Music"}
@@ -12,6 +12,7 @@ func _init() -> void:
 	body.add_theme_constant_override("separation", 10)
 	var game := HudUi.well("Game")
 	game.content.add_child(_speed_row())
+	game.content.add_child(_tile_style_row())
 	if not OS.has_feature("web"):
 		game.content.add_child(_graphics_row())
 	game.content.add_child(_toggle_row("Skip animations when unfocused", "skip_when_unfocused"))
@@ -36,6 +37,22 @@ func _speed_row() -> HBoxContainer:
 	choice.custom_minimum_size = Vector2(130.0, 40.0)
 	UiSounds.attach(choice)
 	choice.item_selected.connect(func(index: int) -> void: Settings.update("animation_speed", index))
+	row.add_child(choice)
+	return row
+
+
+func _tile_style_row() -> HBoxContainer:
+	var row := HudUi.hbox(12)
+	var title := HudUi.label("Tiles")
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(title)
+	var choice := OptionButton.new()
+	for name: String in Settings.TILE_STYLE_NAMES:
+		choice.add_item(name)
+	choice.select(Settings.TILE_STYLE_NAMES.find(Settings.tile_style))
+	choice.custom_minimum_size = Vector2(130.0, 40.0)
+	UiSounds.attach(choice)
+	choice.item_selected.connect(func(index: int) -> void: Settings.update("tile_style", Settings.TILE_STYLE_NAMES[index]))
 	row.add_child(choice)
 	return row
 

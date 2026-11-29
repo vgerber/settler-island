@@ -125,6 +125,7 @@ func _apply_settings() -> void:
 	player.speed_factor = Settings.speed_factor()
 	player.skip_when_unfocused = Settings.skip_when_unfocused
 	player.auto_decline = Settings.auto_decline_trades
+	_board.flat_tiles = Settings.flat_tiles()
 
 
 func _leave() -> void:

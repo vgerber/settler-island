@@ -25,6 +25,8 @@ const WHEAT_SOIL_SHARE := 0.6
 const RELIEF_LIFT := 0.004
 const FACET_SHADES: Array[float] = [0.86, 1.0, 1.12]
 const BEACH_SHARE := 0.4
+## The flat slab top is lighter than the relief facets so the plain colour still reads as a tile.
+const FLAT_TOP_SHADE := 1.1
 
 static var _cache: Dictionary = {}
 
@@ -36,13 +38,15 @@ static func terrains() -> Array[String]:
 	return result
 
 
-static func slab(terrain: String) -> ArrayMesh:
-	if not _cache.has(terrain):
-		_cache[terrain] = builder(terrain).to_mesh()
-	return _cache[terrain]
+static func slab(terrain: String, flat := false) -> ArrayMesh:
+	var key := "flat " + terrain if flat else terrain
+	if not _cache.has(key):
+		_cache[key] = builder(terrain, flat).to_mesh()
+	return _cache[key]
 
 
-static func builder(terrain: String) -> ClayBuilder:
+## The flat variant has no relief or mountain and a lighter top, so the tile is a plain slab under a flat icon.
+static func builder(terrain: String, flat := false) -> ClayBuilder:
 	var top := ClayPalette.mute(terrain_color(terrain))
 	if terrain == SiResource.WHEAT:
 		top = top.lerp(WHEAT_SOIL, WHEAT_SOIL_SHARE) # deeper straw so the golden crop separates from the ground
@@ -50,6 +54,9 @@ static func builder(terrain: String) -> ClayBuilder:
 	var side := ClayPalette.shade(top.lerp(sand, SAND_SHARE), 0.88)
 	var base := ClayPalette.shade(sand, 0.62)
 	var result := ClayBuilder.new()
+	if flat:
+		result.add_slab(hex_outline, HEIGHT, BEVEL, ClayPalette.shade(top, FLAT_TOP_SHADE), side, base, 0.78, 1, COLUMNS)
+		return result
 	result.add_slab(hex_outline, HEIGHT, BEVEL, top, side, base, 0.78, 1, COLUMNS)
 	_add_relief_top(result, terrain, top, sand)
 	return result
@@ -133,13 +140,13 @@ static func terrain_of(resource: Variant) -> String:
 
 
 ## How far the number chip stands above the slab top: on the plateau of an ore mountain, else on the slab.
-static func chip_lift(terrain: String) -> float:
-	return RELIEF_LIFT + OreMountainArt.PLATEAU if terrain == SiResource.ORE else 0.0
+static func chip_lift(terrain: String, flat := false) -> float:
+	return RELIEF_LIFT + OreMountainArt.PLATEAU if terrain == SiResource.ORE and not flat else 0.0
 
 
 ## How far the robber stands above the slab top: on the ledge of an ore mountain, else on the slab.
-static func robber_lift(terrain: String) -> float:
-	if terrain != SiResource.ORE:
+static func robber_lift(terrain: String, flat := false) -> float:
+	if terrain != SiResource.ORE or flat:
 		return 0.0
 	return ground(terrain, TerrainPropsArt.ROBBER_SPOT.x, TerrainPropsArt.ROBBER_SPOT.y)
 

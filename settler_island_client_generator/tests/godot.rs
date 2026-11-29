@@ -900,6 +900,23 @@ fn ore_mountains_never_hide_a_piece_from_the_game_camera() {
     );
 }
 
+#[test]
+fn flat_ore_tiles_never_hide_a_piece_at_any_camera_pitch() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-ore-flat-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ore_occlusion_test.gd",
+        &[fixtures_path.to_str().unwrap(), "flat"],
+        "ORE_OCCLUSION_OK",
+    );
+}
+
 /// Known limitation: at the lowest camera pitch the plateau and the mine shelf still rise over the middle of a road
 /// on the far side; only the tops of pieces stay visible there.
 #[test]

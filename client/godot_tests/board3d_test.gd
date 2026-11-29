@@ -47,7 +47,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _marker_shape_failure, _tile_rim_failure, _edge_pick_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _bank_hover_failure, _dice_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
+	for check: Callable in [_framing_failure, _marker_shape_failure, _tile_rim_failure, _edge_pick_failure, _tray_failure, _filter_failure, _sync_failure, _flat_tiles_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _bank_hover_failure, _dice_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -390,6 +390,38 @@ func _sync_failure() -> String:
 	if board.scene.piece_count() != expected or _count_nodes(board) != nodes:
 		return "committing the same view again changed %d nodes to %d" % [nodes, _count_nodes(board)]
 	return ""
+
+
+## Setting `flat_tiles` rebuilds the tiles at once: flat slabs are low, the robber and its target ghost stand on
+## them, and switching back restores the mountains. The pieces stay exactly as many.
+func _flat_tiles_failure() -> String:
+	var board := _bound_board(_fixtures["middle"], SLOT_SIZES[0])[0] as Board3D
+	var pieces := board.scene.piece_count()
+	var tall := _tallest_tile(board)
+	board.flat_tiles = true
+	var flat := _tallest_tile(board)
+	var robber_height := board.scene.node_of("robber").position.y
+	board.flat_tiles = false
+	var detailed := _tallest_tile(board)
+	var failure := ""
+	if flat > HexSlabArt.HEIGHT + 0.03:
+		failure = "a flat tile is %.3f high" % flat
+	elif detailed < HexSlabArt.HEIGHT + 0.2 or tall != detailed:
+		failure = "switching back did not restore the detailed tiles (%.3f, was %.3f)" % [detailed, tall]
+	elif not is_equal_approx(robber_height, BoardArt.SURFACE_HEIGHT):
+		failure = "the robber stands at %.3f on a flat tile" % robber_height
+	elif board.scene.piece_count() != pieces:
+		failure = "the style switch changed %d pieces to %d" % [pieces, board.scene.piece_count()]
+	return failure
+
+
+## The top of the highest tile node with its props.
+func _tallest_tile(board: Board3D) -> float:
+	var highest := 0.0
+	for tile in board.scene.tile_nodes():
+		for part: MeshInstance3D in [tile, tile.get_node("Props")]:
+			highest = maxf(highest, part.position.y + part.mesh.get_aabb().end.y)
+	return highest
 
 
 ## The stand of the seat on the move is raised above the others, and every seat has one.

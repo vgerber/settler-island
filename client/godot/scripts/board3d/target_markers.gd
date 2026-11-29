@@ -13,6 +13,8 @@ const GHOST_ALPHA := 0.6
 const HOVER_ALPHA := 0.95
 
 var outlines: Dictionary = {}
+## Whether the tiles are flat, so the robber ghost stands at the right height.
+var flat_tiles := false
 var _gold := _overlay_material(GOLD, 11)
 var _gold_hover := _overlay_material(GOLD.lerp(Color.WHITE, 0.55), 12)
 var _rim := _overlay_material(Color.WHITE, 11)
@@ -139,7 +141,7 @@ func _ghost_for(target: BoardTarget, seat: int) -> Node3D:
 	match target.kind:
 		BoardTarget.Kind.TILE:
 			var terrain := HexSlabArt.terrain_of(_board.tiles[(target.action as SiActionMoveRobber).tile].resource)
-			return BoardArt.robber(target.point, terrain, false)
+			return BoardArt.robber(target.point, terrain, false, flat_tiles)
 		BoardTarget.Kind.EDGE:
 			var corners := _board.edges[target.action.get("edge")].corners
 			return BoardArt.road(seat, _geometry.corner_points[corners[0]], _geometry.corner_points[corners[1]], false)
