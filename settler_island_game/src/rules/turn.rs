@@ -16,6 +16,9 @@ pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameE
 
     let first: u8 = game.rng.random_range(1..=6);
     let second: u8 = game.rng.random_range(1..=6);
+    if let Some(player) = game.players.get_mut(usize::from(seat)) {
+        player.dice_totals[usize::from(first + second - 2)] += 1;
+    }
     let mut events = vec![Event::DiceRolled {
         seat,
         first,
@@ -119,5 +122,28 @@ mod tests {
         let distinct: std::collections::BTreeSet<String> =
             rolls(5).iter().map(|event| format!("{event:?}")).collect();
         assert!(distinct.len() > 5);
+    }
+
+    #[test]
+    fn rolled_totals_are_counted_per_seat_and_shown_to_everyone() {
+        let mut game = after_setup(3, 9);
+        let mut expected = [[0u32; 11]; 3];
+        for _ in 0..40 {
+            let seat = game.current;
+            let events = game.apply(seat, Action::RollDice).unwrap();
+            let Some(Event::DiceRolled { first, second, .. }) = events.first() else {
+                panic!("a roll starts with DiceRolled");
+            };
+            expected[usize::from(seat)][usize::from(first + second - 2)] += 1;
+            game.phase = Phase::Main;
+            game.apply(seat, Action::EndTurn).unwrap();
+        }
+
+        let view = game.view(None);
+        for seat in 0..3 {
+            assert_eq!(view.players[seat].dice_totals, expected[seat]);
+        }
+        let all: u32 = expected.iter().flatten().sum();
+        assert_eq!(all, 40);
     }
 }

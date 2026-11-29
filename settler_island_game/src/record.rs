@@ -155,6 +155,25 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_stored_before_dice_totals_still_loads() {
+        let (game, _) = play(150);
+        let mut value = serde_json::to_value(&game).unwrap();
+        for player in value["players"].as_array_mut().unwrap() {
+            player.as_object_mut().unwrap().remove("dice_totals");
+        }
+
+        let restored: Game = serde_json::from_value(value).unwrap();
+        assert!(game
+            .players
+            .iter()
+            .any(|player| player.dice_totals != [0; 11]));
+        assert!(restored
+            .players
+            .iter()
+            .all(|player| player.dice_totals == [0; 11]));
+    }
+
+    #[test]
     fn record_round_trips_through_json() {
         let (_, record) = play(80);
         let json = serde_json::to_string(&record).unwrap();

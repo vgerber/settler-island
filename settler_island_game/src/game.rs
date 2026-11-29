@@ -61,6 +61,9 @@ pub struct PlayerState {
     pub new_development_cards: Vec<DevelopmentCard>,
     pub played_development_card_this_turn: bool,
     pub knights_played: u8,
+    /// How often this seat rolled each total, index 0 is a 2; defaulted for snapshots stored before it existed.
+    #[serde(default)]
+    pub dice_totals: [u32; 11],
 }
 
 /// An open player trade (step 2a); it exists only inside the `TradeOffered` phase.
@@ -144,6 +147,7 @@ impl Game {
             new_development_cards: Vec::new(),
             played_development_card_this_turn: false,
             knights_played: 0,
+            dice_totals: [0; 11],
         };
 
         Ok(Game {

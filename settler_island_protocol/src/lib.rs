@@ -514,4 +514,51 @@ mod tests {
             }
         );
     }
+
+    #[test]
+    fn game_update_carries_the_dice_totals_of_every_seat() {
+        let mut game = settler_island_game::Game::new(settler_island_game::GameSettings {
+            seats: 3,
+            points_to_win: 10,
+            seed: 4,
+        })
+        .unwrap();
+        let rolls = |game: &settler_island_game::Game| -> u32 {
+            game.view(None)
+                .players
+                .iter()
+                .flat_map(|player| player.dice_totals)
+                .sum()
+        };
+        while rolls(&game) < 5 {
+            let seat = game.pending_seats()[0];
+            let action = game.legal_actions(seat).pop().unwrap();
+            game.apply(seat, action).unwrap();
+        }
+        let message = ServerMessage::GameUpdate {
+            request_id: None,
+            events: Vec::new(),
+            view: game.view(Some(1)),
+            legal_actions: Vec::new(),
+        };
+        let value = serde_json::to_value(&message).unwrap();
+
+        let totals = value["view"]["players"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|player| {
+                player["dice_totals"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|count| count.as_u64().unwrap())
+                    .sum::<u64>()
+            });
+        assert_eq!(totals.sum::<u64>(), 5);
+        assert_eq!(
+            serde_json::from_value::<ServerMessage>(value).unwrap(),
+            message
+        );
+    }
 }

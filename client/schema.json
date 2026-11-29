@@ -2540,6 +2540,17 @@
           "minimum": 0,
           "type": "integer"
         },
+        "dice_totals": {
+          "description": "How often this seat rolled each total from 2 to 12, index 0 is a 2.",
+          "items": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 11,
+          "minItems": 11,
+          "type": "array"
+        },
         "knights_played": {
           "format": "uint8",
           "maximum": 255,
@@ -2586,7 +2597,8 @@
         "settlements_left",
         "cities_left",
         "knights_played",
-        "points"
+        "points",
+        "dice_totals"
       ],
       "type": "object"
     },
