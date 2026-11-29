@@ -35,7 +35,14 @@ func _failure(frame: UiFrame, button: Button, content: Label) -> String:
 	if content.global_position.y < band.get_global_rect().end.y:
 		return "the body starts inside the title band"
 	frame.note("")
-	return "" if not note.visible else "an empty note stays visible"
+	if note.visible:
+		return "an empty note stays visible"
+	frame.set_title("Done")
+	var titles := _texts(frame, "BandTitle")
+	if titles != ["Done"]:
+		return "set_title left %s" % [titles]
+	# Without a note the title takes the band's free width, so the header button sits at the right edge.
+	return "" if button.get_global_rect().end.x >= frame.get_global_rect().end.x - 24.0 else "the header button is not at the right edge"
 
 
 func _texts(frame: Node, variation: StringName) -> Array:

@@ -12,6 +12,7 @@ var avatar := AvatarDisc.new()
 var _name_label := HudUi.label("", &"TileName")
 var _line_label := HudUi.label("", &"TileLine")
 var _hint_label := HudUi.label("", &"HintTag")
+var _row := HudUi.hbox(8)
 
 
 func _init() -> void:
@@ -25,17 +26,17 @@ func _init() -> void:
 	margin.add_theme_constant_override("margin_right", 8)
 	margin.add_theme_constant_override("margin_bottom", 3)
 	add_child(margin)
-	var row := HudUi.hbox(8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(row)
+	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(_row)
 	avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(avatar)
+	_row.add_child(avatar)
 	var texts := HudUi.vbox(0)
 	texts.alignment = BoxContainer.ALIGNMENT_CENTER
 	texts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texts.add_child(_name_label)
 	texts.add_child(_line_label)
-	row.add_child(texts)
+	_row.add_child(texts)
 	_hint_label.visible = false
 	_hint_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_hint_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -43,6 +44,12 @@ func _init() -> void:
 	_hint_label.offset_top = -4.0
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hint_label)
+
+
+## An action inside the tile at the right (a lobby seat's "Remove bot"), so every tile keeps one width.
+func add_trailing(action: Control) -> void:
+	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_row.add_child(action)
 
 
 ## `line` is the state line under the name; `hint` only shows while the tile is ready.

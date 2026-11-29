@@ -22,7 +22,7 @@ func _init() -> void:
 
 
 func set_title(text: String) -> void:
-	_frame._title_label.text = text
+	_frame.set_title(text)
 
 
 func set_note(text: String) -> void:
@@ -31,4 +31,4 @@ func set_note(text: String) -> void:
 
 ## A close button at the right of the title band.
 func add_close_button() -> void:
-	HudGlyphs.add_close(_frame, "Close", hide)
+	_frame.add_header_button(HudGlyphs.cross(), "Close", hide)

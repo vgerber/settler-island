@@ -5,8 +5,7 @@ extends Control
 
 const FRAME_WIDTH := 640.0
 
-## Built on the first `show_lobby`: the frame cannot change its title afterwards and a lobby keeps its name.
-var _frame: UiFrame = null
+var _frame := UiFrame.create("Lobby")
 var _center := CenterContainer.new()
 var _seat_rows := HudUi.vbox(8)
 var _bot_difficulty_option := OptionButton.new()
@@ -21,10 +20,10 @@ func _ready() -> void:
 	add_child(_center)
 	for difficulty in SiDifficulty.VALUES:
 		_bot_difficulty_option.add_item(difficulty)
+	_build_frame()
 
 
-func _build_frame(title: String) -> void:
-	_frame = UiFrame.create(title)
+func _build_frame() -> void:
 	_frame.custom_minimum_size.x = FRAME_WIDTH
 	_center.add_child(_frame)
 	var seats := HudUi.well("Seats")
@@ -51,8 +50,7 @@ func show_lobby(lobby: SiLobbyDetails) -> void:
 	var info := lobby.info
 	var is_owner := Net.user != null and info.owner.id == Net.user.id
 	var open_seats := lobby.seats.filter(func(occupant: SiSeatOccupant) -> bool: return occupant is SiSeatOccupantOpen)
-	if _frame == null:
-		_build_frame(info.name)
+	_frame.set_title(info.name)
 	_frame.note("%d points to win  -  %s%s" % [
 		info.points_to_win, AwayPolicyText.summary(info.away_policy),
 		"  -  password protected" if info.has_password else "",
@@ -70,17 +68,15 @@ func show_lobby(lobby: SiLobbyDetails) -> void:
 	_start_button.text = "Start game" if is_owner else "Waiting for %s to start" % info.owner.name
 
 
-func _seat_row(seat: int, occupant: SiSeatOccupant, lobby: SiLobbyDetails, is_owner: bool) -> HBoxContainer:
-	var row := HudUi.hbox(8)
+func _seat_row(seat: int, occupant: SiSeatOccupant, lobby: SiLobbyDetails, is_owner: bool) -> ChoiceTile:
 	var is_open := occupant is SiSeatOccupantOpen
 	var state := ChoiceTile.State.UNAVAILABLE if is_open else ChoiceTile.State.NORMAL
 	var tile := HudUi.choice_tile(_describe(occupant, lobby), "Seat %d" % (seat + 1), Palette.seat_color(seat), state, func() -> void: pass)
 	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(tile)
 	if is_owner and occupant is SiSeatOccupantBot:
-		row.add_child(HudUi.button("Remove bot", func() -> void: Net.client.send_remove_bot(seat), &"DangerButton"))
-	return row
+		tile.add_trailing(HudUi.button("Remove bot", func() -> void: Net.client.send_remove_bot(seat), &"DangerButton"))
+	return tile
 
 
 func _describe(occupant: SiSeatOccupant, lobby: SiLobbyDetails) -> String:

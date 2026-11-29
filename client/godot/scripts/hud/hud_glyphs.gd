@@ -19,8 +19,3 @@ static func cross() -> ImageTexture:
 	_cross = ImageTexture.create_from_image(image)
 	return _cross
 
-
-## Adds the close button at the right of the band of `frame`; its title stretches so the button sits at the edge.
-static func add_close(frame: UiFrame, tooltip: String, on_pressed: Callable) -> Button:
-	frame._title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return frame.add_header_button(cross(), tooltip, on_pressed)

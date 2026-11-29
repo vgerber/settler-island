@@ -27,10 +27,16 @@ func _init() -> void:
 	rows.add_child(_padded_body())
 
 
+func set_title(text: String) -> void:
+	_title_label.text = text
+
+
 ## One line under the title bar's title; `[b]` marks the part to light up.
 func note(text: String) -> void:
 	_note_label.text = text.replace("[b]", "[b][color=#%s]" % Palette.BAND_BOLD.to_html(false)).replace("[/b]", "[/color][/b]")
 	_note_label.visible = not text.is_empty()
+	# The title takes the free width only when no note does, so header buttons stay at the edge.
+	_title_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if _note_label.visible else Control.SIZE_EXPAND_FILL
 
 
 func add_header_button(icon: Texture2D, tooltip: String, on_pressed: Callable) -> Button:
@@ -47,6 +53,7 @@ func _band() -> PanelContainer:
 	var band := HudUi.panel(&"TitleBand")
 	band.add_child(header)
 	_title_label.theme_type_variation = &"BandTitle"
+	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
 	_note_label.theme_type_variation = &"TitleNote"
 	_note_label.bbcode_enabled = true

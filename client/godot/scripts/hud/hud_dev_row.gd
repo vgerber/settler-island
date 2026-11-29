@@ -41,7 +41,7 @@ func _init() -> void:
 		_cards_box.add_child(button)
 	_popover.top_level = true
 	_popover.hide()
-	HudGlyphs.add_close(_popover, "Close", _popover.hide)
+	_popover.add_header_button(HudGlyphs.cross(), "Close", _popover.hide)
 	_popover.body.add_child(_popover_box)
 	_stack_button.custom_minimum_size = BUTTON_SIZE
 	_stack_button.focus_mode = Control.FOCUS_NONE

@@ -18,7 +18,7 @@ func _init() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var card := UiFrame.create("Game over")
-	HudGlyphs.add_close(card, "Show board", hide)
+	card.add_header_button(HudGlyphs.cross(), "Show board", hide)
 	card.body.custom_minimum_size = Vector2(480.0, 0.0)
 	card.body.add_theme_constant_override("separation", 12)
 	var headline := HudUi.hbox(12)

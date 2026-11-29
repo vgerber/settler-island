@@ -168,8 +168,8 @@ func _step_room() -> void:
 		return
 	var bots := 0
 	for row in _named("SeatRows").get_children():
-		# Only a bot seat has a second child, the "Remove bot" button of the owner.
-		bots += 1 if (row as HBoxContainer).get_child_count() > 1 else 0
+		# Only a bot seat has the "Remove bot" button of the owner inside its tile.
+		bots += 1 if row.find_children("*", "Button", true, false).any(func(button: Node) -> bool: return (button as Button).text == "Remove bot") else 0
 	# One click per bot the server has confirmed, so a slow reply never adds a fourth.
 	var add_bot := _named("AddBotButton") as Button
 	if bots == _bots_requested and not add_bot.disabled:
