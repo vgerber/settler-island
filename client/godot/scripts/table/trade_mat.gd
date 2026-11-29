@@ -15,19 +15,19 @@ signal state_changed
 
 const MAX_ASKED := 9
 const MAX_SHOWN_CARDS := 6
-const COUNT_Z := 0.06
-const HELD_Z := 0.19
-const MINUS_Z := 0.34
-const RATE_Z := -0.47
-const ANSWER_Z := 0.36
+const COUNT_Z := 0.0
+const HELD_Z := 0.13
+const MINUS_Z := 0.28
+const RATE_Z := -0.53
+const ANSWER_Z := 0.29
 const ANSWER_WIDTH := 2.2
-const BUTTON_Z := 0.78
-const CHIP_Z := 0.52
+const BUTTON_Z := 0.64
+const CHIP_Z := 0.43
 const MAX_CHIPS := 5
 ## Width of the chip row in mat units; chips shrink to fit it.
 const CHIP_ROW_WIDTH := 2.3
 const CHIP_GAP := 0.06
-const CORNER_Z := -0.69
+const CORNER_Z := -0.71
 const CORNER_X := 1.08
 const CORNER_SCALE := 0.5
 ## Seconds the mat takes between its tab and the middle at animation speed 1.

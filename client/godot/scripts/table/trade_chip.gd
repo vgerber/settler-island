@@ -21,7 +21,6 @@ var _body := MeshInstance3D.new()
 var _token := MeshInstance3D.new()
 var _name: Label3D = null
 var _token_kind := ""
-var _dimmed := false
 
 
 func _init() -> void:
@@ -45,7 +44,6 @@ func _init() -> void:
 ## Shows `seat_name` on the plate of `for_seat`, with `token` (a `SeatStationArt` kind, or "" for none) and `dimmed`.
 func show_player(for_seat: int, seat_name: String, token: String, dimmed: bool) -> void:
 	seat = for_seat
-	_dimmed = dimmed
 	_body.mesh = _plate(for_seat, dimmed)
 	_name.text = seat_name
 	var fill := _fill(for_seat, dimmed)
@@ -58,14 +56,6 @@ func show_player(for_seat: int, seat_name: String, token: String, dimmed: bool) 
 	if token != _token_kind and not token.is_empty():
 		_token.mesh = SeatStationArt.token(token)
 	_token_kind = token
-
-
-func is_dimmed() -> bool:
-	return _dimmed
-
-
-func token_kind() -> String:
-	return _token_kind
 
 
 static func _fill(for_seat: int, dimmed: bool) -> Color:

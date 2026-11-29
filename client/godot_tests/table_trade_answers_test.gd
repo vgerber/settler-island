@@ -4,6 +4,8 @@ extends SceneTree
 ## per answer that clears with the offer, and an addressed seat with auto-decline refuses once and never sees the mat.
 ## Usage: godot --headless --path <copy of client/godot> -s table_trade_answers_test.gd -- <fixtures.json>
 
+## A count chip reaches about this far above its centre on screen at 1280x720.
+const CHIP_RADIUS_PIXELS := 18.0
 const SLOT := Vector2(1600.0, 900.0)
 const OFFER := {"give": [0, 2, 0, 0, 0], "receive": [0, 0, 0, 1, 0], "addressed": null}
 
@@ -31,7 +33,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_caption_failure, _confirm_failure, _waiting_failure, _chip_failure, _chip_click_failure, _recipient_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
+	for check: Callable in [_caption_failure, _confirm_failure, _waiting_failure, _chip_failure, _chip_click_failure, _tray_failure, _recipient_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -136,6 +138,20 @@ func _chip_of(board: Board3D, seat: int) -> TradeChip:
 	return null
 
 
+## The `SeatStationArt` kind of the token a chip shows, "" when it shows none.
+func _token_of(chip: TradeChip) -> String:
+	if not chip._token.visible:
+		return ""
+	for kind in [SeatStationArt.WAITING, SeatStationArt.ACCEPTED, SeatStationArt.DECLINED, SeatStationArt.OFFERING]:
+		if chip._token.mesh == SeatStationArt.token(kind):
+			return kind
+	return "unknown"
+
+
+func _dimmed(chip: TradeChip) -> bool:
+	return chip._body.mesh == TradeChip._plate(chip.seat, true)
+
+
 ## Accepted, declined and waiting chips show their answer; a seat the offer does not go to is dimmed and bare.
 func _chip_failure() -> String:
 	var offer := _message(0, [[1, true], [2, false]], [{"type": "ConfirmTrade", "with": 1}, {"type": "CancelTrade"}])
@@ -143,15 +159,15 @@ func _chip_failure() -> String:
 	var expected := {1: [SeatStationArt.ACCEPTED, false], 2: [SeatStationArt.DECLINED, true], 3: [SeatStationArt.WAITING, false]}
 	for seat: int in expected:
 		var chip := _chip_of(board, seat)
-		if chip == null or chip.token_kind() != expected[seat][0] or chip.is_dimmed() != expected[seat][1]:
+		if chip == null or _token_of(chip) != expected[seat][0] or _dimmed(chip) != expected[seat][1]:
 			return "the chip of seat %d does not read %s" % [seat, expected[seat]]
 	var narrowed := _message(0, [[2, true]], [{"type": "CancelTrade"}])
 	narrowed["view"]["phase"]["offer"]["addressed"] = 2
 	board = await _board(narrowed)
 	for seat in [1, 3]:
-		if _chip_of(board, seat).token_kind() != "" or not _chip_of(board, seat).is_dimmed():
+		if _token_of(_chip_of(board, seat)) != "" or not _dimmed(_chip_of(board, seat)):
 			return "the chip of the unaddressed seat %d is not dimmed and bare" % seat
-	if _chip_of(board, 2).is_dimmed() or _chip_of(board, 2).token_kind() != SeatStationArt.ACCEPTED:
+	if _dimmed(_chip_of(board, 2)) or _token_of(_chip_of(board, 2)) != SeatStationArt.ACCEPTED:
 		return "the addressed chip does not show its answer"
 	return ""
 
@@ -187,16 +203,34 @@ func _recipient_failure() -> String:
 	for chip in mat._chips:
 		if chip.visible:
 			others.append(chip.seat)
-			if chip.is_dimmed():
+			if _dimmed(chip):
 				return "a chip is dimmed while the offer goes to everyone"
 	if others.size() < 2:
 		return "fewer than two player chips while building"
 	_chip_of(board, others[1]).activated.emit()
-	if mat.recipient != others[1] or _chip_of(board, others[0]).is_dimmed() == false or _chip_of(board, others[1]).is_dimmed():
+	if mat.recipient != others[1] or _dimmed(_chip_of(board, others[0])) == false or _dimmed(_chip_of(board, others[1])):
 		return "choosing a chip did not address that seat only"
 	_chip_of(board, others[1]).activated.emit()
-	if mat.recipient != TradeMat.EVERYONE or _chip_of(board, others[0]).is_dimmed():
+	if mat.recipient != TradeMat.EVERYONE or _dimmed(_chip_of(board, others[0])):
 		return "choosing the chosen chip again did not go back to everyone"
+	return ""
+
+
+## The mat, drawn at its middle, never covers the count chips of the own hand tray.
+func _tray_failure() -> String:
+	var board := await _board(_message(0, [[1, true]], [{"type": "CancelTrade"}]))
+	for size in [Vector2i(1600, 900), Vector2i(1280, 720)]:
+		board.size = Vector2(size)
+		for _frame in 4:
+			await process_frame
+		var mat: TradeMat = board.table_hud.bank.mat
+		var rig := board.camera_rig
+		var quad := PackedVector2Array()
+		for corner in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]:
+			quad.append(rig.project(mat.to_global(Vector3(corner.x * BankArt.MAT_HALF_WIDTH, BankArt.MAT_FELT, corner.z * BankArt.MAT_HALF_DEPTH))))
+		for chip: Node3D in board.table_hud.hand._stack_chips:
+			if Geometry2D.is_point_in_polygon(rig.project(chip.global_position) - Vector2(0.0, CHIP_RADIUS_PIXELS), quad):
+				return "the mat covers the hand count chip %s at %s" % [chip.name, size]
 	return ""
 
 

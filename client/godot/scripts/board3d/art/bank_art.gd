@@ -43,13 +43,13 @@ const TOKEN_HEIGHT := 0.036
 
 ## Trade mat: the felt top is at `MAT_FELT`, the border rises to `MAT_BORDER`.
 const MAT_HALF_WIDTH := 1.32
-const MAT_HALF_DEPTH := 0.98
+const MAT_HALF_DEPTH := 0.84
 const MAT_FELT := 0.03
 const MAT_BORDER := 0.05
 const MAT_BORDER_WIDTH := 0.06
 const MAT_HALF_X := 0.68
-const MAT_CARD_Z := -0.2
-const MAT_LABEL_Z := -0.71
+const MAT_CARD_Z := -0.26
+const MAT_LABEL_Z := -0.74
 const MAT_BUTTON_Z := 0.5
 const MAT_BUTTON_X := 0.5
 
