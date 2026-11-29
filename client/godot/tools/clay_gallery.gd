@@ -60,6 +60,7 @@ func _initialize() -> void:
 		_shot("wheat_close", Vector3(-1.73, 0.1, 0.1), 2.6, deg_to_rad(55.0)),
 		_shot("clay_close", Vector3(1.73, 0.1, 0.1), 2.6, deg_to_rad(55.0)),
 		_shot("ore_close", Vector3(-0.87, 0.15, -1.75), 2.6, deg_to_rad(55.0)),
+		_shot("ore_far_side", Vector3(-0.87, 0.15, -2.0), 4.0, deg_to_rad(55.0)),
 		_shot("ore_robber", Vector3(-0.87, 0.2, -1.6), 2.0, deg_to_rad(52.0)),
 		_shot("wood_close", Vector3(0.87, 0.1, 1.6), 2.6, deg_to_rad(55.0)),
 		_shot("sheep_close", Vector3(-0.87, 0.1, 1.6), 2.6, deg_to_rad(55.0)),
@@ -194,10 +195,21 @@ func _add_pieces_on_island() -> void:
 		var start := _corner(q, r, 0)
 		var end := _corner(q, r, 1)
 		_add_piece(PieceArt.road(), (index + 2) % 4, (start + end) * 0.5, atan2(-(end.z - start.z), end.x - start.x))
+	_add_ore_far_side()
 	var robber := _add_mesh(RobberArt.robber(), ClayMaterials.robber(), _tile_position(0, 0) + Vector3(0.0, HexSlabArt.HEIGHT, 0.0))
 	robber.add_child(BlobShadow.create(0.22, 0.45))
 	var ore_spot := _tile_position(0, -1) + Vector3(BoardArt.ROBBER_OFFSET.x, HexSlabArt.HEIGHT + HexSlabArt.robber_lift(SiResource.ORE), BoardArt.ROBBER_OFFSET.y)
 	_add_mesh(RobberArt.robber(), ClayMaterials.robber(), ore_spot).add_child(BlobShadow.create(0.22, 0.45))
+
+
+## Pieces on the north corners and edges of the ore tile, where the peaks must not hide them from the game camera.
+func _add_ore_far_side() -> void:
+	_add_piece(PieceArt.city(), 0, _corner(0, -1, 3))
+	_add_piece(PieceArt.city(), 1, _corner(0, -1, 5))
+	for corners: Array in [[4, 5]]:
+		var start := _corner(0, -1, corners[0])
+		var end := _corner(0, -1, corners[1])
+		_add_piece(PieceArt.road(), 3, (start + end) * 0.5, atan2(-(end.z - start.z), end.x - start.x))
 
 
 func _add_ports() -> void:

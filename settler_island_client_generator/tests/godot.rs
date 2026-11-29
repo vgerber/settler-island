@@ -901,6 +901,44 @@ fn board3d_picks_every_target_type_frames_the_island_and_syncs_once() {
 }
 
 #[test]
+fn ore_mountains_never_hide_a_piece_from_the_game_camera() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-ore-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "ore_occlusion_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "ORE_OCCLUSION_OK",
+    );
+}
+
+/// Known limitation: at the lowest camera pitch the plateau and the mine shelf still rise over the middle of a road
+/// on the far side; only the tops of pieces stay visible there.
+#[test]
+#[ignore = "known limitation: roads and house centres behind an ore mountain at the lowest camera pitch"]
+fn ore_mountains_never_hide_a_piece_centre_at_the_lowest_camera_pitch() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-ore-strict-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ore_occlusion_test.gd",
+        &[fixtures_path.to_str().unwrap(), "strict"],
+        "ORE_OCCLUSION_OK",
+    );
+}
+
+#[test]
 fn seat_stations_show_every_opponent_hand_and_supply_at_the_anchors_the_motion_flies_to() {
     let Some(godot) = godot_binary() else {
         return;

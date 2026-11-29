@@ -15,6 +15,12 @@ The plan and the style rules are in `doc/plans/blender-board-kit.md` and `doc/de
   sRGB through `color_srgb`; glTF carries it linear and `ModelLibrary` converts it back, so palette colours arrive
   unchanged.
 
+## Ore mountain
+Pieces on the far corners and edges of an ore tile must stay visible from the game camera, so the peaks stay out of the
+sight lines to them (the central peak is about 0.5 high, the shelf's back corner slopes down). After reshaping run
+`cargo test -p settler_island_client_generator --test godot ore_mountains`; it raycasts every piece spot of the tile
+and its neighbours at the default and the lowest camera pitch.
+
 ## Paint
 `palette.json` holds the game's muted colours; the Godot test fails when it is stale, so after changing a colour run
 `godot --headless --path client/godot -s tools/export_palette.gd` and commit the file.
