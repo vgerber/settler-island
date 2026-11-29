@@ -7,9 +7,11 @@ extends RefCounted
 ## Opponents get the own side's tray at this scale and the rack at a smaller one.
 const OPPONENT_SCALE := 0.55
 const OPPONENT_RACK_SCALE := 0.45
-const PLATE_SCALE := 2.0
+const PLATE_SCALE := 3.5
 ## Distance of a side plate from the middle of its stand, along the table's z.
 const SIDE_PLATE_GAP := 1.1
+## A side plate also stands this far outside its stand, away from the island, so the trade mat never covers it.
+const SIDE_PLATE_OUTWARD := 1.2
 const HAND_SLOTS := 5
 ## Later cards of a stack fan out to the side and toward the owner so every card shows.
 const LAYER_FAN := 0.07
@@ -31,7 +33,7 @@ const AWARD_SHARE := Vector2(0.9, 0.17)
 ## A held award is a plaque right of its holder's plate, or on the own stand.
 const AWARD_SCALE := 1.4
 const AWARD_HOME_SCALE := 1.9
-const AWARD_PLATE_GAP := 0.5
+const AWARD_PLATE_GAP := 0.7
 const AWARD_PITCH := 0.8
 const OWN_AWARD_X := 0.45
 ## Fixtures stand this far above the sea hexes, clear of the swell of their surface.
@@ -117,9 +119,12 @@ func seat_supply(seat: int, kind: String, index: int) -> Vector3:
 func plate_origin(seat: int) -> Vector3:
 	var position: Vector3 = _scene.stand_placement(seat, geometry)["position"]
 	var plate_offset := SeatStationArt.PLATE_OFFSET * PLATE_SCALE
+	var origin := position + Vector3(signf(position.x - geometry.bounds.get_center().x) * SIDE_PLATE_OUTWARD, 0.0, -SIDE_PLATE_GAP) - plate_offset
 	if slot_of(seat) == BACK_SLOT:
-		return position + BACK_PLATE_OFFSET - plate_offset
-	return position + Vector3(0.0, 0.0, -SIDE_PLATE_GAP) - plate_offset
+		origin = position + BACK_PLATE_OFFSET - plate_offset
+	# The token lies on the sea, not under it.
+	origin.y = WaterArt.HEIGHT + SEA_LIFT
+	return origin
 
 
 ## Where the award `kind` lies once `seat` holds it: beside the token, on the own stand for the own seat.

@@ -11,6 +11,8 @@ const IN_THE_AIR := -2
 ## Idle sway of an opponent's card backs in radians, and how much more the seat on the move sways.
 const SWAY_TILT := 0.02
 const ACTIVE_LIVELINESS := 1.8
+## How high (in plate units) the accepted token hops.
+const BOUNCE_HEIGHT := 0.25
 const FANS: Array[String] = ["Hand", "Development"]
 const KINDS: Array[String] = [SeatStationArt.ROAD, SeatStationArt.SETTLEMENT, SeatStationArt.CITY]
 
@@ -220,11 +222,25 @@ func _build_token_spot(seat: int) -> Node3D:
 func _show_token(spot: Node3D, token: String) -> void:
 	if spot.get_meta("token", "") == token:
 		return
+	var before: String = spot.get_meta("token", "")
 	spot.set_meta("token", token)
 	for child in spot.get_children():
 		_drop(child)
-	if token != "":
-		_add_mesh(spot, SeatStationArt.token(token), ClayMaterials.stock(), Transform3D(Basis.IDENTITY, SeatStationArt.PLATE_OFFSET))
+	if token == "":
+		return
+	var disc := _add_mesh(spot, SeatStationArt.token(token), ClayMaterials.stock(), Transform3D(Basis.IDENTITY, SeatStationArt.PLATE_OFFSET))
+	if token == SeatStationArt.ACCEPTED and before == SeatStationArt.WAITING:
+		_bounce(disc)
+
+
+## The accepted token hops once on arrival; it ends exactly at its resting height.
+func _bounce(disc: Node3D) -> void:
+	if life.rate <= 0.0 or not is_inside_tree():
+		return
+	var rest := disc.position.y
+	var tween := disc.create_tween()
+	tween.tween_property(disc, "position:y", rest + BOUNCE_HEIGHT, 0.16 / life.rate).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tween.tween_property(disc, "position:y", rest, 0.3 / life.rate).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_BOUNCE)
 
 
 ## The token by the hand of `seat`: the offerer, and each addressed seat waiting, accepted or declined; the seats
