@@ -1,5 +1,5 @@
 class_name PlayerStatusCard
-extends PanelContainer
+extends UiCard
 ## One player on the left of the 3D table, as in other games: seat mark and name, victory points as a number, a rank badge,
 ## cards in hand, development cards, knights, pieces left, the two awards and what the seat is doing now.
 ## Built once per seat; `show_player` only sets texts.
@@ -8,7 +8,6 @@ const HAND_WARNING := 7
 const WIDTH := 232.0
 const ANSWER_TEXTS := {"waiting": "Waiting", "accepted": "Accepted", "declined": "Declined"}
 const ANSWER_COLORS := {"waiting": Color("#B9BEC4"), "accepted": Color("#5BAA5B"), "declined": Color("#D2574B")}
-const BUTTON_STATES: Array[StringName] = [&"normal", &"hover", &"pressed", &"focus"]
 
 ## The own card's Roll or End turn button was pressed; carries the action script.
 signal turn_action_requested(script: Script)
@@ -31,11 +30,12 @@ var _status_label := HudUi.label("", &"MutedLabel")
 var _hourglass := HudHourglass.new()
 var _answer_badge := PanelContainer.new()
 var _answer_label := HudUi.label("", &"SmallLabel")
-var turn_button := HudUi.button("End turn", _on_turn_pressed, &"AccentButton")
+var turn_button := HudUi.button("End turn", _on_turn_pressed, &"PrimaryButton")
 var _turn_script: Script = null
 
 
 func _init(card_seat: int) -> void:
+	super(Vector4(8.0, 6.0, 8.0, 8.0))
 	seat = card_seat
 	custom_minimum_size = Vector2(WIDTH, 0.0)
 	_chip = HudSeatChip.new(seat, 24.0)
@@ -47,7 +47,7 @@ func _init(card_seat: int) -> void:
 	column.add_child(_status_row())
 	_build_turn_button()
 	column.add_child(turn_button)
-	add_child(column)
+	add_content(column)
 	_name_label.name = &"Name"
 	_points_label.name = &"Points"
 	_rank.name = &"Rank"
@@ -61,9 +61,6 @@ func _init(card_seat: int) -> void:
 
 
 func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatNames, status: String) -> void:
-	var variation: StringName = &"PlayerPanelCompactCurrent" if not status.is_empty() else &"PlayerPanelCompact"
-	if theme_type_variation != variation:
-		theme_type_variation = variation
 	var bot := " (bot)" if names.is_bot(seat) else ""
 	_name_label.text = names.name_of(seat) + bot
 	_points_label.text = str(player.points)
@@ -103,24 +100,11 @@ func _on_turn_pressed() -> void:
 	turn_action_requested.emit(_turn_script)
 
 
-## Prominent and in the seat colour; the light seat gets dark letters.
 func _build_turn_button() -> void:
 	turn_button.name = &"TurnButton"
 	turn_button.visible = false
 	turn_button.focus_mode = Control.FOCUS_NONE
 	turn_button.custom_minimum_size = Vector2(0.0, 40.0)
-	var fill := Palette.seat_color(seat)
-	var shades := {&"normal": fill, &"hover": fill.lightened(0.15), &"pressed": fill.darkened(0.2), &"focus": fill}
-	var letters := Palette.INK if seat == Palette.LIGHT_SEAT else Color.WHITE
-	for state in BUTTON_STATES:
-		var box := StyleBoxFlat.new()
-		box.bg_color = shades[state]
-		box.set_corner_radius_all(6)
-		box.set_border_width_all(2)
-		box.border_color = Palette.seat_outline(seat)
-		turn_button.add_theme_stylebox_override(state, box)
-	for key in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		turn_button.add_theme_color_override(key, letters)
 
 
 ## Rank by visible points: ties share the best rank (1, 1, 3, 4).

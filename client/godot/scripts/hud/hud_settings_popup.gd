@@ -7,19 +7,22 @@ const VOLUMES := {"sfx_volume": "Effects", "ambience_volume": "Ambience", "music
 
 
 func _init() -> void:
-	var column := HudUi.vbox(12)
-	column.custom_minimum_size = Vector2(400.0, 0.0)
-	column.add_child(HudUi.label("Settings", &"SubheadingLabel"))
-	column.add_child(_speed_row())
-	column.add_child(_table_row())
+	super("Settings")
+	body.custom_minimum_size = Vector2(420.0, 0.0)
+	body.add_theme_constant_override("separation", 10)
+	var game := HudUi.well("Game")
+	game.content.add_child(_speed_row())
+	game.content.add_child(_table_row())
 	if not OS.has_feature("web"):
-		column.add_child(_graphics_row())
-	column.add_child(_toggle_row("Skip animations when unfocused", "skip_when_unfocused"))
-	column.add_child(_toggle_row("Auto-decline trade offers", "auto_decline_trades"))
-	column.add_child(_toggle_row("Sound", "sound_enabled"))
+		game.content.add_child(_graphics_row())
+	game.content.add_child(_toggle_row("Skip animations when unfocused", "skip_when_unfocused"))
+	game.content.add_child(_toggle_row("Auto-decline trade offers", "auto_decline_trades"))
+	body.add_child(game)
+	var sound := HudUi.well("Sound")
+	sound.content.add_child(_toggle_row("Sound", "sound_enabled"))
 	for key: String in VOLUMES:
-		column.add_child(_volume_row(key, VOLUMES[key]))
-	add_child(column)
+		sound.content.add_child(_volume_row(key, VOLUMES[key]))
+	body.add_child(sound)
 
 
 func _speed_row() -> HBoxContainer:
@@ -70,22 +73,17 @@ func _graphics_row() -> HBoxContainer:
 	return row
 
 
-## A label and an On/Off button that reads as armed while on.
+## A label and a switch.
 func _toggle_row(text: String, key: String) -> HBoxContainer:
 	var row := HudUi.hbox(12)
 	var title := HudUi.label(text)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title)
-	var toggle := Button.new()
-	toggle.theme_type_variation = &"BuildButton"
-	toggle.toggle_mode = true
-	toggle.custom_minimum_size = Vector2(80.0, 40.0)
+	var toggle := CheckButton.new()
 	toggle.set_pressed_no_signal(Settings.get(key))
-	toggle.text = "On" if toggle.button_pressed else "Off"
+	toggle.focus_mode = Control.FOCUS_NONE
 	UiSounds.attach(toggle)
-	toggle.toggled.connect(func(pressed: bool) -> void:
-		toggle.text = "On" if pressed else "Off"
-		Settings.update(key, pressed))
+	toggle.toggled.connect(func(pressed: bool) -> void: Settings.update(key, pressed))
 	row.add_child(toggle)
 	return row
 
@@ -93,7 +91,7 @@ func _toggle_row(text: String, key: String) -> HBoxContainer:
 func _volume_row(key: String, text: String) -> HBoxContainer:
 	var row := HudUi.hbox(12)
 	var title := HudUi.label(text)
-	title.custom_minimum_size = Vector2(110.0, 0.0)
+	title.custom_minimum_size = Vector2(100.0, 0.0)
 	row.add_child(title)
 	var slider := HSlider.new()
 	slider.min_value = 0.0

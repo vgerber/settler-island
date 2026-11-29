@@ -1,6 +1,6 @@
 class_name HudIconButton
 extends Button
-## A square button of the status-card style with a drawn icon, for the corner of the 3D table.
+## A square brass icon button with a drawn icon, for the corner of the 3D table.
 
 enum Icon { GEAR, BOOK }
 
@@ -12,7 +12,7 @@ var _icon := Icon.GEAR
 func _init(icon: Icon, tip: String) -> void:
 	_icon = icon
 	tooltip_text = tip
-	theme_type_variation = &"CardButton"
+	theme_type_variation = &"IconButton"
 	custom_minimum_size = Vector2(SIZE, SIZE)
 	focus_mode = Control.FOCUS_NONE
 	UiSounds.attach(self)
@@ -22,7 +22,7 @@ func _draw() -> void:
 	var center := size / 2.0
 	var radius := minf(size.x, size.y) * 0.3
 	if _icon == Icon.GEAR:
-		HudGearButton.draw_gear(self, center, radius * 0.9, Palette.INK, Palette.PARCHMENT)
+		HudGearButton.draw_gear(self, center, radius * 0.9, Palette.INK, Palette.BRASS_LIGHT)
 		return
 	_draw_book(center, radius)
 
@@ -37,4 +37,4 @@ func _draw_book(center: Vector2, radius: float) -> void:
 		draw_colored_polygon(page, Palette.INK)
 		for line in 2:
 			var drop := Vector2(0.0, (line - 0.5) * radius * 0.6)
-			draw_line(center + drop + Vector2(side * radius * 0.25, 0.0), center + drop + Vector2(side * radius * 1.05, 0.0), Palette.PARCHMENT, 2.0)
+			draw_line(center + drop + Vector2(side * radius * 0.25, 0.0), center + drop + Vector2(side * radius * 1.05, 0.0), Palette.BRASS_LIGHT, 2.0)

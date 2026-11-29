@@ -1,12 +1,44 @@
 class_name HudCardPopup
-extends PopupPanel
-## A panel of the status-card style that drops down under a corner button, right-aligned with it.
+extends UiFrame
+## A `UiFrame` that drops down under a corner button, right-aligned with it. One popup is open at a time; a click
+## outside, the close button or the corner button again closes it.
 
-const GAP_BELOW_ANCHOR := 6
+const GAP_BELOW_ANCHOR := 6.0
+const EDGE_MARGIN := 8.0
+const GROUP := &"card_popups"
+
+var _anchor := Rect2()
 
 
-## Opens right-aligned under `anchor`, a rect in the coordinates of the control that asked.
+func _init(title := "") -> void:
+	super()
+	_title_label.text = title
+	top_level = true
+	add_to_group(GROUP)
+	HudGlyphs.add_close(self, "Close", hide)
+	hide()
+
+
+## Opens right-aligned under `anchor`, a rect in the coordinates of the control that asked; asking again closes it.
 func open_below(anchor: Rect2) -> void:
-	var real := get_viewport().get_final_transform() * anchor
-	var width := get_contents_minimum_size().x
-	popup(Rect2i(Vector2i(int(real.end.x - width), int(real.end.y) + GAP_BELOW_ANCHOR), Vector2i.ZERO))
+	if visible:
+		hide()
+		return
+	for other: Node in get_tree().get_nodes_in_group(GROUP):
+		(other as Control).hide()
+	_anchor = anchor
+	reset_size()
+	var width := get_combined_minimum_size().x
+	var window_width := get_viewport_rect().size.x
+	position = Vector2(clampf(anchor.end.x - width, EDGE_MARGIN, maxf(window_width - width - EDGE_MARGIN, EDGE_MARGIN)), anchor.end.y + GAP_BELOW_ANCHOR)
+	show()
+
+
+func _input(event: InputEvent) -> void:
+	var press := event as InputEventMouseButton
+	if not visible or press == null or not press.pressed:
+		return
+	if get_global_rect().has_point(press.position) or _anchor.has_point(press.position):
+		return
+	hide()
+	get_viewport().set_input_as_handled()

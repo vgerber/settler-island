@@ -22,7 +22,7 @@ const FADE_SECONDS := 0.25
 ## How long a message stands before it fades out.
 var hold_seconds := HOLD_SECONDS
 ## The turn card; the status cards stand under it.
-var turn_card := HudUi.panel(&"PlayerPanelCompact")
+var turn_card := UiCard.new()
 
 var _player: EventPlayer = null
 var _names := SeatNames.new()
@@ -32,7 +32,7 @@ var _who := HudUi.label("", &"SubheadingLabel")
 var _phase := HudUi.label("", &"CountLabel")
 var _prompt := HudUi.label("", &"SmallLabel")
 ## Stands under the prompt once the game is over: the one way back to the lobby browser.
-var back_button := HudUi.button("Back to lobbies", leave_requested.emit, &"AccentButton")
+var back_button := HudUi.button("Back to lobbies", leave_requested.emit, &"SecondaryButton")
 var _messages := HBoxContainer.new()
 var _refresh_queued := false
 
@@ -56,7 +56,7 @@ func _init() -> void:
 	column.add_child(_prompt)
 	back_button.visible = false
 	column.add_child(back_button)
-	turn_card.add_child(column)
+	turn_card.add_content(column)
 	add_child(turn_card)
 	_messages.alignment = BoxContainer.ALIGNMENT_CENTER
 	_messages.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -128,7 +128,7 @@ func message_texts() -> Array[String]:
 	var texts: Array[String] = []
 	for message in _messages.get_children():
 		if not message.is_queued_for_deletion():
-			texts.append((message.get_child(0) as Label).text)
+			texts.append((message.find_children("*", "Label", true, false)[0] as Label).text)
 	return texts
 
 
@@ -182,13 +182,13 @@ func _push(text: String, kind: StringName) -> void:
 
 
 func _build(text: String, kind: StringName) -> PanelContainer:
-	var message := HudUi.panel(&"PlayerPanelCompact")
+	var message := UiCard.new()
 	message.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var label := HudUi.label(text, &"DangerLabel" if kind == &"error" else &"SmallLabel")
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	label.custom_minimum_size = Vector2(MESSAGE_WIDTH, 0.0)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	message.add_child(label)
+	message.add_content(label)
 	return message
 
 

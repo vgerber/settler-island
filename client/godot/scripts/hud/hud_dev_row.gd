@@ -20,7 +20,7 @@ const BUTTON_SIZE := Vector2(100.0, 100.0)
 
 var _buttons: Dictionary[String, Button] = {}
 var _cards_box := HudUi.hbox(6)
-var _popover := HudUi.panel(&"DialogPanel")
+var _popover := UiFrame.create("Development cards")
 var _popover_box := HudUi.hbox(6)
 var _stack_button := HudUi.button("Dev 0", _toggle_popover)
 var _empty_label := HudUi.label("No development cards", &"CreamMutedLabel")
@@ -41,7 +41,8 @@ func _init() -> void:
 		_cards_box.add_child(button)
 	_popover.top_level = true
 	_popover.hide()
-	_popover.add_child(_popover_box)
+	HudGlyphs.add_close(_popover, "Close", _popover.hide)
+	_popover.body.add_child(_popover_box)
 	_stack_button.custom_minimum_size = BUTTON_SIZE
 	_stack_button.focus_mode = Control.FOCUS_NONE
 	_stack_button.hide()

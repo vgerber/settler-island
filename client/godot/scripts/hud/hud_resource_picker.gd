@@ -22,8 +22,9 @@ func _init() -> void:
 	super()
 	body.add_child(_rows_box)
 	body.add_child(_summary_label)
-	_send_button = HudUi.button("Confirm", _send)
-	buttons.add_child(HudUi.button("Cancel", hide))
+	_send_button = HudUi.button("Confirm", _send, &"PrimaryButton")
+	add_close_button()
+	buttons.add_child(HudUi.button("Cancel", hide, &"SecondaryButton"))
 	buttons.add_child(_send_button)
 
 
@@ -61,8 +62,9 @@ func _send() -> void:
 func _rebuild() -> void:
 	HudUi.clear(_rows_box)
 	for row in _row_titles.size():
-		_rows_box.add_child(HudUi.label(_row_titles[row], &"SmallLabel"))
-		_rows_box.add_child(_row_buttons(row))
+		var well := HudUi.well(_row_titles[row])
+		well.content.add_child(_row_buttons(row))
+		_rows_box.add_child(well)
 	var action: SiAction = _resolve.call(_picks)
 	_summary_label.text = "" if action == null else str(_describe.call(action))
 	_send_button.disabled = action == null
@@ -72,7 +74,7 @@ func _row_buttons(row: int) -> HBoxContainer:
 	var line := HudUi.hbox(6)
 	var allowed: Array = _options.call(row, _picks)
 	for resource in SiResource.VALUES:
-		var choice := HudUi.button(resource, pick.bind(row, resource))
+		var choice := HudUi.button(resource, pick.bind(row, resource), &"SecondaryButton")
 		choice.toggle_mode = true
 		choice.button_pressed = _picks[row] == resource
 		choice.disabled = not allowed.has(resource)

@@ -8,7 +8,7 @@ signal act_requested(script: Script)
 signal build_requested(script: Script)
 signal trade_requested
 
-var _primary := HudUi.button("End turn", _on_primary, &"AccentButton")
+var _primary := HudUi.button("End turn", _on_primary, &"PrimaryButton")
 var _build: Dictionary[Script, Button] = {}
 var _card := HudUi.button("Card", _on_card)
 var _trade := HudUi.button("Trade", trade_requested.emit)

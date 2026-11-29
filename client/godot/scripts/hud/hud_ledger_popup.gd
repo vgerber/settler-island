@@ -6,12 +6,12 @@ var _log := HudEventLog.new()
 
 
 func _init() -> void:
-	var column := HudUi.vbox(10)
-	column.custom_minimum_size = Vector2(420.0, 0.0)
-	column.add_child(HudUi.label("History", &"SubheadingLabel"))
+	super("History")
+	body.custom_minimum_size = Vector2(420.0, 0.0)
+	var well := HudUi.well("Ledger")
 	_log.custom_minimum_size = Vector2(0.0, 360.0)
-	column.add_child(_log)
-	add_child(column)
+	well.content.add_child(_log)
+	body.add_child(well)
 
 
 func add_line(text: String, seat: int) -> void:

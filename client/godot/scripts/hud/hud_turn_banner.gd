@@ -1,5 +1,5 @@
 class_name HudTurnBanner
-extends PanelContainer
+extends UiCard
 ## "Your turn": slides down over the top bar (never into the board, whose ports sit just below it), holds and
 ## leaves again. Ignores the mouse.
 
@@ -7,14 +7,14 @@ const SLIDE_SECONDS := 0.2
 const HOLD_SECONDS := 0.9
 const REST_TOP := 2.0
 
-var _label := HudUi.label("", &"SubheadingLabelDark")
+var _label := HudUi.label("", &"SubheadingLabel")
 
 
 func _init() -> void:
-	theme_type_variation = &"Toast"
+	super()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_label)
+	add_content(_label)
 	hide()
 
 

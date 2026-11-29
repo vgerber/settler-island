@@ -13,7 +13,7 @@ var _bank_counts: Array[Label] = []
 var _deck_count := HudUi.label("0", &"CreamCountLabel")
 ## The settings button; the settings popup opens under it.
 var gear := HudGearButton.new()
-var _results_button := HudUi.button("Results", results_requested.emit, &"GhostButton")
+var _results_button := HudUi.button("Results", results_requested.emit, &"SecondaryButton")
 
 
 func _init() -> void:

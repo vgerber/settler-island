@@ -13,15 +13,17 @@ var _count_labels: Array[Label] = []
 var _add_buttons: Array[Button] = []
 var _remove_buttons: Array[Button] = []
 var _progress_label := HudUi.label("", &"MutedLabel")
-var _confirm_button: Button = HudUi.button("Discard", confirm)
+var _confirm_button: Button = HudUi.button("Discard", confirm, &"PrimaryButton")
 
 
 func _init() -> void:
 	super()
 	depends_on = SiActionDiscard
 	body.add_child(_progress_label)
+	var hand := HudUi.well("Your cards")
 	for index in SiResource.VALUES.size():
-		body.add_child(_resource_row(index))
+		hand.content.add_child(_resource_row(index))
+	body.add_child(hand)
 	buttons.add_child(_confirm_button)
 
 
@@ -83,8 +85,8 @@ func _resource_row(index: int) -> HBoxContainer:
 	var count_label := HudUi.label("")
 	count_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(count_label)
-	var remove_button := HudUi.small_button("-", remove.bind(index))
-	var add_button := HudUi.small_button("+", add.bind(index))
+	var remove_button := HudUi.button("-", remove.bind(index), &"SecondaryButton")
+	var add_button := HudUi.button("+", add.bind(index), &"SecondaryButton")
 	row.add_child(remove_button)
 	row.add_child(add_button)
 	_count_labels.append(count_label)

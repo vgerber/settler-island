@@ -8,12 +8,12 @@ const TEETH := 8
 func _init() -> void:
 	custom_minimum_size = Vector2(40.0, 40.0)
 	tooltip_text = "Settings"
-	theme_type_variation = &"GhostButton"
+	theme_type_variation = &"IconButton"
 	UiSounds.attach(self)
 
 
 func _draw() -> void:
-	draw_gear(self, size / 2.0, minf(size.x, size.y) * 0.3, Palette.CREAM, Palette.INK)
+	draw_gear(self, size / 2.0, minf(size.x, size.y) * 0.3, Palette.INK, Palette.BRASS_LIGHT)
 
 
 ## A gear of `radius` (its teeth reach 30 % further) with a hole in `hole_color`.

@@ -6,7 +6,7 @@ extends ColorRect
 signal leave_requested
 
 var _winner_chip := HudSeatChip.new(0, 36.0)
-var _title_label := HudUi.label("", &"TitleLabel")
+var _title_label := HudUi.label("", &"HeadingLabel")
 var _subtitle_label := HudUi.label("", &"MutedLabel")
 var _ranking: VBoxContainer = HudUi.vbox(6)
 
@@ -17,25 +17,26 @@ func _init() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	var card := HudUi.panel(&"DialogPanel")
-	card.custom_minimum_size = Vector2(520.0, 420.0)
-	var column := HudUi.vbox(14)
+	var card := UiFrame.create("Game over")
+	HudGlyphs.add_close(card, "Show board", hide)
+	card.body.custom_minimum_size = Vector2(480.0, 0.0)
+	card.body.add_theme_constant_override("separation", 12)
 	var headline := HudUi.hbox(12)
 	headline.alignment = BoxContainer.ALIGNMENT_CENTER
 	headline.add_child(_winner_chip)
 	headline.add_child(_title_label)
-	column.add_child(headline)
+	card.body.add_child(headline)
 	_subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(_subtitle_label)
-	column.add_child(HSeparator.new())
+	card.body.add_child(_subtitle_label)
+	var standings := HudUi.well("Standings")
 	_ranking.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(_ranking)
+	standings.content.add_child(_ranking)
+	card.body.add_child(standings)
 	var buttons := HudUi.hbox(12)
 	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.add_child(HudUi.button("Show board", hide))
-	buttons.add_child(HudUi.button("Back to lobbies", leave_requested.emit, &"AccentButton"))
-	column.add_child(buttons)
-	card.add_child(column)
+	buttons.add_child(HudUi.button("Show board", hide, &"SecondaryButton"))
+	buttons.add_child(HudUi.button("Back to lobbies", leave_requested.emit, &"PrimaryButton"))
+	card.body.add_child(buttons)
 	center.add_child(card)
 	add_child(center)
 	hide()
@@ -54,8 +55,7 @@ func show_result(view: SiPlayerView, names: SeatNames) -> void:
 	show()
 
 
-func _row(player: SiPublicPlayerView, view: SiPlayerView, names: SeatNames) -> PanelContainer:
-	var row_panel := HudUi.panel(&"SeatPanelCurrent" if player.seat == names.own_seat else &"SeatPanel")
+func _row(player: SiPublicPlayerView, view: SiPlayerView, names: SeatNames) -> HBoxContainer:
 	var row := HudUi.hbox(10)
 	row.add_child(HudSeatChip.new(player.seat, 26.0))
 	var name_label := HudUi.label(names.name_of(player.seat), &"CountLabel")
@@ -69,5 +69,4 @@ func _row(player: SiPublicPlayerView, view: SiPlayerView, names: SeatNames) -> P
 	if view.largest_army != null and int(view.largest_army) == player.seat:
 		badges.append("army")
 	row.add_child(HudUi.label(" ".join(badges), &"SmallLabel"))
-	row_panel.add_child(row)
-	return row_panel
+	return row

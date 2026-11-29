@@ -8,7 +8,7 @@ const BUTTON_SCALE := 1.6
 const HOLD_HEIGHT := 2.4
 
 var game_over: TableGameOver
-var results_button := TableButton.new(BankArt.ButtonKind.TEAL, BUTTON_SCALE)
+var results_button := TableButton.new(BankArt.ButtonKind.WOOD, BUTTON_SCALE)
 
 var _registry: TableControls
 var _player: EventPlayer = null

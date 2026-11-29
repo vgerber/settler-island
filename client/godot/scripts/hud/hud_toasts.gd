@@ -47,19 +47,22 @@ func visible_count() -> int:
 
 
 func _build(text: String, kind: StringName) -> PanelContainer:
-	var toast := HudUi.panel(&"SeatPanel")
+	var toast := UiCard.new()
 	toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast.custom_minimum_size = Vector2(240.0, 0.0)
-	var edged := toast.get_theme_stylebox("panel").duplicate() as StyleBoxFlat
-	if edged != null:
-		edged.border_width_left = 6
-		edged.border_color = EDGE_COLORS.get(kind, EDGE_COLORS[&"info"])
-		toast.add_theme_stylebox_override("panel", edged)
+	var row := HudUi.hbox(8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var stripe := ColorRect.new()
+	stripe.color = EDGE_COLORS.get(kind, EDGE_COLORS[&"info"])
+	stripe.custom_minimum_size = Vector2(6.0, 0.0)
+	stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(stripe)
 	var label := HudUi.label(text)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(220.0, 0.0)
+	label.custom_minimum_size = Vector2(210.0, 0.0)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toast.add_child(label)
+	row.add_child(label)
+	toast.add_content(row)
 	return toast
 
 

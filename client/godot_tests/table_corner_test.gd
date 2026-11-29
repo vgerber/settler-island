@@ -57,7 +57,7 @@ func _failure() -> String:
 	var corner := _screen.find_child("TableCornerButtons", true, false) as TableCornerButtons
 	var bar := _screen.find_child("TableStatusBar", true, false) as TableStatusBar
 	var cards := _screen.find_children("*", "PlayerStatusCards", true, false)[0] as Control
-	var settings := _screen.find_children("*", "HudSettingsPopup", true, false)[0] as Popup
+	var settings := _screen.find_children("*", "HudSettingsPopup", true, false)[0] as Control
 	var ledger := _screen.find_children("*", "HudLedgerPopup", true, false)[0] as HudLedgerPopup
 	var failure := _layout_failure(corner, bar, cards)
 	if not failure.is_empty():
