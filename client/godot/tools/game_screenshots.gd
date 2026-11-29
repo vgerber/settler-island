@@ -11,6 +11,8 @@ extends SceneTree
 const SETTLE_FRAMES := 12
 ## A throw takes 700 ms; the picture waits for the dice to rest.
 const THROW_FRAMES := 80
+## The trade mat's slide takes under half a second.
+const TRADE_SLIDE_FRAMES := 60
 const FPS_WARMUP_FRAMES := 120
 const FPS_SECONDS := 5.0
 const OWN_SEAT_NAMES := ["Mira", "Rolf", "Kai", "Lin"]
@@ -44,7 +46,7 @@ func _init() -> void:
 	if arguments.size() > 4 and arguments[4] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_steal, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings]
+	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_down, _table_steal, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings]
 
 
 func _process(delta: float) -> bool:
@@ -152,8 +154,17 @@ func _trade() -> void:
 	_emit_dice(2, 5)
 
 
-## 3D table: own Main turn with the trade mat open and an offer half built (2 of 4 clay for 1 ore).
+## 3D table: own Main turn with the trade mat open at the middle and an offer half built (2 of 4 clay for 1 ore).
 func _table_trade() -> void:
+	_trade_mat("table_trade", false)
+
+
+## The same state with the mat pushed down to its tab so the map shows.
+func _table_trade_down() -> void:
+	_trade_mat("table_trade_down", true)
+
+
+func _trade_mat(key: String, pushed_down: bool) -> void:
 	if _board_view != "3d":
 		return
 	var message := _middle_message()
@@ -164,13 +175,18 @@ func _table_trade() -> void:
 	view["own"]["hand"] = [4, 3, 1, 2, 2]
 	view["own"]["bank_rates"] = [4, 3, 4, 2, 4]
 	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BuyDevelopmentCard"}, {"type": "BankTrade", "give": "Clay", "receive": "Ore"}]
-	_show("table_trade", message)
+	_show(key, message)
 	_emit_dice(3, 5)
-	var bank := ((_screen.get_node("%Board") as Board3D).table_hud.bank)
-	((_screen.get_node("%Board") as Board3D).table_hud.hand.trade_control).activated.emit()
+	var board := _screen.get_node("%Board") as Board3D
+	var bank := board.table_hud.bank
+	board.table_hud.hand.trade_control.activated.emit()
 	for click in 2:
 		bank.mat.add_give(0)
 	bank.mat.add_receive(4)
+	if pushed_down:
+		bank.mat.minimised = true
+		bank.state_changed_by_test() if false else bank.refresh()
+	_frames_left = TRADE_SLIDE_FRAMES
 
 
 ## 3D table: the robber stands on a tile and two seats can be robbed.

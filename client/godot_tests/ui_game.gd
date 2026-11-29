@@ -400,6 +400,10 @@ func _table_weight(label: String) -> float:
 		return 1000.0
 	if label == "Cancel":
 		return 0.1
+	if label in ["Push down", "Close trade"]:
+		return 0.1
+	if label == "Show trade":
+		return 2.0
 	if label == "Trade" or label.begins_with("To ") or label.begins_with("less "):
 		return 0.3
 	if label.begins_with("get ") or label.begins_with("Bank "):

@@ -99,8 +99,8 @@ func discard_pile() -> Dictionary:
 
 ## The mat slot of resource `index` in the half `side` of the trade mat (-1 what the own seat gets, +1 what it gives).
 func mat_slot(side: int, index: int) -> Dictionary:
-	var scale := Vector3.ONE * BankAnchors.MAT_SCALE * BankAnchors.SLOT_SCALE
-	return {"pose": Transform3D(Basis.IDENTITY.scaled(scale), table.mat_slot(side, index) + MAT_LIFT), "key": "", "hidden": false}
+	var basis := table.mat_pose().basis.scaled(Vector3.ONE * BankAnchors.SLOT_SCALE)
+	return {"pose": Transform3D(basis, table.mat_slot(side, index) + MAT_LIFT), "key": "", "hidden": false}
 
 
 ## The card number `index` of a heap that starts at `foot`.

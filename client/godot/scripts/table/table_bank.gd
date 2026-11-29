@@ -41,6 +41,8 @@ func _init(controls: TableControls, trade_token: TableControl, card_life := Card
 	mat = TradeMat.new(controls, card_life)
 	add_child(rack)
 	add_child(mat)
+	add_child(mat.tab)
+	mat.state_changed.connect(refresh)
 	token.activated.connect(_toggle_mat)
 	_build_cancel()
 	for index in SiLimits.MAX_SEATS:
@@ -59,7 +61,7 @@ func place(anchors: BankAnchors, seat_anchors: SeatAnchors, board_bounds: Rect2)
 	_seat_anchors = seat_anchors
 	_bounds = board_bounds
 	rack.position = anchors.bank_origin()
-	mat.position = anchors.mat_origin()
+	mat.dock(anchors)
 	_cancel.position = anchors.cancel_point()
 	_place_steal_buttons()
 
@@ -124,7 +126,7 @@ func _pile_pickable(resource: String, offered: bool) -> bool:
 	if _pick != null:
 		return resource in _pick_options()
 	var index := SiResource.VALUES.find(resource)
-	return mat.opened and not offered and mat.receive_room(index)
+	return mat.interactive() and not offered and mat.receive_room(index)
 
 
 ## The resources the next pick may take among the legal plays.
@@ -220,7 +222,10 @@ func _build_cancel() -> void:
 
 
 func _toggle_mat() -> void:
-	mat.set_opened(not mat.opened)
+	if mat.opened and mat.minimised:
+		mat.minimised = false
+	else:
+		mat.set_opened(not mat.opened)
 	refresh()
 
 

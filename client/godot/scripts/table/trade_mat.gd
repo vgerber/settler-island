@@ -1,22 +1,32 @@
 class_name TradeMat
 extends Node3D
-## The trade mat on the sea at the left: felt with a half for what the own seat gets (left) and a half for what it
+## The trade mat, floating in the middle of the table area over the board and facing the camera: felt with a half for what the own seat gets (left) and a half for what it
 ## gives (right), one card stack per resource in each. Building an offer is clicking the hand tray stacks (what to give), the
 ## bank piles (what to get) and the minus tokens that take one back; the wood buttons send the offer, trade with the bank
 ## at the rate printed over each give stack, answer an open offer and withdraw it. An open offer shows its real cards.
-## It reads the player and acts through it; `TableBank` opens and closes it.
+## "Push down" slides it to a small tab at the bottom edge so the map shows again, the tab brings it back and "Close"
+## ends the trade and drops the offer. An incoming offer brings it up again. It reads the player and acts through it;
+## `TableBank` opens and closes it.
 
 ## The give stacks changed; the hand tray reads from `giving_rooms` which of its stacks may give.
 signal refreshed
+## The mat was closed, pushed down or brought back; the bank refreshes what depends on it.
+signal state_changed
 
 const MAX_ASKED := 9
 const MAX_SHOWN_CARDS := 6
-const COUNT_Z := 0.09
-const MINUS_Z := 0.26
-const RATE_Z := -0.37
-const ANSWER_Z := 0.33
+const COUNT_Z := 0.06
+const HELD_Z := 0.19
+const MINUS_Z := 0.34
+const RATE_Z := -0.47
+const ANSWER_Z := 0.36
 const ANSWER_WIDTH := 2.2
-const BUTTON_Z := 0.5
+const BUTTON_Z := 0.6
+const CORNER_Z := -0.69
+const CORNER_X := 1.08
+const CORNER_SCALE := 0.5
+## Seconds the mat takes between its tab and the middle at animation speed 1.
+const SLIDE_SECONDS := 0.45
 const SLOT_PICK_RADIUS := 0.14
 const MINUS_RADIUS := 0.08
 ## Cards of a stack lie this far apart (in card units), clearly more than a card's printed top: the stack is seen
@@ -28,8 +38,9 @@ const STACK_LIFT := 0.006
 const TEXT_LIFT := 0.008
 const BUTTON_SCALES: Array[float] = [1.0, 1.0, 1.0, 0.95, 0.7]
 const BUTTON_GAP := 0.04
-const TEXT_HEIGHT := 0.14
-const COUNT_TEXT_HEIGHT := 0.12
+const TEXT_HEIGHT := 0.095
+const COUNT_TEXT_HEIGHT := 0.16
+const HELD_TEXT_HEIGHT := 0.09
 const SMALL_TEXT_HEIGHT := 0.12
 ## "4:1" at this height (13 px at 1280x720) is just narrower than a slot pitch, so neighbours do not touch.
 const RATE_TEXT_HEIGHT := 0.11
@@ -47,6 +58,7 @@ class Slot:
 	var cards := Node3D.new()
 	var chip := Node3D.new()
 	var count_label: Label3D = null
+	var held_label: Label3D = null
 	var rate_label: Label3D = null
 	var minus := TableControl.new()
 	var shown := -1
@@ -57,6 +69,10 @@ var receive: Array[int] = [0, 0, 0, 0, 0]
 ## The seat the offer goes to, or `EVERYONE`.
 var recipient := EVERYONE
 var opened := false
+## Pushed down to the tab: the trade stays open but the map shows.
+var minimised := false
+## The bottom-edge tab that brings the mat back; `TableBank` puts it in the scene.
+var tab := TableButton.new(BankArt.ButtonKind.WOOD, 1.0)
 
 var _player: EventPlayer = null
 var _names := SeatNames.new()
@@ -68,12 +84,20 @@ var _titles: Dictionary[int, Label3D] = {}
 var _answers: Label3D = null
 var _ghost := StandardMaterial3D.new()
 var _life: CardLife
+var _anchors: BankAnchors = null
+var _close := TableButton.new(BankArt.ButtonKind.EMBER, CORNER_SCALE)
+var _push_down := TableButton.new(BankArt.ButtonKind.WOOD, CORNER_SCALE)
+## 1 with the mat at the middle, 0 at its tab.
+var _slide := 1.0
+var _wanted := false
+var _was_wanted := false
+var _was_offered := false
+var _synced_scale := 0.0
 
 
 func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 	_life = card_life
 	name = "TradeMat"
-	scale = Vector3.ONE * BankAnchors.MAT_SCALE
 	_ghost.vertex_color_use_as_albedo = true
 	_ghost.albedo_color = Color(1.0, 1.0, 1.0, 0.45)
 	_ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -91,7 +115,84 @@ func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 		_button_actions.append(Callable())
 		controls.add(button)
 		add_child(button)
+	_build_corner_button(controls, _push_down, -1, "Push down", _set_minimised.bind(true))
+	_build_corner_button(controls, _close, 1, "Close", close)
+	tab.set_caption("Trade", "Show trade")
+	tab.sends_action = false
+	tab.activated.connect(_set_minimised.bind(false))
+	tab.visible = false
+	controls.add(tab)
 	visible = false
+
+
+func _build_corner_button(controls: TableControls, button: TableButton, side: int, caption: String, run: Callable) -> void:
+	button.position = Vector3(side * CORNER_X, BankArt.MAT_BORDER, CORNER_Z)
+	button.set_caption(caption, "Close trade" if caption == "Close" else caption)
+	button.sends_action = false
+	button.activated.connect(run)
+	controls.add(button)
+	add_child(button)
+
+
+## Stands the mat where `anchors` say, at its middle pose.
+func dock(table_anchors: BankAnchors) -> void:
+	_anchors = table_anchors
+	_slide = 1.0
+	_apply_pose()
+
+
+func _process(delta: float) -> void:
+	if _anchors == null:
+		return
+	var target := 0.0 if minimised else 1.0
+	_slide = target if _life.rate <= 0.0 else move_toward(_slide, target, delta * _life.rate / SLIDE_SECONDS)
+	_apply_pose()
+	_apply_visibility()
+
+
+func _apply_pose() -> void:
+	transform = _anchors.mat_pose(_slide)
+	tab.transform = _anchors.tab_pose()
+	if not is_equal_approx(scale.x, _synced_scale):
+		_sync_pick_radii()
+
+
+## Pick radii are world units, so they follow the mat's size.
+func _sync_pick_radii() -> void:
+	_synced_scale = scale.x
+	for slot in _slots:
+			slot.minus.pick_radius = MINUS_RADIUS * scale.x
+	for button in _buttons:
+		button.pick_radius = BankArt.BUTTON_HALF_WIDTH * button.scale.x * scale.x
+	for button in [_close, _push_down]:
+		button.pick_radius = BankArt.BUTTON_HALF_WIDTH * button.scale.x * scale.x
+	tab.pick_radius = BankArt.BUTTON_HALF_WIDTH * tab.transform.basis.get_scale().x
+
+
+func _apply_visibility() -> void:
+	visible = _wanted and _slide > 0.0
+	tab.visible = _wanted and minimised and _slide <= 0.0
+	_close.enabled = opened and not _offered()
+	_push_down.enabled = _wanted
+
+
+func _offered() -> bool:
+	return _player != null and _player.shown_view != null and _player.shown_view.phase is SiPhaseTradeOffered
+
+
+## Ends the trade and drops the offer being built.
+func close() -> void:
+	minimised = false
+	_slide = 1.0
+	set_opened(false)
+	reset_offer()
+	refresh()
+	state_changed.emit()
+
+
+func _set_minimised(value: bool) -> void:
+	minimised = value
+	state_changed.emit()
 
 
 func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
@@ -110,6 +211,7 @@ func show_names(seat_names: SeatNames) -> void:
 func set_opened(value: bool) -> void:
 	if value and not opened:
 		reset_offer()
+		minimised = false
 	opened = value
 	refresh()
 
@@ -139,10 +241,15 @@ func give_room(index: int) -> bool:
 ## Which hand stacks may give a card now: only while the mat is open and building an offer.
 func giving_rooms() -> Array[bool]:
 	var rooms: Array[bool] = []
-	var building := opened and not _player.shown_view.phase is SiPhaseTradeOffered
+	var building := interactive() and not _player.shown_view.phase is SiPhaseTradeOffered
 	for index in SiResource.VALUES.size():
 		rooms.append(building and give_room(index))
 	return rooms
+
+
+## Whether the offer can be built by clicks now: open and not pushed down.
+func interactive() -> bool:
+	return opened and not minimised
 
 
 func slot_at(side: int, index: int) -> Slot:
@@ -153,7 +260,17 @@ func refresh() -> void:
 	if _player == null or _player.shown_view == null:
 		return
 	var phase := _player.shown_view.phase
-	visible = phase is SiPhaseTradeOffered or opened
+	_wanted = phase is SiPhaseTradeOffered or opened
+	if phase is SiPhaseTradeOffered and not _was_offered:
+		minimised = false
+	_was_offered = phase is SiPhaseTradeOffered
+	if _wanted and not _was_wanted:
+		_slide = 0.0
+	_was_wanted = _wanted
+	if _anchors != null:
+		_slide = 0.0 if minimised else 1.0 if _life.rate <= 0.0 else _slide
+		_apply_pose()
+		_apply_visibility()
 	if phase is SiPhaseTradeOffered:
 		_show_offer((phase as SiPhaseTradeOffered).offer)
 	elif opened:
@@ -355,10 +472,8 @@ func _build_mat() -> void:
 	var body := MeshInstance3D.new()
 	body.mesh = BankArt.trade_mat()
 	body.material_override = ClayMaterials.terrain()
+	body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(body)
-	var shadow := BlobShadow.create(1.0, 0.4)
-	shadow.scale = Vector3(BankArt.MAT_HALF_WIDTH * 2.4, 1.0, BankArt.MAT_HALF_DEPTH * 2.4)
-	add_child(shadow)
 
 
 func _add_label(text: String, point: Vector3, height: float) -> Label3D:
@@ -388,6 +503,9 @@ func _build_slot(controls: TableControls, side: int, index: int) -> void:
 	slot.chip.name = "Chip"
 	slot.add_child(slot.chip)
 	slot.chip.add_child(slot.count_label)
+	var held_point := Vector3(0.0, TEXT_LIFT, HELD_Z - BankArt.MAT_CARD_Z)
+	slot.held_label = TableText.label("", HELD_TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), held_point))
+	slot.chip.add_child(slot.held_label)
 	_life.watch(slot.cards, MAT_SWAY, slot)
 	_life.watch_chip(slot.chip)
 	var rate_point := Vector3(0.0, TEXT_LIFT, RATE_Z - BankArt.MAT_CARD_Z)
@@ -406,7 +524,6 @@ func _build_minus(controls: TableControls, slot: Slot) -> void:
 	minus.label = "less %s" % slot.label
 	minus.sends_action = false
 	minus.position = Vector3(0.0, 0.0, MINUS_Z - BankArt.MAT_CARD_Z)
-	minus.pick_radius = MINUS_RADIUS * scale.x
 	minus.pick_offset = Vector3(0.0, 0.04, 0.0)
 	minus.set_rim_radius(MINUS_RADIUS)
 	var body := MeshInstance3D.new()
@@ -420,10 +537,13 @@ func _build_minus(controls: TableControls, slot: Slot) -> void:
 
 
 ## Shows `count` cards of the slot's resource, or a faint single card for none. `held` is how many the hand holds
-## (-1 for a get slot): the count reads "count/held", and a resource the hand lacks is grey.
+## (-1 for a get slot): "of held" stands under the count, and a resource the hand lacks is grey.
 func _show_stack(slot: Slot, count: int, held: int) -> void:
-	slot.count_label.text = str(count) if held < 0 else "%d/%d" % [count, held]
-	slot.count_label.modulate = Palette.CREAM.darkened(0.45) if held == 0 else Palette.CREAM
+	slot.count_label.text = str(count)
+	slot.held_label.text = "" if held < 0 else "of %d" % held
+	var tone := Palette.CREAM.darkened(0.45) if held == 0 else Palette.CREAM
+	slot.count_label.modulate = tone
+	slot.held_label.modulate = tone
 	var material: Material = ClayMaterials.stock_greyed() if held == 0 else (_ghost if count == 0 else ClayMaterials.stock())
 	for card: MeshInstance3D in slot.cards.get_children():
 		card.material_override = material

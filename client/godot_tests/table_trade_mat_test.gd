@@ -1,7 +1,7 @@
 extends SceneTree
 ## Runs inside a copy of the game project (client/godot): the 3D trade mat. The cards of a stack lie a clear step apart
-## (equal heights z-fight), the give slots print "offered/held" and grey a resource the hand lacks, a count change keeps
-## the card nodes, and the mat stands clear of the hand tray and the bank rack.
+## (equal heights z-fight), the give slots print the offered count over "of held" and grey a resource the hand lacks, a count change keeps
+## the card nodes. The mat floats at the middle, a push down leaves the map free, its tab restores it and closing drops the offer.
 ## Usage: godot --headless --path <copy of client/godot> -s table_trade_mat_test.gd -- <fixtures.json>
 
 ## The default window: the mat is laid out for it.
@@ -11,11 +11,15 @@ const CARDS_MARGIN := 12.0
 const HAND: Array[int] = [5, 0, 1, 2, 2]
 ## The mat lifts its cards clearly further apart than the hand tray: it is seen from further away, at a smaller scale.
 const MIN_STEP_FACTOR := 1.25
+## Neighbouring stacks stand at least this far apart on screen: full-size cards, not 20 px ones.
+const MIN_CARD_PIXELS := 60.0
 
 var _fixtures: Dictionary = {}
 var _started := false
 var _board: Board3D = null
 var _client: SiRecordingClient = null
+## The table area the board is fitted into.
+var _area := Rect2()
 
 
 func _init() -> void:
@@ -37,9 +41,9 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var failure := ""
 	await _open_board()
-	for check: Callable in [_stack_failure, _count_failure, _grey_failure, _in_place_failure, _footprint_failure]:
+	for check: Callable in [_stack_failure, _count_failure, _grey_failure, _in_place_failure, _centred_failure, _push_down_failure, _close_failure]:
 		if failure.is_empty():
-			failure = check.call()
+			failure = await check.call()
 	_finish(failure)
 
 
@@ -73,12 +77,13 @@ func _open_board() -> void:
 	player.bind(GameState.new(_client, SiServerMessage.from_dict(message) as SiServerMessageGameStarted))
 	_board.bind(player)
 	var covered := CARDS_MARGIN * 2.0 + PlayerStatusCard.WIDTH
-	_board.set_fit_rect(Rect2(Vector2(covered, TableStatusBar.RESERVED_HEIGHT), SLOT - Vector2(covered, TableStatusBar.RESERVED_HEIGHT)))
+	_area = Rect2(Vector2(covered, TableStatusBar.RESERVED_HEIGHT), SLOT - Vector2(covered, TableStatusBar.RESERVED_HEIGHT))
+	_board.set_fit_rect(_area)
 	_board.table_hud.bind(player, SeatNames.new())
 	await process_frame
 	await process_frame
 	_board.table_hud.hand.trade_control.activated.emit()
-	await process_frame
+	await _frames()
 
 
 func _mat() -> TradeMat:
@@ -108,11 +113,11 @@ func _stack_failure() -> String:
 func _count_failure() -> String:
 	var mat := _mat()
 	for index in SiResource.VALUES.size():
-		var want := "%d/%d" % [mat.give[index], HAND[index]]
-		if mat.slot_at(1, index).count_label.text != want:
-			return "give slot %d reads '%s', not '%s'" % [index, mat.slot_at(1, index).count_label.text, want]
+		var slot := mat.slot_at(1, index)
+		if slot.count_label.text != str(mat.give[index]) or slot.held_label.text != "of %d" % HAND[index]:
+			return "give slot %d reads '%s' '%s', not '%d' 'of %d'" % [index, slot.count_label.text, slot.held_label.text, mat.give[index], HAND[index]]
 	mat.add_receive(3)
-	if mat.slot_at(-1, 3).count_label.text != "1":
+	if mat.slot_at(-1, 3).count_label.text != "1" or not mat.slot_at(-1, 3).held_label.text.is_empty():
 		return "the get slot of wheat reads '%s', not '1'" % mat.slot_at(-1, 3).count_label.text
 	return ""
 
@@ -144,18 +149,68 @@ func _in_place_failure() -> String:
 	return ""
 
 
-func _footprint_failure() -> String:
-	var anchors := TableAnchors.new(_board.camera_rig)
-	var bank := BankAnchors.new(_board.camera_rig)
-	var mat := _footprint(bank.mat_origin(), Vector2(BankArt.MAT_HALF_WIDTH, BankArt.MAT_HALF_DEPTH) * BankAnchors.MAT_SCALE)
-	var hand := _footprint(anchors.hand_point() + Vector3(0.0, 0.0, 0.04 * TableAnchors.HAND_SCALE), Vector2(OwnSideArt.HAND_HALF_WIDTH, 0.38) * TableAnchors.HAND_SCALE)
-	var rack := _footprint(bank.bank_origin(), Vector2(BankArt.RACK_HALF_WIDTH, BankArt.RACK_HALF_DEPTH) * BankAnchors.BANK_SCALE)
-	if mat.intersects(hand):
-		return "the trade mat overlaps the hand tray"
-	if mat.intersects(rack):
-		return "the trade mat overlaps the bank rack"
+## Open, the mat floats in the middle of the table area, every slot on screen with cards a readable size apart.
+func _centred_failure() -> String:
+	var mat := _mat()
+	var area := _area
+	if not mat.visible or mat.minimised:
+		return "the open mat is %s" % ("hidden" if not mat.visible else "pushed down")
+	var middle := _board.camera_rig.project(mat.global_position)
+	if middle.distance_to(area.get_center()) > area.size.y * 0.08:
+		return "the mat stands at %s, not the middle %s" % [middle, area.get_center()]
+	for slot in [mat.slot_at(-1, 0), mat.slot_at(-1, 4), mat.slot_at(1, 0), mat.slot_at(1, 4)]:
+		if not Rect2(Vector2.ZERO, SLOT).grow(-20.0).has_point(_board.camera_rig.project(slot.global_position)):
+			return "%s is off screen" % slot.name
+	var pitch := _board.camera_rig.project(mat.slot_at(1, 0).global_position).distance_to(_board.camera_rig.project(mat.slot_at(1, 1).global_position))
+	if pitch < MIN_CARD_PIXELS:
+		return "the slots stand %f px apart, under %f" % [pitch, MIN_CARD_PIXELS]
 	return ""
 
 
-func _footprint(centre: Vector3, half: Vector2) -> Rect2:
-	return Rect2(Vector2(centre.x, centre.z) - half, half * 2.0)
+## Pushed down, the mat leaves the board's middle free for the map and shows a tab at the bottom edge; the tab restores it.
+func _push_down_failure() -> String:
+	var mat := _mat()
+	_press("Push down")
+	await _frames()
+	var area := _area
+	if mat.visible or not mat.tab.visible:
+		return "pushed down, the mat is %s and the tab is %s" % ["shown" if mat.visible else "hidden", "shown" if mat.tab.visible else "hidden"]
+	var tab := _board.camera_rig.project(mat.tab.global_position)
+	if tab.y < area.end.y - area.size.y * 0.12 or not area.has_point(tab):
+		return "the tab stands at %s, not at the bottom edge of %s" % [tab, area]
+	var picked := _board.table_controls.pick(area.get_center())
+	if picked != null:
+		return "pushed down, the board's middle still lies under '%s'" % picked.label
+	if not mat.opened:
+		return "pushing down ended the trade"
+	_press("Show trade")
+	await _frames()
+	if not mat.visible or mat.tab.visible or mat.minimised:
+		return "the tab did not bring the mat back"
+	return _centred_failure()
+
+
+func _close_failure() -> String:
+	var mat := _mat()
+	mat.add_give(0)
+	_press("Close trade")
+	await _frames()
+	if mat.visible or mat.opened or mat.tab.visible:
+		return "closing left the mat open"
+	if mat.give != [0, 0, 0, 0, 0] or mat.receive != [0, 0, 0, 0, 0]:
+		return "closing kept the offer give %s get %s" % [mat.give, mat.receive]
+	return ""
+
+
+func _press(label: String) -> void:
+	for control in _board.table_controls.clickable():
+		if control.label == label:
+			control.activated.emit()
+			return
+	push_error("no clickable control '%s'" % label)
+
+
+## Long enough for the mat's slide (under half a second at normal speed) to end.
+func _frames() -> void:
+	await create_timer(0.9).timeout
+	await process_frame

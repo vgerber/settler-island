@@ -111,6 +111,7 @@ func _trade_failure() -> String:
 	for click in 4:
 		bank.mat.slot_at(1, 0).activated.emit()
 	bank.mat.slot_at(-1, 4).activated.emit()
+	await create_timer(0.9).timeout
 	await _frames(2)
 	return _label_failure(board, "trade")
 
