@@ -8,11 +8,6 @@ shader_type spatial;
 // `clock` is advanced by the board while animations run, so Animation Off (reduced motion) freezes the sea: the
 // facets shimmer in steps (a facet changes shade a few times a minute, never a smooth fade), the swell rolls across
 // the board as a slow travelling wave and a few facets next to land flash foam. No screen-space reads.
-// Surf: on a coast hex a band of foam rolls from the middle of the hex to each land edge and breaks there, then the
-// backwash fades the last row; one wave per `surf_period` seconds (about half the length of the wave loop in
-// `atmosphere.gd`), staggered along the coast by a slow sine of the world position. The band steps row by row
-// (`row_width` is the height of one grid row of the top mesh), so it follows the grid triangles, and the water
-// lifts by `surf_lift` at the shore as the wave arrives. Everything comes from `clock`.
 // The vertex colour holds a grey AO in red, the foam weight as (red - blue) * 2 and the bob weight in alpha.
 render_mode diffuse_lambert, specular_schlick_ggx;
 
@@ -33,10 +28,6 @@ uniform float facet_range = 0.06;
 // How much the facets' tilt away from level is exaggerated in the lighting.
 uniform float tilt_gain = 3.0;
 uniform float shoal_lift = 0.008;
-uniform float surf_period = 5.03;
-uniform float surf_lift = 0.012;
-uniform float row_width = 0.2075;
-uniform float hex_apothem = 0.83;
 
 varying float variation;
 varying float occlusion;
@@ -45,7 +36,6 @@ varying float shoal;
 varying float land_edges;
 varying vec2 hex_position;
 varying flat float facet;
-varying float surf_phase;
 
 float hash(vec2 point) {
 	return fract(sin(dot(point, vec2(127.1, 311.7))) * 43758.5453);
@@ -60,24 +50,6 @@ float wave(vec2 world) {
 	return first * 0.45 + second * 0.35 + third * 0.2;
 }
 
-// Distance from `point` (hex-local) to the nearest land edge of the hex; large when the hex has none.
-float shore_distance(vec2 point, float mask) {
-	float nearest = 9.0;
-	for (int edge = 0; edge < 6; edge++) {
-		float angle = 1.0471976 * float(edge);
-		float toward_land = mod(floor(mask / exp2(float(edge)) + 0.01), 2.0);
-		float distance_to_edge = hex_apothem - dot(point, vec2(cos(angle), sin(angle)));
-		nearest = min(nearest, mix(9.0, distance_to_edge, toward_land));
-	}
-	return nearest;
-}
-
-// Where in its cycle (0 to 1) the wave is here: the offset is a slow sine of the world position, so the crests
-// along the coast are staggered and still continuous across hexes.
-float surf_time(vec2 world) {
-	return fract(clock / surf_period + 0.3 * sin(world.x * 0.5 + world.y * 0.35) + 1.0);
-}
-
 void vertex() {
 	vec2 cell = MODEL_MATRIX[3].xz;
 	variation = hash(floor(cell * 10.0));
@@ -86,12 +58,6 @@ void vertex() {
 	vec2 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
 	VERTEX.y += wave(world) * wave_height * COLOR.a;
 	VERTEX.y += shoal * shoal_lift * COLOR.a;
-	surf_phase = surf_time(world);
-	if (land_edges > 0.5) {
-		float arrival = smoothstep(0.35, 0.65, surf_phase) * (1.0 - smoothstep(0.65, 0.9, surf_phase));
-		float near_shore = 1.0 - smoothstep(0.0, 0.6, shore_distance(VERTEX.xz, land_edges));
-		VERTEX.y += surf_lift * arrival * near_shore * COLOR.a;
-	}
 	occlusion = COLOR.r;
 	foam_weight = (COLOR.r - COLOR.b) * 2.0;
 	hex_position = VERTEX.xz;
@@ -110,21 +76,12 @@ void fragment() {
 	color *= 1.0 + shimmer * shimmer_range;
 	color *= mix(1.0, occlusion, 0.8);
 	float foam = 0.0;
-	if (land_edges > 0.5) {
-		float row = floor(shore_distance(hex_position, land_edges) / row_width);
-		// The front covers rows 4 to 0 in the first 65 percent of the cycle, then the backwash fades row 0.
-		float front = floor(4.0 * (1.0 - min(surf_phase / 0.65, 1.0)) + 0.5);
-		float backwash = 1.0 - smoothstep(0.65, 1.0, surf_phase);
-		float band = step(abs(row - front - 0.5), 1.1) + 0.5 * step(abs(row - front - 2.0), 0.1);
-		float broken = step(surf_phase, 0.65);
-		float wash = (1.0 - broken) * step(row, 0.1) * backwash;
-		foam = (band * broken + wash) * (0.6 + 0.4 * facet) * step(row, 4.1);
-		// The static rim stays as a faint line on the foam ring.
-		if (foam_weight > 0.05) {
-			float sector = mod(floor(atan(hex_position.y, hex_position.x) / 1.0471976 + 0.5 + 6.0), 6.0);
-			float toward_land = mod(floor(land_edges / exp2(sector) + 0.01), 2.0);
-			foam = max(foam, toward_land * smoothstep(0.35, 0.75, foam_weight) * (0.1 + 0.15 * facet));
-		}
+	// atan is undefined at the hex centre, so the sector is only worked out on the foam ring.
+	if (foam_weight > 0.05 && land_edges > 0.5) {
+		float sector = mod(floor(atan(hex_position.y, hex_position.x) / 1.0471976 + 0.5 + 6.0), 6.0);
+		float toward_land = mod(floor(land_edges / exp2(sector) + 0.01), 2.0);
+		// The foam edge is broken up by the facet hash, so it reads as surf and not as a drawn line.
+		foam = toward_land * smoothstep(0.35, 0.75, foam_weight) * (0.15 + 0.4 * facet);
 	}
 	// A few facets beside the coast catch the light in turn.
 	float spark = shoal * step(0.9, facet) * step(0.0, sin(clock * 1.1 + facet * 90.0));

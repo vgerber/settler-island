@@ -1,7 +1,6 @@
 extends Node
 ## Autoload `Atmosphere`: the background of a screen. `menu` plays calm music; `table` adds the island waves, an
 ## occasional gull call and the table music. Moods crossfade; `silent` (also used headless) plays nothing.
-## The waves loop is 10.06 s long; the sea's surf (`WaterArt.SURF_PERIOD`) rolls in twice per pass.
 
 const MOOD_MENU := &"menu"
 const MOOD_TABLE := &"table"
