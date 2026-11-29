@@ -47,7 +47,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _marker_shape_failure, _edge_pick_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
+	for check: Callable in [_framing_failure, _marker_shape_failure, _tile_rim_failure, _edge_pick_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -267,6 +267,37 @@ func _marker_shape_failure() -> String:
 		if not failure.is_empty():
 			return failure
 	return ""
+
+
+## A tile's rim stays off every road and house base on its border, and inside the hex.
+func _tile_rim_failure() -> String:
+	var board := _bound_board(_every_target_message(), SLOT_SIZES[0])[0] as Board3D
+	for target in board.targets():
+		if target.kind != BoardTarget.Kind.TILE:
+			continue
+		var outline: PackedVector2Array = board.markers.outlines[target]
+		var covered: Array[PackedVector2Array] = []
+		for corner in 6:
+			covered.append(TargetShapes.house(outline[corner], PieceArt.city()))
+			covered.append(TargetShapes.road(outline[corner], outline[(corner + 1) % 6]))
+		for point in _rim_points(board.markers._markers[target]):
+			if not Geometry2D.is_point_in_polygon(point, outline):
+				return "tile rim point %s lies outside its hex" % point
+			for area in covered:
+				if Geometry2D.is_point_in_polygon(point, area):
+					return "tile rim point %s lies over a road or house base on the tile border" % point
+	return ""
+
+
+func _rim_points(marker: Node3D) -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	for line in marker.get_node("RimLines").get_children():
+		var vertices: PackedVector3Array = ((line as MeshInstance3D).mesh as ArrayMesh).surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		for first in range(0, vertices.size(), 3):
+			for weights: Vector3 in [Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(0.34, 0.33, 0.33)]:
+				var point := vertices[first] * weights.x + vertices[first + 1] * weights.y + vertices[first + 2] * weights.z
+				points.append(Vector2(point.x, point.z))
+	return points
 
 
 func _road_outline_failure(board: Board3D, target: BoardTarget, outline: PackedVector2Array) -> String:

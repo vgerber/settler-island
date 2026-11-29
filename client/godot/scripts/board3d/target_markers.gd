@@ -2,8 +2,9 @@ class_name TargetMarkers
 extends Node3D
 ## The legal targets as translucent ghost pieces (road, settlement, city) in the seat colour that pulse gently, each
 ## with a flat rim along the exact outline it marks (`TargetShapes`); the hovered one turns more opaque and its rim
-## brighter, never larger. Robber tiles get a gold rim along the hex and the ghost robber on hover. Rims are unshaded
-## and drawn over everything so tall pieces never hide them.
+## brighter, never larger. Robber tiles get a gold rim inset inside the hex, clear of the roads and houses on its border
+## (`TargetShapes.tile_rim`), and the ghost robber on hover. Rims are unshaded and drawn over everything so tall pieces
+## never hide them.
 
 const GOLD := Color("#F2C14E")
 const OUTLINE := Color("#231C17")
@@ -108,10 +109,10 @@ func _marker_for(target: BoardTarget, seat: int) -> Node3D:
 	return marker
 
 
-## The coloured rim hugs the outline (outside for a piece, inside for a tile) and a dark line sits beyond it.
+## The coloured rim hugs the outline (outside for a piece; inside the inset hex for a tile) and a dark line sits beyond it.
 func _rim_for(target: BoardTarget) -> Node3D:
-	var outline: PackedVector2Array = outlines[target]
 	var inward := target.kind == BoardTarget.Kind.TILE
+	var outline: PackedVector2Array = TargetShapes.tile_rim(outlines[target]) if inward else outlines[target]
 	var colored := TargetShapes.band(outline, -TargetShapes.RIM_WIDTH if inward else 0.0, 0.0 if inward else TargetShapes.RIM_WIDTH)
 	var dark_start := 0.0 if inward else TargetShapes.RIM_WIDTH
 	var rim := Node3D.new()

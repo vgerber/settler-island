@@ -7,6 +7,9 @@ extends RefCounted
 ## Width of the coloured rim next to an outline, and of the dark line outside it, in hex units.
 const RIM_WIDTH := 0.04
 const DARK_WIDTH := 0.02
+## How far a tile's rim sits inside its hex edge: past the road band and the widest house base (a city reaches 0.275
+## into the tile from a corner), so the rim never paints over a road, settlement or city on the tile's border.
+const TILE_RIM_INSET := 0.3
 ## A piece target is hit within its rim; a tile target exactly inside its hex.
 const PIECE_PICK_MARGIN := RIM_WIDTH
 
@@ -28,6 +31,11 @@ static func pick_area(target: BoardTarget, outline: PackedVector2Array) -> Packe
 	if target.kind == BoardTarget.Kind.TILE:
 		return outline
 	return offset(outline, PIECE_PICK_MARGIN)
+
+
+## Where a tile's rim lies: the hex pulled in by `TILE_RIM_INSET`. Picking keeps the full hex.
+static func tile_rim(outline: PackedVector2Array) -> PackedVector2Array:
+	return offset(outline, -TILE_RIM_INSET)
 
 
 ## The footprint of a placed road between the corners `start` and `end`.
