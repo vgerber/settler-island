@@ -21,12 +21,22 @@ func _ready() -> void:
 	Net.failed.connect(_on_failed)
 	Net.online.connect(_on_online)
 	var last_login := Net.last_login()
-	_server_edit.text = str(last_login.get("server", DEFAULT_SERVER))
+	_server_edit.text = str(last_login.get("server", default_server()))
 	_name_edit.text = str(last_login.get("name", ""))
 	if _tried_stored_session or Net.stored_token(_server_edit.text, _name_edit.text).is_empty():
 		return
 	_tried_stored_session = true
 	_on_connect()
+
+
+## On the web the `server` query parameter, else the page's own origin; elsewhere the local default.
+static func default_server() -> String:
+	if not OS.has_feature("web"):
+		return DEFAULT_SERVER
+	var from_query := str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('server') || ''"))
+	if not from_query.is_empty():
+		return from_query
+	return str(JavaScriptBridge.eval("window.location.origin"))
 
 
 func _on_connect() -> void:

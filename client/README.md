@@ -126,6 +126,20 @@ func _on_game_update(message: SiServerMessageGameUpdate) -> void:
 		client.send_act(message.legal_actions[0])
 ```
 
+## Web export
+
+The client runs in a browser (Godot 4.7.2, gl_compatibility, no threads, so no COOP/COEP headers are needed). Preset
+`Web` is in `client/godot/export_presets.cfg`; it needs the 4.7.2 Web export templates in
+`~/.local/share/godot/export_templates/4.7.2.stable/` (from the godot-builds `Godot_v4.7.2-stable_export_templates.tpz`).
+
+    tools/web_build.sh [--no-serve]
+
+exports to `.build/web/` and serves it on `WEB_PORT` (default 8260). The page picks its game server from the `server`
+query parameter (`index.html?server=http://127.0.0.1:8253`), else from the page's own origin. A game server on another
+origin must allow the page in `SETTLER_ALLOWED_ORIGINS` (CORS for the session routes; the WebSocket has no CORS), for
+example `SETTLER_ALLOWED_ORIGINS=http://127.0.0.1:8260`. The guest session lives in the browser's IndexedDB, so a
+reload rejoins the running game. The settings popup hides the Standard/High renderer switch on the web.
+
 ## Graphics quality
 
 `project.godot` sets the renderer to Compatibility (also for web). The settings popup offers `Graphics: High` on
