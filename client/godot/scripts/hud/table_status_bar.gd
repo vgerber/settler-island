@@ -38,6 +38,7 @@ var _messages := HBoxContainer.new()
 var _banner := UiCard.new()
 var _banner_title := HudUi.label("", &"SubheadingLabel")
 var _banner_line := HudUi.label("", &"SmallLabel")
+var _sweep := TableTurnSweep.new()
 var _refresh_queued := false
 
 
@@ -77,6 +78,7 @@ func _init() -> void:
 	top.add_child(_banner)
 	top.add_child(_messages)
 	add_child(top)
+	add_child(_sweep)
 
 
 func _build_banner() -> void:
@@ -140,7 +142,19 @@ func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
 	_names = seat_names
 	_player.committed.connect(_queue_refresh)
 	_player.event_started.connect(_on_event_started)
+	_player.turn_cue.connect(_on_turn_cue)
 	_refresh()
+
+
+## The own turn started: sweep "Your turn" in (a new duty needs no banner; its toast and chime are enough).
+func _on_turn_cue(kind: StringName) -> void:
+	if kind == &"turn" and _player.animated():
+		_sweep.announce("Your turn", turn_card.global_position + turn_card.size / 2.0)
+
+
+## How often the "Your turn" banner played, for tests.
+func sweeps() -> int:
+	return _sweep.plays
 
 
 func show_names(seat_names: SeatNames) -> void:

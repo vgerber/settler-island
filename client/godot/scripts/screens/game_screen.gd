@@ -101,6 +101,7 @@ func begin(started: SiServerMessageGameStarted) -> void:
 		(_board as Board3D).table_hud.menus.bind(player, seat_names)
 		_status_cards.bind(player, seat_names)
 		_turn_button.bind(player)
+		player.turn_cue.connect(_on_turn_cue)
 		_status_bar.bind(player, seat_names)
 		_dice_popup.bind(player)
 
@@ -167,3 +168,8 @@ func _open_settings() -> void:
 func _on_refused(message: String) -> void:
 	_hud.notify(message, &"error")
 	Sfx.play(&"sfx_error")
+
+
+func _on_turn_cue(kind: StringName) -> void:
+	if kind == &"turn" and player.animated():
+		_status_cards.pulse_own()

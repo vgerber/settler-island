@@ -52,3 +52,8 @@ func _create_cards(seat_count: int) -> void:
 		var card := PlayerStatusCard.new((_player.seat + offset) % seat_count)
 		_cards.append(card)
 		add_child(card)
+
+
+## The own card flashes gold once: the own turn has started.
+func pulse_own() -> void:
+	HudGlow.pulse(_cards[0])

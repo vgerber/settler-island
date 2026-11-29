@@ -30,7 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_prompt_failure, _stable_top_failure, _turn_failure, _messages_failure, _banner_failure, _limit_failure]:
+	for check: Callable in [_prompt_failure, _stable_top_failure, _turn_failure, _messages_failure, _banner_failure, _turn_sweep_failure, _limit_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -106,6 +106,31 @@ func _messages_failure() -> String:
 	await create_timer(HOLD_SECONDS + 0.3).timeout
 	if not bar.message_texts().is_empty():
 		return "the messages stay after their time: %s" % [bar.message_texts()]
+	return ""
+
+
+## The "Your turn" banner sweeps in once per own turn start and never for another seat's turn.
+func _turn_sweep_failure() -> String:
+	var bar := await _bar(_message(1, [], 2))
+	_player.speed_factor = 1.0
+	var own := SiPlayerView.from_dict(_message(1, [])["view"])
+	var other := SiPlayerView.from_dict(_message(1, [], 2)["view"])
+	var cues: Array[StringName] = []
+	_player.turn_cue.connect(cues.append)
+	_player.call("_cue_turn", other, other)
+	_player.call("_cue_turn", own, other)
+	if not cues.is_empty() or bar.sweeps() != 0:
+		return "another seat's turn cued %s and swept %d times" % [cues, bar.sweeps()]
+	_player.call("_cue_turn", other, own)
+	if cues != [&"turn"] or bar.sweeps() != 1:
+		return "an own turn start cued %s and swept %d times, wanted one each" % [cues, bar.sweeps()]
+	_player.call("_cue_turn", own, own)
+	if bar.sweeps() != 1:
+		return "the same own turn swept again"
+	_player.speed_factor = 0.0
+	_player.call("_cue_turn", other, own)
+	if bar.sweeps() != 1:
+		return "the banner swept with animations off"
 	return ""
 
 
