@@ -784,6 +784,23 @@ fn main_scene_plays_a_full_game_on_the_3d_board_with_mouse_clicks_only() {
     );
 }
 
+#[test]
+fn main_scene_plays_a_full_game_while_the_window_is_resized() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let runtime = test_runtime();
+    let server = start_server(&runtime, Some(4));
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[&server, "3d", "resize"],
+        "UI_GAME_OK",
+    );
+}
+
 /// `GameStarted` for `seat` at the current state of `game`.
 fn game_started(game: &Game, seat: u8) -> Value {
     to_json(&ServerMessage::GameStarted {

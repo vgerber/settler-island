@@ -8,10 +8,15 @@ extends SceneTree
 ## reach its control, a button off screen, or a game that does not finish in time.
 ## Usage: godot --headless --path <copy of client/godot> -s ui_game.gd -- http://127.0.0.1:<port> [2d|3d]
 ## The optional second argument picks the board view (default 2d); the game must play through either.
+## A third argument `resize` changes the window size every RESIZE_EVERY_STEPS steps (maximized and several sizes),
+## so the canvas_items stretch maps window pixels to canvas pixels differently while the game is played.
 
 const TIMEOUT_MILLISECONDS := 100000
 ## Below the server's 20 messages per second, as a quick player would click.
 const STEP_MILLISECONDS := 80
+const RESIZE_EVERY_STEPS := 25
+## [mode, size]: a size of zero keeps the window manager's size (maximized).
+const RESIZES: Array[Array] = [[Window.MODE_MAXIMIZED, Vector2i.ZERO], [Window.MODE_WINDOWED, Vector2i(1280, 720)], [Window.MODE_WINDOWED, Vector2i(2560, 1440)], [Window.MODE_WINDOWED, Vector2i(1600, 900)]]
 const DEAD_END_MILLISECONDS := 3000
 const MAX_CLICKS_WITHOUT_EVENTS := 150
 const POINTS_TO_WIN := 6
@@ -22,6 +27,8 @@ enum Stage { CONNECT, BROWSER, ROOM, GAME, LEAVING, DONE }
 
 var _server_http := ""
 var _board_view := "2d"
+var _resize := false
+var _steps := 0
 var _deadline := 0
 var _next_step := 0
 var _main: Control = null
@@ -43,6 +50,7 @@ func _init() -> void:
 	_server_http = SiTestSupport.argument(0)
 	if not SiTestSupport.argument(1).is_empty():
 		_board_view = SiTestSupport.argument(1)
+	_resize = SiTestSupport.argument(2) == "resize"
 	if _server_http.is_empty():
 		_finish(1, "UI_GAME_FAILED missing server url")
 		return
@@ -68,6 +76,10 @@ func _process(_delta: float) -> bool:
 	if Time.get_ticks_msec() < _next_step:
 		return false
 	_next_step = Time.get_ticks_msec() + STEP_MILLISECONDS
+	_steps += 1
+	if _resize and _steps % RESIZE_EVERY_STEPS == 0:
+		_resize_window(_steps / RESIZE_EVERY_STEPS - 1)
+		return false
 	match _stage:
 		Stage.CONNECT:
 			_step_connect()
@@ -80,6 +92,15 @@ func _process(_delta: float) -> bool:
 		Stage.LEAVING:
 			_step_leaving()
 	return false
+
+
+## Changes the window like a user would; the next step is a beat later, so the layout has settled by then.
+func _resize_window(round_index: int) -> void:
+	var change: Array = RESIZES[round_index % RESIZES.size()]
+	root.mode = change[0]
+	if change[1] != Vector2i.ZERO:
+		root.size = change[1]
+	_recent.append("window %s %s" % [change[0], root.size])
 
 
 func _finish(code: int, line: String) -> void:
@@ -464,6 +485,9 @@ func _click_target(board: BoardView, target: BoardTarget) -> void:
 	_used["board " + str(target.action.to_dict()["type"])] = true
 	_click_at(point)
 	if not state.shown_legal_actions.is_empty():
+		point = board.screen_point(target)
+		_click_at(point)
+	if not state.shown_legal_actions.is_empty():
 		_finish(1, "UI_GAME_FAILED clicking the highlighted target at %s sent nothing %s" % [point, _describe_state()])
 
 
@@ -475,8 +499,20 @@ func _click_clickable(board: BoardView, clickable: Dictionary) -> void:
 	_click_at(point)
 	if clickable["label"] == "Offer":
 		_offered_on_turn = _turn()
+	var retry := _remeasured(board, clickable)
+	if clickable["sends"] and not board.player.shown_legal_actions.is_empty() and retry.has("screen_point"):
+		point = retry["screen_point"]
+		_click_at(point)
 	if clickable["sends"] and not board.player.shown_legal_actions.is_empty():
 		_finish(1, "UI_GAME_FAILED clicking '%s' at %s sent nothing %s" % [clickable["label"], point, _describe_state()])
+
+
+## The same table control as `clickable` at its current screen point; empty when it is gone.
+func _remeasured(board: Board3D, clickable: Dictionary) -> Dictionary:
+	for fresh in board.clickables():
+		if fresh["label"] == clickable["label"]:
+			return fresh
+	return {}
 
 
 func _click_button(button: Button) -> void:
@@ -484,6 +520,8 @@ func _click_button(button: Button) -> void:
 	var on_pressed := func() -> void: pressed[0] = true
 	button.pressed.connect(on_pressed)
 	_click_at(_centre(button))
+	if not pressed[0] and is_instance_valid(button) and button.is_visible_in_tree():
+		_click_at(_centre(button))
 	if is_instance_valid(button) and button.pressed.is_connected(on_pressed):
 		button.pressed.disconnect(on_pressed)
 	if not pressed[0]:
@@ -494,9 +532,11 @@ func _centre(control: Control) -> Vector2:
 	return control.get_global_transform_with_canvas() * (control.size / 2.0)
 
 
-## Moves the mouse there, then presses and releases the left button, through the viewport.
-func _click_at(point: Vector2) -> void:
-	_recent.append("%s %s" % [point, _hovered_text(point)])
+## Moves the mouse there, then presses and releases the left button, through the viewport. `point` is in canvas
+## pixels (the layout); the viewport expects window pixels, which differ by the stretch scale of the current size.
+func _click_at(canvas_point: Vector2) -> void:
+	var point := root.get_final_transform() * canvas_point
+	_recent.append("%s %s" % [canvas_point, _hovered_text(canvas_point)])
 	if _recent.size() > 15:
 		_recent.remove_at(0)
 	var motion := InputEventMouseMotion.new()
