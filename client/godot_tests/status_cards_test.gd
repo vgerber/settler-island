@@ -141,6 +141,16 @@ func _status_failure() -> String:
 		var shown := status.text if status.visible else ""
 		if shown != expected[card.seat]:
 			return "seat %d shows status '%s', expected '%s'" % [card.seat, shown, expected[card.seat]]
+	var badges := {0: "Waiting", 1: "", 2: "Declined", 3: "Waiting"}
+	for card: PlayerStatusCard in column.get_children():
+		var badge := card.find_child("Answer", true, false) as Control
+		var shown_badge := (badge.get_child(0) as Label).text if badge.visible else ""
+		if shown_badge != badges[card.seat]:
+			return "seat %d shows answer badge '%s', expected '%s'" % [card.seat, shown_badge, badges[card.seat]]
+	column = await _column(_message(0))
+	for card: PlayerStatusCard in column.get_children():
+		if (card.find_child("Answer", true, false) as Control).visible:
+			return "seat %d keeps its answer badge after the offer closed" % card.seat
 	column = await _column(_message(0))
 	var own_status := (column.get_child(0).find_child("Status", true, false) as Label).text
 	if own_status != "your turn":

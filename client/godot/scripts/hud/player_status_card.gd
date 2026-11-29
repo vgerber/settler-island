@@ -6,6 +6,8 @@ extends PanelContainer
 
 const HAND_WARNING := 7
 const WIDTH := 232.0
+const ANSWER_TEXTS := {"waiting": "Waiting", "accepted": "Accepted", "declined": "Declined"}
+const ANSWER_COLORS := {"waiting": Color("#B9BEC4"), "accepted": Color("#5BAA5B"), "declined": Color("#D2574B")}
 const BUTTON_STATES: Array[StringName] = [&"normal", &"hover", &"pressed", &"focus"]
 
 ## The own card's Roll or End turn button was pressed; carries the action script.
@@ -27,6 +29,8 @@ var _army := HudStatIcon.new("knight", false, true)
 var _road_award := HudStatIcon.new("roads", false, true)
 var _status_label := HudUi.label("", &"MutedLabel")
 var _hourglass := HudHourglass.new()
+var _answer_badge := PanelContainer.new()
+var _answer_label := HudUi.label("", &"SmallLabel")
 var turn_button := HudUi.button("End turn", _on_turn_pressed, &"AccentButton")
 var _turn_script: Script = null
 
@@ -76,6 +80,7 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 	_show_award(_road_award, "Longest road", "5+ roads in a row", view.longest_road)
 	_status_label.text = _status_text(status, names)
 	_status_label.visible = not _status_label.text.is_empty()
+	_show_answer(HudText.answer_of(view, seat))
 
 
 ## Shows Roll dice or End turn for `script` (`SiActionRollDice`, `SiActionEndTurn`) and hides the button for null.
@@ -199,8 +204,39 @@ func _pieces_row() -> HBoxContainer:
 	return row
 
 
+## A small badge with the answer of this seat to the open trade offer; hidden when there is none. Only text and
+## colour change, the badge is never rebuilt.
+func _show_answer(answer: String) -> void:
+	_answer_badge.visible = not answer.is_empty()
+	if answer.is_empty():
+		return
+	_answer_label.text = ANSWER_TEXTS[answer]
+	(_answer_badge.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = ANSWER_COLORS[answer]
+	_answer_badge.tooltip_text = "Trade offer: %s" % ANSWER_TEXTS[answer].to_lower()
+
+
+func _build_answer_badge() -> void:
+	var box := StyleBoxFlat.new()
+	box.set_corner_radius_all(9)
+	box.set_border_width_all(1)
+	box.border_color = Palette.INK
+	box.content_margin_left = 6.0
+	box.content_margin_right = 6.0
+	box.content_margin_top = 0.0
+	box.content_margin_bottom = 0.0
+	_answer_badge.add_theme_stylebox_override("panel", box)
+	_answer_label.add_theme_color_override("font_color", Palette.INK)
+	_answer_badge.add_child(_answer_label)
+	_answer_badge.name = &"Answer"
+	_answer_badge.visible = false
+	_answer_badge.mouse_filter = Control.MOUSE_FILTER_PASS
+	_answer_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
 func _status_row() -> HBoxContainer:
 	var row := HudUi.hbox(8)
+	_build_answer_badge()
+	row.add_child(_answer_badge)
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.clip_text = true
 	row.add_child(_status_label)

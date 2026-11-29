@@ -106,6 +106,20 @@ static func pending_seats(view: SiPlayerView) -> Array[int]:
 	return pending
 
 
+## The answer of `seat` to the open offer: `waiting`, `accepted` or `declined`, empty when the seat is not asked or
+## no offer is open.
+static func answer_of(view: SiPlayerView, seat: int) -> String:
+	if not view.phase is SiPhaseTradeOffered:
+		return ""
+	var offer := (view.phase as SiPhaseTradeOffered).offer
+	if seat == offer.offerer or (offer.addressed != null and int(offer.addressed) != seat):
+		return ""
+	for answer: Array in offer.answers:
+		if int(answer[0]) == seat:
+			return "accepted" if answer[1] else "declined"
+	return "waiting"
+
+
 ## The addressed seats that have not answered the open offer.
 static func _unanswered(trade: SiPhaseTradeOffered, seat_count: int) -> Array[int]:
 	var open: Array[int] = []
