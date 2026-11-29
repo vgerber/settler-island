@@ -23,6 +23,7 @@ var seat_count := 4
 var _shown: Dictionary = {}
 var _built_corners := -1
 var _tiles: Array[Node3D] = []
+var _ports: Array[Node3D] = []
 var _terrains: Array[String] = []
 var _dimmed_tile := -1
 
@@ -37,16 +38,17 @@ func _ready() -> void:
 	TableLight.add_to(self)
 
 
-## Builds the tiles and ports of a new game's board; the same layout is kept.
-func build(board: SiBoard, geometry: BoardGeometry) -> void:
+## Builds the tiles and ports of a new game's board; the same layout is kept. True when it built.
+func build(board: SiBoard, geometry: BoardGeometry) -> bool:
 	if board.corners.size() == _built_corners:
-		return
+		return false
 	_built_corners = board.corners.size()
 	for child in _island.get_children() + _pieces.get_children():
 		child.get_parent().remove_child(child)
 		child.queue_free()
 	_shown.clear()
 	_tiles.clear()
+	_ports.clear()
 	_terrains.clear()
 	_dimmed_tile = -1
 	_island.add_child(BoardArt.table())
@@ -61,8 +63,11 @@ func build(board: SiBoard, geometry: BoardGeometry) -> void:
 		var corners: Array[Vector2] = []
 		for corner: int in port["corners"]:
 			corners.append(geometry.corner_points[corner])
-		_island.add_child(BoardArt.port(port["marker"], corners, port["port"]))
+		var pier := BoardArt.port(port["marker"], corners, port["port"])
+		_ports.append(pier)
+		_island.add_child(pier)
 	_stands_signature = ""
+	return true
 
 
 ## Adds, replaces and removes pieces until they equal `board`.
@@ -129,6 +134,16 @@ func stand_node(seat: int) -> Node3D:
 ## The tile node of tile `index` (it carries `Props` and, for numbered tiles, `Chip` children), null when unknown.
 func tile_node(index: int) -> Node3D:
 	return _tiles[index] if index >= 0 and index < _tiles.size() else null
+
+
+## The pier nodes, for the opening deal.
+func port_nodes() -> Array[Node3D]:
+	return _ports
+
+
+## The tile nodes in tile order, for the opening deal.
+func tile_nodes() -> Array[Node3D]:
+	return _tiles
 
 
 ## Height of the stand of `seat`, for tests.

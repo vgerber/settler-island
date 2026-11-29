@@ -91,6 +91,7 @@ func bind(event_player: EventPlayer) -> void:
 	flight_ends.holds = holds
 	table_hud.use_holds(holds)
 	motion.bind(player, scene, flight_ends)
+	motion.deal.changed.connect(_on_deal_changed)
 	_sync()
 
 
@@ -122,6 +123,8 @@ func set_fit_rect(rect: Rect2) -> void:
 ## What a player can click: every shown, enabled table control and every board target, in global pixels.
 func clickables() -> Array[Dictionary]:
 	var found: Array[Dictionary] = []
+	if motion.deal.is_playing():
+		return found
 	var to_global := get_global_transform_with_canvas()
 	for control in table_controls.clickable():
 		found.append({"label": control.label, "enabled": true, "sends": control.sends_action, "screen_point": to_global * table_controls.screen_point(control)})
@@ -132,7 +135,7 @@ func clickables() -> Array[Dictionary]:
 
 ## The target under a pixel of this control, null when there is none (or a menu is held up).
 func target_at(pixel: Vector2) -> BoardTarget:
-	if table_controls.is_modal():
+	if table_controls.is_modal() or motion.deal.is_playing():
 		return null
 	return _picking.pick(_targets, pixel, markers.outlines)
 
@@ -144,9 +147,11 @@ func _sync() -> void:
 		geometry = BoardGeometry.new(board)
 		camera_rig.set_viewport_size(size)
 		camera_rig.frame(geometry)
-	scene.build(board, geometry)
+	var built := scene.build(board, geometry)
 	scene.sync(board, geometry)
 	motion.commit(geometry)
+	if built:
+		motion.deal.start_if_fresh(player.shown_view)
 	scene.sync_stands(player.shown_view, geometry)
 	_collect_targets()
 	_place_fixtures()
@@ -210,6 +215,9 @@ func _update_hover() -> void:
 
 
 func _hover_at(pixel: Vector2) -> void:
+	if motion.deal.is_playing():
+		_set_hovered(null, null)
+		return
 	var control := table_controls.pick(pixel)
 	var target := target_at(pixel)
 	if _targets_first():
@@ -251,7 +259,25 @@ func _reset_camera() -> void:
 	_update_hover()
 
 
+## While the opening deal plays the board takes no input and shows no targets; any click or key ends the deal.
+func _input(event: InputEvent) -> void:
+	if not motion.deal.is_playing():
+		return
+	var pressed := (event is InputEventKey and (event as InputEventKey).pressed) or (event is InputEventMouseButton and (event as InputEventMouseButton).pressed)
+	if not pressed:
+		return
+	get_viewport().set_input_as_handled()
+	motion.deal.finish_all()
+
+
+func _on_deal_changed() -> void:
+	markers.visible = not motion.deal.is_playing()
+	_update_hover()
+
+
 func _gui_input(event: InputEvent) -> void:
+	if motion.deal.is_playing():
+		return
 	if event is InputEventMouseMotion:
 		_on_motion(event as InputEventMouseMotion)
 	elif event is InputEventMouseButton:
@@ -297,7 +323,7 @@ func _on_button(button: InputEventMouseButton) -> void:
 
 
 func _click(pixel: Vector2) -> void:
-	if player == null or geometry == null:
+	if player == null or geometry == null or motion.deal.is_playing():
 		return
 	var control := table_controls.pick(pixel)
 	var target := target_at(pixel)

@@ -10,6 +10,7 @@ var cards := CardFlights.new()
 var pulses := BoardPulses.new()
 var awards := AwardBadges.new()
 var seat_pulses := SeatPulses.new()
+var deal := DealMotion.new()
 var celebration := WinCelebration.new()
 
 ## Events whose sound the layers time at the moment of contact, so `EventCues` stays silent for them.
@@ -24,7 +25,7 @@ var _player: EventPlayer = null
 var _scene: BoardScene = null
 var _layout: TableLayout = null
 var _ends: FlightEnds = null
-var _layers: Array[MotionLayer] = [dice, pieces, cards, pulses, awards, seat_pulses, celebration]
+var _layers: Array[MotionLayer] = [dice, pieces, cards, pulses, awards, seat_pulses, celebration, deal]
 var _built_corners := -1
 var _committed: SiPlayerView = null
 
@@ -40,6 +41,7 @@ func bind(event_player: EventPlayer, board_scene: BoardScene, flight_ends: Fligh
 	_scene = board_scene
 	_ends = flight_ends
 	pieces.scene = board_scene
+	deal.scene = board_scene
 	pulses.scene = board_scene
 	celebration.scene = board_scene
 	seat_pulses.scene = board_scene
@@ -86,6 +88,7 @@ func _cue_without_motion(event: SiEvent) -> void:
 func _on_event(event: SiEvent) -> void:
 	if _layout == null:
 		return
+	deal.finish_all()
 	if event is SiEventDiceRolled:
 		dice.roll(event as SiEventDiceRolled, _player.animated())
 	if not _player.animated():

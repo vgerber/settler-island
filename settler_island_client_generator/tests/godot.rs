@@ -1111,6 +1111,23 @@ fn board3d_motion_lands_dice_on_the_server_faces_and_leaves_nothing_in_flight() 
 }
 
 #[test]
+fn board3d_deal_starts_in_a_fresh_setup_only_blocks_input_and_ends_in_place() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-deal-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "deal_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "DEAL_OK",
+    );
+}
+
+#[test]
 fn board3d_flights_land_on_the_stack_they_change_and_counts_wait_for_them() {
     let Some(godot) = godot_binary() else {
         return;
