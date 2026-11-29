@@ -30,7 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_prompt_failure, _stable_top_failure, _turn_failure, _messages_failure, _limit_failure]:
+	for check: Callable in [_prompt_failure, _stable_top_failure, _turn_failure, _messages_failure, _banner_failure, _limit_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -47,7 +47,7 @@ func _finish(failure: String) -> bool:
 
 
 ## The status cards stand under the turn card, so its height must not change with the prompt: the Roll dice and
-## End turn buttons on the own status card would move under the mouse (the prompts take one and two lines).
+## End turn button is not on a card any more, but the cards must not jump when the prompt changes between one and two lines.
 func _stable_top_failure() -> String:
 	var tops := {}
 	for legal in [[{"type": "RollDice"}], [{"type": "EndTurn"}], []]:
@@ -124,6 +124,24 @@ func _dice(first: int, second: int) -> SiEventDiceRolled:
 	event.first = first
 	event.second = second
 	return event
+
+
+## The banner stands while the robber is to be moved: the own seat gets the instruction, the others the name.
+func _banner_failure() -> String:
+	var own := _message(1, [{"type": "MoveRobber", "tile": 0}])
+	own["view"]["phase"] = {"type": "MoveRobber", "then_steal": true, "resume": "Main"}
+	var bar := await _bar(own)
+	if bar.banner_text() != ["Move the robber", "Click a tile to place it"]:
+		return "the own robber banner says %s" % [bar.banner_text()]
+	var other := _message(1, [], 2)
+	other["view"]["phase"] = {"type": "MoveRobber", "then_steal": true, "resume": "Main"}
+	bar = await _bar(other)
+	var text := bar.banner_text()
+	if text.is_empty() or not "moves the robber" in text[0]:
+		return "another seat's robber banner says %s" % [text]
+	if not (await _bar(_message(1, []))).banner_text().is_empty():
+		return "a plain turn shows a robber banner"
+	return ""
 
 
 func _message(own: int, legal: Array, current := -1) -> Dictionary:

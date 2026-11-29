@@ -34,6 +34,10 @@ var _prompt := HudUi.label("", &"SmallLabel")
 ## Stands under the prompt once the game is over: the one way back to the lobby browser.
 var back_button := HudUi.button("Back to lobbies", leave_requested.emit, &"SecondaryButton")
 var _messages := HBoxContainer.new()
+## Stands over the messages until the robber is placed (or the steal chosen): the title and what to do about it.
+var _banner := UiCard.new()
+var _banner_title := HudUi.label("", &"SubheadingLabel")
+var _banner_line := HudUi.label("", &"SmallLabel")
 var _refresh_queued := false
 
 
@@ -61,13 +65,56 @@ func _init() -> void:
 	_messages.alignment = BoxContainer.ALIGNMENT_CENTER
 	_messages.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_messages.add_theme_constant_override("separation", 8)
+	_build_banner()
+	var top := VBoxContainer.new()
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_theme_constant_override("separation", int(GAP))
 	# Between the status cards on the left and the corner buttons on the right.
-	_messages.anchor_right = 1.0
-	_messages.offset_left = PlayerStatusCard.WIDTH + MARGIN * 2.0
-	_messages.offset_right = -(TableCornerButtons.WIDTH + MARGIN * 2.0)
-	_messages.offset_top = MARGIN
-	_messages.offset_bottom = MARGIN + MESSAGE_HEIGHT
-	add_child(_messages)
+	top.anchor_right = 1.0
+	top.offset_left = PlayerStatusCard.WIDTH + MARGIN * 2.0
+	top.offset_right = -(TableCornerButtons.WIDTH + MARGIN * 2.0)
+	top.offset_top = MARGIN
+	top.add_child(_banner)
+	top.add_child(_messages)
+	add_child(top)
+
+
+func _build_banner() -> void:
+	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_banner.visible = false
+	var column := HudUi.vbox(2)
+	for label: Label in [_banner_title, _banner_line]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		column.add_child(label)
+	_banner.add_content(column)
+
+
+## What the banner says, as [title, line]; empty while nobody moves the robber.
+func banner_text() -> Array[String]:
+	var texts: Array[String] = []
+	if _banner.visible:
+		texts.assign([_banner_title.text, _banner_line.text])
+	return texts
+
+
+func _show_banner(view: SiPlayerView) -> void:
+	var robber := view.phase is SiPhaseMoveRobber or view.phase is SiPhaseSteal
+	_banner.visible = robber
+	if not robber:
+		return
+	var pending := HudText.pending_seats(view)
+	var own := pending.has(_player.seat)
+	var stealing := view.phase is SiPhaseSteal
+	if not own:
+		_banner_title.text = "%s moves the robber" % _names.name_of(pending[0] if not pending.is_empty() else view.current)
+		_banner_line.text = ""
+	else:
+		_banner_title.text = "Choose whom to rob" if stealing else "Move the robber"
+		_banner_line.text = "Pick one of the players next to it" if stealing else "Click a tile to place it"
+	_banner_line.visible = not _banner_line.text.is_empty()
+	_banner.reset_size()
 
 
 func _ready() -> void:
@@ -158,6 +205,7 @@ func _refresh() -> void:
 		_who.text = "Your turn" if _player.is_my_turn() else _names.name_of(view.current)
 		_phase.text = HudText.phase_name(view.phase)
 	back_button.visible = finished
+	_show_banner(view)
 	_prompt.text = _result_line(view) if finished else HudText.prompt_line(_player, _names, _armed)
 
 
