@@ -316,7 +316,6 @@ func _feedback_turn() -> void:
 	_show("feedback-turn", message)
 	var hud := _screen.get_node("%Hud") as Hud
 	hud.notify("Not enough resources for a city", &"error")
-		return
 
 
 ## A bot's turn: the active glow, the hourglass badge and the waiting line.
@@ -368,8 +367,6 @@ func _settings(key := "settings") -> void:
 	await process_frame
 	await process_frame
 	(_screen.find_child("TableCornerButtons", true, false) as TableCornerButtons).gear.pressed.emit()
-		return
-	_screen.call("_open_settings")
 
 
 ## The own offer to everyone; Rolf accepted, Kai declined and Lin has not answered yet.
