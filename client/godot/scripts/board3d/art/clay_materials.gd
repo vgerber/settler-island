@@ -40,6 +40,15 @@ static func stock() -> ShaderMaterial:
 	return _clay("stock", Color.WHITE, 0.28, RIM_DARK, 0.018)
 
 
+## `stock` desaturated and dimmed: a card shown but not held.
+static func stock_greyed() -> ShaderMaterial:
+	if not _cache.has("stock_greyed"):
+		var material: ShaderMaterial = stock().duplicate()
+		material.set_shader_parameter("grey", 1.0)
+		_cache["stock_greyed"] = material
+	return _cache["stock_greyed"]
+
+
 ## The inlay of a seat stand: the seat colour, dimmed unless the seat is lit (current or pending).
 static func stand(seat_index: int, lit: bool) -> ShaderMaterial:
 	var rim := RIM_DARK if seat_index % Palette.SEAT_COLORS.size() == Palette.LIGHT_SEAT else RIM_LIGHT

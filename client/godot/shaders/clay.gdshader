@@ -14,6 +14,8 @@ uniform float fingerprint_strength : hint_range(0.0, 0.3) = 0.035;
 uniform float fingerprint_scale = 46.0;
 // Forward+ takes vertex colours as linear, Compatibility converts them itself; ClayMaterials sets this.
 uniform bool convert_vertex_color = false;
+// 1 turns the albedo to a dimmed grey (a card that cannot be paid); ClayMaterials.stock_greyed sets it.
+uniform float grey : hint_range(0.0, 1.0) = 0.0;
 uniform float roughness_value : hint_range(0.0, 1.0) = 0.92;
 
 varying vec3 local_position;
@@ -53,6 +55,7 @@ void fragment() {
 	float edge = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), rim_power);
 	float rim = edge * rim_strength;
 	albedo = mix(albedo, rim_color.rgb, rim);
+	albedo = mix(albedo, vec3(dot(albedo, vec3(0.3, 0.59, 0.11))) * 0.6, grey);
 	ALBEDO = albedo;
 	ROUGHNESS = roughness_value;
 	SPECULAR = 0.12;

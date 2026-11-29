@@ -2,7 +2,7 @@ class_name OwnSupply
 extends Node3D
 ## The own supply rack on the 3D table: it holds exactly the roads, settlements and cities the seat still has, and a
 ## row of it is the build control. Under each row its cost stands as mini cards, one per resource with its count; one
-## the hand cannot pay is a red outline instead of the card. Clicking a row arms that build kind (`build_requested`);
+## the hand cannot pay is greyed out in place. Clicking a row arms that build kind (`build_requested`);
 ## the armed row stays lifted.
 
 signal build_requested(kind: Script)
@@ -15,12 +15,8 @@ const ROW_PICK_RADIUS := 0.4
 const COST_CARD_SCALE := 0.5
 const COST_CARD_PITCH := 0.2
 ## Count on a cost card, in card space (the card is 0.36 by 0.5 there).
-const COUNT_HEIGHT := 0.26
-const COUNT_OFFSET := Vector3(0.08, 0.03, 0.17)
-const OUTLINE_WIDTH := 0.025
-const OUTLINE_HEIGHT := 0.004
-
-static var _outline_mesh: ArrayMesh = null
+const COUNT_HEIGHT := 0.23
+const COUNT_OFFSET := Vector3(0.04, 0.03, 0.17)
 
 ## Idle sway of the cost cards in radians.
 const COST_SWAY := 0.03
@@ -33,6 +29,8 @@ var _seat := 0
 var _left := {"road": 0, "settlement": 0, "city": 0}
 ## What the pieces and cost cards were last built from; an unchanged rack keeps its nodes (a rebuilt one blinks).
 var _built := 0
+## Per kind, the cost card nodes by resource index: a hand change only regreys them.
+var _cost_cards: Dictionary = {}
 
 
 func _init(controls: TableControls, card_life := CardLife.new()) -> void:
@@ -59,7 +57,7 @@ func show_supply(public: SiPublicPlayerView, own: SiOwnView, buildable: Dictiona
 	_seat = public.seat
 	_left = {"road": public.roads_left, "settlement": public.settlements_left, "city": public.cities_left}
 	var hand: Array[int] = [0, 0, 0, 0, 0] if own == null else own.hand
-	var built := hash([_seat, _left, hand])
+	var built := hash([_seat, _left])
 	var rebuild := built != _built
 	_built = built
 	if rebuild:
@@ -69,7 +67,8 @@ func show_supply(public: SiPublicPlayerView, own: SiOwnView, buildable: Dictiona
 	for kind in KINDS:
 		if rebuild:
 			_fill_row(kind)
-			_show_cost(kind, hand)
+			_show_cost(kind)
+		_grey_missing(kind, hand)
 		var row := _rows[kind]
 		row.enabled = buildable.get(kind, false)
 		row.selected = build_actions[kind] == armed
@@ -125,9 +124,8 @@ func _fill_row(kind: String) -> void:
 		control.visual.add_child(piece)
 
 
-## The cost of `kind` standing on its ledge: one card per resource, a count on it when it is needed more than once,
-## and a red outline instead of the card when the hand lacks the full amount.
-func _show_cost(kind: String, hand: Array[int]) -> void:
+## The cost of `kind` standing on its ledge: one card per resource, a count on it when it is needed more than once.
+func _show_cost(kind: String) -> void:
 	var cost: Array = SiLimits.COSTS[COST_KEYS[kind]]
 	var needed: Array[int] = []
 	for resource in cost.size():
@@ -136,33 +134,32 @@ func _show_cost(kind: String, hand: Array[int]) -> void:
 	# The card's centre is its pivot, so it is lifted until its lower edge rests on the ledge.
 	var ledge := OwnSideArt.supply_ledge(kind) + Vector3(0.0, COST_CARD_SCALE * CardArt.HALF.y * sin(OwnSideArt.COST_CARD_LEAN), 0.0)
 	var turn := Basis(Vector3.RIGHT, OwnSideArt.COST_CARD_LEAN).scaled_local(Vector3.ONE * COST_CARD_SCALE)
+	_cost_cards[kind] = {}
 	for index in needed.size():
 		var resource := needed[index]
 		var amount := int(cost[resource])
-		var covered: bool = hand[resource] >= amount
 		var instance := MeshInstance3D.new()
-		instance.mesh = CardArt.resource_card(SiResource.VALUES[resource]) if covered else _outline()
-		instance.material_override = ClayMaterials.stock()
+		instance.name = "Cost%s%d" % [COST_KEYS[kind], resource]
+		instance.mesh = CardArt.resource_card(SiResource.VALUES[resource])
 		instance.transform = Transform3D(turn, ledge + Vector3((index - (needed.size() - 1) * 0.5) * COST_CARD_PITCH, 0.0, 0.0))
 		if amount > 1:
-			instance.add_child(_count_label(amount, covered))
+			instance.add_child(_count_label(amount))
 		_costs.add_child(instance)
+		_cost_cards[kind][resource] = instance
+
+
+## A card the hand cannot cover is greyed out (material and count), the others keep their colours; no node is rebuilt.
+func _grey_missing(kind: String, hand: Array[int]) -> void:
+	var cost: Array = SiLimits.COSTS[COST_KEYS[kind]]
+	for resource: int in _cost_cards[kind]:
+		var covered := hand[resource] >= int(cost[resource])
+		var card := _cost_cards[kind][resource] as MeshInstance3D
+		card.material_override = ClayMaterials.stock() if covered else ClayMaterials.stock_greyed()
+		for child in card.get_children():
+			(child as Label3D).modulate = Palette.INK if covered else Palette.INK.lerp(Color.GRAY, 0.25)
 
 
 ## The count lies on the lower right of the card, in the card's own (scaled) space.
-func _count_label(amount: int, covered: bool) -> Label3D:
+func _count_label(amount: int) -> Label3D:
 	var flat := Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), COUNT_OFFSET)
-	return TableText.label(str(amount), COUNT_HEIGHT, flat, Palette.INK if covered else Palette.DANGER)
-
-
-## A thin red frame of a card's size, standing where the missing card would.
-static func _outline() -> ArrayMesh:
-	if _outline_mesh != null:
-		return _outline_mesh
-	var builder := ClayBuilder.new()
-	var half := CardArt.HALF
-	for side in [-1.0, 1.0]:
-		builder.add_box(Transform3D(Basis.IDENTITY, Vector3(side * (half.x - OUTLINE_WIDTH * 0.5), OUTLINE_HEIGHT, 0.0)), Vector3(OUTLINE_WIDTH * 0.5, OUTLINE_HEIGHT, half.y), Palette.DANGER, 0.9)
-		builder.add_box(Transform3D(Basis.IDENTITY, Vector3(0.0, OUTLINE_HEIGHT, side * (half.y - OUTLINE_WIDTH * 0.5))), Vector3(half.x - OUTLINE_WIDTH, OUTLINE_HEIGHT, OUTLINE_WIDTH * 0.5), Palette.DANGER, 0.9)
-	_outline_mesh = builder.to_mesh()
-	return _outline_mesh
+	return TableText.label("\u00d7%d" % amount, COUNT_HEIGHT, flat, Palette.INK)

@@ -32,7 +32,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_supply_failure, _build_rows_failure, _hand_failure, _refresh_failure, _discard_failure, _development_failure]:
+	for check: Callable in [_supply_failure, _build_rows_failure, _hand_failure, _cost_grey_failure, _refresh_failure, _discard_failure, _development_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -167,6 +167,23 @@ func _chip_line_failure(board: Board3D) -> String:
 		return "only %d count chips are visible on the tray" % heights.size()
 	if heights.max() - heights.min() > 1.0:
 		return "the tray's count chips sit on different lines: %s" % [heights]
+	return ""
+
+
+## A hand that pays a settlement but not a city: the settlement's cost cards stay in colour, the city's missing ore is grey.
+func _cost_grey_failure() -> String:
+	var bound := await _board([], func(view: Dictionary, _seat: int) -> void: view["own"]["hand"] = [1, 1, 1, 2, 1])
+	var supply := (bound[0] as Board3D).table_hud.supply
+	var costs := supply.get_node("Costs")
+	for kind: String in ["road", "settlement", "city"]:
+		var cost: Array = SiLimits.COSTS[OwnSupply.COST_KEYS[kind]]
+		for resource in cost.size():
+			if int(cost[resource]) == 0:
+				continue
+			var card := costs.get_node("Cost%s%d" % [OwnSupply.COST_KEYS[kind], resource]) as MeshInstance3D
+			var covered: bool = [1, 1, 1, 2, 1][resource] >= int(cost[resource])
+			if (card.material_override == ClayMaterials.stock()) != covered or (card.material_override == ClayMaterials.stock_greyed()) == covered:
+				return "the %s cost card of resource %d is %s although the hand %s it" % [kind, resource, "full colour" if covered else "grey", "covers" if covered else "lacks"]
 	return ""
 
 
