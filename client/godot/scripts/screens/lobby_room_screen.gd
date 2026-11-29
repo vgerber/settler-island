@@ -3,32 +3,60 @@ extends Control
 ## One lobby before its game: the seats, and for the owner bot seats and the start button. `main.gd`
 ## passes every `LobbyState` to `show_lobby`.
 
-@onready var _title_label: Label = %TitleLabel
-@onready var _info_label: Label = %InfoLabel
-@onready var _seat_rows: VBoxContainer = %SeatRows
-@onready var _bot_difficulty_option: OptionButton = %BotDifficultyOption
-@onready var _add_bot_button: Button = %AddBotButton
-@onready var _leave_button: Button = %LeaveButton
-@onready var _start_button: Button = %StartButton
+const FRAME_WIDTH := 640.0
+
+## Built on the first `show_lobby`: the frame cannot change its title afterwards and a lobby keeps its name.
+var _frame: UiFrame = null
+var _center := CenterContainer.new()
+var _seat_rows := HudUi.vbox(8)
+var _bot_difficulty_option := OptionButton.new()
+var _add_bot_button := HudUi.button("Add bot", _on_add_bot, &"SecondaryButton")
+var _leave_button := HudUi.button("Leave", func() -> void: Net.client.send_leave_lobby(), &"DangerButton")
+var _start_button := HudUi.button("Start game", func() -> void: Net.client.send_start_game(), &"PrimaryButton")
 
 
 func _ready() -> void:
+	add_child(WoodBackdrop.new())
+	_center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(_center)
 	for difficulty in SiDifficulty.VALUES:
 		_bot_difficulty_option.add_item(difficulty)
-	_add_bot_button.pressed.connect(_on_add_bot)
-	_leave_button.pressed.connect(func() -> void: Net.client.send_leave_lobby())
-	_start_button.pressed.connect(func() -> void: Net.client.send_start_game())
+
+
+func _build_frame(title: String) -> void:
+	_frame = UiFrame.create(title)
+	_frame.custom_minimum_size.x = FRAME_WIDTH
+	_center.add_child(_frame)
+	var seats := HudUi.well("Seats")
+	seats.content.add_child(_seat_rows)
+	_frame.body.add_child(seats)
+	var bots := HudUi.hbox(12)
+	_bot_difficulty_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bots.add_child(_bot_difficulty_option)
+	bots.add_child(_add_bot_button)
+	_frame.body.add_child(bots)
+	var buttons := HudUi.hbox(12)
+	_leave_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buttons.add_child(_leave_button)
+	buttons.add_child(_start_button)
+	_frame.body.add_child(buttons)
+	ScreenNodes.name_all(self, {
+		"SeatRows": _seat_rows, "BotDifficultyOption": _bot_difficulty_option, "AddBotButton": _add_bot_button,
+		"LeaveButton": _leave_button, "StartButton": _start_button,
+	})
 
 
 func show_lobby(lobby: SiLobbyDetails) -> void:
 	var info := lobby.info
 	var is_owner := Net.user != null and info.owner.id == Net.user.id
 	var open_seats := lobby.seats.filter(func(occupant: SiSeatOccupant) -> bool: return occupant is SiSeatOccupantOpen)
-	_title_label.text = info.name
-	_info_label.text = "%d points to win  -  %s%s" % [
+	if _frame == null:
+		_build_frame(info.name)
+	_frame.note("%d points to win  -  %s%s" % [
 		info.points_to_win, AwayPolicyText.summary(info.away_policy),
 		"  -  password protected" if info.has_password else "",
-	]
+	])
 	if _seat_rows.get_child_count() == 0:
 		_bot_difficulty_option.select(SiDifficulty.VALUES.find(info.bot_difficulty))
 	for row in _seat_rows.get_children():
@@ -43,17 +71,15 @@ func show_lobby(lobby: SiLobbyDetails) -> void:
 
 
 func _seat_row(seat: int, occupant: SiSeatOccupant, lobby: SiLobbyDetails, is_owner: bool) -> HBoxContainer:
-	var row := HBoxContainer.new()
-	var label := Label.new()
-	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	label.text = "Seat %d:  %s" % [seat + 1, _describe(occupant, lobby)]
-	row.add_child(label)
+	var row := HudUi.hbox(8)
+	var is_open := occupant is SiSeatOccupantOpen
+	var state := ChoiceTile.State.UNAVAILABLE if is_open else ChoiceTile.State.NORMAL
+	var tile := HudUi.choice_tile(_describe(occupant, lobby), "Seat %d" % (seat + 1), Palette.seat_color(seat), state, func() -> void: pass)
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(tile)
 	if is_owner and occupant is SiSeatOccupantBot:
-		var remove_button := Button.new()
-		remove_button.text = "Remove bot"
-		remove_button.theme_type_variation = &"DangerButton"
-		remove_button.pressed.connect(func() -> void: Net.client.send_remove_bot(seat))
-		row.add_child(remove_button)
+		row.add_child(HudUi.button("Remove bot", func() -> void: Net.client.send_remove_bot(seat), &"DangerButton"))
 	return row
 
 

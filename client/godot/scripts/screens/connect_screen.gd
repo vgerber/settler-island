@@ -3,20 +3,21 @@ extends Control
 ## Server address and guest name. With a stored session it connects on its own, so a restarted
 ## client goes straight back into a running game.
 
+const FRAME_WIDTH := 460.0
 const DEFAULT_SERVER := "http://127.0.0.1:%d" % SiLimits.DEFAULT_PORT
 
 ## Only the first connect screen of a run connects on its own; after a failure the player decides.
 static var _tried_stored_session: bool = false
 
-@onready var _server_edit: LineEdit = %ServerEdit
-@onready var _name_edit: LineEdit = %NameEdit
-@onready var _connect_button: Button = %ConnectButton
-@onready var _status_label: Label = %StatusLabel
+var _server_edit := LineEdit.new()
+var _name_edit := LineEdit.new()
+var _connect_button := HudUi.button("Connect", _on_connect, &"PrimaryButton")
+var _status_label := HudUi.label("", &"MutedLabel")
 
 
 func _ready() -> void:
+	_build()
 	_name_edit.max_length = SiLimits.MAX_USER_NAME_CHARS
-	_connect_button.pressed.connect(_on_connect)
 	_name_edit.text_submitted.connect(func(_text: String) -> void: _on_connect())
 	Net.failed.connect(_on_failed)
 	Net.online.connect(_on_online)
@@ -27,6 +28,29 @@ func _ready() -> void:
 		return
 	_tried_stored_session = true
 	_on_connect()
+
+
+func _build() -> void:
+	add_child(WoodBackdrop.new())
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var frame := UiFrame.create("Settler Island")
+	frame.note("Join a [b]table[/b]")
+	frame.custom_minimum_size.x = FRAME_WIDTH
+	center.add_child(frame)
+	var login := HudUi.well("Login")
+	frame.body.add_child(login)
+	login.content.add_child(HudUi.label("Server", HudUi.SMALL))
+	login.content.add_child(_server_edit)
+	login.content.add_child(HudUi.label("Name", HudUi.SMALL))
+	_name_edit.placeholder_text = "Your name"
+	login.content.add_child(_name_edit)
+	frame.body.add_child(_connect_button)
+	_status_label.visible = false
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	frame.body.add_child(_status_label)
+	ScreenNodes.name_all(self, {"ServerEdit": _server_edit, "NameEdit": _name_edit, "ConnectButton": _connect_button, "StatusLabel": _status_label})
 
 
 ## On the web the `server` query parameter, else the page's own origin; elsewhere the local default.
@@ -42,20 +66,26 @@ static func default_server() -> String:
 func _on_connect() -> void:
 	var user_name := _name_edit.text.strip_edges()
 	if user_name.is_empty():
-		_status_label.text = "Enter a name"
+		_show_status("Enter a name")
 		return
 	_set_busy(true)
-	_status_label.text = "Connecting..."
+	_show_status("Connecting...")
 	Net.start(_server_edit.text, user_name)
 
 
 func _on_failed(reason: String) -> void:
 	_set_busy(false)
-	_status_label.text = reason
+	_show_status(reason)
 
 
 func _on_online(user: SiUser, running_lobby: Variant) -> void:
-	_status_label.text = "Rejoining the running game..." if running_lobby != null else "Welcome, %s" % user.name
+	_show_status("Rejoining the running game..." if running_lobby != null else "Welcome, %s" % user.name)
+
+
+## The label stays hidden while empty so the frame has no blank strip.
+func _show_status(text: String) -> void:
+	_status_label.text = text
+	_status_label.visible = not text.is_empty()
 
 
 func _set_busy(busy: bool) -> void:
