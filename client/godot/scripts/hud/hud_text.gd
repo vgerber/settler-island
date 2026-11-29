@@ -321,12 +321,16 @@ static func _trade_line(event: SiEvent, names: SeatNames) -> String:
 		var offered := event as SiEventTradeOffered
 		var addressed := "everyone" if offered.to == null else names.object(int(offered.to))
 		var verb := "offer" if offered.seat == names.own_seat else "offers"
+		if total(offered.receive) == 0:
+			return "%s %s %s as a gift to %s" % [names.subject(offered.seat), verb, counts(offered.give), addressed]
 		return "%s %s %s for %s to %s" % [names.subject(offered.seat), verb, counts(offered.give), counts(offered.receive), addressed]
 	if event is SiEventTradeAnswered:
 		var answered := event as SiEventTradeAnswered
 		return "%s %s the offer" % [names.subject(answered.seat), "accepted" if answered.accepted else "rejected"]
 	if event is SiEventTradeCompleted:
 		var completed := event as SiEventTradeCompleted
+		if total(completed.received) == 0:
+			return "%s gave %s to %s" % [names.subject(completed.seat), counts(completed.gave), names.object(completed.with)]
 		return "%s traded %s for %s with %s" % [names.subject(completed.seat), counts(completed.gave), counts(completed.received), names.object(completed.with)]
 	if event is SiEventTradeCancelled:
 		return "%s withdrew the offer" % names.subject((event as SiEventTradeCancelled).seat)
