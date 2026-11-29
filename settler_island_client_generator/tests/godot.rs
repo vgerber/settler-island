@@ -1207,6 +1207,21 @@ fn ui_frame_shows_title_note_header_button_and_body() {
 }
 
 #[test]
+fn welcome_backdrop_follows_the_window_pixels_and_leaving_asks_first() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "welcome_backdrop_test.gd",
+        "",
+        "BACKDROP_OK",
+    );
+}
+
+#[test]
 fn dice_stats_sum_the_seats_and_scale_the_expected_markers_with_the_rolls() {
     let Some(godot) = godot_binary() else {
         return;

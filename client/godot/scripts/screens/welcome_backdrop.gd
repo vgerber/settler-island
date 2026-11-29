@@ -54,6 +54,8 @@ func _ready() -> void:
 	_viewport.add_child(_camera)
 	add_child(_vignette())
 	resized.connect(_match_render_size)
+	# A resize at the design aspect keeps this control's size but changes the stretch factor, so the pixels must follow.
+	get_viewport().size_changed.connect(_match_render_size)
 	Settings.changed.connect(_apply_settings)
 	_apply_settings()
 	_match_render_size()
