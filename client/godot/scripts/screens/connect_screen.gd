@@ -49,6 +49,7 @@ func _build() -> void:
 	_status_label.visible = false
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	frame.body.add_child(_status_label)
+	menu.add_quit_button()
 	ScreenNodes.name_all(self, {"ServerEdit": _server_edit, "NameEdit": _name_edit, "ConnectButton": _connect_button, "StatusLabel": _status_label})
 
 

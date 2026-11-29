@@ -5,6 +5,7 @@ extends Control
 ## carries the bell, the bank and the trade mat.
 
 const CARDS_MARGIN := 12.0
+const QUIT_WAIT_SECONDS := 1.5
 
 @onready var _hud: Hud = %Hud
 
@@ -51,6 +52,7 @@ func _ready() -> void:
 	_hud.pick_requested.connect(_board.table_hud.bank.begin_pick)
 	_status_bar.turn_card.minimum_size_changed.connect(_fit_board)
 	_status_bar.leave_requested.connect(_leave)
+	_settings_popup.leave_requested.connect(_leave_from_settings)
 	_corner.settings_requested.connect(func() -> void: _settings_popup.open_below(_corner.gear.get_global_rect()))
 	_corner.dice_requested.connect(func() -> void: _dice_popup.open_below(_corner.chart.get_global_rect()))
 	_corner.ledger_requested.connect(func() -> void: _ledger_popup.open_below(_corner.book.get_global_rect()))
@@ -130,6 +132,15 @@ func _apply_settings() -> void:
 
 func _leave() -> void:
 	Net.client.send_leave_lobby()
+
+
+func _leave_from_settings(quit_afterwards: bool) -> void:
+	_settings_popup.hide()
+	_leave()
+	if quit_afterwards:
+		# The server's answer shows the leave went out; the timer covers a connection that is gone.
+		Net.client.lobby_left_received.connect(func(_message: SiServerMessageLobbyLeft) -> void: get_tree().quit(), CONNECT_ONE_SHOT)
+		get_tree().create_timer(QUIT_WAIT_SECONDS).timeout.connect(get_tree().quit)
 
 
 ## A refused action shows at once, never queued behind the events being played.

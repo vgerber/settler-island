@@ -26,3 +26,12 @@ func _init() -> void:
 ## Where the free area to the right of the column starts, in pixels from the left edge.
 static func free_left() -> float:
 	return MARGIN * 2.0 + WIDTH
+
+
+## A "Quit" button below the frames; a web page has nothing to quit.
+func add_quit_button() -> void:
+	if OS.has_feature("web"):
+		return
+	var quit := HudUi.button("Quit", func() -> void: get_tree().quit(), &"SecondaryButton")
+	quit.name = "QuitButton"
+	column.add_child(quit)

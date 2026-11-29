@@ -35,6 +35,7 @@ func _build_frame() -> void:
 	buttons.add_child(_leave_button)
 	buttons.add_child(_start_button)
 	_frame.body.add_child(buttons)
+	_menu.add_quit_button()
 	ScreenNodes.name_all(self, {
 		"SeatRows": _seat_rows, "BotDifficultyOption": _bot_difficulty_option, "AddBotButton": _add_bot_button,
 		"LeaveButton": _leave_button, "StartButton": _start_button,

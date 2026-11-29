@@ -3,7 +3,13 @@ extends HudCardPopup
 ## The small settings panel behind the gear button: animation speed, tile style, graphics quality, skipping while unfocused, sound on or off
 ## and three volumes. Writes through the `Settings` autoload, which saves and applies them.
 
+## `quit_afterwards` is true for "Quit game", which leaves the game and then closes the program.
+signal leave_requested(quit_afterwards: bool)
+
 const VOLUMES := {"sfx_volume": "Effects", "ambience_volume": "Ambience", "music_volume": "Music"}
+
+
+var _leave_box := HudUi.vbox(8)
 
 
 func _init() -> void:
@@ -23,6 +29,10 @@ func _init() -> void:
 	for key: String in VOLUMES:
 		sound.content.add_child(_volume_row(key, VOLUMES[key]))
 	body.add_child(sound)
+	body.add_child(_leave_box)
+	# Closing the popup drops a half-answered confirmation.
+	visibility_changed.connect(_show_leave_buttons)
+	_show_leave_buttons()
 
 
 func _speed_row() -> HBoxContainer:
@@ -114,3 +124,35 @@ func _volume_row(key: String, text: String) -> HBoxContainer:
 
 static func _percent(value: float) -> String:
 	return "%d%%" % roundi(value * 100.0)
+
+
+func _show_leave_buttons() -> void:
+	_clear_leave_box()
+	_leave_box.add_child(HudUi.button("Leave game", _ask_to_leave.bind(false), &"DangerButton"))
+	if not OS.has_feature("web"):
+		_leave_box.add_child(HudUi.button("Quit game", _ask_to_leave.bind(true), &"SecondaryButton"))
+
+
+## Asks inside the popup, with what the lobby does to the seat of a player who leaves.
+func _ask_to_leave(quit_afterwards: bool) -> void:
+	_clear_leave_box()
+	var waits := Net.lobby != null and Net.lobby.info.away_policy == SiAwayPolicy.WAIT_FOR_PLAYER
+	var question := "Leave this game? The game waits for you to come back." if waits else "Leave this game? A bot plays for you."
+	var label := HudUi.label(question)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_leave_box.add_child(label)
+	var row := HudUi.hbox(12)
+	var confirm := HudUi.button("Quit game" if quit_afterwards else "Leave game", leave_requested.emit.bind(quit_afterwards), &"DangerButton")
+	var stay := HudUi.button("Stay", _show_leave_buttons, &"SecondaryButton")
+	for button in [confirm, stay]:
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(button)
+	_leave_box.add_child(row)
+	confirm.name = "ConfirmLeaveButton"
+	stay.name = "StayButton"
+
+
+func _clear_leave_box() -> void:
+	for child in _leave_box.get_children():
+		_leave_box.remove_child(child)
+		child.queue_free()

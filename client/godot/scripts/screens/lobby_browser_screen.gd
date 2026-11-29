@@ -57,6 +57,7 @@ func _build() -> void:
 	add_child(_menu)
 	_build_list()
 	_build_create()
+	_menu.add_quit_button()
 	_refresh_timer.wait_time = 5.0
 	add_child(_refresh_timer)
 	ScreenNodes.name_all(self, {
