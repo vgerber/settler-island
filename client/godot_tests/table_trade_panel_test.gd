@@ -2,7 +2,7 @@ extends SceneTree
 ## Runs inside a copy of the game project (client/godot): the docked trade panel of the 3D table. The give cards print the
 ## offered count over "of held" with the bank rate and grey a resource the hand lacks, every card with a count has a
 ## minus that takes one back, the bank tile trades when the stacks are a legal bank trade and says what is missing
-## otherwise, a click on a player limits the offer to them, and the panel stands centred above the hand tray's count chips,
+## otherwise, a click on a player limits the offer to them, nothing asked back makes the offer a gift the bank refuses, and the panel stands centred above the hand tray's count chips,
 ## pushes down to a tab and closes with the offer dropped.
 ## Usage: godot --headless --path <copy of client/godot> -s table_trade_panel_test.gd -- <fixtures.json>
 
@@ -37,7 +37,7 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var failure := ""
 	await _open_board()
-	for check: Callable in [_count_failure, _grey_and_rate_failure, _minus_failure, _bank_failure, _offer_failure, _docked_failure, _push_down_failure, _close_failure]:
+	for check: Callable in [_count_failure, _grey_and_rate_failure, _minus_failure, _bank_failure, _offer_failure, _gift_failure, _docked_failure, _push_down_failure, _close_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -214,6 +214,31 @@ func _offer_failure() -> String:
 	var offer := sent[0] as SiActionOfferTrade
 	if offer.give != [2, 0, 0, 0, 0] or offer.receive != [0, 0, 0, 1, 0] or offer.to != seat:
 		return "the offer is give %s, get %s, to %s" % [offer.give, offer.receive, offer.to]
+	await _reset()
+	return ""
+
+
+## With nothing asked back the button reads "Gift to players" (or "Gift to <name>"), the bank tile says it needs a card back,
+## and the gift goes out as an offer with an empty receive.
+func _gift_failure() -> String:
+	var panel := _panel()
+	panel.add_give(0)
+	if panel._primary.text != "Gift to players" or panel._primary.disabled:
+		return "the primary reads '%s' (disabled %s) with a gift built" % [panel._primary.text, panel._primary.disabled]
+	var tile := panel._bank_tile
+	if tile.theme_type_variation != &"ChoiceTileUnavailable" or tile._line_label.text != "needs a card back" or not tile.disabled:
+		return "the bank tile for a gift is %s '%s'" % [tile.theme_type_variation, tile._line_label.text]
+	var seat := panel._tile_seats[0]
+	panel._player_tiles[0].pressed.emit()
+	if panel._primary.text != "Gift to %s" % SeatNames.new().name_of(seat):
+		return "the primary reads '%s' with a gift to one player" % panel._primary.text
+	panel._primary.pressed.emit()
+	var sent := _client.sent
+	if sent.size() != 1 or not sent[0] is SiActionOfferTrade:
+		return "Gift sent %s" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict()))]
+	var offer := sent[0] as SiActionOfferTrade
+	if offer.give != [1, 0, 0, 0, 0] or offer.receive != [0, 0, 0, 0, 0] or offer.to != seat:
+		return "the gift is give %s, get %s, to %s" % [offer.give, offer.receive, offer.to]
 	await _reset()
 	return ""
 

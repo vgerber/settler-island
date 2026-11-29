@@ -1,12 +1,12 @@
 class_name TradePanel
 extends Control
 ## The trade as a docked 2D panel above the own hand tray (the 3D table's counterpart of the trade dialog): what the own
-## seat gives and gets as cards with counts and bank rates, then "Trade with": the bank first, one tile per other player,
-## and the primary action. Building an offer is clicking cards here, the hand tray stacks (give) and the bank piles
-## (get); a bank trade is a click on the bank tile, an offer goes out with "Ask players", and an open offer shows its real
-## cards with the answers on the player tiles. "Push down" slides the panel to a tab so the map shows, "Close" ends the
-## trade and drops the offer. An incoming offer brings it up again. It reads the player and acts through it; `TableBank`
-## opens and closes it and `Board3D` docks it.
+## seat gives and gets as cards with counts and bank rates, then "Trade with": the bank first, one tile per other
+## player, and the primary action. Building an offer is clicking cards here, the hand tray stacks (give) and the bank
+## piles (get); a bank trade is a click on the bank tile, an offer goes out with "Ask players" (a gift, with nothing to
+## get, with "Gift to players"), and an open offer shows its real cards with the answers on the player tiles. "Push
+## down" slides the panel to a tab so the map shows, "Close" ends the trade and drops the offer. An incoming offer
+## brings it up again. It reads the player and acts through it; `TableBank` opens and closes it and `Board3D` docks it.
 
 ## The give cards changed; the hand tray reads from `giving_rooms` which of its stacks may give.
 signal refreshed
@@ -378,10 +378,10 @@ func _bank_need() -> String:
 	var got := _only_resource(receive)
 	if HudText.total(give) == 0:
 		return "pick cards to give"
+	if HudText.total(receive) == 0:
+		return "needs a card back"
 	if given < 0:
 		return "give one kind"
-	if HudText.total(receive) == 0:
-		return "pick a card to get"
 	if got < 0 or receive[got] != 1:
 		return "get one card"
 	var rate: int = _player.shown_view.own.bank_rates[given]
@@ -428,12 +428,21 @@ func _other_seats(skipped: int) -> Array[int]:
 
 func _show_ask_button() -> void:
 	var target := "players" if recipient == EVERYONE else _names.name_of(recipient)
-	var offerable := HudText.total(give) > 0 and HudText.total(receive) > 0 and _legal.can_offer_trade()
-	_show_actions("Ask %s" % target, _send_offer if offerable else Callable(), true, "", Callable())
+	var giving := HudText.total(give) > 0
+	# Nothing asked back makes the offer a gift; the recipient still has to accept it.
+	var gift := giving and HudText.total(receive) == 0
+	var offerable := giving and _legal.can_offer_trade()
+	_show_actions(("Gift to %s" if gift else "Ask %s") % target, _send_offer if offerable else Callable(), true, "", Callable())
 	_primary.disabled = not offerable
-	var bank := _bank_trade()
-	var building_note := "The [b]bank[/b] takes this at %d:1. Click it, or ask the players." % _player.shown_view.own.bank_rates[_only_resource(give)] if bank != null else "Pick what to give and what to get."
-	_frame.note(building_note)
+	_frame.note(_building_note(gift))
+
+
+func _building_note(gift: bool) -> String:
+	if gift:
+		return "Nothing back makes it a [b]gift[/b]."
+	if _bank_trade() != null:
+		return "The [b]bank[/b] takes this at %d:1. Click it, or ask the players." % _player.shown_view.own.bank_rates[_only_resource(give)]
+	return "Pick what to give and what to get."
 
 
 func _show_actions(primary_text: String, primary_run: Callable, primary_shown: bool, secondary_text: String, secondary_run: Callable) -> void:
@@ -494,6 +503,10 @@ func _show_answer_tile(index: int, seat: int, offer: SiTradeOffer, mine: bool) -
 
 ## What the panel says in the title band for the open offer.
 func _offer_note(offer: SiTradeOffer, mine: bool) -> String:
+	if not mine and HudText.total(offer.receive) == 0:
+		var addressed := offer.addressed == null or int(offer.addressed) == _names.own_seat
+		var receiver := "you" if addressed else "a player"
+		return "[b]%s[/b] gives %s %s" % [_names.name_of(offer.offerer), receiver, HudText.counts(offer.give)]
 	if not mine:
 		return "[b]%s[/b] offers a trade" % _names.name_of(offer.offerer)
 	var accepters: Array[String] = []

@@ -1,7 +1,7 @@
 extends SceneTree
 ## Runs inside a copy of the game project (client/godot): the answers of a trade offer on the 3D table. The offerer sees a
 ## player tile per other seat with its answer and may confirm an accepter by a click on the tile (the panel says "Waiting
-## for answers" while there is none), the stations show a token per answer that clears with the offer, and an addressed
+## for answers" while there is none), an incoming gift says what it gives with Accept and Decline, the stations show a token per answer that clears with the offer, and an addressed
 ## seat with auto-decline refuses once and never sees the panel.
 ## Usage: godot --headless --path <copy of client/godot> -s table_trade_answers_test.gd -- <fixtures.json>
 
@@ -34,7 +34,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_confirm_failure, _waiting_failure, _tile_failure, _tile_click_failure, _withdraw_failure, _incoming_failure, _tray_failure, _recipient_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
+	for check: Callable in [_confirm_failure, _waiting_failure, _tile_failure, _tile_click_failure, _withdraw_failure, _incoming_failure, _gift_failure, _tray_failure, _recipient_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -192,6 +192,20 @@ func _incoming_failure() -> String:
 	panel._primary.pressed.emit()
 	if _clients[-1].sent.size() != 1 or not _clients[-1].sent[0] is SiActionAcceptTrade:
 		return "Accept did not send AcceptTrade"
+	return ""
+
+
+## A gift of another seat says who gives what and still waits for Accept or Decline.
+func _gift_failure() -> String:
+	var message := _message(1, [], _answer_actions())
+	message["view"]["phase"]["offer"]["receive"] = [0, 0, 0, 0, 0]
+	var board := await _board(message)
+	var panel := _panel(board)
+	var expected := "gives you %s" % HudText.counts(OFFER["give"])
+	if not _note(board).contains(SeatNames.new().name_of(1)) or not _note(board).ends_with(expected):
+		return "the gift reads '%s', not the giver and '%s'" % [_note(board), expected]
+	if panel._primary.text != "Accept" or panel._secondary.text != "Decline" or panel._primary.disabled:
+		return "the gift's actions read '%s' and '%s'" % [panel._primary.text, panel._secondary.text]
 	return ""
 
 
