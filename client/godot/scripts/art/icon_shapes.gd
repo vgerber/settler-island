@@ -245,19 +245,79 @@ static func _clay(result: Array[Dictionary]) -> void:
 		_facet(result, _rect(corner + Vector2(0.0, 0.19), Vector2(extent.x, 0.07)), brick.darkened(0.22))
 
 
-## Two faceted lumps of dark iron ore with rust-red streaks and a dull metallic glint.
+## Ore look for the user to pick from: "A" slate rock with a white vein and one rust facet, "B" two white vein points,
+## "C" dark iron with a big glint, "D" steel nugget with a sparkle, "CURRENT" the earlier muddy iron.
+const ORE_STYLE := "A"
+const SLATE := Color("#7D828C")
+const VEIN := Color("#F6F9FC")
+const SILVER := Color("#C9D1DC")
+## The render tools override the style to draw every variant.
+static var ore_style := ORE_STYLE
+
+
 static func _ore(result: Array[Dictionary]) -> void:
-	var iron := ClayPalette.IRON_DARK.lightened(0.12)
-	_add(result, PackedVector2Array([
-		Vector2(-0.46, 0.3), Vector2(-0.4, -0.08), Vector2(-0.12, -0.38), Vector2(0.2, -0.3), Vector2(0.3, 0.3),
-	]), iron)
-	_facet(result, PackedVector2Array([Vector2(-0.46, 0.3), Vector2(-0.4, -0.08), Vector2(-0.12, -0.38), Vector2(-0.1, 0.3)]), iron.lightened(0.22))
-	_facet(result, PackedVector2Array([Vector2(-0.12, -0.38), Vector2(0.2, -0.3), Vector2(0.3, 0.3), Vector2(-0.1, 0.3)]), iron.darkened(0.3))
-	_facet(result, PackedVector2Array([Vector2(-0.3, 0.02), Vector2(-0.12, -0.08), Vector2(-0.04, 0.12), Vector2(-0.24, 0.2)]), ClayPalette.IRON_RUST)
-	_facet(result, PackedVector2Array([Vector2(0.06, -0.12), Vector2(0.2, -0.3), Vector2(0.26, 0.0), Vector2(0.12, 0.08)]), ClayPalette.IRON_RUST_LIGHT)
-	_facet(result, PackedVector2Array([Vector2(-0.28, -0.16), Vector2(-0.16, -0.3), Vector2(-0.14, -0.16)]), iron.lightened(0.55))
-	_add(result, PackedVector2Array([Vector2(0.24, 0.3), Vector2(0.28, 0.08), Vector2(0.42, -0.02), Vector2(0.48, 0.3)]), iron.darkened(0.1))
-	_facet(result, PackedVector2Array([Vector2(0.24, 0.3), Vector2(0.28, 0.08), Vector2(0.42, -0.02), Vector2(0.36, 0.3)]), ClayPalette.IRON_RUST)
+	match ore_style:
+		"A":
+			_ore_slate(result, true)
+		"B":
+			_ore_slate(result, false)
+		"C":
+			_ore_iron(result, ClayPalette.IRON_DARK.lightened(0.06), true)
+		"D":
+			_ore_nugget(result)
+		_:
+			_ore_iron(result, ClayPalette.IRON_DARK.lightened(0.12), false)
+
+
+const _BIG_LUMP := [Vector2(-0.46, 0.3), Vector2(-0.42, -0.06), Vector2(-0.14, -0.38), Vector2(0.18, -0.32), Vector2(0.32, 0.3)]
+const _SMALL_LUMP := [Vector2(0.24, 0.3), Vector2(0.28, 0.08), Vector2(0.42, -0.02), Vector2(0.48, 0.3)]
+
+
+## Two slate lumps with a bright white vein: a rhombus point and a thin streak (A, one rust facet) or two points (B).
+static func _ore_slate(result: Array[Dictionary], streak_and_rust: bool) -> void:
+	_lumps(result, SLATE, SLATE.lightened(0.28), SLATE.darkened(0.3))
+	_facet(result, PackedVector2Array([Vector2(-0.2, -0.2), Vector2(-0.1, -0.06), Vector2(-0.2, 0.08), Vector2(-0.3, -0.06)]), VEIN)
+	if not streak_and_rust:
+		_facet(result, PackedVector2Array([Vector2(0.1, 0.0), Vector2(0.18, 0.1), Vector2(0.1, 0.2), Vector2(0.02, 0.1)]), VEIN)
+		_facet(result, PackedVector2Array([Vector2(0.3, 0.3), Vector2(0.31, 0.15), Vector2(0.4, 0.08), Vector2(0.4, 0.3)]), SILVER)
+		return
+	_facet(result, PackedVector2Array([Vector2(0.0, -0.02), Vector2(0.16, -0.18), Vector2(0.2, -0.12), Vector2(0.04, 0.04)]), VEIN)
+	_facet(result, PackedVector2Array([Vector2(0.3, 0.3), Vector2(0.31, 0.16), Vector2(0.4, 0.1), Vector2(0.4, 0.3)]), ClayPalette.IRON_RUST_LIGHT)
+
+
+## The big lump with a lit left and a shaded right facet, and a small lump beside it.
+static func _lumps(result: Array[Dictionary], base: Color, light: Color, dark: Color) -> void:
+	_add(result, PackedVector2Array(_BIG_LUMP), base)
+	_facet(result, PackedVector2Array([_BIG_LUMP[0], _BIG_LUMP[1], _BIG_LUMP[2], Vector2(-0.1, 0.3)]), light)
+	_facet(result, PackedVector2Array([_BIG_LUMP[2], _BIG_LUMP[3], _BIG_LUMP[4], Vector2(-0.1, 0.3)]), dark)
+	_add(result, PackedVector2Array(_SMALL_LUMP), base.darkened(0.1))
+	_facet(result, PackedVector2Array([_SMALL_LUMP[0], _SMALL_LUMP[1], _SMALL_LUMP[2], Vector2(0.36, 0.3)]), light.darkened(0.1))
+
+
+## Dark iron lumps; `clean` lightens the facets, enlarges the glint and keeps one rust accent, otherwise the old rust streaks.
+static func _ore_iron(result: Array[Dictionary], iron: Color, clean: bool) -> void:
+	_lumps(result, iron, iron.lightened(0.5 if clean else 0.22), iron.darkened(0.2 if clean else 0.3))
+	if not clean:
+		_facet(result, PackedVector2Array([Vector2(-0.3, 0.02), Vector2(-0.12, -0.08), Vector2(-0.04, 0.12), Vector2(-0.24, 0.2)]), ClayPalette.IRON_RUST)
+		_facet(result, PackedVector2Array([Vector2(0.06, -0.12), Vector2(0.2, -0.3), Vector2(0.26, 0.0), Vector2(0.12, 0.08)]), ClayPalette.IRON_RUST_LIGHT)
+		_facet(result, PackedVector2Array([Vector2(-0.28, -0.16), Vector2(-0.16, -0.3), Vector2(-0.14, -0.16)]), iron.lightened(0.55))
+		_facet(result, PackedVector2Array([Vector2(0.3, 0.3), Vector2(0.31, 0.12), Vector2(0.4, 0.04), Vector2(0.4, 0.3)]), ClayPalette.IRON_RUST)
+		return
+	_facet(result, PackedVector2Array([Vector2(-0.24, -0.26), Vector2(-0.1, -0.1), Vector2(-0.22, 0.04), Vector2(-0.34, -0.1)]), VEIN)
+	_facet(result, PackedVector2Array([Vector2(0.3, 0.3), Vector2(0.31, 0.18), Vector2(0.37, 0.14), Vector2(0.37, 0.3)]), ClayPalette.IRON_RUST_LIGHT)
+
+
+## One big steel-blue nugget with three facets and a four-point white sparkle, and a small chunk in front.
+static func _ore_nugget(result: Array[Dictionary]) -> void:
+	var steel := Color("#6E7C90")
+	_add(result, PackedVector2Array([Vector2(-0.4, 0.04), Vector2(-0.18, -0.4), Vector2(0.2, -0.4), Vector2(0.44, 0.04), Vector2(0.28, 0.34), Vector2(-0.26, 0.34)]), steel)
+	_facet(result, PackedVector2Array([Vector2(-0.4, 0.04), Vector2(-0.18, -0.4), Vector2(0.02, -0.4), Vector2(-0.06, 0.34), Vector2(-0.26, 0.34)]), steel.lightened(0.3))
+	_facet(result, PackedVector2Array([Vector2(0.2, -0.4), Vector2(0.44, 0.04), Vector2(0.28, 0.34), Vector2(-0.06, 0.34), Vector2(0.02, -0.4)]), steel.darkened(0.28))
+	_facet(result, PackedVector2Array([Vector2(-0.12, -0.3), Vector2(-0.07, -0.18), Vector2(-0.12, -0.06), Vector2(-0.17, -0.18)]), VEIN)
+	_facet(result, PackedVector2Array([Vector2(-0.26, -0.18), Vector2(-0.12, -0.14), Vector2(0.02, -0.18), Vector2(-0.12, -0.22)]), VEIN)
+	_add(result, PackedVector2Array([Vector2(0.18, 0.34), Vector2(0.24, 0.12), Vector2(0.38, 0.06), Vector2(0.5, 0.34)]), steel.darkened(0.12))
+	_facet(result, PackedVector2Array([Vector2(0.24, 0.12), Vector2(0.38, 0.06), Vector2(0.5, 0.34), Vector2(0.34, 0.34)]), steel.darkened(0.4))
+	_facet(result, PackedVector2Array([Vector2(0.27, 0.14), Vector2(0.33, 0.12), Vector2(0.3, 0.22)]), SILVER)
 
 
 ## A shield with a gold cross and a sword behind it.
