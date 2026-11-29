@@ -1,6 +1,6 @@
 class_name TradePanel
 extends Control
-## The trade as a docked 2D panel above the own hand tray (the 3D table's counterpart of the trade dialog): what the own
+## The trade as a docked panel above the own hand tray: what the own
 ## seat gives and gets as cards with counts and bank rates, then "Trade with": the bank first, one tile per other
 ## player, and the primary action. Building an offer is clicking cards here, the hand tray stacks (give) and the bank
 ## piles (get); a bank trade is a click on the bank tile, an offer goes out with "Ask players" (a gift, with nothing to

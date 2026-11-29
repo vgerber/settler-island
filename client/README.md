@@ -8,10 +8,10 @@ never edit them by hand. The rest of `godot/` is the hand-written game project (
   `SiSessionClient` node for the HTTP session routes, and `SiLimits` (limits, purchase costs, default port, routes).
 - `godot/project.godot`, `godot/scenes/`, `godot/scripts/`: the game (see below).
 - `godot/tools/screenshot.gd`: walks the screens against a running server and saves a PNG of each.
-- `godot/tools/board_screenshot.gd`: renders the game screen for the board fixtures that the Godot board test
+- `godot/tools/board_screenshot.gd`: renders the game screen for the board fixtures that the Godot geometry test
   writes to `target/tmp/godot-board-fixtures.json` and saves a PNG of each.
-- `godot/tools/game_screenshots.gd`: renders the game screen in five states (setup placement, own Main turn with build
-  mode armed, a 7 with discard, a trade offer, game over) from the same fixtures; run it at `--resolution 1600x900` and
+- `godot/tools/game_screenshots.gd`: renders the 3D table in its states (setup placement, build mode, a 7 with discard, trades, steal,
+  popups, game over) from the same fixtures; run it at `--resolution 1600x900` and
   `1280x720` with `--position 200,200`.
 - `godot_tests/`: headless test scripts used by `settler_island_client_generator/tests/godot.rs`.
 
@@ -23,10 +23,12 @@ never edit them by hand. The rest of `godot/` is the hand-written game project (
 - `scripts/net.gd`, autoload `Net`: the one `SiClient`, guest login, `online`/`failed` signals. The guest token is
   kept in `user://session.cfg`, so a restarted client logs in as the same guest and rejoins its running game.
 - `scripts/game_state.gd`, `GameState`: the latest view and legal actions of the own seat; `act` sends one of them.
-  The game screen owns it and hands it to `Board` (`scripts/board/`) and `Hud` (`scripts/hud/`) via `bind`.
+  The game screen owns it and hands it to `Board3D` (`scripts/board3d/`) and `Hud` (`scripts/hud/`) via `bind`.
 - The server's legal actions drive the UI: a button exists only for a legal action and sends that very action.
 
 ### The 3D table UI
+
+The 3D table is the only game view (the 2D board was removed on 2026-11-29).
 
 In the default 3D view the board fills the window and the HUD is the table itself (`doc/plans/godot-table-ui.md`):
 
@@ -40,8 +42,8 @@ In the default 3D view the board fills the window and the HUD is the table itsel
 - Board targets are translucent ghost pieces in the seat colour (`TargetMarkers`); robber tiles get a gold ring.
 - Menus held up over the table: the ticker (messages), the ledger (log), the settings board and the game-over sign
   (`scripts/table/table_menus.gd`); an open menu takes every click away from the board.
-- The 2D `Hud` still runs underneath for the legal actions and the log; its top bar, bottom bar and log column are hidden
-  in table mode. The 2D board view keeps all of them.
+- `Hud` has no widgets of its own except the steal choice: it holds build mode (keys 1 to 3, Esc, shift), the Space and
+  Enter shortcuts, the target filter of the board and the lines of the ledger.
 - Text on the table is `Label3D` at least 13 px tall at 1280x720; `godot_tests/table_menus_test.gd` checks it for the
   default, menu, trade, steal and game-over states.
 
@@ -55,8 +57,8 @@ SETTLER_BIND=127.0.0.1:8253 SETTLER_SESSION_SECRET=<32+ bytes> cargo run -p sett
 
 The test project copies only the generated API from `godot/`; the full-game test copies all of `godot/` (without
 `.godot/`) and plays a game through `Net` and `GameState`, reconnecting midway. `ui_game.gd` runs the real main scene and plays
-a whole game by clicking HUD buttons, dialogs and highlighted board targets (seeded random choices); it fails
-on a dead end, a click that misses its control or a game that does not finish.
+a whole game by clicking table controls, buttons, dialogs and highlighted board targets of the 3D table (seeded random choices; the
+argument `resize` also resizes the window); it fails on a dead end, a click that misses its control or a game that does not finish.
 
 ## Regenerate
 

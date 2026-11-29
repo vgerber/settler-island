@@ -4,7 +4,7 @@ extends RefCounted
 ## icon's up is -z, so it reads upright for the default camera). Origin at the centre of the base, front toward +z.
 ## A face is a card-stock rim around a light field (a pale tint of the resource; dev cards: pale lavender) with a
 ## saturated band down each long side that tells the resource at a glance, and one flat printed icon (`FlatIconArt`,
-## the 2D HUD's icon language) lying on the field. Dev cards have a plum band and one cut corner. The underside is a walnut plate with a brass
+## the HUD's icon language) lying on the field. Dev cards have a plum band and one cut corner. The underside is a walnut plate with a brass
 ## diamond. `card_back` and `dev_back` have the back on top (walnut or plum, a brass frame and emblem), for
 ## opponent hands and decks. No text. Use `ClayMaterials.stock()`; the vertex colours carry everything.
 

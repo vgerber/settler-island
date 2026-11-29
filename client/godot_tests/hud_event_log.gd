@@ -34,7 +34,7 @@ func _check_lines(samples: Array) -> PackedStringArray:
 		print("%s -> %s" % [variant, line])
 		if line.strip_edges().is_empty() or line == variant:
 			failures.append("%s has no readable line" % variant)
-		log.add_events([event] as Array[SiEvent], _names)
+		log.add_line(line, HudEventLog.seat_of(event))
 	for variant in SiTestSupport.missing_variants("SiEvent", samples):
 		failures.append("%s has no sample" % variant)
 	log.free()

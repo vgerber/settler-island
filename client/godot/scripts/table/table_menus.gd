@@ -2,7 +2,7 @@ class_name TableMenus
 extends Node3D
 ## The menu of the 3D table: the game-over sign, held up over the table in front of the camera, and the wood "Results"
 ## button that brings it back once the game is over. While it is open only its controls can be clicked. The settings
-## and the history are 2D popups under the corner buttons of the game screen.
+## and the history are popups under the corner buttons of the game screen.
 
 const BUTTON_SCALE := 1.6
 const HOLD_HEIGHT := 2.4

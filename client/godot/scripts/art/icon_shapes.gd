@@ -1,7 +1,7 @@
 class_name IconShapes
 extends RefCounted
 ## Flat icons as convex polygons in a unit box (-0.5..0.5, y down) for every resource and development card kind. One
-## source for the 3D card and port faces (`FlatIconArt`) and the 2D HUD (`ResourceArt.draw_icon`). A layer is
+## source for the 3D card and port faces (`FlatIconArt`) and the HUD (`ResourceArt.draw_icon`). A layer is
 ## {points, fill, ink, group}: `ink` layers get an ink outline, and consecutive layers of one `group` (>= 0) are one part with
 ## one ink outline around their union silhouette and none between them; separate parts keep their own outline.
 ## Low poly like the clay kit: few straight-edged convex polygons and a lighter and a darker facet per part. `layers`

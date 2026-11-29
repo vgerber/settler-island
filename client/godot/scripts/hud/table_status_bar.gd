@@ -162,7 +162,7 @@ func show_names(seat_names: SeatNames) -> void:
 	_queue_refresh()
 
 
-## The build kind the 2D HUD armed (an action variant), null when none.
+## The build kind the `Hud` armed (an action variant), null when none.
 func set_armed(script: Script) -> void:
 	_armed = script
 	_refresh()

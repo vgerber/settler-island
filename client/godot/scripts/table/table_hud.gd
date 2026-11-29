@@ -2,9 +2,9 @@ class_name TableHud
 extends Node3D
 ## The 3D counterpart of `Hud`, built of meshes standing on the table: the own hand
 ## tray holds the cards and the supply rack builds (Roll and End turn are on the own status card). It follows the
-## `EventPlayer` and reads only it, never `Net`; `HudLegal` decides what is enabled, as in the 2D HUD. The 2D HUD still arms build kinds, so it tells the armed kind here.
+## `EventPlayer` and reads only it, never `Net`; `HudLegal` decides what is enabled, as in `Hud`. `Hud` arms the build kinds, so it tells the armed kind here.
 
-## A row of the supply rack was clicked: arm or disarm that build kind; the 2D HUD owns the armed kind.
+## A row of the supply rack was clicked: arm or disarm that build kind; `Hud` owns the armed kind.
 signal build_requested(kind: Script)
 ## A development card of the hand was clicked.
 signal play_requested(card: String)
@@ -78,7 +78,7 @@ func show_names(seat_names: SeatNames) -> void:
 	_queue_refresh()
 
 
-## The build kind the 2D HUD armed (an action variant), null when none.
+## The build kind the `Hud` armed (an action variant), null when none.
 func set_armed(script: Script) -> void:
 	_armed = script
 	_queue_refresh()
@@ -107,8 +107,8 @@ func _refresh_own_side() -> void:
 	hand.set_active(view.current == _player.seat)
 	supply.set_active(view.current == _player.seat)
 	var playable: Dictionary[String, bool] = {}
-	for card: String in HudDevRow.play_actions:
-		playable[card] = _legal.has(HudDevRow.play_actions[card])
+	for card: String in HudLegal.play_actions:
+		playable[card] = _legal.has(HudLegal.play_actions[card])
 	var own := holds.shown_own(view.own, view)
 	hand.show_hand(own, _player.legal_of(SiActionDiscard), playable)
 	var buildable: Dictionary[String, bool] = {}

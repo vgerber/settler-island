@@ -768,23 +768,6 @@ fn main_scene_plays_a_full_game_with_mouse_clicks_only() {
 }
 
 #[test]
-fn main_scene_plays_a_full_game_on_the_3d_board_with_mouse_clicks_only() {
-    let Some(godot) = godot_binary() else {
-        return;
-    };
-    let runtime = test_runtime();
-    let server = start_server(&runtime, Some(4));
-
-    run_script_with(
-        &godot,
-        Project::Game,
-        "ui_game.gd",
-        &[&server, "3d"],
-        "UI_GAME_OK",
-    );
-}
-
-#[test]
 fn main_scene_plays_a_full_game_while_the_window_is_resized() {
     let Some(godot) = godot_binary() else {
         return;
@@ -796,7 +779,7 @@ fn main_scene_plays_a_full_game_while_the_window_is_resized() {
         &godot,
         Project::Game,
         "ui_game.gd",
-        &[&server, "3d", "resize"],
+        &[&server, "resize"],
         "UI_GAME_OK",
     );
 }
@@ -867,7 +850,7 @@ fn board_fixtures() -> Value {
 }
 
 #[test]
-fn board_places_shared_corners_once_and_sends_the_clicked_action() {
+fn board_geometry_places_shared_corners_once_and_ports_apart() {
     let Some(godot) = godot_binary() else {
         return;
     };
@@ -877,9 +860,9 @@ fn board_places_shared_corners_once_and_sends_the_clicked_action() {
     run_script(
         &godot,
         Project::Game,
-        "board_test.gd",
+        "board_geometry_test.gd",
         fixtures_path.to_str().unwrap(),
-        "BOARD_OK",
+        "BOARD_GEOMETRY_OK",
     );
 }
 
@@ -1164,58 +1147,6 @@ fn board3d_motion_cuts_show_their_symptom() {
     );
 }
 
-/// `GameStarted` for a seat that must discard and has more than one way to do it, from a bot game.
-fn discard_fixture() -> Value {
-    for seed in 1..50 {
-        let settings = GameSettings {
-            seats: 4,
-            points_to_win: 10,
-            seed,
-        };
-        let bots = (0..4)
-            .map(|seat| create_bot(Difficulty::Random, seat))
-            .collect();
-        let outcome = play_game(settings.clone(), bots, 3000).unwrap();
-        let mut game = Game::new(settings).unwrap();
-        for entry in &outcome.record.entries {
-            game.apply(entry.seat, entry.action.clone()).unwrap();
-            if !matches!(game.phase(), Phase::Discard { .. }) {
-                continue;
-            }
-            let choosing = game
-                .pending_seats()
-                .into_iter()
-                .find(|seat| game.legal_actions(*seat).len() > 1);
-            if let Some(seat) = choosing {
-                return to_json(&ServerMessage::GameStarted {
-                    request_id: None,
-                    seat,
-                    view: game.view(Some(seat)),
-                    legal_actions: game.legal_actions(seat),
-                });
-            }
-        }
-    }
-    panic!("no bot game reached a discard with a choice");
-}
-
-#[test]
-fn hud_discard_dialog_sends_exactly_the_picked_legal_discard() {
-    let Some(godot) = godot_binary() else {
-        return;
-    };
-    let fixture_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-hud-discard.json");
-    fs::write(&fixture_path, discard_fixture().to_string()).unwrap();
-
-    run_script(
-        &godot,
-        Project::Game,
-        "hud_discard.gd",
-        fixture_path.to_str().unwrap(),
-        "HUD_DISCARD_OK",
-    );
-}
-
 #[test]
 fn hud_steal_list_sends_the_steal_of_the_clicked_victim() {
     let Some(godot) = godot_binary() else {
@@ -1341,23 +1272,6 @@ fn hud_event_log_has_a_line_for_every_event() {
 }
 
 #[test]
-fn hud_fits_the_window_in_every_screenshot_state() {
-    let Some(godot) = godot_binary() else {
-        return;
-    };
-    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-hud-min-size.json");
-    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
-
-    run_script(
-        &godot,
-        Project::Game,
-        "hud_min_size.gd",
-        fixtures_path.to_str().unwrap(),
-        "HUD_MIN_SIZE_OK",
-    );
-}
-
-#[test]
 fn every_sound_hook_has_a_file_and_repeats_are_dropped() {
     let Some(godot) = godot_binary() else {
         return;
@@ -1373,7 +1287,7 @@ fn every_sound_hook_has_a_file_and_repeats_are_dropped() {
 }
 
 #[test]
-fn settings_keep_table_and_graphics_and_write_the_renderer_override() {
+fn settings_keep_graphics_ignore_the_old_board_view_and_write_the_renderer_override() {
     let Some(godot) = godot_binary() else {
         return;
     };

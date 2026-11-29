@@ -30,11 +30,6 @@ static func button(text: String, on_pressed: Callable, variation: StringName = &
 	return created
 
 
-## A square button for counters such as "-" and "+".
-static func small_button(text: String, on_pressed: Callable) -> Button:
-	return button(text, on_pressed)
-
-
 static func vbox(separation: int = 8) -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", separation)

@@ -1,6 +1,6 @@
 extends SceneTree
-## Runs inside a copy of the game project: `Settings` keeps the table view and the graphics quality across a
-## restart, falls back to 3D and Standard (the defaults) for unknown stored values, and writes or removes the renderer override.
+## Runs inside a copy of the game project: `Settings` keeps the graphics quality across a
+## restart, falls back to Standard for unknown stored values, ignores a stored `board_view` of the removed 2D table, and writes or removes the renderer override.
 ## Usage: godot --headless --path <copy of client/godot> -s settings_test.gd
 
 const SettingsScript := preload("res://scripts/settings.gd")
@@ -18,23 +18,21 @@ func _check_stored_values() -> void:
 	DirAccess.remove_absolute(SettingsScript.PATH)
 	var fresh := SettingsScript.new()
 	fresh._ready()
-	_expect(fresh.board_view == "3d", "the default board view is 3d, got %s" % fresh.board_view)
 	_expect(not fresh.auto_decline_trades, "auto-decline is off by default")
 	fresh.free()
 	var file := ConfigFile.new()
-	file.set_value("table", "board_view", "hologram")
+	file.set_value("table", "board_view", "2d")
 	file.set_value("table", "graphics_quality", "Ultra")
 	file.save(SettingsScript.PATH)
 	var settings := SettingsScript.new()
 	settings._ready()
-	_expect(settings.board_view == "3d", "unknown board view falls back to 3d, got %s" % settings.board_view)
+	_expect(settings.get("board_view") == null, "a stored board view is ignored")
 	_expect(settings.graphics_quality == "Standard", "unknown quality falls back to Standard, got %s" % settings.graphics_quality)
-	settings.update("board_view", "2d")
 	settings.update("graphics_quality", "High")
 	settings.update("auto_decline_trades", true)
 	var again := SettingsScript.new()
 	again._ready()
-	_expect(again.board_view == "2d" and again.graphics_quality == "High", "both choices survive a reload")
+	_expect(again.graphics_quality == "High", "the graphics quality survives a reload")
 	_expect(again.auto_decline_trades, "auto-decline survives a reload")
 
 	DirAccess.remove_absolute(SettingsScript.PATH)

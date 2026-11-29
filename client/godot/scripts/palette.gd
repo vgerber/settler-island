@@ -130,11 +130,6 @@ static func contrast(first: Color, second: Color) -> float:
 	return (lighter + 0.05) / (darker + 0.05)
 
 
-## Dark ink or white, whichever reads better on `fill`.
-static func readable_on(fill: Color) -> Color:
-	return INK if contrast(INK, fill) > contrast(Color.WHITE, fill) else Color.WHITE
-
-
 static func _relative_luminance(color: Color) -> float:
 	var linear := color.srgb_to_linear()
 	return 0.2126 * linear.r + 0.7152 * linear.g + 0.0722 * linear.b
@@ -147,14 +142,6 @@ static func seat_color(seat: int) -> Color:
 ## The dark line around a piece; Plum inverts it so its dark fill still separates.
 static func seat_outline(seat: int) -> Color:
 	return KEYLINE if seat % SEAT_COLORS.size() == DARK_SEAT else OUTLINE
-
-
-## The outer halo around the outline.
-static func seat_keyline(seat: int) -> Color:
-	var wrapped := seat % SEAT_COLORS.size()
-	if wrapped == DARK_SEAT:
-		return OUTLINE
-	return KEYLINE
 
 
 static func resource_color(resource: String) -> Color:

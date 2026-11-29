@@ -12,7 +12,6 @@ func _init() -> void:
 	body.add_theme_constant_override("separation", 10)
 	var game := HudUi.well("Game")
 	game.content.add_child(_speed_row())
-	game.content.add_child(_table_row())
 	if not OS.has_feature("web"):
 		game.content.add_child(_graphics_row())
 	game.content.add_child(_toggle_row("Skip animations when unfocused", "skip_when_unfocused"))
@@ -37,22 +36,6 @@ func _speed_row() -> HBoxContainer:
 	choice.custom_minimum_size = Vector2(130.0, 40.0)
 	UiSounds.attach(choice)
 	choice.item_selected.connect(func(index: int) -> void: Settings.update("animation_speed", index))
-	row.add_child(choice)
-	return row
-
-
-func _table_row() -> HBoxContainer:
-	var row := HudUi.hbox(12)
-	var title := HudUi.label("Table")
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(title)
-	var choice := OptionButton.new()
-	for name: String in Settings.BOARD_VIEWS:
-		choice.add_item(name.to_upper())
-	choice.select(Settings.BOARD_VIEWS.find(Settings.board_view))
-	choice.custom_minimum_size = Vector2(130.0, 40.0)
-	UiSounds.attach(choice)
-	choice.item_selected.connect(func(index: int) -> void: Settings.update("board_view", Settings.BOARD_VIEWS[index]))
 	row.add_child(choice)
 	return row
 

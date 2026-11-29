@@ -1,119 +1,37 @@
 class_name Hud
 extends Control
-## The game screen's overlay (doc/design/layout.md): top bar, opponents and log at the right, hand, dice and
-## actions at the bottom. The board's rect is `board_slot`, the free area in the middle; dialogs, the open trade
-## and the result live over it. Every widget is built once and updated when its `EventPlayer` commits a beat. Reads only
-## the player, never `Net`; legal actions decide what is enabled.
+## The game's rules of play for the 3D table: build mode (keys 1 to 3, shift, escape), the shortcuts for rolling and
+## ending the turn, the target filter of the board, the steal choice and the log lines of the ledger. The 3D table draws
+## everything else. Reads only the player, never `Net`; legal actions decide what is enabled.
 
-signal leave_requested
-signal settings_requested
 ## The action variants whose board targets are shown: everything, or only the armed build kind in `Main`.
 signal target_filter_changed(kinds: Array[Script])
 ## The build kind that board clicks place changed (null: none); the 3D table's status bar follows it.
 signal armed_changed(kind: Script)
-## In table mode the monopoly and year of plenty plays ask the 3D bank piles for their picks (the play action's class).
+## The monopoly and year of plenty plays ask the 3D bank piles for their picks (the play action's class).
 signal pick_requested(script: Script)
 ## A message for the player (a refused action, news from a while away); the 3D table shows it in its status bar.
 signal notified(text: String, kind: StringName)
 ## A log line of an event that just started; the 3D table keeps them in its ledger.
 signal line_logged(text: String, seat: int)
 
-const SIDE_WIDTH := 340.0
-const BOTTOM_HEIGHT := 176.0
-## Windows lower than this many real pixels get the compact layout.
-const COMPACT_BELOW := 800
-
-
 var player: EventPlayer = null
 var _build_keys := {KEY_1: SiActionBuildRoad, KEY_2: SiActionBuildSettlement, KEY_3: SiActionBuildCity}
 var names := SeatNames.new()
-## The free middle of the screen; the board is laid over exactly this rect.
-var board_slot := Control.new()
-
 var _legal: HudLegal = null
-var _top_bar := HudTopBar.new()
-var _players := HudPlayers.new()
-var _log := HudEventLog.new()
-var _log_slot := Control.new()
-var _log_panel := HudUi.panel()
-var _log_button := HudUi.button("Log", _toggle_log)
-var _side_column := HudUi.vbox(8)
-var _own_summary: HudOwnSummary = null
-var _hand := HudHand.new()
-var _dev_row := HudDevRow.new()
-var _hand_divider := VSeparator.new()
-var _bottom_bar := HudUi.panel(&"BottomBarPanel")
-var _dice := HudDice.new()
-var _waiting := HudWaiting.new()
-var _action_bar := HudActionBar.new()
-var _trade_card := HudTradePanel.new()
-var _discard_dialog := HudDiscardDialog.new()
-var _picker := HudResourcePicker.new()
 var _steal_list := HudActionList.new()
-var _trade_dialog := HudTradeDialog.new()
-var _game_over := HudGameOver.new()
-var _bottom_row := HudUi.hbox(14)
-var _last_dice: Array[int] = []
 ## The build kind (an action variant) that board clicks place, or null.
 var _armed: Script = null
 var _shift_on_click := false
 var _shown_filter: Array[Script] = []
 var _filter_sent := false
-var _unread_lines := 0
-## The overlay opens once by itself at the end; afterwards "Results" brings it back.
-var _result_shown := false
-var _compact := false
 var _refresh_queued := false
-## Messages at the top right of the board; the game screen and the player feed them.
-var toasts := HudToasts.new()
-var _turn_banner := HudTurnBanner.new()
 var _beat_events: Array[SiEvent] = []
-## The 3D table says the prompt in its status bar, ends the turn with its bell, buys cards at its dev deck, trades on its
-## mat, steals at the seats and picks resources on the bank piles, so those 2D widgets give way.
-var _table_mode := false
-
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var layout := HudUi.vbox(0)
-	layout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	layout.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layout.add_child(_top_bar)
-	layout.add_child(_build_middle())
-	layout.add_child(_build_bottom_bar())
-	add_child(layout)
-	_top_bar.results_requested.connect(_game_over.show)
-	_top_bar.settings_requested.connect(settings_requested.emit)
-	# Closing the overlay brings back the "Results" button.
-	_game_over.visibility_changed.connect(_queue_refresh)
-	_game_over.leave_requested.connect(leave_requested.emit)
-	board_slot.add_child(_game_over)
-	add_child(_turn_banner)
-	_turn_banner.visibility_changed.connect(func() -> void: _top_bar.set_prompt_covered(_turn_banner.visible))
-	board_slot.add_child(toasts)
-	_connect_actions()
-
-
-func _ready() -> void:
-	get_window().size_changed.connect(_apply_compact)
-	_apply_compact()
-
-
-## In table mode the top bar, the bottom bar and the log column give way to the status bar, the bell, the hand tray, the
-## supply rack, the bank and the game-over sign of the table, and the
-## status cards of the game screen; toasts, turn banner and result overlay are never shown. The board slot then fills
-## the whole screen.
-func set_table_mode(table_mode: bool) -> void:
-	_table_mode = table_mode
-	_top_bar.visible = not table_mode
-	_bottom_bar.visible = not table_mode
-	_side_column.visible = not table_mode
-	_queue_refresh()
-
-
-## The gear button's rect in this control's coordinates, where the settings popup opens.
-func settings_anchor() -> Rect2:
-	return _top_bar.gear.get_global_rect()
+	add_child(_steal_list)
+	_steal_list.chosen.connect(_act)
 
 
 ## Starts showing `game_state`. `seat_names` falls back to "Seat N" when no lobby is known.
@@ -122,22 +40,17 @@ func bind(event_player: EventPlayer, seat_names: SeatNames = null) -> void:
 	names = seat_names if seat_names != null else SeatNames.new()
 	names.own_seat = player.seat
 	_legal = HudLegal.new(player)
-	_own_summary.set_seat(names.own_seat)
 	player.names = names
 	player.beat_started.connect(_on_beat_started)
 	player.event_started.connect(_on_event_started)
 	player.committed.connect(_on_committed)
 	player.toast_requested.connect(notify)
-	player.turn_cue.connect(_on_turn_cue)
-	_unread_lines = 0
 	_refresh()
 
 
-## Shows `text` as a toast, or in the table's status bar.
+## Passes `text` to the table's status bar.
 func notify(text: String, kind: StringName = &"info") -> void:
 	notified.emit(text, kind)
-	if not _table_mode:
-		toasts.push(text, kind)
 
 
 ## Takes the seats of a newer `LobbyState`, as players leave and rejoin during the game.
@@ -172,158 +85,16 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
-func _build_middle() -> HBoxContainer:
-	var middle := HudUi.hbox(0)
-	middle.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	middle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	board_slot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	board_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	board_slot.clip_contents = true
-	board_slot.add_child(_build_dialog_area())
-	middle.add_child(board_slot)
-	middle.add_child(_build_side_column())
-	return middle
-
-
-func _build_side_column() -> VBoxContainer:
-	_side_column.custom_minimum_size = Vector2(SIDE_WIDTH, 0.0)
-	_side_column.add_child(_players)
-	# Docked in the column so an open offer never hides the island.
-	_side_column.add_child(_trade_card)
-	_side_column.add_child(_log_button)
-	_log_button.hide()
-	_log_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var column := HudUi.vbox(6)
-	var header := HudUi.hbox(8)
-	var title := HudUi.label("Log", &"SubheadingLabel")
-	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	header.add_child(title)
-	column.add_child(header)
-	_log_slot.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_log_slot.custom_minimum_size = Vector2(0.0, 0.0)
-	_log_slot.clip_contents = true
-	_log_slot.add_child(_log)
-	_log_slot.resized.connect(_fit_log)
-	column.add_child(_log_slot)
-	_log_panel.add_child(column)
-	_side_column.add_child(_log_panel)
-	return _side_column
-
-
-func _build_bottom_bar() -> PanelContainer:
-	var bar := _bottom_bar
-	bar.custom_minimum_size = Vector2(0.0, BOTTOM_HEIGHT)
-	_own_summary = HudOwnSummary.new(0)
-	_bottom_row.add_child(_own_summary)
-	_bottom_row.add_child(_hand)
-	_bottom_row.add_child(_hand_divider)
-	_bottom_row.add_child(_dev_row)
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bottom_row.add_child(spacer)
-	var dice_column := HudUi.vbox(4)
-	dice_column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dice_column.custom_minimum_size = Vector2(210.0, 0.0)
-	dice_column.add_child(_dice)
-	dice_column.add_child(_waiting)
-	_bottom_row.add_child(dice_column)
-	_action_bar.custom_minimum_size = Vector2(330.0, 0.0)
-	_bottom_row.add_child(_action_bar)
-	bar.add_child(_bottom_row)
-	return bar
-
-
-## The modal dialogs centred over the board.
-func _build_dialog_area() -> Control:
-	var area := Control.new()
-	area.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	area.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var center := CenterContainer.new()
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for dialog: HudDialog in [_discard_dialog, _picker, _steal_list, _trade_dialog]:
-		center.add_child(dialog)
-	area.add_child(center)
-	return area
-
-
-func _connect_actions() -> void:
-	_action_bar.act_requested.connect(_act_first)
-	_action_bar.build_requested.connect(toggle_build)
-	_action_bar.trade_requested.connect(_open_trade)
-	_dev_row.play_requested.connect(play_card)
-	_trade_card.chosen.connect(_act)
-	_discard_dialog.chosen.connect(_act)
-	_picker.chosen.connect(_act)
-	_steal_list.chosen.connect(_act)
-	_trade_dialog.chosen.connect(_act)
-	_trade_dialog.offered.connect(_send_offer)
-
-
-## Wide windows keep the full layout; below 800 px of height the compact one drops detail rows, folds the
-## development cards into one stack and the log into a popup.
-func _apply_compact() -> void:
-	_compact = get_window().size.y < COMPACT_BELOW
-	_players.set_compact(_compact)
-	_hand.set_compact(_compact)
-	_dev_row.set_compact(_compact)
-	_log_button.visible = _compact
-	_set_log_open(not _compact)
-	if player != null:
-		_queue_refresh()
-
-
-func _toggle_log() -> void:
-	_set_log_open(not _log_panel.visible)
-
-
-## In compact mode the log is a popup over the side column; in the full layout it is the column's last panel.
-func _set_log_open(open: bool) -> void:
-	_log_panel.visible = open
-	_log_panel.top_level = open and _compact
-	if open and _compact:
-		_log_panel.global_position = _side_column.global_position
-		_log_panel.size = _side_column.size
-	if open:
-		_unread_lines = 0
-	_update_log_button()
-
-
-func _update_log_button() -> void:
-	_log_button.text = "Log (%d new)" % _unread_lines if _unread_lines > 0 else "Log"
-
-
-## The log fills its slot in whole lines, from the top.
-func _fit_log() -> void:
-	var step := maxf(1.0, _log.line_step())
-	_log.position = Vector2.ZERO
-	_log.size = Vector2(_log_slot.size.x, maxf(step, floorf(_log_slot.size.y / step) * step))
-
-
 func _on_beat_started(events: Array[SiEvent]) -> void:
 	_beat_events = events
 
 
 ## The log line appears when the event starts, so the log never runs ahead of the shown state.
 func _on_event_started(event: SiEvent) -> void:
-	var added := _log.add_events([event] as Array[SiEvent], names)
-	if added > 0:
-		line_logged.emit(HudText.event_line(event, names), _log.seat_of(event))
-	_fit_log.call_deferred()
-	if _compact and not _log_panel.visible:
-		_unread_lines += added
-		_update_log_button()
-	_remember_dice([event] as Array[SiEvent])
-
-
-## The own turn starts or a duty (discard, answer) falls to the own seat.
-func _on_turn_cue(kind: StringName) -> void:
-	if _table_mode:
+	# Phase changes repeat what the status bar shows and would drown the ledger.
+	if event is SiEventPhaseChanged:
 		return
-	_turn_banner.announce("Your turn" if kind == &"turn" else "Your move", player.speed_factor > 0.0)
-	if player.speed_factor > 0.0:
-		HudGlow.pulse(_own_summary)
-		_action_bar.bounce_primary()
+	line_logged.emit(HudText.event_line(event, names), HudEventLog.seat_of(event))
 
 
 func _on_committed() -> void:
@@ -341,13 +112,6 @@ func _built_by_own_seat(events: Array[SiEvent]) -> bool:
 	return false
 
 
-func _remember_dice(events: Array[SiEvent]) -> void:
-	for event in events:
-		if event is SiEventDiceRolled:
-			var dice := event as SiEventDiceRolled
-			_last_dice = [dice.first, dice.second]
-
-
 ## Deferred so a button press that acts never sees its widgets change under it.
 func _queue_refresh() -> void:
 	if player == null or _refresh_queued:
@@ -359,28 +123,8 @@ func _queue_refresh() -> void:
 func _refresh() -> void:
 	_refresh_queued = false
 	_keep_armed_kind_valid()
-	var view := player.shown_view
-	var prompt := "" if _table_mode else HudText.prompt_line(player, names, _armed)
-	var results_available := player.is_finished() and not _game_over.visible and not _table_mode
-	_top_bar.show_state(player, names, prompt, results_available)
-	var breathing := player.animated()
-	toasts.animated = breathing
-	_players.show_players(view, names, breathing)
-	_own_summary.show_own(view, names, breathing)
-	_waiting.show_waiting(view, names, breathing)
-	_hand.show_hand(view.own)
-	_dev_row.show_cards(view.own, player)
-	_dice.show_roll(_last_dice)
-	_action_bar.show_actions(_legal, _armed)
-	if _table_mode:
-		_trade_card.hide()
-	else:
-		_trade_card.show_trade(player, names)
-	_refresh_dialogs()
+	_refresh_steal()
 	_refresh_target_filter()
-	if player.is_finished() and not _result_shown and not _table_mode:
-		_result_shown = true
-		_game_over.show_result(view, names)
 
 
 ## Build mode ends with the Main phase; a kind that stops being legal (cards spent) disarms too.
@@ -394,10 +138,8 @@ func _keep_armed_kind_valid() -> void:
 		_set_armed(null)
 
 
-## The 3D table stands the steal choice above its hand tray instead of in the middle of the board.
+## The steal choice stands above the hand tray of the table.
 func dock_steal(area: Rect2, bottom: Callable) -> void:
-	if _steal_list.get_parent() != board_slot:
-		_steal_list.reparent(board_slot)
 	_steal_list.dock(area, bottom)
 
 
@@ -413,20 +155,10 @@ func _refresh_target_filter() -> void:
 		target_filter_changed.emit(kinds)
 
 
-func _refresh_dialogs() -> void:
-	# Between an action and its answer nothing is legal; dialogs stay until the answer says otherwise.
-	if not player.shown_legal_actions.is_empty():
-		for dialog: HudDialog in [_picker, _steal_list, _trade_dialog]:
-			if dialog.visible and not _legal.has(dialog.depends_on):
-				dialog.hide()
-	if _trade_dialog.visible:
-		_trade_dialog.refresh(_legal)
-	var hand: Array[int] = [] if player.shown_view.own == null else player.shown_view.own.hand
-	# The table's hand tray takes the discard.
-	var discards: Array[SiAction] = []
-	if not _table_mode:
-		discards = player.legal_of(SiActionDiscard)
-	_discard_dialog.offer(discards, hand)
+func _refresh_steal() -> void:
+	# Between an action and its answer nothing is legal; the list stays until the answer says otherwise.
+	if not player.shown_legal_actions.is_empty() and _steal_list.visible and not _legal.has(SiActionSteal):
+		_steal_list.hide()
 	var steals := player.legal_of(SiActionSteal)
 	if steals.size() == 1:
 		_steal_from_only_victim(steals[0] as SiActionSteal)
@@ -470,20 +202,15 @@ func _act_first(script: Script) -> void:
 		player.act(matching[0])
 
 
-func _send_offer(action: SiActionOfferTrade) -> void:
-	if _legal.can_offer_trade():
-		player.offer_trade(action)
-
-
-## Plays the development card; the two that need a choice open their picker.
+## Plays the development card; the two that need a choice ask the bank piles.
 func play_card(card: String) -> void:
 	match card:
 		SiDevelopmentCard.YEAR_OF_PLENTY:
-			_open_year_of_plenty()
+			pick_requested.emit(SiActionPlayYearOfPlenty)
 		SiDevelopmentCard.MONOPOLY:
-			_open_monopoly()
+			pick_requested.emit(SiActionPlayMonopoly)
 		_:
-			_act_first(HudDevRow.play_actions[card])
+			_act_first(HudLegal.play_actions[card])
 
 
 ## One possible victim is no choice: the card is taken at once and a message says from whom.
@@ -499,51 +226,3 @@ func _open_steal(steals: Array[SiAction]) -> void:
 		var cards := player.shown_view.players[victim].resource_count
 		entries.append([names.name_of(victim), "%d cards" % cards, action, victim])
 	_steal_list.open("Whom to rob?", entries, SiActionSteal)
-
-
-func _open_trade() -> void:
-	_trade_dialog.open(_legal, player.shown_view.own.hand, player.shown_view.players.size(), names)
-
-
-func _open_monopoly() -> void:
-	if _table_mode:
-		pick_requested.emit(SiActionPlayMonopoly)
-		return
-	var rows: Array[String] = ["Resource"]
-	_open_picker("Monopoly: take one resource from everyone", SiActionPlayMonopoly, ["resource"], rows, _describe_monopoly)
-
-
-func _open_year_of_plenty() -> void:
-	if _table_mode:
-		pick_requested.emit(SiActionPlayYearOfPlenty)
-		return
-	var rows: Array[String] = ["First resource", "Second resource"]
-	_open_picker("Year of plenty: take two resources", SiActionPlayYearOfPlenty, ["first", "second"], rows, _describe_year_of_plenty)
-
-
-## One picker row per action property; each row offers what the legal actions allow after the earlier picks.
-func _open_picker(title: String, script: Script, properties: Array[String], rows: Array[String], describe: Callable) -> void:
-	_picker.open(title, rows, _picker_options.bind(script, properties), _picker_action.bind(script, properties), describe, script)
-
-
-func _picker_options(row: int, picks: Array[String], script: Script, properties: Array[String]) -> Array[String]:
-	var filter := {}
-	for earlier in row:
-		filter[properties[earlier]] = picks[earlier]
-	return _legal.distinct(script, properties[row], filter)
-
-
-func _picker_action(picks: Array[String], script: Script, properties: Array[String]) -> SiAction:
-	var filter := {}
-	for index in properties.size():
-		filter[properties[index]] = picks[index]
-	return _legal.find(script, filter)
-
-
-func _describe_monopoly(action: SiAction) -> String:
-	return "Take every %s the others hold." % (action as SiActionPlayMonopoly).resource
-
-
-func _describe_year_of_plenty(action: SiAction) -> String:
-	var plenty := action as SiActionPlayYearOfPlenty
-	return "Take 1 %s and 1 %s from the bank." % [plenty.first, plenty.second]

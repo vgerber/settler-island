@@ -2,6 +2,14 @@ class_name HudLegal
 extends RefCounted
 ## Questions the HUD asks of the legal actions: what may the own seat do now, and which picks lead to a legal action.
 
+## The action variant that plays each development card; victory points are never played.
+static var play_actions := {
+	SiDevelopmentCard.KNIGHT: SiActionPlayKnight,
+	SiDevelopmentCard.ROAD_BUILDING: SiActionPlayRoadBuilding,
+	SiDevelopmentCard.YEAR_OF_PLENTY: SiActionPlayYearOfPlenty,
+	SiDevelopmentCard.MONOPOLY: SiActionPlayMonopoly,
+}
+
 var _state: EventPlayer
 
 
@@ -43,7 +51,3 @@ func matches(action: SiAction, filter: Dictionary) -> bool:
 			return false
 	return true
 
-
-## The server's rate for `resource` from the own view (4, or 3 and 2 with ports).
-func bank_rate(resource: String) -> int:
-	return _state.shown_view.own.bank_rates[SiResource.VALUES.find(resource)]

@@ -32,8 +32,8 @@ var zoom := 1.0
 var pan := Vector2.ZERO
 ## Control-local pixels of the board, the rect the island has to fit.
 var viewport_size := Vector2(1260.0, 676.0)
-## The part of the viewport the island is fitted and centred into; the table mode keeps the island clear of the 2D
-## panels that still cover the window's edges. An empty rect means the whole viewport.
+## The part of the viewport the island is fitted and centred into; the island stays clear of the status bar
+## and the status cards at the window's edges. An empty rect means the whole viewport.
 var fit_rect := Rect2()
 
 ## The island centre; the pivot `_center` is moved from it until the projected island is centred in the slot.

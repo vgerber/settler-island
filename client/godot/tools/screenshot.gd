@@ -131,9 +131,8 @@ func _live_step(_message: Variant) -> void:
 
 
 func _live_ready(screen: Node) -> bool:
-	var hud: Node = screen.get("_hud")
-	var log_label: RichTextLabel = hud.get("_log")
-	return _live_updates >= LIVE_MIN_UPDATES and log_label.get_paragraph_count() >= 6 and not (hud.get("_last_dice") as Array).is_empty()
+	var ledger: HudLedgerPopup = screen.get("_ledger_popup")
+	return _live_updates >= LIVE_MIN_UPDATES and ledger.line_count() >= 6
 
 
 func _live_ready_capture() -> void:
@@ -141,16 +140,7 @@ func _live_ready_capture() -> void:
 		return
 	# Under canvas_items stretching the viewport reports the design size, not the window's pixels.
 	var size := DisplayServer.window_get_size()
-	_open_log_if_collapsed()
 	_capture_after_settling("live-%dx%d" % [size.x, size.y], _quit)
-
-
-## The compact layout keeps the log behind a "Log" button; open it so the capture shows the log text.
-func _open_log_if_collapsed() -> void:
-	var hud: Node = _main.get("_screen").get("_hud")
-	var buttons := hud.find_children("*", "Button", true, false).filter(func(node: Node) -> bool: return (node as Button).text.begins_with("Log"))
-	if not buttons.is_empty() and (buttons[0] as Button).is_visible_in_tree():
-		(buttons[0] as Button).pressed.emit()
 
 
 func _quit() -> void:

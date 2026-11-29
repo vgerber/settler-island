@@ -10,8 +10,6 @@ const PATH := "user://settings.cfg"
 const SPEED_NAMES := ["Off", "Fast", "Normal", "Relaxed"]
 ## Tween speed multiplier per `AnimationSpeed`; 0 means every beat commits at once.
 const SPEED_FACTORS := [0.0, 2.0, 1.0, 0.75]
-## Table views the client can draw; `board_view` holds one of these keys.
-const BOARD_VIEWS := ["2d", "3d"]
 const GRAPHICS_NAMES := ["Standard", "High"]
 ## Godot reads this file from the executable's directory at start-up; it can switch the renderer.
 const OVERRIDE_FILE := "override.cfg"
@@ -23,7 +21,6 @@ var sound_enabled := true
 var sfx_volume := 0.8
 var ambience_volume := 0.4
 var music_volume := 0.0
-var board_view := "3d"
 ## Answer every trade offer addressed to the own seat with a refusal, so nobody can spam it with offers.
 var auto_decline_trades := false
 ## `GRAPHICS_NAMES` entry; `High` runs Forward+ after a restart and is not offered on the web.
@@ -90,8 +87,6 @@ func _load() -> void:
 	var stored := int(file.get_value("feedback", "animation_speed", animation_speed))
 	animation_speed = clampi(stored, 0, SPEED_NAMES.size() - 1) as AnimationSpeed
 	skip_when_unfocused = bool(file.get_value("feedback", "skip_when_unfocused", skip_when_unfocused))
-	var view := str(file.get_value("table", "board_view", board_view))
-	board_view = view if BOARD_VIEWS.has(view) else "3d"
 	var quality := str(file.get_value("table", "graphics_quality", graphics_quality))
 	graphics_quality = quality if GRAPHICS_NAMES.has(quality) else "Standard"
 	auto_decline_trades = bool(file.get_value("table", "auto_decline_trades", auto_decline_trades))
@@ -104,7 +99,6 @@ func _save() -> void:
 	var file := ConfigFile.new()
 	file.set_value("feedback", "animation_speed", int(animation_speed))
 	file.set_value("feedback", "skip_when_unfocused", skip_when_unfocused)
-	file.set_value("table", "board_view", board_view)
 	file.set_value("table", "graphics_quality", graphics_quality)
 	file.set_value("table", "auto_decline_trades", auto_decline_trades)
 	file.set_value("sound", "sound_enabled", sound_enabled)

@@ -1,9 +1,9 @@
 class_name TableBank
 extends Node3D
 ## The bank and trade fixtures of the 3D table: the bank rack with its piles and the development deck, the
-## handle on the 2D trade panel and the cancel button of a pile pick (monopoly, year of plenty). It follows the
+## handle on the trade panel and the cancel button of a pile pick (monopoly, year of plenty). It follows the
 ## `EventPlayer` and acts through it; legal
-## actions decide what can be clicked, as in the 2D HUD.
+## actions decide what can be clicked, as in `Hud`.
 
 const CANCEL_SCALE := 0.8
 
@@ -61,7 +61,7 @@ func show_names(seat_names: SeatNames) -> void:
 	refresh()
 
 
-## The 2D HUD's play buttons for monopoly and year of plenty ask for a pick on the piles.
+## The play buttons for monopoly and year of plenty ask for a pick on the piles.
 func begin_pick(script: Script) -> void:
 	if _legal == null or not _legal.has(script):
 		return

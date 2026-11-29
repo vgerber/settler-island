@@ -48,7 +48,6 @@ func _failure() -> String:
 	message["view"]["phase"] = {"type": "Main"}
 	message["view"]["current"] = message["seat"]
 	message["legal_actions"] = [{"type": "EndTurn"}]
-	root.get_node("Settings").set("board_view", "3d")
 	_screen = (load("res://scenes/game.tscn") as PackedScene).instantiate() as Control
 	root.add_child(_screen)
 	_screen.size = WINDOW

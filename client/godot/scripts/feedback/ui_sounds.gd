@@ -11,7 +11,7 @@ static func play(hook: StringName) -> void:
 		sfx.play(hook)
 
 
-## Gives a 2D button its table sounds: a quiet tick on hover, a tap on press, a dull knock when a disabled one is clicked.
+## Gives a button its table sounds: a quiet tick on hover, a tap on press, a dull knock when a disabled one is clicked.
 static func attach(button: BaseButton) -> void:
 	button.mouse_entered.connect(func() -> void:
 		if not button.disabled:

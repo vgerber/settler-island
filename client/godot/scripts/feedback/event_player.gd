@@ -3,7 +3,7 @@ extends Node
 ## Plays the events of each server update before the update's view applies (doc/design/feedback.md). Board and
 ## Hud draw from `shown_view` and pick from `shown_legal_actions`, which change only when a beat commits, so
 ## feedback never touches `GameState`. The player knows no renderer: it emits `event_started` per event and
-## `committed` per beat, and a 2D or 3D board hangs its animations on those signals.
+## `committed` per beat, and the 3D board hangs its animations on those signals.
 
 signal committed
 signal beat_started(events: Array[SiEvent])

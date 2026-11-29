@@ -2,13 +2,12 @@ extends SceneTree
 ## Runs the real main scene of a copy of the game project (client/godot) and plays a whole game against
 ## three bots through mouse clicks only (plus typing the server and name): connect screen, lobby
 ## browser (4 seats, 6 points), lobby room (three bots added by button), then every step clicks an
-## enabled visible HUD button, dialog control or highlighted board target, chosen with a seeded RNG.
+## enabled visible button, dialog control, table control or highlighted board target of the 3D table, chosen with a seeded RNG.
 ## It never calls `GameState.act` or `Net`; it only reads them to know when it is stuck.
 ## Fails on a dead end (legal actions for the own seat but nothing to click), a click that does not
 ## reach its control, a button off screen, or a game that does not finish in time.
-## Usage: godot --headless --path <copy of client/godot> -s ui_game.gd -- http://127.0.0.1:<port> [2d|3d]
-## The optional second argument picks the board view (default 2d); the game must play through either.
-## A third argument `resize` changes the window size every RESIZE_EVERY_STEPS steps (maximized and several sizes),
+## Usage: godot --headless --path <copy of client/godot> -s ui_game.gd -- http://127.0.0.1:<port> [resize]
+## The optional second argument `resize` changes the window size every RESIZE_EVERY_STEPS steps (maximized and several sizes),
 ## so the canvas_items stretch maps window pixels to canvas pixels differently while the game is played.
 
 const TIMEOUT_MILLISECONDS := 100000
@@ -26,7 +25,6 @@ const SEED := 1
 enum Stage { CONNECT, BROWSER, ROOM, GAME, LEAVING, DONE }
 
 var _server_http := ""
-var _board_view := "2d"
 var _resize := false
 var _steps := 0
 var _deadline := 0
@@ -48,9 +46,7 @@ var _recent: PackedStringArray = []
 func _init() -> void:
 	_random.seed = SEED
 	_server_http = SiTestSupport.argument(0)
-	if not SiTestSupport.argument(1).is_empty():
-		_board_view = SiTestSupport.argument(1)
-	_resize = SiTestSupport.argument(2) == "resize"
+	_resize = SiTestSupport.argument(1) == "resize"
 	if _server_http.is_empty():
 		_finish(1, "UI_GAME_FAILED missing server url")
 		return
@@ -71,7 +67,6 @@ func _process(_delta: float) -> bool:
 		root.get_node("Net").get("client").error_received.connect(_on_server_error)
 		# Every beat commits at once, so the mouse-only player never clicks into a state that is still playing.
 		root.get_node("Settings").set("animation_speed", 0)
-		root.get_node("Settings").set("board_view", _board_view)
 		return false
 	if Time.get_ticks_msec() < _next_step:
 		return false
@@ -194,9 +189,8 @@ func _step_game() -> void:
 		_bound_state = state
 		state.changed.connect(_on_changed)
 	var hud := screen.get_node("%Hud") as Hud
-	var game_over := _first_of(hud, HudGameOver) as HudGameOver
 	if state.is_finished():
-		_leave(game_over, screen.get_node("%Board") as BoardView)
+		_leave(screen.get_node("%Board") as Board3D)
 		return
 	var candidates := _candidates(screen, hud)
 	if candidates.is_empty():
@@ -240,26 +234,11 @@ func _describe_state() -> String:
 	return "(phase %s, legal %s)" % [JSON.stringify(state.view.phase.to_dict()), ", ".join(types)]
 
 
-func _leave(game_over: HudGameOver, board: BoardView) -> void:
-	if board is Board3D:
-		_leave_from_sign(board as Board3D)
-		return
-	if game_over == null or not game_over.visible:
-		_finish(1, "UI_GAME_FAILED the game is over but no result overlay shows")
-		return
-	var back := _buttons_in(game_over).filter(func(button: Button) -> bool: return button.text == "Back to lobbies")
-	if back.is_empty():
-		_finish(1, "UI_GAME_FAILED the result overlay has no way back")
-		return
-	_click_button(back[0])
-	_stage = Stage.LEAVING
-
-
-## The turn card of the 3D table gets a "Back to lobbies" button when the game is over; the sign has none.
-func _leave_from_sign(board: Board3D) -> void:
+## The turn card of the table gets a "Back to lobbies" button when the game is over; the sign has none.
+func _leave(board: Board3D) -> void:
 	var back := _buttons_in(_screen()).filter(func(button: Button) -> bool: return button.text == "Back to lobbies")
 	if back.size() != 1 or not board.clickables().filter(func(clickable: Dictionary) -> bool: return str(clickable["label"]).contains("lobb")).is_empty():
-		_finish(1, "UI_GAME_FAILED the game is over but the 3D table shows %d ways back" % back.size())
+		_finish(1, "UI_GAME_FAILED the game is over but the table shows %d ways back" % back.size())
 		return
 	_click_button(back[0])
 	_stage = Stage.LEAVING
@@ -284,28 +263,21 @@ func _candidates(screen: Control, hud: Hud) -> Array[Dictionary]:
 		candidates.append({"button": button})
 	if dialog != null:
 		return candidates
-	var board := screen.get_node("%Board") as BoardView
-	if (_board_view == "3d") != (board is Board3D):
-		_finish(1, "UI_GAME_FAILED the board view %s drew %s" % [_board_view, board])
-		return []
-	if board is Board3D:
-		# Roll and End turn are the button by the dice tray; the table's controls and the board targets follow.
-		var turn := screen.find_child("TurnButton", true, false) as Button
-		if turn != null and turn.is_visible_in_tree() and Rect2(Vector2.ZERO, Vector2(root.size)).has_point(_centre(turn)):
-			candidates.append({"button": turn})
-		for button in _buttons_in((board as Board3D).trade_panel):
-			candidates.append({"button": button})
-		for clickable in (board as Board3D).clickables():
-			if _is_menu(str(clickable["label"])):
-				continue
-			candidates.append({"clickable": clickable, "board": board})
-		return candidates
-	for target in board.targets():
-		candidates.append({"target": target, "board": board})
+	var board := screen.get_node("%Board") as Board3D
+	# Roll and End turn are the button by the dice tray; the table's controls and the board targets follow.
+	var turn := screen.find_child("TurnButton", true, false) as Button
+	if turn != null and turn.is_visible_in_tree() and _window().has_point(_centre(turn)):
+		candidates.append({"button": turn})
+	for button in _buttons_in(board.trade_panel):
+		candidates.append({"button": button})
+	for clickable in board.clickables():
+		if _is_menu(str(clickable["label"])):
+			continue
+		candidates.append({"clickable": clickable, "board": board})
 	return candidates
 
 
-## The result sign of the 3D table is not part of the game.
+## The result sign of the table is not part of the game.
 func _is_menu(label: String) -> bool:
 	return label == "Results"
 
@@ -320,17 +292,10 @@ func _open_dialog(hud: Hud) -> HudDialog:
 func _inside_dialog(node: Node) -> bool:
 	var parent := node.get_parent()
 	while parent != null:
-		if parent is HudDialog or parent is HudGameOver:
+		if parent is HudDialog:
 			return true
 		parent = parent.get_parent()
 	return false
-
-
-func _first_of(parent: Node, script: Script) -> Node:
-	for node in parent.find_children("*", "", true, false):
-		if node.get_script() == script:
-			return node
-	return null
 
 
 ## Whether an open popup other than the button's own covers the button's centre: a click there closes the popup.
@@ -345,7 +310,7 @@ func _under_popup(button: Button) -> bool:
 ## Enabled buttons shown on screen; one shown outside the window fails the test, a player could not reach it.
 func _buttons_in(scope: Node) -> Array[Button]:
 	var found: Array[Button] = []
-	var window := Rect2(Vector2.ZERO, Vector2(root.size))
+	var window := _window()
 	for node in scope.find_children("*", "Button", true, false):
 		var button := node as Button
 		if not button.is_visible_in_tree() or button.disabled or _under_popup(button):
@@ -355,6 +320,11 @@ func _buttons_in(scope: Node) -> Array[Button]:
 			return []
 		found.append(button)
 	return found
+
+
+## The drawing area in canvas pixels, which the stretch maps from the window's pixels.
+func _window() -> Rect2:
+	return root.get_visible_rect()
 
 
 ## Weighted choice: board targets and dialog progress first, ending the turn last, one offer per turn.
@@ -388,13 +358,12 @@ func _weight(candidate: Dictionary, state: GameState) -> float:
 			return 1.0
 		"Results", "Back to lobbies":
 			return 0.0
-	# Development cards are rare; buying and playing them often reaches their pickers in a short game.
-	if button.text == "Card" or _is_in(button, HudDevRow):
+	if button.text == "Card":
 		return 8.0
 	return 3.0
 
 
-## The 3D table's controls: sent trades make progress at once, the building clicks on the hand tray and the bank piles
+## The table's controls: sent trades make progress at once, the building clicks on the hand tray and the bank piles
 ## come second to everything else, so a trade is only now and then built; ending the turn is last.
 func _table_weight(label: String) -> float:
 	if label == "End turn":
@@ -433,37 +402,8 @@ func _trade_panel_weight(button: Button) -> float:
 	return 0.1
 
 
-func _is_in(node: Node, script: Script) -> bool:
-	var parent := node.get_parent()
-	while parent != null:
-		if parent.get_script() == script:
-			return true
-		parent = parent.get_parent()
-	return false
-
-
-## The dialog's confirm button as soon as it is enabled; cancel and "-" rarely, so every dialog completes.
-## In the trade builder grid (name, give -, count, give +, get -, count, get +) giving comes before asking,
-## since a resource asked for can no longer be given. Option buttons open popups and are left alone.
-func _dialog_weight(button: Button) -> float:
-	if button is OptionButton:
-		return 0.0
-	if button.get_parent() is GridContainer and button.get_index() % 7 == 6:
-		return 0.1
-	match button.text:
-		"Discard", "Confirm", "Trade":
-			return 1000.0
-		"Offer":
-			return 0.0 if _offered_on_turn == _turn() else 1000.0
-		"Cancel":
-			return 0.1
-		"Close":
-			return 0.6
-		# The tabs only switch between panes; the panes' own buttons are what makes progress.
-		"Bank", "Players":
-			return 0.3
-		"-":
-			return 0.3
+## The steal list's tiles: the only dialog of the HUD, every choice makes progress.
+func _dialog_weight(_button: Button) -> float:
 	return 3.0
 
 
@@ -486,28 +426,15 @@ func _turn() -> int:
 
 
 func _note_use(button: Button) -> void:
-	var dialog := button.get_parent()
-	while dialog != null and not dialog is HudDialog and not dialog is HudTradePanel:
-		dialog = dialog.get_parent()
 	var kind := button.text
-	if _is_in(button, HudDevRow):
-		kind = "dev card"
-	elif dialog is HudDiscardDialog:
-		kind = "discard dialog"
-	elif dialog is HudActionList:
+	if _inside_dialog(button):
 		kind = "steal picker"
-	elif dialog is HudTradeDialog:
-		kind = "trade dialog " + button.text
-	elif dialog is HudResourcePicker:
-		kind = "resource picker"
-	elif dialog is HudTradePanel:
+	elif _is_in_trade_panel(button):
 		kind = "trade answer " + button.text.get_slice(" ", 0)
-	if button.text == "Offer" and dialog is HudTradeDialog:
-		_offered_on_turn = _turn()
 	_used[kind] = true
 
 
-func _click_target(board: BoardView, target: BoardTarget) -> void:
+func _click_target(board: Board3D, target: BoardTarget) -> void:
 	var state := board.player
 	var point := board.screen_point(target)
 	_used["board " + str(target.action.to_dict()["type"])] = true
@@ -519,11 +446,11 @@ func _click_target(board: BoardView, target: BoardTarget) -> void:
 		_finish(1, "UI_GAME_FAILED clicking the highlighted target at %s sent nothing %s" % [point, _describe_state()])
 
 
-## A table control or board target of the 3D table: a click on its point must send an action, unless the control
+## A table control or board target of the table: a click on its point must send an action, unless the control
 ## only arms or selects something (a rack row, a card stack of a discard) and says so.
-func _click_clickable(board: BoardView, clickable: Dictionary) -> void:
+func _click_clickable(board: Board3D, clickable: Dictionary) -> void:
 	var point: Vector2 = clickable["screen_point"]
-	_used["3d " + str(clickable["label"])] = true
+	_used["table " + str(clickable["label"])] = true
 	_click_at(point)
 	var retry := _remeasured(board, clickable)
 	if clickable["sends"] and not board.player.shown_legal_actions.is_empty() and retry.has("screen_point"):

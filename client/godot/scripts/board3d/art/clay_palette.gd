@@ -1,7 +1,7 @@
 class_name ClayPalette
 extends RefCounted
 ## `Palette` colours as clay: the same hues with the saturation lowered (matte clay is less vivid than paint).
-## All kit meshes bake these, so the 3D look stays tied to the 2D HUD colours.
+## All kit meshes bake these, so the 3D look stays tied to the HUD colours.
 
 const SATURATION := 0.9
 const WOOD_BROWN := Color("#6B4A2E")

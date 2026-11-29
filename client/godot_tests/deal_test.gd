@@ -106,19 +106,19 @@ func _check_skip_ends_with_everything_in_place() -> void:
 	_expect(tiles[0].transform.basis != Basis.IDENTITY or tiles[0].position.x < -3.0, "the stack is not beside the board")
 	board.motion.deal.finish_all()
 	_expect(not board.motion.deal.is_playing(), "the skip leaves the deal running")
-	var board_view := board.player.shown_view.board
+	var board_state := board.player.shown_view.board
 	for index in tiles.size():
 		var tile := tiles[index]
 		var rest := board.geometry.tile_centers[index]
 		_expect(tile.position.is_equal_approx(Vector3(rest.x, 0.0, rest.y)), "tile %d is not on its hex" % index)
 		_expect(tile.basis.is_equal_approx(Basis.IDENTITY), "tile %d is not face up" % index)
 		_expect((tile.get_node("Props") as Node3D).visible, "tile %d shows no props" % index)
-		_expect(tile.get_child_count() == (2 if board_view.tiles[index].number != null else 1), "tile %d keeps a back or loses a chip" % index)
+		_expect(tile.get_child_count() == (2 if board_state.tiles[index].number != null else 1), "tile %d keeps a back or loses a chip" % index)
 		var chip := tile.get_node_or_null("Chip") as Node3D
 		if chip != null:
-			_expect(chip.visible and is_equal_approx(chip.position.y, HexSlabArt.HEIGHT + HexSlabArt.chip_lift(HexSlabArt.terrain_of(board_view.tiles[index].resource))), "chip of tile %d is not placed" % index)
+			_expect(chip.visible and is_equal_approx(chip.position.y, HexSlabArt.HEIGHT + HexSlabArt.chip_lift(HexSlabArt.terrain_of(board_state.tiles[index].resource))), "chip of tile %d is not placed" % index)
 	var robber := scene.node_of("robber")
-	_expect(robber.visible and is_equal_approx(robber.position.y, scene.robber_point(board_view.robber, board.geometry.tile_centers[board_view.robber]).y), "the robber is not placed")
+	_expect(robber.visible and is_equal_approx(robber.position.y, scene.robber_point(board_state.robber, board.geometry.tile_centers[board_state.robber]).y), "the robber is not placed")
 	for pier in scene.port_nodes():
 		_expect(pier.visible and is_equal_approx(pier.position.y, BoardArt.PIER_LIFT), "a pier is not up")
 

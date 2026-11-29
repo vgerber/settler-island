@@ -58,18 +58,15 @@ func _show(key: String) -> void:
 
 
 func _hover_first_target() -> void:
-	var board := _screen.get_node("%Board") as Board
-	var point := Vector2.ZERO
-	for script: Script in [SiActionPlaceSettlement, SiActionBuildCity, SiActionBuildSettlement]:
-		for action in board.state.legal_of(script):
-			point = board.corner_position(action.get("corner"))
-	for action in board.state.legal_of(SiActionMoveRobber):
-		var tile := board.state.view.board.tiles[(action as SiActionMoveRobber).tile]
-		point = board.to_pixels(BoardGeometry.tile_center(tile.coordinates))
-	if point == Vector2.ZERO:
+	var board := _screen.call("board_3d") as Board3D
+	# The board is only sized after the first layout pass.
+	await process_frame
+	await process_frame
+	var targets := board.targets()
+	if targets.is_empty():
 		return
 	var motion := InputEventMouseMotion.new()
-	motion.position = board.get_global_transform_with_canvas() * point
+	motion.position = board.screen_point(targets[targets.size() / 2])
 	motion.global_position = motion.position
 	root.push_input(motion)
 

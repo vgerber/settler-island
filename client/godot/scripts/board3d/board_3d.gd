@@ -1,7 +1,7 @@
 class_name Board3D
-extends BoardView
-## The island as a 3D table inside the board slot (doc/design/3d-interaction.md). It owns all input and picking
-## itself: left click acts through the `EventPlayer` like `Board`, the camera answers to right drag (orbit), middle
+extends Control
+## The island as a 3D table filling the game screen (doc/design/3d-interaction.md). It owns all input and picking
+## itself: left click acts through the `EventPlayer`, the camera answers to right drag (orbit), middle
 ## drag or shift + right drag (pan), wheel and pinch (zoom), Home (reset). The scene makes itself equal to
 ## `shown_view` on every commit and never needs an event.
 
@@ -17,6 +17,9 @@ const MAX_RENDER_SIDE := 8192
 ## A count chip reaches this far above its point on screen, plus a gap, in pixels.
 const TRADE_CHIP_REACH := 28.0
 
+var player: EventPlayer = null
+## Positions in hex units; built from the first view of the game.
+var geometry: BoardGeometry = null
 var camera_rig := CameraRig.new()
 var _sea_clock := 0.0
 var scene := BoardScene.new()
@@ -34,6 +37,10 @@ var _container := SubViewportContainer.new()
 var _viewport := SubViewport.new()
 var _picking := Picking.new(camera_rig)
 var _anchors := BankAnchors.new(camera_rig)
+## The click targets shown: the legal board actions of the kinds in the target filter.
+var _targets: Array[BoardTarget] = []
+## The action variants whose targets are shown; the HUD narrows it in build mode.
+var _filter: Array[Script] = BoardTarget.all_scripts
 var _hovered: BoardTarget = null
 var _legal: HudLegal = null
 var _hovered_control: TableControl = null
@@ -111,12 +118,18 @@ func set_target_filter(kinds: Array[Script]) -> void:
 		_sync()
 
 
+## The targets currently shown.
+func targets() -> Array[BoardTarget]:
+	return _targets
+
+
+## Where `target` is in viewport coordinates, the point a mouse click hits it.
 func screen_point(target: BoardTarget) -> Vector2:
 	return get_global_transform_with_canvas() * _picking.screen_point(target)
 
 
 ## Stands the table fixtures in `rect` (pixels of this control) and fits the island into it above the own side's
-## strip; the table mode keeps the free middle of the 2D HUD as that rect while the 3D view fills the window.
+## strip; the status bar and the status cards keep out of that rect.
 func set_fit_rect(rect: Rect2) -> void:
 	_anchors.set_table_area(rect)
 	camera_rig.set_fit_rect(_anchors.island_area())
@@ -170,6 +183,21 @@ func _sync() -> void:
 
 ## Renders the 3D view at the window's real pixels (the UI is laid out in virtual pixels); the 2D size override keeps
 ## the camera, fixtures and picking in the control's own pixels.
+func _collect_targets() -> void:
+	_targets.clear()
+	for script: Script in _filter:
+		for action in player.legal_of(script):
+			_targets.append(_target_of(action))
+
+
+func _target_of(action: SiAction) -> BoardTarget:
+	if action is SiActionMoveRobber:
+		return BoardTarget.new(action, BoardTarget.Kind.TILE, geometry.tile_centers[(action as SiActionMoveRobber).tile])
+	if action is SiActionPlaceRoad or action is SiActionBuildRoad:
+		return BoardTarget.new(action, BoardTarget.Kind.EDGE, geometry.edge_midpoints[action.get("edge")])
+	return BoardTarget.new(action, BoardTarget.Kind.CORNER, geometry.corner_points[action.get("corner")])
+
+
 func _match_render_size() -> void:
 	_render_size_pending = false
 	var factor := (get_viewport().get_stretch_transform() * get_global_transform_with_canvas()).get_scale()
