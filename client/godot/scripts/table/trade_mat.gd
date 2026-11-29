@@ -21,7 +21,12 @@ const MINUS_Z := 0.34
 const RATE_Z := -0.47
 const ANSWER_Z := 0.36
 const ANSWER_WIDTH := 2.2
-const BUTTON_Z := 0.6
+const BUTTON_Z := 0.78
+const CHIP_Z := 0.52
+const MAX_CHIPS := 5
+## Width of the chip row in mat units; chips shrink to fit it.
+const CHIP_ROW_WIDTH := 2.3
+const CHIP_GAP := 0.06
 const CORNER_Z := -0.69
 const CORNER_X := 1.08
 const CORNER_SCALE := 0.5
@@ -79,6 +84,8 @@ var _names := SeatNames.new()
 var _legal: HudLegal = null
 var _slots: Array[Slot] = []
 var _buttons: Array[TableButton] = []
+var _chips: Array[TradeChip] = []
+var _chip_actions: Array[Callable] = []
 var _button_actions: Array[Callable] = []
 var _titles: Dictionary[int, Label3D] = {}
 var _answers: Label3D = null
@@ -108,6 +115,14 @@ func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 		for index in SiResource.VALUES.size():
 			_build_slot(controls, side, index)
 	_answers = _add_label("", Vector3(0.0, BankArt.MAT_FELT + TEXT_LIFT, ANSWER_Z), SMALL_TEXT_HEIGHT)
+	for index in MAX_CHIPS:
+		var chip := TradeChip.new()
+		chip.position = Vector3(0.0, BankArt.MAT_FELT, CHIP_Z)
+		chip.activated.connect(_press_chip.bind(index))
+		_chips.append(chip)
+		_chip_actions.append(Callable())
+		controls.add(chip)
+		add_child(chip)
 	for index in 4:
 		var button := TableButton.new(BankArt.ButtonKind.WOOD, 1.0)
 		button.position = Vector3(0.0, BankArt.MAT_BORDER, BUTTON_Z)
@@ -166,6 +181,8 @@ func _sync_pick_radii() -> void:
 			slot.minus.pick_radius = MINUS_RADIUS * scale.x
 	for button in _buttons:
 		button.pick_radius = BankArt.BUTTON_HALF_WIDTH * button.scale.x * scale.x
+	for chip in _chips:
+		chip.pick_radius = TradeChip.HALF.z * 2.0 * chip.scale.x * scale.x
 	for button in [_close, _push_down, _auto_decline]:
 		button.pick_radius = BankArt.BUTTON_HALF_WIDTH * button.scale.x * scale.x
 	tab.pick_radius = BankArt.BUTTON_HALF_WIDTH * tab.transform.basis.get_scale().x
@@ -308,6 +325,7 @@ func _show_build() -> void:
 		slot.enabled = slot.side < 0 and receive_room(slot.index)
 		slot.minus.enabled = counts[slot.index] > 0
 		slot.rate_label.text = "%d:1" % rates[slot.index] if slot.side > 0 else ""
+	_show_chips(_build_chips())
 	_show_buttons(_build_buttons())
 
 
@@ -337,32 +355,17 @@ func _show_offer(offer: SiTradeOffer) -> void:
 		slot.enabled = false
 		slot.minus.enabled = false
 		slot.rate_label.text = ""
-	_answers.text = _answer_line(offer) if not mine else _offerer_hint(offer)
+	_answers.text = _offerer_hint(offer) if mine else ""
 	var fitted := minf(SMALL_TEXT_HEIGHT, ANSWER_WIDTH / (maxf(_answers.text.length(), 1.0) * TableText.GLYPH_WIDTH))
 	_answers.pixel_size = fitted / TableText.FONT_SIZE
+	_show_chips(_offer_chips(offer, mine))
 	_show_buttons(_offer_buttons(mine))
-
-
-func _answer_line(offer: SiTradeOffer) -> String:
-	var parts: PackedStringArray = []
-	for seat in _player.shown_view.players.size():
-		if seat == offer.offerer or seat == _names.own_seat or (offer.addressed != null and int(offer.addressed) != seat):
-			continue
-		parts.append("%s: %s" % [_names.name_of(seat), _answer_word(offer, seat)])
-	return "   ".join(parts)
 
 
 ## The offerer sees the answers on the table; the mat says what is left to do.
 func _offerer_hint(offer: SiTradeOffer) -> String:
 	var accepted := offer.answers.any(func(answer: Array) -> bool: return bool(answer[1]))
 	return "Choose who to trade with" if accepted else "Waiting for answers"
-
-
-func _answer_word(offer: SiTradeOffer, seat: int) -> String:
-	for answer: Array in offer.answers:
-		if int(answer[0]) == seat:
-			return "yes" if bool(answer[1]) else "no"
-	return "..."
 
 
 ## The buttons while building: the bank trade the stacks make, who the offer goes to, and the offer.
@@ -385,13 +388,89 @@ func _offer_buttons(mine: bool) -> Array[Dictionary]:
 		var action := _first(kind[1])
 		if action != null:
 			specs.append({"caption": kind[0], "name": kind[0], "kind": kind[2], "run": _player.act.bind(action), "local": false})
-	for action in _player.legal_of(SiActionConfirmTrade):
-		var with := _names.name_of((action as SiActionConfirmTrade).with)
-		specs.append({"caption": "Trade with %s" % with, "name": "Trade with %s" % with, "seat": (action as SiActionConfirmTrade).with, "kind": BankArt.ButtonKind.TEAL, "run": _player.act.bind(action), "local": false})
 	var withdraw := _first(SiActionCancelTrade)
 	if withdraw != null:
 		specs.append({"caption": "Withdraw", "name": "Withdraw", "kind": BankArt.ButtonKind.WOOD, "run": _player.act.bind(withdraw), "local": false})
 	return specs
+
+
+## One chip per other player while building: who the offer goes to, picked by a click.
+func _build_chips() -> Array[Dictionary]:
+	var specs: Array[Dictionary] = []
+	for seat in _player.shown_view.players.size():
+		if seat == _names.own_seat:
+			continue
+		var chosen := recipient == EVERYONE or recipient == seat
+		var picked := EVERYONE if recipient == seat else seat
+		specs.append({"seat": seat, "token": SeatStationArt.OFFERING if chosen else "", "dim": not chosen, "name": "Send to %s" % _names.name_of(seat), "run": _set_recipient.bind(picked), "local": true})
+	return specs
+
+
+## One chip per other player with the answer to the open offer; an accepter of the own offer is the confirm control.
+func _offer_chips(offer: SiTradeOffer, mine: bool) -> Array[Dictionary]:
+	var specs: Array[Dictionary] = []
+	for seat in _player.shown_view.players.size():
+		if seat == _names.own_seat or seat == offer.offerer:
+			continue
+		var spec := {"seat": seat, "token": "", "dim": true, "name": _names.name_of(seat), "run": Callable(), "local": false}
+		specs.append(spec)
+		if offer.addressed != null and int(offer.addressed) != seat:
+			continue
+		var accepted: Variant = _answer_of(offer, seat)
+		spec["token"] = SeatStationArt.WAITING if accepted == null else SeatStationArt.ACCEPTED if accepted else SeatStationArt.DECLINED
+		spec["dim"] = accepted == false
+		var confirm := _confirm_of(seat) if mine and accepted == true else null
+		if confirm != null:
+			spec["name"] = "Trade with %s" % _names.name_of(seat)
+			spec["run"] = _player.act.bind(confirm)
+	return specs
+
+
+## Whether `seat` accepted (true) or declined (false) the offer, null while it has not answered.
+func _answer_of(offer: SiTradeOffer, seat: int) -> Variant:
+	for answer: Array in offer.answers:
+		if int(answer[0]) == seat:
+			return bool(answer[1])
+	return null
+
+
+func _confirm_of(seat: int) -> SiAction:
+	for action in _player.legal_of(SiActionConfirmTrade):
+		if (action as SiActionConfirmTrade).with == seat:
+			return action
+	return null
+
+
+func _show_chips(specs: Array[Dictionary]) -> void:
+	var size_scale := minf(1.0, (CHIP_ROW_WIDTH + CHIP_GAP) / (maxi(specs.size(), 1) * (TradeChip.HALF.x * 2.0 + CHIP_GAP)))
+	var spacing := (TradeChip.HALF.x * 2.0) * size_scale + CHIP_GAP
+	for index in _chips.size():
+		var chip := _chips[index]
+		chip.visible = index < specs.size()
+		chip.enabled = false
+		_chip_actions[index] = Callable()
+		if index >= specs.size():
+			continue
+		var spec := specs[index]
+		chip.scale = Vector3.ONE * size_scale
+		chip.pick_radius = TradeChip.HALF.z * 2.0 * size_scale * scale.x
+		chip.position.x = (index - (specs.size() - 1) * 0.5) * spacing
+		chip.show_player(spec["seat"], _names.name_of(spec["seat"]), spec["token"], spec["dim"])
+		chip.label = spec["name"]
+		chip.sends_action = not spec["local"]
+		_chip_actions[index] = spec["run"]
+		chip.enabled = spec["run"].is_valid()
+
+
+func _press_chip(index: int) -> void:
+	var run := _chip_actions[index]
+	if run.is_valid():
+		run.call()
+
+
+func _set_recipient(seat: int) -> void:
+	recipient = seat
+	refresh()
 
 
 func _show_buttons(specs: Array[Dictionary]) -> void:

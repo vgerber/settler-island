@@ -31,7 +31,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_caption_failure, _confirm_failure, _waiting_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
+	for check: Callable in [_caption_failure, _confirm_failure, _waiting_failure, _chip_failure, _chip_click_failure, _recipient_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -126,6 +126,77 @@ func _waiting_failure() -> String:
 			return "a confirm button without an accepter: %s" % label
 	if board.table_hud.bank.mat._answers.text != "Waiting for answers":
 		return "the mat reads '%s' without accepters" % board.table_hud.bank.mat._answers.text
+	return ""
+
+
+func _chip_of(board: Board3D, seat: int) -> TradeChip:
+	for chip in board.table_hud.bank.mat._chips:
+		if chip.visible and chip.seat == seat:
+			return chip
+	return null
+
+
+## Accepted, declined and waiting chips show their answer; a seat the offer does not go to is dimmed and bare.
+func _chip_failure() -> String:
+	var offer := _message(0, [[1, true], [2, false]], [{"type": "ConfirmTrade", "with": 1}, {"type": "CancelTrade"}])
+	var board := await _board(offer)
+	var expected := {1: [SeatStationArt.ACCEPTED, false], 2: [SeatStationArt.DECLINED, true], 3: [SeatStationArt.WAITING, false]}
+	for seat: int in expected:
+		var chip := _chip_of(board, seat)
+		if chip == null or chip.token_kind() != expected[seat][0] or chip.is_dimmed() != expected[seat][1]:
+			return "the chip of seat %d does not read %s" % [seat, expected[seat]]
+	var narrowed := _message(0, [[2, true]], [{"type": "CancelTrade"}])
+	narrowed["view"]["phase"]["offer"]["addressed"] = 2
+	board = await _board(narrowed)
+	for seat in [1, 3]:
+		if _chip_of(board, seat).token_kind() != "" or not _chip_of(board, seat).is_dimmed():
+			return "the chip of the unaddressed seat %d is not dimmed and bare" % seat
+	if _chip_of(board, 2).is_dimmed() or _chip_of(board, 2).token_kind() != SeatStationArt.ACCEPTED:
+		return "the addressed chip does not show its answer"
+	return ""
+
+
+## Only the chip of an accepter confirms; a click on it sends ConfirmTrade for that seat.
+func _chip_click_failure() -> String:
+	var legal := [{"type": "ConfirmTrade", "with": 1}, {"type": "CancelTrade"}]
+	var board := await _board(_message(0, [[1, true], [2, false]], legal))
+	if _chip_of(board, 2).is_clickable() or _chip_of(board, 3).is_clickable():
+		return "a chip without an acceptance can be clicked"
+	var accepted := _chip_of(board, 1)
+	if not accepted.is_clickable():
+		return "the chip of the accepter cannot be clicked"
+	accepted.activated.emit()
+	var sent := _clients[-1].sent
+	if sent.size() != 1 or not sent[0] is SiActionConfirmTrade or (sent[0] as SiActionConfirmTrade).with != 1:
+		return "clicking the accepted chip sent %s" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict()))]
+	return ""
+
+
+## While building, the chips show who gets the offer; clicking one picks the recipient, clicking it again goes back to everyone.
+func _recipient_failure() -> String:
+	var building := (_fixtures["middle"] as Dictionary).duplicate(true)
+	building["view"]["phase"] = {"type": "Main"}
+	building["view"]["current"] = building["seat"]
+	building["legal_actions"] = [{"type": "EndTurn"}]
+	var board := await _board(building)
+	board.table_hud.hand.trade_control.activated.emit()
+	for _frame in 4:
+		await process_frame
+	var mat: TradeMat = board.table_hud.bank.mat
+	var others: Array[int] = []
+	for chip in mat._chips:
+		if chip.visible:
+			others.append(chip.seat)
+			if chip.is_dimmed():
+				return "a chip is dimmed while the offer goes to everyone"
+	if others.size() < 2:
+		return "fewer than two player chips while building"
+	_chip_of(board, others[1]).activated.emit()
+	if mat.recipient != others[1] or _chip_of(board, others[0]).is_dimmed() == false or _chip_of(board, others[1]).is_dimmed():
+		return "choosing a chip did not address that seat only"
+	_chip_of(board, others[1]).activated.emit()
+	if mat.recipient != TradeMat.EVERYONE or _chip_of(board, others[0]).is_dimmed():
+		return "choosing the chosen chip again did not go back to everyone"
 	return ""
 
 
