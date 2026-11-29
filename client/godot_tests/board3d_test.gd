@@ -47,7 +47,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
+	for check: Callable in [_framing_failure, _marker_shape_failure, _edge_pick_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -248,6 +248,86 @@ func _projection_failure(board: Board3D) -> String:
 	var actual := board.camera_rig.project(point)
 	if expected.distance_to(actual) > 1.5:
 		return "rig projects %s but the camera %s" % [actual, expected]
+	return ""
+
+
+## Every marker outline is the exact shape it marks: the road footprint inside its edge, the piece base, the slab hex.
+func _marker_shape_failure() -> String:
+	var board := _bound_board(_every_target_message(), SLOT_SIZES[0])[0] as Board3D
+	for target in board.targets():
+		var outline: PackedVector2Array = board.markers.outlines[target]
+		var failure := ""
+		match target.kind:
+			BoardTarget.Kind.EDGE:
+				failure = _road_outline_failure(board, target, outline)
+			BoardTarget.Kind.CORNER:
+				failure = _house_outline_failure(target, outline)
+			_:
+				failure = _tile_outline_failure(target, outline)
+		if not failure.is_empty():
+			return failure
+	return ""
+
+
+func _road_outline_failure(board: Board3D, target: BoardTarget, outline: PackedVector2Array) -> String:
+	var corners: Array = board.player.shown_view.board.edges[target.action.get("edge")].corners
+	var start := board.geometry.corner_points[corners[0]]
+	var along := (board.geometry.corner_points[corners[1]] - start).normalized()
+	var across := Vector2(-along.y, along.x)
+	var low := Vector2(INF, INF)
+	var high := -low
+	for point in outline:
+		var local := Vector2((point - target.point).dot(along), (point - target.point).dot(across))
+		low = Vector2(minf(low.x, local.x), minf(low.y, local.y))
+		high = Vector2(maxf(high.x, local.x), maxf(high.y, local.y))
+	var box := PieceArt.road().get_aabb()
+	var extent := high - low
+	if absf(extent.x - box.size.x) > 0.01 or absf(extent.y - box.size.z) > 0.01 or absf(low.x + high.x) > 0.01 or absf(low.y + high.y) > 0.01:
+		return "road marker spans %s around %s, the road piece is %s wide and long" % [extent, (low + high) / 2.0, Vector2(box.size.x, box.size.z)]
+	return ""
+
+
+func _house_outline_failure(target: BoardTarget, outline: PackedVector2Array) -> String:
+	var mesh := PieceArt.city() if target.action is SiActionBuildCity else PieceArt.settlement()
+	var box := mesh.get_aabb()
+	var expected := Rect2(target.point + Vector2(box.position.x, box.position.z), Vector2(box.size.x, box.size.z))
+	var found := Rect2(outline[0], Vector2.ZERO)
+	for point in outline:
+		found = found.expand(point)
+	if not found.position.is_equal_approx(expected.position) or not found.size.is_equal_approx(expected.size):
+		return "house marker covers %s, its piece base is %s" % [found, expected]
+	return ""
+
+
+func _tile_outline_failure(target: BoardTarget, outline: PackedVector2Array) -> String:
+	if outline.size() != 6:
+		return "tile marker has %d corners" % outline.size()
+	for corner in 6:
+		var offset := outline[corner] - target.point
+		var angle := PI / 6.0 + corner * PI / 3.0
+		if absf(offset.length() - HexSlabArt.hex_outline(angle, 0.0)) > 0.001 or absf(angle_difference(offset.angle(), angle)) > 0.001:
+			return "tile marker corner %d at %s is not a slab hex corner" % [corner, offset]
+	return ""
+
+
+## An edge is hit inside its rectangle (and its rim) and not a hair beyond: along the road and across it.
+func _edge_pick_failure() -> String:
+	var board := _bound_board(_turn_message([{"type": "BuildRoad", "edge": 0}]), SLOT_SIZES[0])[0] as Board3D
+	var target := board.targets()[0]
+	var corners: Array = board.player.shown_view.board.edges[0].corners
+	var along := (board.geometry.corner_points[corners[1]] - board.geometry.corner_points[corners[0]]).normalized()
+	var across := Vector2(-along.y, along.x)
+	var cases := [
+		[along, PieceArt.ROAD_LENGTH / 2.0], [-along, PieceArt.ROAD_LENGTH / 2.0],
+		[across, PieceArt.ROAD_RADIUS], [-across, PieceArt.ROAD_RADIUS],
+	]
+	for pair: Array in cases:
+		var inside: Vector2 = target.point + (pair[0] as Vector2) * (pair[1] + TargetShapes.RIM_WIDTH * 0.5)
+		var outside: Vector2 = target.point + (pair[0] as Vector2) * (pair[1] + TargetShapes.RIM_WIDTH + 0.02)
+		if board.target_at(board.camera_rig.project(Picking.surface_point(inside))) != target:
+			return "a point inside the road rectangle towards %s does not pick it" % pair[0]
+		if board.target_at(board.camera_rig.project(Picking.surface_point(outside))) != null:
+			return "a point beyond the road rectangle towards %s still picks it" % pair[0]
 	return ""
 
 

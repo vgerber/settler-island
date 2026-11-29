@@ -1,19 +1,21 @@
 class_name TargetMarkers
 extends Node3D
-## The legal targets as translucent ghost pieces (road, settlement, city) in the seat colour that pulse gently; the
-## hovered one turns more opaque. Robber tiles get a gold ring and the ghost robber on hover. Gold rings are unshaded
+## The legal targets as translucent ghost pieces (road, settlement, city) in the seat colour that pulse gently, each
+## with a flat rim along the exact outline it marks (`TargetShapes`); the hovered one turns more opaque and its rim
+## brighter, never larger. Robber tiles get a gold rim along the hex and the ghost robber on hover. Rims are unshaded
 ## and drawn over everything so tall pieces never hide them.
 
 const GOLD := Color("#F2C14E")
 const OUTLINE := Color("#231C17")
 const LIFT := 0.04
-const HOVER_SCALE := 1.15
-## A road is thin and flat; its ghost is fatter so it reads from the camera distance.
-const ROAD_GHOST_SCALE := Vector3(1.0, 1.8, 1.8)
 const GHOST_ALPHA := 0.6
 const HOVER_ALPHA := 0.95
 
+var outlines: Dictionary = {}
 var _gold := _overlay_material(GOLD, 11)
+var _gold_hover := _overlay_material(GOLD.lerp(Color.WHITE, 0.55), 12)
+var _rim := _overlay_material(Color.WHITE, 11)
+var _rim_hover := _overlay_material(Color.WHITE, 12)
 var _outline := _overlay_material(OUTLINE, 10)
 var _ghost_material := _ghost_material_with(Color.WHITE, 9)
 var _hover_material := _ghost_material_with(Color.WHITE, 12)
@@ -34,11 +36,15 @@ func show_targets(targets: Array[BoardTarget], board: SiBoard, geometry: BoardGe
 		marker.queue_free()
 		remove_child(marker)
 	_markers.clear()
+	outlines.clear()
 	# Lightened so a ghost stands out against the pieces and the table in every seat colour.
 	var color := Palette.SEAT_COLORS[seat].lerp(Color.WHITE, 0.45)
 	_ghost_material.albedo_color = Color(color, GHOST_ALPHA)
 	_hover_material.albedo_color = Color(color, HOVER_ALPHA)
+	_rim.albedo_color = Color(color, 1.0)
+	_rim_hover.albedo_color = Color(color.lerp(Color.WHITE, 0.6), 1.0)
 	for target in targets:
+		outlines[target] = TargetShapes.outline_of(target, board, geometry)
 		var marker := _marker_for(target, seat)
 		_markers[target] = marker
 		add_child(marker)
@@ -46,6 +52,7 @@ func show_targets(targets: Array[BoardTarget], board: SiBoard, geometry: BoardGe
 
 func set_pulse(pulse: float) -> void:
 	_gold.albedo_color.a = pulse
+	_rim.albedo_color.a = pulse
 	_outline.albedo_color.a = pulse
 	_ghost_material.albedo_color.a = GHOST_ALPHA * pulse
 
@@ -58,15 +65,14 @@ func show_hover(target: BoardTarget, seat: int) -> void:
 	if target == null or not _markers.has(target):
 		return
 	_hovered = target
+	var marker := _markers[target] as Node3D
+	_rim_node(marker).material_override = _rim_material(target, true)
 	if target.kind == BoardTarget.Kind.TILE:
 		_hover_ghost = _ghost_for(target, seat)
 		_make_translucent(_hover_ghost, _hover_material)
 		add_child(_hover_ghost)
-		(_markers[target] as Node3D).scale = Vector3.ONE * 1.3
 		return
-	var marker := _markers[target] as Node3D
-	_make_translucent(marker, _hover_material)
-	marker.scale = _resting_scale(target) * HOVER_SCALE
+	_make_translucent(marker.get_node("Ghost"), _hover_material)
 
 
 func marker_count() -> int:
@@ -77,9 +83,9 @@ func _restore(target: BoardTarget) -> void:
 	if target == null or not _markers.has(target):
 		return
 	var marker := _markers[target] as Node3D
-	marker.scale = _resting_scale(target)
+	_rim_node(marker).material_override = _rim_material(target, false)
 	if target.kind != BoardTarget.Kind.TILE:
-		_make_translucent(marker, _ghost_material)
+		_make_translucent(marker.get_node("Ghost"), _ghost_material)
 
 
 func _clear_hover_ghost() -> void:
@@ -90,30 +96,42 @@ func _clear_hover_ghost() -> void:
 	_hover_ghost = null
 
 
+## A marker is the ghost piece (not for tiles) and the rim along the outline of the target.
 func _marker_for(target: BoardTarget, seat: int) -> Node3D:
+	var marker := Node3D.new()
+	if target.kind != BoardTarget.Kind.TILE:
+		var ghost := _ghost_for(target, seat)
+		ghost.name = "Ghost"
+		_make_translucent(ghost, _ghost_material)
+		marker.add_child(ghost)
+	marker.add_child(_rim_for(target))
+	return marker
+
+
+## The coloured rim hugs the outline (outside for a piece, inside for a tile) and a dark line sits beyond it.
+func _rim_for(target: BoardTarget) -> Node3D:
+	var outline: PackedVector2Array = outlines[target]
+	var inward := target.kind == BoardTarget.Kind.TILE
+	var colored := TargetShapes.band(outline, -TargetShapes.RIM_WIDTH if inward else 0.0, 0.0 if inward else TargetShapes.RIM_WIDTH)
+	var dark_start := 0.0 if inward else TargetShapes.RIM_WIDTH
+	var rim := Node3D.new()
+	rim.name = "RimLines"
+	rim.position.y = BoardArt.SURFACE_HEIGHT + LIFT
+	rim.add_child(_overlay(TargetShapes.band(outline, dark_start, dark_start + TargetShapes.DARK_WIDTH), _outline))
+	var line := _overlay(colored, _rim_material(target, false))
+	line.name = "Rim"
+	rim.add_child(line)
+	return rim
+
+
+func _rim_node(marker: Node3D) -> MeshInstance3D:
+	return marker.get_node("RimLines/Rim") as MeshInstance3D
+
+
+func _rim_material(target: BoardTarget, hovered: bool) -> StandardMaterial3D:
 	if target.kind == BoardTarget.Kind.TILE:
-		return _tile_ring(target)
-	var ghost := _ghost_for(target, seat)
-	_make_translucent(ghost, _ghost_material)
-	ghost.scale = _resting_scale(target)
-	return ghost
-
-
-func _resting_scale(target: BoardTarget) -> Vector3:
-	return ROAD_GHOST_SCALE if target.kind == BoardTarget.Kind.EDGE else Vector3.ONE
-
-
-func _tile_ring(target: BoardTarget) -> Node3D:
-	var ring := Node3D.new()
-	ring.position = Picking.surface_point(target.point) + Vector3.UP * LIFT
-	ring.add_child(_torus(0.7, 0.86, _outline))
-	ring.add_child(_torus(0.74, 0.82, _gold))
-	return ring
-
-## Edge targets hold only the midpoint; the edge runs between the two corners of the action's edge.
-func _edge_direction(target: BoardTarget) -> Vector2:
-	var corners := _board.edges[target.action.get("edge")].corners
-	return _geometry.corner_points[corners[1]] - _geometry.corner_points[corners[0]]
+		return _gold_hover if hovered else _gold
+	return _rim_hover if hovered else _rim
 
 
 func _ghost_for(target: BoardTarget, seat: int) -> Node3D:
@@ -122,8 +140,8 @@ func _ghost_for(target: BoardTarget, seat: int) -> Node3D:
 			var terrain := HexSlabArt.terrain_of(_board.tiles[(target.action as SiActionMoveRobber).tile].resource)
 			return BoardArt.robber(target.point, terrain, false)
 		BoardTarget.Kind.EDGE:
-			var direction := _edge_direction(target)
-			return BoardArt.road(seat, target.point - direction / 2.0, target.point + direction / 2.0, false)
+			var corners := _board.edges[target.action.get("edge")].corners
+			return BoardArt.road(seat, _geometry.corner_points[corners[0]], _geometry.corner_points[corners[1]], false)
 		_:
 			if target.action is SiActionBuildCity:
 				return BoardArt.city(seat, target.point, false)
@@ -138,23 +156,11 @@ func _make_translucent(node: Node, material: StandardMaterial3D) -> void:
 		_make_translucent(child, material)
 
 
-func _torus(inner: float, outer: float, material: StandardMaterial3D) -> MeshInstance3D:
-	var mesh := TorusMesh.new()
-	mesh.inner_radius = inner
-	mesh.outer_radius = outer
-	mesh.rings = 24
-	mesh.ring_segments = 4
-	return _instance(mesh, material, 0.5 * (outer - inner))
-
-
-func _instance(mesh: Mesh, material: StandardMaterial3D, squash: float) -> MeshInstance3D:
+func _overlay(mesh: Mesh, material: StandardMaterial3D) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
 	instance.mesh = mesh
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# A torus is as tall as its tube is thick; flatten it onto the table.
-	if squash > 0.0:
-		instance.scale.y = 0.05 / squash
 	return instance
 
 
@@ -164,6 +170,7 @@ static func _overlay_material(color: Color, priority: int) -> StandardMaterial3D
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	material.no_depth_test = true
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.render_priority = priority
 	return material
 

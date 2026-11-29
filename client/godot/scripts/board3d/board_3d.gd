@@ -134,7 +134,7 @@ func clickables() -> Array[Dictionary]:
 func target_at(pixel: Vector2) -> BoardTarget:
 	if table_controls.is_modal():
 		return null
-	return _picking.pick(_targets, pixel)
+	return _picking.pick(_targets, pixel, markers.outlines)
 
 
 ## Makes the scene equal to the shown view; running it twice on the same view changes nothing.

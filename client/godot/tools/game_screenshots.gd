@@ -46,7 +46,10 @@ func _init() -> void:
 	if arguments.size() > 4 and arguments[4] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_incoming, _settings_autodecline]
+	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_incoming, _settings_autodecline]
+	var only := OS.get_environment("SHOT_ONLY")
+	if not only.is_empty():
+		_steps = _steps.filter(func(step: Callable) -> bool: return only.split(",").has(str(step.get_method()).trim_prefix("_")))
 
 
 func _process(delta: float) -> bool:
@@ -92,6 +95,16 @@ func _setup() -> void:
 
 
 func _build() -> void:
+	_build_state("build", true)
+
+
+## 3D table: roads armed with no dice thrown, so the targets are not held back by the throw.
+func _table_roads() -> void:
+	if _board_view == "3d":
+		_build_state("table_roads", false)
+
+
+func _build_state(key: String, throw_dice: bool) -> void:
 	var message := _middle_message()
 	var view: Dictionary = message["view"]
 	view["phase"] = {"type": "Main"}
@@ -102,10 +115,11 @@ func _build() -> void:
 	view["own"]["new_development_cards"] = ["Monopoly"]
 	message["legal_actions"] = _build_actions(view, own)
 	message["legal_actions"].append({"type": "PlayKnight"})
-	_show("build", message)
-	_emit_dice(3, 5)
+	_show(key, message)
 	_press_key(KEY_1)
 	_hover_first_target()
+	if throw_dice:
+		_emit_dice(3, 5)
 
 
 ## The development cards of the same state; in compact mode they sit behind the "Dev N" button.
@@ -205,6 +219,22 @@ func _table_steal() -> void:
 	message["legal_actions"] = [{"type": "Steal", "victim": 0}, {"type": "Steal", "victim": 2}]
 	_show("table_steal", message)
 	_emit_dice(4, 3)
+
+
+## 3D table: every tile marked as a robber target.
+func _table_robber() -> void:
+	if _board_view != "3d":
+		return
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	view["phase"] = {"type": "MoveRobber", "then_steal": true, "resume": "Main"}
+	view["current"] = message["seat"]
+	var actions: Array = []
+	for tile in view["board"]["tiles"].size():
+		actions.append({"type": "MoveRobber", "tile": tile})
+	message["legal_actions"] = actions
+	_show("table_robber", message)
+	_hover_first_target()
 
 
 ## 3D table: the history popup under the book button after a few events.
