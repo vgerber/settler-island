@@ -34,6 +34,7 @@ func _ready() -> void:
 	player.sfx = Sfx
 	_apply_settings()
 	Settings.changed.connect(_apply_settings)
+	player.auto_decline_changed.connect(func(value: bool) -> void: Settings.update("auto_decline_trades", value))
 	_settings_popup = HudSettingsPopup.new()
 	add_child(_settings_popup)
 	_ledger_popup = HudLedgerPopup.new()
@@ -130,6 +131,7 @@ func _fit_board() -> void:
 func _apply_settings() -> void:
 	player.speed_factor = Settings.speed_factor()
 	player.skip_when_unfocused = Settings.skip_when_unfocused
+	player.auto_decline = Settings.auto_decline_trades
 
 
 func _leave() -> void:

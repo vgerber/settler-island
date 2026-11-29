@@ -14,9 +14,13 @@ signal idle
 signal toast_requested(text: String, kind: StringName)
 ## The local seat has to act: kind `turn` (its turn starts) or `attention` (a discard or an answer is owed).
 signal turn_cue(kind: StringName)
+## `auto_decline` changed, by the settings or by the toggle on the trade mat.
+signal auto_decline_changed(value: bool)
 
 ## The longest the shown state may lag behind the server, in milliseconds.
 const LAG_BUDGET_MILLISECONDS := 1500.0
+## Seconds an automatic refusal waits, so it reads as a decline on the board.
+const AUTO_DECLINE_DELAY := 0.6
 const MAX_PACE := 4.0
 const DIGEST_LINES := 6
 
@@ -28,6 +32,14 @@ var names := SeatNames.new()
 ## 0 commits every beat at once; otherwise a multiplier for the holds between events.
 var speed_factor := 1.0
 var skip_when_unfocused := true
+## Every offer addressed to the own seat is refused after a short beat, and the mat stays closed for it.
+var auto_decline := false:
+	set(value):
+		if value == auto_decline:
+			return
+		auto_decline = value
+		auto_decline_changed.emit(value)
+		_decline_open_offer()
 ## Receives `play(hook)`; the game screen sets the `Sfx` autoload, tests leave it empty.
 var sfx: Node = null
 ## The trade open at the start of the event being played (null when none), kept from the events so a cue can tell
@@ -46,6 +58,8 @@ var _current_events: Array[SiEvent] = []
 var _current_index := 0
 var _unfocused := false
 var _away_digest: PackedStringArray = []
+## Set while a refusal of the open offer is under way or sent, so it goes out once per offer.
+var _declining := false
 
 
 ## Starts following `game_state`; the shown state is its current state.
@@ -144,6 +158,7 @@ func _resync() -> void:
 	committed.emit()
 	if previous != null:
 		_cue_turn(previous, shown_view)
+	_decline_open_offer()
 
 
 func _on_changed(events: Array[SiEvent]) -> void:
@@ -244,6 +259,7 @@ func _commit(view: SiPlayerView, legal: Array[SiAction]) -> void:
 	shown_legal_actions = legal
 	committed.emit()
 	_cue_turn(previous, view)
+	_decline_open_offer()
 
 
 ## Own turn start or a new duty (discard, answer) for the local seat.
@@ -341,3 +357,32 @@ func _report_away() -> void:
 		return
 	toast_requested.emit("While you were away:\n" + "\n".join(_away_digest), &"info")
 	_away_digest.clear()
+
+
+## True while the shown view holds an offer of another seat addressed to the own seat and `auto_decline` is on.
+func declines_automatically() -> bool:
+	if not auto_decline or shown_view == null or not shown_view.phase is SiPhaseTradeOffered:
+		return false
+	var offer := (shown_view.phase as SiPhaseTradeOffered).offer
+	return offer.offerer != seat and (offer.addressed == null or int(offer.addressed) == seat)
+
+
+## Refuses the open offer once after `AUTO_DECLINE_DELAY`; a withdrawn offer or a changed setting cancels it.
+func _decline_open_offer() -> void:
+	if shown_view == null or not shown_view.phase is SiPhaseTradeOffered:
+		_declining = false
+		return
+	var refusals := legal_of(SiActionRejectTrade)
+	if _declining or not declines_automatically() or refusals.is_empty():
+		return
+	_declining = true
+	var offer := (shown_view.phase as SiPhaseTradeOffered).offer
+	if is_inside_tree() and animated():
+		await get_tree().create_timer(AUTO_DECLINE_DELAY).timeout
+	if not declines_automatically() or shown_view.phase is SiPhaseTradeOffered and (shown_view.phase as SiPhaseTradeOffered).offer.offerer != offer.offerer:
+		return
+	var current := legal_of(SiActionRejectTrade)
+	if current.is_empty():
+		return
+	act(current[0])
+	toast_requested.emit("Declined %s's offer automatically" % names.name_of(offer.offerer), &"info")

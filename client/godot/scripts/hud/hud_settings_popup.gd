@@ -15,6 +15,7 @@ func _init() -> void:
 	if not OS.has_feature("web"):
 		column.add_child(_graphics_row())
 	column.add_child(_toggle_row("Skip animations when unfocused", "skip_when_unfocused"))
+	column.add_child(_toggle_row("Auto-decline trade offers", "auto_decline_trades"))
 	column.add_child(_toggle_row("Sound", "sound_enabled"))
 	for key: String in VOLUMES:
 		column.add_child(_volume_row(key, VOLUMES[key]))

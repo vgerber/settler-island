@@ -87,6 +87,7 @@ var _life: CardLife
 var _anchors: BankAnchors = null
 var _close := TableButton.new(BankArt.ButtonKind.EMBER, CORNER_SCALE)
 var _push_down := TableButton.new(BankArt.ButtonKind.WOOD, CORNER_SCALE)
+var _auto_decline := TableButton.new(BankArt.ButtonKind.WOOD, CORNER_SCALE)
 ## 1 with the mat at the middle, 0 at its tab.
 var _slide := 1.0
 var _wanted := false
@@ -117,6 +118,7 @@ func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 		add_child(button)
 	_build_corner_button(controls, _push_down, -1, "Push down", _set_minimised.bind(true))
 	_build_corner_button(controls, _close, 1, "Close", close)
+	_build_corner_button(controls, _auto_decline, 0, "Auto", _toggle_auto_decline)
 	tab.set_caption("Trade", "Show trade")
 	tab.sends_action = false
 	tab.activated.connect(_set_minimised.bind(false))
@@ -164,7 +166,7 @@ func _sync_pick_radii() -> void:
 			slot.minus.pick_radius = MINUS_RADIUS * scale.x
 	for button in _buttons:
 		button.pick_radius = BankArt.BUTTON_HALF_WIDTH * button.scale.x * scale.x
-	for button in [_close, _push_down]:
+	for button in [_close, _push_down, _auto_decline]:
 		button.pick_radius = BankArt.BUTTON_HALF_WIDTH * button.scale.x * scale.x
 	tab.pick_radius = BankArt.BUTTON_HALF_WIDTH * tab.transform.basis.get_scale().x
 
@@ -174,6 +176,7 @@ func _apply_visibility() -> void:
 	tab.visible = _wanted and minimised and _slide <= 0.0
 	_close.enabled = opened and not _offered()
 	_push_down.enabled = _wanted
+	_auto_decline.enabled = opened and not _offered()
 
 
 func _offered() -> bool:
@@ -190,6 +193,17 @@ func close() -> void:
 	state_changed.emit()
 
 
+func _toggle_auto_decline() -> void:
+	_player.auto_decline = not _player.auto_decline
+
+
+## The toggle reads armed (teal) while offers are refused automatically.
+func _show_auto_decline() -> void:
+	var on := _player.auto_decline
+	_auto_decline.set_kind(BankArt.ButtonKind.TEAL if on else BankArt.ButtonKind.WOOD)
+	_auto_decline.set_caption("Auto", "Auto-decline: %s" % ("on" if on else "off"))
+
+
 func _set_minimised(value: bool) -> void:
 	minimised = value
 	state_changed.emit()
@@ -199,6 +213,7 @@ func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
 	_player = event_player
 	_names = seat_names
 	_legal = HudLegal.new(event_player)
+	event_player.auto_decline_changed.connect(func(_value: bool) -> void: refresh())
 	refresh()
 
 
@@ -259,11 +274,13 @@ func slot_at(side: int, index: int) -> Slot:
 func refresh() -> void:
 	if _player == null or _player.shown_view == null:
 		return
+	_show_auto_decline()
 	var phase := _player.shown_view.phase
-	_wanted = phase is SiPhaseTradeOffered or opened
-	if phase is SiPhaseTradeOffered and not _was_offered:
+	_wanted = (phase is SiPhaseTradeOffered and not _player.declines_automatically()) or opened
+	var shown_offer := phase is SiPhaseTradeOffered and not _player.declines_automatically()
+	if shown_offer and not _was_offered:
 		minimised = false
-	_was_offered = phase is SiPhaseTradeOffered
+	_was_offered = shown_offer
 	if _wanted and not _was_wanted:
 		_slide = 0.0
 	_was_wanted = _wanted
@@ -271,7 +288,7 @@ func refresh() -> void:
 		_slide = 0.0 if minimised else 1.0 if _life.rate <= 0.0 else _slide
 		_apply_pose()
 		_apply_visibility()
-	if phase is SiPhaseTradeOffered:
+	if shown_offer:
 		_show_offer((phase as SiPhaseTradeOffered).offer)
 	elif opened:
 		_show_build()
@@ -320,7 +337,7 @@ func _show_offer(offer: SiTradeOffer) -> void:
 		slot.enabled = false
 		slot.minus.enabled = false
 		slot.rate_label.text = ""
-	_answers.text = _answer_line(offer)
+	_answers.text = _answer_line(offer) if not mine else _offerer_hint(offer)
 	var fitted := minf(SMALL_TEXT_HEIGHT, ANSWER_WIDTH / (maxf(_answers.text.length(), 1.0) * TableText.GLYPH_WIDTH))
 	_answers.pixel_size = fitted / TableText.FONT_SIZE
 	_show_buttons(_offer_buttons(mine))
@@ -333,6 +350,12 @@ func _answer_line(offer: SiTradeOffer) -> String:
 			continue
 		parts.append("%s: %s" % [_names.name_of(seat), _answer_word(offer, seat)])
 	return "   ".join(parts)
+
+
+## The offerer sees the answers on the table; the mat says what is left to do.
+func _offerer_hint(offer: SiTradeOffer) -> String:
+	var accepted := offer.answers.any(func(answer: Array) -> bool: return bool(answer[1]))
+	return "Choose who to trade with" if accepted else "Waiting for answers"
 
 
 func _answer_word(offer: SiTradeOffer, seat: int) -> String:
@@ -364,7 +387,7 @@ func _offer_buttons(mine: bool) -> Array[Dictionary]:
 			specs.append({"caption": kind[0], "name": kind[0], "kind": kind[2], "run": _player.act.bind(action), "local": false})
 	for action in _player.legal_of(SiActionConfirmTrade):
 		var with := _names.name_of((action as SiActionConfirmTrade).with)
-		specs.append({"caption": with, "name": "Trade with %s" % with, "kind": BankArt.ButtonKind.TEAL, "run": _player.act.bind(action), "local": false})
+		specs.append({"caption": "Trade with %s" % with, "name": "Trade with %s" % with, "seat": (action as SiActionConfirmTrade).with, "kind": BankArt.ButtonKind.TEAL, "run": _player.act.bind(action), "local": false})
 	var withdraw := _first(SiActionCancelTrade)
 	if withdraw != null:
 		specs.append({"caption": "Withdraw", "name": "Withdraw", "kind": BankArt.ButtonKind.WOOD, "run": _player.act.bind(withdraw), "local": false})
@@ -384,6 +407,8 @@ func _show_buttons(specs: Array[Dictionary]) -> void:
 		button.resize(size_scale, scale.x)
 		button.position.x = (index - (specs.size() - 1) * 0.5) * spacing
 		button.set_kind(spec["kind"])
+		if spec.has("seat"):
+			button.set_seat(spec["seat"])
 		button.set_caption(spec["caption"], spec["name"])
 		button.sends_action = not spec["local"]
 		_button_actions[index] = spec["run"]

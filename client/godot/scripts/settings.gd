@@ -24,6 +24,8 @@ var sfx_volume := 0.8
 var ambience_volume := 0.4
 var music_volume := 0.0
 var board_view := "3d"
+## Answer every trade offer addressed to the own seat with a refusal, so nobody can spam it with offers.
+var auto_decline_trades := false
 ## `GRAPHICS_NAMES` entry; `High` runs Forward+ after a restart and is not offered on the web.
 var graphics_quality := "Standard"
 
@@ -92,6 +94,7 @@ func _load() -> void:
 	board_view = view if BOARD_VIEWS.has(view) else "3d"
 	var quality := str(file.get_value("table", "graphics_quality", graphics_quality))
 	graphics_quality = quality if GRAPHICS_NAMES.has(quality) else "Standard"
+	auto_decline_trades = bool(file.get_value("table", "auto_decline_trades", auto_decline_trades))
 	sound_enabled = bool(file.get_value("sound", "sound_enabled", sound_enabled))
 	for key: String in BUSES:
 		set(key, clampf(float(file.get_value("sound", key, get(key))), 0.0, 1.0))
@@ -103,6 +106,7 @@ func _save() -> void:
 	file.set_value("feedback", "skip_when_unfocused", skip_when_unfocused)
 	file.set_value("table", "board_view", board_view)
 	file.set_value("table", "graphics_quality", graphics_quality)
+	file.set_value("table", "auto_decline_trades", auto_decline_trades)
 	file.set_value("sound", "sound_enabled", sound_enabled)
 	for key: String in BUSES:
 		file.set_value("sound", key, get(key))

@@ -398,6 +398,8 @@ func _table_weight(label: String) -> float:
 		return 0.0 if _offered_on_turn == _turn() else 1000.0
 	if label in ["Bank trade", "Accept", "Decline", "Withdraw"] or label.begins_with("Trade with") or label.begins_with("Rob "):
 		return 1000.0
+	if label.begins_with("Auto-decline"):
+		return 0.0
 	if label == "Cancel":
 		return 0.1
 	if label in ["Push down", "Close trade"]:

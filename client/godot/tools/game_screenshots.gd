@@ -46,7 +46,7 @@ func _init() -> void:
 	if arguments.size() > 4 and arguments[4] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_down, _table_steal, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings]
+	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_down, _table_steal, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _settings_autodecline]
 
 
 func _process(delta: float) -> bool:
@@ -283,13 +283,13 @@ func _seven_message(key: String, wait_seconds: float) -> void:
 
 
 ## The settings popup under the gear button, over an own turn.
-func _settings() -> void:
+func _settings(key := "settings") -> void:
 	var message := _middle_message()
 	var view: Dictionary = message["view"]
 	view["phase"] = {"type": "Main"}
 	view["current"] = message["seat"]
 	message["legal_actions"] = _build_actions(view, message["seat"])
-	_show("settings", message)
+	_show(key, message)
 	# The gear button has its place only after the first layout pass.
 	await process_frame
 	await process_frame
@@ -297,6 +297,28 @@ func _settings() -> void:
 		(_screen.find_child("TableCornerButtons", true, false) as TableCornerButtons).gear.pressed.emit()
 		return
 	_screen.call("_open_settings")
+
+
+## 3D table: the own offer to everyone; Rolf accepted, Kai declined and Lin has not answered yet.
+func _trade_answers() -> void:
+	if _board_view != "3d":
+		return
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	var own: int = message["seat"]
+	view["current"] = own
+	view["own"]["hand"] = [4, 3, 1, 2, 2]
+	view["phase"] = {"type": "TradeOffered", "offer": {"offerer": own, "give": [2, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1], "answers": [[1, true], [2, false]], "addressed": null}}
+	message["legal_actions"] = [{"type": "ConfirmTrade", "with": 1}, {"type": "CancelTrade"}]
+	_show("trade_answers", message)
+	_emit_dice(3, 5)
+	_frames_left = TRADE_SLIDE_FRAMES
+
+
+## The settings with "Auto-decline trade offers" switched on.
+func _settings_autodecline() -> void:
+	root.get_node("Settings").call("update", "auto_decline_trades", true)
+	_settings("settings_autodecline")
 
 
 func _game_over() -> void:

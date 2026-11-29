@@ -1,0 +1,187 @@
+extends SceneTree
+## Runs inside a copy of the game project (client/godot): the answers of a trade offer on the 3D table. The offerer sees a
+## "Trade with <name>" button per accepter (and "Waiting for answers" while there is none), the stations show a token
+## per answer that clears with the offer, and an addressed seat with auto-decline refuses once and never sees the mat.
+## Usage: godot --headless --path <copy of client/godot> -s table_trade_answers_test.gd -- <fixtures.json>
+
+const SLOT := Vector2(1600.0, 900.0)
+const OFFER := {"give": [0, 2, 0, 0, 0], "receive": [0, 0, 0, 1, 0], "addressed": null}
+
+var _fixtures: Dictionary = {}
+var _started := false
+var _boards: Array[Board3D] = []
+var _clients: Array[SiRecordingClient] = []
+
+
+func _init() -> void:
+	var text := FileAccess.get_file_as_string(SiTestSupport.argument(0))
+	_fixtures = JSON.parse_string(text) if not text.is_empty() else {}
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		return false
+	_started = true
+	root.size = Vector2i(1600, 900)
+	if _fixtures.is_empty():
+		return _finish("missing fixtures")
+	_run()
+	return false
+
+
+func _run() -> void:
+	var failure := ""
+	for check: Callable in [_confirm_failure, _waiting_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
+		if failure.is_empty():
+			failure = await check.call()
+	_finish(failure)
+
+
+func _finish(failure: String) -> bool:
+	for board in _boards:
+		board.player.release()
+		board.free()
+	for client in _clients:
+		client.free()
+	if failure.is_empty():
+		SiTestSupport.finish(self, 0, "TABLE_TRADE_ANSWERS_OK")
+	else:
+		SiTestSupport.finish(self, 1, "TABLE_TRADE_ANSWERS_FAILED %s" % failure)
+	return true
+
+
+## `answers` is the list of [seat, accepted] pairs of an offer from `offerer`, seen from seat 0.
+func _message(offerer: int, answers: Array, legal: Array) -> Dictionary:
+	var message: Dictionary = (_fixtures["middle"] as Dictionary).duplicate(true)
+	message["seat"] = 0
+	message["view"]["own"]["seat"] = 0
+	message["view"]["current"] = offerer
+	var offer := OFFER.duplicate(true)
+	offer["offerer"] = offerer
+	offer["answers"] = answers
+	message["view"]["phase"] = {"type": "TradeOffered", "offer": offer}
+	message["legal_actions"] = legal
+	return message
+
+
+func _board(message: Dictionary, auto_decline := false) -> Board3D:
+	for previous in _boards:
+		previous.visible = false
+	var client := SiRecordingClient.new()
+	_clients.append(client)
+	var board := Board3D.new()
+	_boards.append(board)
+	root.add_child(board)
+	board.size = SLOT
+	var player := EventPlayer.new()
+	player.speed_factor = 0.0
+	player.auto_decline = auto_decline
+	board.add_child(player)
+	player.bind(GameState.new(client, SiServerMessage.from_dict(message) as SiServerMessageGameStarted))
+	board.bind(player)
+	board.table_hud.bind(player, SeatNames.new())
+	for _frame in 4:
+		await process_frame
+	return board
+
+
+func _labels(board: Board3D) -> Array:
+	return board.clickables().map(func(entry: Dictionary) -> String: return entry["label"])
+
+
+func _confirm_failure() -> String:
+	var legal := [{"type": "ConfirmTrade", "with": 1}, {"type": "ConfirmTrade", "with": 3}, {"type": "CancelTrade"}]
+	var board := await _board(_message(0, [[1, true], [2, false], [3, true]], legal))
+	var names := SeatNames.new()
+	var labels := _labels(board)
+	for seat in [1, 3]:
+		if not labels.has("Trade with %s" % names.name_of(seat)):
+			return "no confirm button for the accepter %d among %s" % [seat, labels]
+	if labels.has("Trade with %s" % names.name_of(2)):
+		return "the decliner has a confirm button"
+	if not labels.has("Withdraw"):
+		return "no Withdraw button among %s" % [labels]
+	if board.table_hud.bank.mat._answers.text != "Choose who to trade with":
+		return "the mat reads '%s' with accepters" % board.table_hud.bank.mat._answers.text
+	return ""
+
+
+func _waiting_failure() -> String:
+	var board := await _board(_message(0, [[2, false]], [{"type": "CancelTrade"}]))
+	for label in _labels(board):
+		if (label as String).begins_with("Trade with"):
+			return "a confirm button without an accepter: %s" % label
+	if board.table_hud.bank.mat._answers.text != "Waiting for answers":
+		return "the mat reads '%s' without accepters" % board.table_hud.bank.mat._answers.text
+	return ""
+
+
+func _token_failure() -> String:
+	var board := await _board(_message(0, [[1, true], [2, false]], [{"type": "CancelTrade"}]))
+	var expected := {1: SeatStationArt.ACCEPTED, 2: SeatStationArt.DECLINED, 3: SeatStationArt.WAITING}
+	for seat: int in expected:
+		if not _shows(board, seat, expected[seat]):
+			return "seat %d shows no %s token" % [seat, expected[seat]]
+	var closed := (_fixtures["middle"] as Dictionary).duplicate(true)
+	closed["seat"] = 0
+	closed["view"]["own"]["seat"] = 0
+	closed["view"]["phase"] = {"type": "Main"}
+	closed["legal_actions"] = []
+	board = await _board(closed)
+	for seat in [1, 2, 3]:
+		var plate := board.table_hud.stations.station(seat).get_node_or_null("Plate") as Node3D
+		if plate != null and plate.get_child_count() > 0:
+			return "seat %d keeps a token after the offer closed" % seat
+	return ""
+
+
+func _shows(board: Board3D, seat: int, kind: String) -> bool:
+	var plate := board.table_hud.stations.station(seat).get_node_or_null("Plate") as Node3D
+	var token := SeatStationArt.token(kind)
+	return plate != null and plate.find_children("*", "MeshInstance3D", false, false).any(func(node: Node) -> bool: return (node as MeshInstance3D).mesh == token)
+
+
+func _answer_actions() -> Array:
+	return [{"type": "AcceptTrade"}, {"type": "RejectTrade"}]
+
+
+func _auto_decline_failure() -> String:
+	var board := await _board(_message(1, [], _answer_actions()), true)
+	var sent := _clients[-1].sent
+	if sent.size() != 1 or not sent[0] is SiActionRejectTrade:
+		return "auto-decline sent %s instead of one RejectTrade" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict()))]
+	for _frame in 4:
+		await process_frame
+	if _clients[-1].sent.size() != 1:
+		return "auto-decline sent %d actions after more frames" % _clients[-1].sent.size()
+	if board.table_hud.bank.mat.visible:
+		return "the mat opened for an automatically declined offer"
+	return ""
+
+
+func _manual_failure() -> String:
+	var board := await _board(_message(1, [], _answer_actions()), false)
+	if not _clients[-1].sent.is_empty():
+		return "an offer was answered without the setting"
+	if not board.table_hud.bank.mat.visible:
+		return "the mat did not open for an offer to answer"
+	return ""
+
+
+func _toggle_failure() -> String:
+	var building := (_fixtures["middle"] as Dictionary).duplicate(true)
+	building["view"]["phase"] = {"type": "Main"}
+	building["view"]["current"] = building["seat"]
+	building["legal_actions"] = [{"type": "EndTurn"}]
+	var board := await _board(building)
+	board.table_hud.hand.trade_control.activated.emit()
+	for _frame in 4:
+		await process_frame
+	var labels := _labels(board)
+	if not labels.has("Auto-decline: off"):
+		return "no auto-decline toggle on the mat among %s" % [labels]
+	board.table_hud.bank.mat._toggle_auto_decline()
+	await process_frame
+	if not board.player.auto_decline or not _labels(board).has("Auto-decline: on"):
+		return "the toggle did not switch auto-decline on"
+	return ""
