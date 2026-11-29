@@ -58,3 +58,17 @@ static func clear(container: Node) -> void:
 	for child in container.get_children():
 		container.remove_child(child)
 		child.queue_free()
+
+
+## An inset section of a `UiFrame`; fill its `content`.
+static func well(title: String, note := "") -> UiWell:
+	return UiWell.new(title, note)
+
+
+## A choice tile with its avatar colour and state; `on_pressed` runs on a click.
+static func choice_tile(title: String, line: String, avatar_color: Color, state: ChoiceTile.State, on_pressed: Callable, hint := "") -> ChoiceTile:
+	var tile := ChoiceTile.new()
+	tile.avatar.disc_color = avatar_color
+	tile.show_state(state, title, line, hint)
+	tile.pressed.connect(on_pressed)
+	return tile

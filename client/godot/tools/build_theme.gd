@@ -9,6 +9,8 @@ const FONT_OUTPUT := "res://theme/fonts/"
 const THEME_PATH := "res://theme/main_theme.tres"
 
 const Palette := preload("res://scripts/palette.gd")
+const ThemeTextures := preload("res://tools/theme_textures.gd")
+const TEXTURE_OUTPUT := "res://theme/textures/"
 
 var theme := Theme.new()
 var regular: FontFile
@@ -19,6 +21,7 @@ var bitter_semibold: FontFile
 
 func _init() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(FONT_OUTPUT))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(TEXTURE_OUTPUT))
 	regular = _build_font("AtkinsonHyperlegible-Regular", false)
 	bold = _build_font("AtkinsonHyperlegible-Bold", false)
 	# Board numerals are drawn at many sizes as the board scales, so the board font is MSDF.
@@ -32,6 +35,7 @@ func _init() -> void:
 	_sliders()
 	_labels()
 	_variations()
+	_workshop()
 	var error := ResourceSaver.save(theme, THEME_PATH)
 	print("saved %s (%d)" % [THEME_PATH, error])
 	quit(error)
@@ -136,8 +140,8 @@ func _buttons() -> void:
 
 
 func _inputs() -> void:
-	theme.set_stylebox("normal", "LineEdit", _style_box(Palette.CARD_STOCK, Palette.BORDER, 1, 6, [10, 6, 10, 6]))
-	theme.set_stylebox("focus", "LineEdit", _style_box(Palette.CLEAR, Palette.FOCUS_ON_LIGHT, 2, 6, [10, 6, 10, 6]))
+	theme.set_stylebox("normal", "LineEdit", _style_box(Palette.PAPER_LIGHT, Palette.WELL_BORDER, 2, 7, [10, 6, 10, 6]))
+	theme.set_stylebox("focus", "LineEdit", _style_box(Palette.PAPER_LIGHT, Palette.BRASS_DARK, 2, 7, [10, 6, 10, 6]))
 	theme.set_stylebox("read_only", "LineEdit", _style_box(Palette.PARCHMENT_DEEP, Palette.BORDER, 1, 6, [10, 6, 10, 6]))
 	theme.set_color("font_color", "LineEdit", Palette.INK)
 	theme.set_color("font_uneditable_color", "LineEdit", Palette.INK_MUTED)
@@ -147,22 +151,22 @@ func _inputs() -> void:
 	theme.set_color("font_selected_color", "LineEdit", Palette.INK)
 
 
-## Horizontal sliders (volumes): a dark track, an accent fill up to the value and a round knob 28 units wide.
+## Horizontal sliders (volumes): a walnut groove, a plum fill up to the value and a round brass knob 28 units wide.
 func _sliders() -> void:
-	theme.set_stylebox("slider", "HSlider", _style_box(Palette.INK_MUTED, Palette.INK, 1, 5, [0, 4, 0, 4]))
-	theme.set_stylebox("grabber_area", "HSlider", _style_box(Palette.ACCENT, Palette.ACCENT, 0, 5, [0, 4, 0, 4]))
-	theme.set_stylebox("grabber_area_highlight", "HSlider", _style_box(Palette.ACCENT_HOVER, Palette.ACCENT_HOVER, 0, 5, [0, 4, 0, 4]))
-	theme.set_icon("grabber", "HSlider", _knob(Palette.ACCENT))
-	theme.set_icon("grabber_highlight", "HSlider", _knob(Palette.ACCENT_HOVER))
+	theme.set_stylebox("slider", "HSlider", _style_box(Palette.WALNUT_GROOVE, Palette.WALNUT_DARK, 1, 5, [0, 4, 0, 4]))
+	theme.set_stylebox("grabber_area", "HSlider", _style_box(Palette.PLUM, Palette.PLUM, 0, 5, [0, 4, 0, 4]))
+	theme.set_stylebox("grabber_area_highlight", "HSlider", _style_box(Palette.PLUM_HOVER, Palette.PLUM_HOVER, 0, 5, [0, 4, 0, 4]))
+	theme.set_icon("grabber", "HSlider", _knob(Palette.BRASS))
+	theme.set_icon("grabber_highlight", "HSlider", _knob(Palette.BRASS_LIGHT))
 	theme.set_icon("grabber_disabled", "HSlider", _knob(Palette.DISABLED_TEXT))
 	theme.set_constant("center_grabber", "HSlider", 0)
 	theme.set_constant("grabber_offset", "HSlider", 0)
 
 
-## A round knob with a cream ring, drawn as a radial gradient so the theme needs no image file.
+## A round knob with a dark brass ring, drawn as a radial gradient so the theme needs no image file.
 func _knob(fill: Color) -> GradientTexture2D:
 	var gradient := Gradient.new()
-	gradient.colors = PackedColorArray([fill, fill, Palette.CREAM, Palette.CREAM, Palette.CLEAR])
+	gradient.colors = PackedColorArray([fill, fill, Palette.BRASS_DARK, Palette.BRASS_DARK, Palette.CLEAR])
 	gradient.offsets = PackedFloat32Array([0.0, 0.6, 0.64, 0.92, 0.96])
 	var texture := GradientTexture2D.new()
 	texture.gradient = gradient
@@ -186,9 +190,6 @@ func _variations() -> void:
 	_variation("AccentButton", "Button")
 	_button_states("AccentButton", Palette.ACCENT, Palette.ACCENT_HOVER, Palette.ACCENT_PRESSED, Palette.CLEAR, Palette.CLEAR)
 	_white_text("AccentButton")
-	_variation("DangerButton", "Button")
-	_button_states("DangerButton", Palette.DANGER, Palette.DANGER_HOVER, Palette.DANGER_PRESSED, Palette.CLEAR, Palette.CLEAR)
-	_white_text("DangerButton")
 	_variation("GhostButton", "Button")
 	var clear := Palette.CLEAR
 	theme.set_stylebox("normal", "GhostButton", _style_box(clear, clear, 0, 8, [12, 8, 12, 8]))
@@ -338,3 +339,174 @@ func _label_variation(name: String, font: Font, size: int, color: Color) -> void
 	theme.set_font("font", name, font)
 	theme.set_font_size("font_size", name, size)
 	theme.set_color("font_color", name, color)
+
+
+## The workshop style of doc/plans/ui-style-pass.md: frame, title band, wells, buttons, switch, tiles, badges.
+func _workshop() -> void:
+	_frame_and_band()
+	_workshop_labels()
+	_workshop_buttons()
+	_switch()
+	_choice_tiles()
+	_badges()
+
+
+func _saved_texture(texture: Texture2D, file_name: String) -> Texture2D:
+	var path := TEXTURE_OUTPUT + file_name + ".res"
+	print("saved %s (%d)" % [path, ResourceSaver.save(texture, path, ResourceSaver.FLAG_COMPRESS)])
+	# Loading back gives the theme a reference to the saved file instead of an embedded copy.
+	return load(path) as Texture2D
+
+
+func _nine_patch(texture: Texture2D, margins: Array, content: Array) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	style.texture_margin_left = margins[0]
+	style.texture_margin_top = margins[1]
+	style.texture_margin_right = margins[2]
+	style.texture_margin_bottom = margins[3]
+	style.content_margin_left = content[0]
+	style.content_margin_top = content[1]
+	style.content_margin_right = content[2]
+	style.content_margin_bottom = content[3]
+	return style
+
+
+## The frame body; `UiFrame` draws the brass hairline, the drop edge and the soft shadow around it.
+func _frame_and_band() -> void:
+	_variation("FramePanel", "PanelContainer")
+	theme.set_stylebox("panel", "FramePanel", _style_box(Palette.PAPER, Palette.WALNUT, 3, 14, [3, 3, 3, 3]))
+	_variation("TitleBand", "PanelContainer")
+	var band := _nine_patch(_saved_texture(ThemeTextures.band(), "title_band"), [14, 12, 14, 5], [18, 6, 12, 8])
+	band.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	theme.set_stylebox("panel", "TitleBand", band)
+	_variation("WellPanel", "PanelContainer")
+	theme.set_stylebox("panel", "WellPanel", _style_box(Palette.WELL, Palette.WELL_BORDER, 2, 10, [10, 6, 10, 8]))
+
+
+func _workshop_labels() -> void:
+	_label_variation("BandTitle", bitter_bold, 26, Palette.BAND_TEXT)
+	theme.set_color("font_shadow_color", "BandTitle", Palette.BAND_TEXT_SHADOW)
+	theme.set_constant("shadow_offset_y", "BandTitle", 2)
+	_variation("TitleNote", "RichTextLabel")
+	theme.set_color("default_color", "TitleNote", Palette.BAND_NOTE)
+	theme.set_font("normal_font", "TitleNote", regular)
+	theme.set_font("bold_font", "TitleNote", bold)
+	theme.set_font_size("normal_font_size", "TitleNote", 16)
+	theme.set_font_size("bold_font_size", "TitleNote", 16)
+	_label_variation("WellLabel", bitter_bold, 15, Palette.WALNUT)
+	_label_variation("WellNote", regular, 14, Palette.WELL_MUTED)
+	_label_variation("TileName", bold, 16, Palette.INK)
+	_label_variation("TileLine", regular, 13, Palette.WELL_MUTED)
+	_label_variation("TileLineYes", bold, 13, Palette.ANSWER_YES_TEXT)
+	_label_variation("TileLineNo", regular, 13, Palette.ANSWER_NO_TEXT)
+	_label_variation("HintTag", bold, 13, Palette.BAND_BOLD)
+	theme.set_stylebox("normal", "HintTag", _style_box(Palette.INK, Palette.INK, 0, 6, [9, 3, 9, 3]))
+
+
+func _workshop_buttons() -> void:
+	_primary_button()
+	_secondary_button("SecondaryButton", Palette.WALNUT, Palette.WALNUT)
+	_secondary_button("DangerButton", Palette.DANGER, Palette.DANGER)
+	_icon_button()
+
+
+## Plum with a 3 px drop: the drop is the bottom border, pressed loses it and the text sinks.
+func _primary_button() -> void:
+	_variation("PrimaryButton", "Button")
+	var states := {"normal": Palette.PLUM, "hover": Palette.PLUM_HOVER, "pressed": Palette.PLUM_PRESSED, "hover_pressed": Palette.PLUM_PRESSED}
+	for state: String in states:
+		var down := state.contains("pressed")
+		var plate := _style_box(states[state], Palette.PLUM_DARK, 2, 8, [16, 11 if down else 8, 16, 8 if down else 11])
+		plate.border_width_bottom = 2 if down else 5
+		theme.set_stylebox(state, "PrimaryButton", plate)
+	var disabled := _style_box(Palette.DISABLED_FILL, Palette.DISABLED_BORDER, 2, 8, [16, 8, 16, 11])
+	disabled.border_width_bottom = 5
+	theme.set_stylebox("disabled", "PrimaryButton", disabled)
+	_button_colors("PrimaryButton", Color.WHITE)
+	_button_focus("PrimaryButton")
+	theme.set_font_size("font_size", "PrimaryButton", 18)
+
+
+func _secondary_button(name: String, text: Color, border: Color) -> void:
+	_variation(name, "Button")
+	var states := {"normal": Palette.PAPER_LIGHT, "hover": Palette.CARD_STOCK, "pressed": Palette.PARCHMENT_DEEP, "hover_pressed": Palette.PARCHMENT_DEEP}
+	for state: String in states:
+		var down := state.contains("pressed")
+		theme.set_stylebox(state, name, _style_box(states[state], border, 2, 8, [16, 9 if down else 8, 16, 7 if down else 8]))
+	theme.set_stylebox("disabled", name, _style_box(Palette.DISABLED_FILL, Palette.DISABLED_BORDER, 2, 8, [16, 8, 16, 8]))
+	_button_colors(name, text)
+	theme.set_font_size("font_size", name, 18)
+	_button_focus(name)
+
+
+func _button_colors(type_name: String, text: Color) -> void:
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+		theme.set_color(color_name, type_name, text)
+	theme.set_color("font_disabled_color", type_name, Palette.DISABLED_TEXT)
+
+
+func _button_focus(type_name: String) -> void:
+	var focus := _style_box(Palette.CLEAR, Palette.FOCUS_ON_LIGHT, 2, 10, [0, 0, 0, 0])
+	focus.set_expand_margin_all(3)
+	theme.set_stylebox("focus", type_name, focus)
+
+
+## The brass square of the title band: texture plates, because a gradient and a drop need pixels.
+func _icon_button() -> void:
+	_variation("IconButton", "Button")
+	var raised := _nine_patch(_saved_texture(ThemeTextures.icon_plate(false), "icon_plate"), [9, 9, 9, 12], [6, 6, 6, 9])
+	var pushed := _nine_patch(_saved_texture(ThemeTextures.icon_plate(true), "icon_plate_pressed"), [9, 12, 9, 9], [6, 9, 6, 6])
+	theme.set_stylebox("normal", "IconButton", raised)
+	theme.set_stylebox("hover", "IconButton", raised)
+	theme.set_stylebox("pressed", "IconButton", pushed)
+	theme.set_stylebox("hover_pressed", "IconButton", pushed)
+	theme.set_stylebox("disabled", "IconButton", raised)
+	_button_colors("IconButton", Palette.INK)
+	theme.set_color("icon_hover_color", "IconButton", Color.WHITE)
+	theme.set_color("icon_disabled_color", "IconButton", Palette.DISABLED_TEXT)
+	_button_focus("IconButton")
+
+
+func _switch() -> void:
+	for state in ["on", "off"]:
+		for disabled in [false, true]:
+			var icon_name := ("checked" if state == "on" else "unchecked") + ("_disabled" if disabled else "")
+			var texture := _saved_texture(ThemeTextures.switch_track(state == "on", disabled), "switch_" + icon_name)
+			theme.set_icon(icon_name, "CheckButton", texture)
+	theme.set_constant("h_separation", "CheckButton", 10)
+
+
+func _choice_tile_plate(fill: Color, border: Color) -> StyleBoxFlat:
+	var plate := _style_box(fill, border, 2, 10, [8, 6, 8, 9])
+	plate.border_width_bottom = 5
+	return plate
+
+
+## Normal, ready (gold glow), declined (faded by the widget) and unavailable (dashed border from a texture).
+func _choice_tiles() -> void:
+	for tile in ["ChoiceTile", "ChoiceTileReady", "ChoiceTileDeclined", "ChoiceTileUnavailable"]:
+		_variation(tile, "Button")
+		_button_colors(tile, Palette.INK)
+		_button_focus(tile)
+		theme.set_color("font_disabled_color", tile, Palette.INK)
+	for tile in ["ChoiceTile", "ChoiceTileDeclined"]:
+		for state in ["normal", "pressed", "hover_pressed", "disabled"]:
+			theme.set_stylebox(state, tile, _choice_tile_plate(Palette.PAPER_LIGHT, Palette.WELL_BORDER))
+		theme.set_stylebox("hover", tile, _choice_tile_plate(Palette.PAPER_LIGHT, Palette.BRASS))
+	var ready := _choice_tile_plate(Palette.GLOW_FILL, Palette.BRASS_DARK)
+	ready.shadow_color = Palette.GLOW
+	ready.shadow_size = 12
+	var dash_margin := ThemeTextures.DASH_MARGIN
+	var dashed := _nine_patch(_saved_texture(ThemeTextures.dashed_tile(), "dashed_tile"), [dash_margin, dash_margin, dash_margin, dash_margin], [8, 6, 8, 9])
+	dashed.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	dashed.axis_stretch_vertical = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		theme.set_stylebox(state, "ChoiceTileReady", ready)
+		theme.set_stylebox(state, "ChoiceTileUnavailable", dashed)
+
+
+func _badges() -> void:
+	for badge in [["RateBadge", Palette.RATE_GREY, Palette.WALNUT], ["PortBadge", Palette.PORT_TEAL, Color.WHITE]]:
+		_label_variation(badge[0], bold, 12, badge[2])
+		theme.set_stylebox("normal", badge[0], _style_box(badge[1], badge[1], 0, 9, [7, 1, 7, 1]))
