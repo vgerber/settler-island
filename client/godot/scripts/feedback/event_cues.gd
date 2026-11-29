@@ -61,12 +61,14 @@ static func _offered_hook(offered: SiEventTradeOffered, own_seat: int) -> String
 	return &"sfx_trade_offer" if addressed_to(offered, own_seat) else &""
 
 
-## Only the offerer hears a refusal, once per offer; an acceptance is heard as the completion that follows it.
+## Only the offerer hears an answer: the first acceptance with the soft send cue, the first refusal with the refusal cue.
 static func _answered_hook(answered: SiEventTradeAnswered, own_seat: int, offer: SiTradeOffer) -> StringName:
-	if answered.accepted or offer == null or offer.offerer != own_seat or answered.seat == own_seat:
+	if offer == null or offer.offerer != own_seat or answered.seat == own_seat:
 		return &""
-	var refused_before := offer.answers.any(func(answer: Array) -> bool: return not answer[1])
-	return &"" if refused_before else &"sfx_trade_reject"
+	var heard_before := offer.answers.any(func(answer: Array) -> bool: return bool(answer[1]) == answered.accepted)
+	if heard_before:
+		return &""
+	return &"sfx_trade_sent" if answered.accepted else &"sfx_trade_reject"
 
 
 ## An addressee who has not answered hears the offer vanish; the offerer withdrew it and the others never saw it.

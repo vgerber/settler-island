@@ -311,12 +311,26 @@ static func _add_mat_arrow(result: ClayBuilder) -> void:
 	result.add_prism(head, outline, 0.006, BRASS, 1.0)
 
 
+## The button with the cap in the colour of `seat`, for a choice that names a player.
+static func seat_button(seat: int) -> ArrayMesh:
+	var key := "button_seat%d" % (seat % Palette.SEAT_COLORS.size())
+	if not _meshes.has(key):
+		var result := ClayBuilder.new()
+		_build_button_cap(result, Palette.seat_color(seat))
+		_meshes[key] = result.to_mesh()
+	return _meshes[key]
+
+
 static func _build_button(result: ClayBuilder, kind: ButtonKind) -> void:
 	var cap_color := LIGHT_WOOD
 	if kind == ButtonKind.TEAL:
 		cap_color = TEAL
 	if kind == ButtonKind.EMBER:
 		cap_color = EMBER
+	_build_button_cap(result, cap_color)
+
+
+static func _build_button_cap(result: ClayBuilder, cap_color: Color) -> void:
 	var foot_half := Vector3(BUTTON_HALF_WIDTH, BUTTON_FOOT * 0.5, BUTTON_HALF_DEPTH)
 	_bevelled(result, Vector3(0.0, BUTTON_FOOT * 0.5, 0.0), foot_half, 0.012, WALNUT, 0.6)
 	var cap_height := BUTTON_TOP - BUTTON_FOOT

@@ -95,7 +95,7 @@ func _check_sound_claim() -> void:
 
 
 ## Bots trade all game, so a trade is heard only by the seats it concerns: addressees hear the offer, the offerer its
-## send and its first refusal, both partners the completion; own answers, acceptances and others' trades are silent.
+## send and its first refusal, both partners the completion; own answers and others' trades are silent.
 func _check_trade_cues() -> void:
 	_player.speed_factor = 0.0
 	var me := _player.seat
@@ -112,7 +112,7 @@ func _check_trade_cues() -> void:
 	_expect(_sfx.played == [&"sfx_trade_sent", &"sfx_trade_reject"], "trade: the offerer hears one refusal per offer, got %s" % [_sfx.played])
 	_sfx.played.clear()
 	_push_events([_offered(me), _answered(first, true), _completed(me, first)])
-	_expect(_sfx.played == [&"sfx_trade_sent", &"sfx_trade_done"], "trade: an acceptance is heard as the completion, got %s" % [_sfx.played])
+	_expect(_sfx.played == [&"sfx_trade_sent", &"sfx_trade_sent", &"sfx_trade_done"], "trade: the offerer hears the first acceptance softly and the completion, got %s" % [_sfx.played])
 	_sfx.played.clear()
 	_push_events([_offered(first), _answered(second, true), _completed(first, second)])
 	_expect(_sfx.played == [&"sfx_trade_offer"], "trade: a trade of two others is silent after the offer, got %s" % [_sfx.played])

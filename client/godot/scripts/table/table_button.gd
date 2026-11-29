@@ -33,6 +33,11 @@ func set_kind(kind: BankArt.ButtonKind) -> void:
 	_body.mesh = BankArt.wood_button(kind)
 
 
+## The cap in the colour of `seat`.
+func set_seat(seat: int) -> void:
+	_body.mesh = BankArt.seat_button(seat)
+
+
 ## `name_for_clicks` is what the control is called to anyone who lists the table's controls.
 func set_caption(text: String, name_for_clicks := "") -> void:
 	label = text if name_for_clicks.is_empty() else name_for_clicks
