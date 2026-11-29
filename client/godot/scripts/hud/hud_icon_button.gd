@@ -5,6 +5,8 @@ extends Button
 enum Icon { GEAR, BOOK }
 
 const SIZE := 48.0
+## Rows of the plate texture below the face (`ThemeTextures.PLATE_DROP`).
+const PLATE_DROP := 3.0
 
 var _icon := Icon.GEAR
 
@@ -18,8 +20,15 @@ func _init(icon: Icon, tip: String) -> void:
 	UiSounds.attach(self)
 
 
+## The middle of the plate's face: the raised plate keeps its drop edge below the face, the pushed one above it, so
+## the face is not the middle of the control.
+static func face_center(button: Button) -> Vector2:
+	var pushed := button.get_draw_mode() in [BaseButton.DRAW_PRESSED, BaseButton.DRAW_HOVER_PRESSED]
+	return Vector2(button.size.x / 2.0, (button.size.y - PLATE_DROP) / 2.0 + (PLATE_DROP if pushed else 0.0))
+
+
 func _draw() -> void:
-	var center := size / 2.0
+	var center := face_center(self)
 	var radius := minf(size.x, size.y) * 0.3
 	if _icon == Icon.GEAR:
 		HudGearButton.draw_gear(self, center, radius * 0.9, Palette.INK, Palette.BRASS_LIGHT)

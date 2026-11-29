@@ -13,7 +13,7 @@ func _init() -> void:
 
 
 func _draw() -> void:
-	draw_gear(self, size / 2.0, minf(size.x, size.y) * 0.3, Palette.INK, Palette.BRASS_LIGHT)
+	draw_gear(self, HudIconButton.face_center(self), minf(size.x, size.y) * 0.3, Palette.INK, Palette.BRASS_LIGHT)
 
 
 ## A gear of `radius` (its teeth reach 30 % further) with a hole in `hole_color`.

@@ -79,6 +79,7 @@ func _icon_row() -> HBoxContainer:
 	for state: String in BUTTON_STATES:
 		var button := HudUi.button("", _noop, &"IconButton")
 		button.icon = _glyph(false)
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.custom_minimum_size = UiFrame.HEADER_BUTTON
 		_apply_state(button, state)
 		row.add_child(button)

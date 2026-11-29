@@ -47,6 +47,8 @@ func note(text: String) -> void:
 func add_header_button(icon: Texture2D, tooltip: String, on_pressed: Callable) -> Button:
 	var created := HudUi.button("", on_pressed, &"IconButton")
 	created.icon = icon
+	# The default left alignment parks a small icon at the left of the plate.
+	created.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	created.tooltip_text = tooltip
 	created.custom_minimum_size = HEADER_BUTTON
 	created.focus_mode = Control.FOCUS_NONE
