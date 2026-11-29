@@ -18,6 +18,8 @@ const MIN_ISLAND_SHARE := 0.75
 const ASPECT_SLOTS: Array[Vector2] = [Vector2(1260.0, 676.0), Vector2(1080.0, 676.0), Vector2(900.0, 676.0), Vector2(1920.0, 820.0)]
 ## Piers, flags and stands keep this far from the table edge.
 const RIM_MARGIN := 0.3
+## The planks stay this far above the highest wave.
+const PIER_CLEARANCE := 0.01
 const PITCHES: Array[float] = [30.0, 55.0, 80.0]
 
 var _fixtures: Dictionary = {}
@@ -45,7 +47,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_rim_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
+	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -149,6 +151,14 @@ func _table_rim_failure() -> String:
 			var ground := board.camera_rig.default_ground_point(corner)
 			if not top.has_point(Vector2(ground.x, ground.z)):
 				return "view corner %s of slot %s shows the table at %s, outside %s" % [corner, slot, ground, top]
+	return ""
+
+
+## The highest the sea ever rises (swell, bob, shoal lift) stays under the pier deck, so the planks never go under.
+func _pier_above_water_failure() -> String:
+	var deck := BoardArt.PIER_LIFT + PortArt.DECK_HEIGHT
+	if WaterArt.max_surface() + PIER_CLEARANCE > deck:
+		return "the sea reaches %.3f, the pier deck is at %.3f" % [WaterArt.max_surface(), deck]
 	return ""
 
 

@@ -12,6 +12,8 @@ const ROAD_SHADOW_RADIUS := 0.26
 const HOUSE_SHADOW_RADIUS := 0.2
 const SHADOW_STRENGTH := 0.4
 ## Seat stands sit this far outside the island bounds.
+## Piers and flags stand this far above the table so the planks clear the highest wave (`WaterArt.max_surface`).
+const PIER_LIFT := 0.03
 const STAND_GAP := 0.5
 
 
@@ -63,7 +65,7 @@ static func port(marker: Vector2, coast_corners: Array[Vector2], port_kind: SiPo
 	var edge := (coast_corners[0] + coast_corners[1]) / 2.0
 	var outward := (marker - edge).normalized()
 	var node := Node3D.new()
-	node.position = _world(edge, 0.0)
+	node.position = _world(edge, PIER_LIFT)
 	var specific := port_kind as SiPortSpecific
 	var resource := "" if specific == null else str(specific.value)
 	var pier := _mesh(PortArt.pier(resource), ClayMaterials.terrain(), Vector3.ZERO)

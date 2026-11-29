@@ -18,6 +18,9 @@ const CELL_EPSILON := 0.05
 const SWELL_RINGS: Array[float] = [0.0, 0.5, 0.78, 0.91, 1.0]
 const SWELL := 0.007
 const SWELL_LIFT := 0.003
+## Peak of the slow bob of a water hex and the lift of the shoal beside land (`water.gdshader` uniforms).
+const BOB := 0.009
+const SHOAL_LIFT := 0.008
 ## Shoal level of a water hex next to land and of one a ring further out.
 const SHOAL_NEAR := 1.0
 const SHOAL_FAR := 0.45
@@ -68,6 +71,11 @@ static func _add_swell_top(result: ClayBuilder) -> void:
 				var shade := 0.9 + 0.1 * clampf((corners[0].y + corners[1].y + corners[2].y) / 3.0 - HEIGHT, 0.0, SWELL) / SWELL
 				colors.append(Color(shade, shade, shade - foam * 0.5, 1.0))
 	result.add_facets(points, colors)
+
+
+## The highest the water top ever reaches above the table: slab, swell, bob and shoal lift together.
+static func max_surface() -> float:
+	return HEIGHT + SWELL_LIFT + SWELL + BOB + SHOAL_LIFT
 
 
 static func outline(angle: float, inset: float) -> float:
