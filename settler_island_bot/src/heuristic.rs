@@ -322,7 +322,7 @@ fn answer_trade(view: &PlayerView, own: &OwnView, offer: &TradeOffer, legal: &[A
     Action::RejectTrade
 }
 
-/// We receive `give` and pay `receive`: accept when that closes the gap to the goal without opening another.
+/// We receive `give` and pay `receive`: accept a gift, or a trade that closes the gap to the goal without opening another.
 fn helps_goal(view: &PlayerView, own: &OwnView, offer: &TradeOffer) -> bool {
     let Some(offerer) = view.players.get(usize::from(offer.offerer)) else {
         return false;
@@ -330,6 +330,10 @@ fn helps_goal(view: &PlayerView, own: &OwnView, offer: &TradeOffer) -> bool {
     let mut after = own.hand;
     if after.try_remove(&offer.receive).is_err() || near_win(view, offerer.points) {
         return false;
+    }
+    // A gift costs nothing, so any card is welcome.
+    if offer.receive.is_empty() {
+        return true;
     }
     for resource in Resource::ALL {
         after.set(
@@ -604,6 +608,18 @@ mod tests {
     fn rejects_an_offer_that_does_not_help() {
         let view = offered_view(Resource::Sheep, Resource::Clay, 3);
 
+        assert_eq!(answer(&view), Action::RejectTrade);
+    }
+
+    #[test]
+    fn accepts_a_gift_it_does_not_need_unless_the_giver_is_near_the_win() {
+        let mut view = offered_view(Resource::Sheep, Resource::Clay, 3);
+        if let Phase::TradeOffered { offer } = &mut view.phase {
+            offer.receive = ResourceCounts::default();
+        }
+        assert_eq!(answer(&view), Action::AcceptTrade);
+
+        view.players[1].points = 8;
         assert_eq!(answer(&view), Action::RejectTrade);
     }
 

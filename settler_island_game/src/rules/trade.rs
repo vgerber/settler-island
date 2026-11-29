@@ -114,7 +114,8 @@ pub(crate) fn offer_trade(
     to: Option<Seat>,
 ) -> Result<Vec<Event>, GameError> {
     game.require_main_turn(seat)?;
-    if give.is_empty() || receive.is_empty() || shares_a_resource(&give, &receive) {
+    // An empty `receive` is a gift; an empty `give` would be begging and is never valid.
+    if give.is_empty() || shares_a_resource(&give, &receive) {
         return Err(GameError::InvalidTrade);
     }
     if to.is_some_and(|addressed| addressed == seat || addressed >= game.settings.seats) {
@@ -491,8 +492,12 @@ mod tests {
                 GameError::InvalidTrade,
             ),
             (
-                offer(wood, ResourceCounts::default(), None),
+                offer(ResourceCounts::default(), ResourceCounts::default(), None),
                 GameError::InvalidTrade,
+            ),
+            (
+                offer(cards(Resource::Wood, 3), ResourceCounts::default(), None),
+                GameError::NotEnoughResources,
             ),
             // Wood on both sides.
             (
@@ -512,6 +517,36 @@ mod tests {
             assert_eq!(attempt.apply(0, action), Err(error));
             assert_eq!(attempt, game);
         }
+    }
+
+    #[test]
+    fn accepted_gift_moves_cards_one_way() {
+        let mut game = bare_game(cards(Resource::Wood, 2));
+        game.apply(
+            0,
+            Action::OfferTrade {
+                give: cards(Resource::Wood, 1),
+                receive: ResourceCounts::default(),
+                to: Some(1),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            game.legal_actions(1),
+            vec![Action::AcceptTrade, Action::RejectTrade]
+        );
+        game.apply(1, Action::AcceptTrade).unwrap();
+        let events = game.apply(0, Action::ConfirmTrade { with: 1 }).unwrap();
+
+        assert!(events.contains(&Event::TradeCompleted {
+            seat: 0,
+            with: 1,
+            gave: cards(Resource::Wood, 1),
+            received: ResourceCounts::default(),
+        }));
+        assert_eq!(game.player(0).unwrap().hand, cards(Resource::Wood, 1));
+        assert_eq!(game.player(1).unwrap().hand, cards(Resource::Wood, 1));
+        assert_eq!(total(&game), 95);
     }
 
     #[test]
