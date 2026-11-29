@@ -46,7 +46,7 @@ func _init() -> void:
 	if arguments.size() > 4 and arguments[4] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_incoming, _settings_autodecline]
+	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_incoming, _settings_autodecline]
 	var only := OS.get_environment("SHOT_ONLY")
 	if not only.is_empty():
 		_steps = _steps.filter(func(step: Callable) -> bool: return only.split(",").has(str(step.get_method()).trim_prefix("_")))
@@ -102,6 +102,21 @@ func _build() -> void:
 func _table_roads() -> void:
 	if _board_view == "3d":
 		_build_state("table_roads", false)
+
+
+## 3D table: the mouse over the second status card, which shows the pieces left beside it.
+func _table_card_hover() -> void:
+	if _board_view != "3d":
+		return
+	_build_state("table_card_hover", false)
+	await process_frame
+	await process_frame
+	var cards := _screen.find_children("*", "PlayerStatusCard", true, false)
+	var motion := InputEventMouseMotion.new()
+	motion.position = (cards[1] as Control).get_global_rect().get_center()
+	motion.global_position = motion.position
+	Input.warp_mouse(motion.position)
+	Input.parse_input_event(motion)
 
 
 func _build_state(key: String, throw_dice: bool) -> void:

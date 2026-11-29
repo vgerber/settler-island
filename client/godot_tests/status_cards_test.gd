@@ -94,6 +94,9 @@ func _card_failure(card: PlayerStatusCard, view: SiPlayerView) -> String:
 		var shown := (node as Label).text if node is Label else (node as HudStatIcon).count_text()
 		if shown != expected[key]:
 			return "seat %d shows '%s' for %s, expected '%s'" % [card.seat, shown, key, expected[key]]
+	for key: String in ["Roads", "Towns", "Cities"]:
+		if (card.find_child(key, true, false) as Control).is_visible_in_tree():
+			return "seat %d shows the pieces left (%s) without the mouse over the card" % [card.seat, key]
 	var tooltips := {
 		"Dev": "Development cards: %d" % player.development_card_count,
 		"Knights": "Knights played: %d" % player.knights_played,
@@ -243,6 +246,8 @@ func _column(message: Dictionary) -> PlayerStatusCards:
 	var column := PlayerStatusCards.new()
 	_nodes.append(column)
 	root.add_child(column)
+	# Away from the mouse's default spot at the origin: a card under it shows its pieces popup.
+	column.position = Vector2(400.0, 100.0)
 	column.bind(_player, SeatNames.new())
 	await process_frame
 	await process_frame

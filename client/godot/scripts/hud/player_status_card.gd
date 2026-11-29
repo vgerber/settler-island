@@ -6,6 +6,7 @@ extends UiCard
 
 const HAND_WARNING := 7
 const WIDTH := 232.0
+const POPUP_GAP := 8.0
 const ANSWER_TEXTS := {"waiting": "Waiting", "accepted": "Accepted", "declined": "Declined"}
 const ANSWER_PILLS := {"waiting": &"AnswerPillWaiting", "accepted": &"AnswerPillAccepted", "declined": &"AnswerPillDeclined"}
 
@@ -27,6 +28,8 @@ var _status_label := HudUi.label("", &"MutedLabel")
 var _hourglass := HudHourglass.new()
 var _answer_badge := PanelContainer.new()
 var _answer_label := HudUi.label("", &"SmallLabel")
+## The pieces left, shown beside the card only while the mouse is over it (an always-visible row was noise).
+var _pieces_popup := UiCard.new()
 
 
 func _init(card_seat: int) -> void:
@@ -38,9 +41,9 @@ func _init(card_seat: int) -> void:
 	var column := HudUi.vbox(3)
 	column.add_child(_title_row())
 	column.add_child(_counts_row())
-	column.add_child(_pieces_row())
 	column.add_child(_status_row())
 	add_content(column)
+	_build_pieces_popup()
 	_name_label.name = &"Name"
 	_points_label.name = &"Points"
 	_rank.name = &"Rank"
@@ -51,6 +54,14 @@ func _init(card_seat: int) -> void:
 	for piece: HudStatIcon in [_road_pieces, _town_pieces, _city_pieces]:
 		piece.set_tint(Palette.seat_color(seat))
 	mouse_filter = Control.MOUSE_FILTER_PASS
+
+
+func _process(_delta: float) -> void:
+	var hovered := is_visible_in_tree() and get_global_rect().has_point(get_global_mouse_position())
+	if hovered == _pieces_popup.visible:
+		return
+	_pieces_popup.visible = hovered
+	_pieces_popup.global_position = global_position + Vector2(size.x + POPUP_GAP, 0.0)
 
 
 func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatNames, status: String) -> void:
@@ -145,11 +156,15 @@ func _counts_row() -> HBoxContainer:
 	return row
 
 
-func _pieces_row() -> HBoxContainer:
+func _build_pieces_popup() -> void:
+	_pieces_popup.top_level = true
+	_pieces_popup.visible = false
+	_pieces_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := HudUi.hbox(10)
 	for icon: Control in [_road_pieces, _town_pieces, _city_pieces]:
 		row.add_child(icon)
-	return row
+	_pieces_popup.add_content(row)
+	add_child(_pieces_popup)
 
 
 ## A small badge with the answer of this seat to the open trade offer; hidden when there is none. Only text and
