@@ -1259,6 +1259,21 @@ fn ui_frame_shows_title_note_header_button_and_body() {
 }
 
 #[test]
+fn dice_stats_sum_the_seats_and_scale_the_expected_markers_with_the_rolls() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "dice_stats_test.gd",
+        "",
+        "DICE_STATS_OK",
+    );
+}
+
+#[test]
 fn game_state_offers_a_rate_limited_act_again() {
     let Some(godot) = godot_binary() else {
         return;

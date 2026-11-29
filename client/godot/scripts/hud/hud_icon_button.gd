@@ -2,7 +2,7 @@ class_name HudIconButton
 extends Button
 ## A square brass icon button with a drawn icon, for the corner of the 3D table.
 
-enum Icon { GEAR, BOOK }
+enum Icon { GEAR, BOOK, CHART }
 
 const SIZE := 48.0
 ## Rows of the plate texture below the face (`ThemeTextures.PLATE_DROP`).
@@ -33,7 +33,22 @@ func _draw() -> void:
 	if _icon == Icon.GEAR:
 		HudGearButton.draw_gear(self, center, radius * 0.9, Palette.INK, Palette.BRASS_LIGHT)
 		return
+	if _icon == Icon.CHART:
+		_draw_chart(center, radius)
+		return
 	_draw_book(center, radius)
+
+
+## Three bars of rising height on a baseline, each with a light cap.
+func _draw_chart(center: Vector2, radius: float) -> void:
+	var base := center.y + radius * 0.95
+	var bar_width := radius * 0.55
+	for index in 3:
+		var left := center.x + (index - 1.5) * radius * 0.8 + radius * 0.12
+		var height := radius * (0.8 + index * 0.5)
+		draw_rect(Rect2(left, base - height, bar_width, height), Palette.INK)
+		draw_rect(Rect2(left, base - height, bar_width, 2.0), Palette.BRASS_LIGHT)
+	draw_line(Vector2(center.x - radius * 1.3, base), Vector2(center.x + radius * 1.3, base), Palette.INK, 2.0)
 
 
 ## Two pages that rise toward the spine, each with two text lines.

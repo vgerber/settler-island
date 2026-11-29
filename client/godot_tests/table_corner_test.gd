@@ -1,6 +1,7 @@
 extends SceneTree
 ## Runs inside a copy of the game project: on the 3D table the gear in the top right corner opens the settings popup,
-## the book next to it opens the history popup (which holds the lines of the game and closes the settings), and the
+## the book next to it opens the history popup (which holds the lines of the game and closes the settings), the chart
+## opens the dice popup and closes the history, and the
 ## buttons and the turn card keep to the strip above the island and the column of the status cards.
 ## Usage: godot --headless --path <copy of client/godot> -s table_corner_test.gd -- <fixtures.json>
 
@@ -73,6 +74,11 @@ func _failure() -> String:
 		return "the book does not open the history"
 	if ledger.line_count() != 1:
 		return "the history holds %d lines instead of 1" % ledger.line_count()
+	var dice := _screen.find_children("*", "HudDiceStatsPopup", true, false)[0] as HudDiceStatsPopup
+	corner.chart.pressed.emit()
+	await process_frame
+	if not dice.visible or ledger.visible:
+		return "the chart opens dice=%s history=%s" % [dice.visible, ledger.visible]
 	return ""
 
 

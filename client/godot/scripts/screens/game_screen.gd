@@ -13,6 +13,7 @@ var state: GameState = null
 var player := EventPlayer.new()
 var _settings_popup: HudSettingsPopup = null
 var _ledger_popup: HudLedgerPopup = null
+var _dice_popup: HudDiceStatsPopup = null
 ## The turn card with the messages, the player status cards under it and the corner buttons, only in the 3D table; the
 ## island never sits under them. The result is a menu of the table.
 var _corner: TableCornerButtons = null
@@ -57,6 +58,9 @@ func _ready() -> void:
 		_corner = TableCornerButtons.new()
 		add_child(_corner)
 		_corner.settings_requested.connect(func() -> void: _settings_popup.open_below(_corner.gear.get_global_rect()))
+		_dice_popup = HudDiceStatsPopup.new()
+		add_child(_dice_popup)
+		_corner.dice_requested.connect(func() -> void: _dice_popup.open_below(_corner.chart.get_global_rect()))
 		_corner.ledger_requested.connect(func() -> void: _ledger_popup.open_below(_corner.book.get_global_rect()))
 		_hud.armed_changed.connect(_status_bar.set_armed)
 		_hud.line_logged.connect(_ledger_popup.add_line)
@@ -98,6 +102,7 @@ func begin(started: SiServerMessageGameStarted) -> void:
 		_status_cards.bind(player, seat_names)
 		_turn_button.bind(player)
 		_status_bar.bind(player, seat_names)
+		_dice_popup.bind(player)
 
 
 func _on_lobby_state(message: SiServerMessageLobbyState) -> void:

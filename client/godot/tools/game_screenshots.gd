@@ -46,7 +46,7 @@ func _init() -> void:
 	if arguments.size() > 4 and arguments[4] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_incoming, _settings_autodecline]
+	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_incoming, _settings_autodecline]
 	var only := OS.get_environment("SHOT_ONLY")
 	if not only.is_empty():
 		_steps = _steps.filter(func(step: Callable) -> bool: return only.split(",").has(str(step.get_method()).trim_prefix("_")))
@@ -268,6 +268,24 @@ func _table_ledger() -> void:
 	await process_frame
 	await process_frame
 	(_screen.find_child("TableCornerButtons", true, false) as TableCornerButtons).book.pressed.emit()
+
+
+## 3D table: the dice popup under the chart button after a few dozen rolls spread over the seats.
+func _dice_stats() -> void:
+	if _board_view != "3d":
+		return
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	view["phase"] = {"type": "Main"}
+	view["current"] = message["seat"]
+	message["legal_actions"] = _build_actions(view, message["seat"])
+	var per_seat := [[0, 1, 2, 2, 3, 2, 2, 1, 1, 0, 0], [1, 0, 1, 2, 1, 3, 3, 1, 0, 1, 0], [0, 1, 0, 1, 2, 2, 1, 2, 1, 0, 1], [0, 0, 1, 1, 2, 1, 2, 1, 1, 1, 0]]
+	for seat in (view["players"] as Array).size():
+		view["players"][seat]["dice_totals"] = per_seat[seat % per_seat.size()]
+	_show("dice_stats", message)
+	await process_frame
+	await process_frame
+	(_screen.find_child("TableCornerButtons", true, false) as TableCornerButtons).chart.pressed.emit()
 
 
 ## Own turn: the turn banner and an error toast over the board.
