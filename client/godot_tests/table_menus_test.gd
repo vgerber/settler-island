@@ -1,7 +1,7 @@
 extends SceneTree
 ## Runs inside a copy of the game project: the 3D table at 1280x720 has no widget over the board (only the sub viewport
 ## that draws it), every visible `Label3D` of the table is at least 13 px tall (nothing held up, the game-over sign, the trade
-## mat, a steal), and the game-over sign takes every click away from the board and offers one way back.
+## mat), and the game-over sign takes every click away from the board and offers one way back.
 ## Usage: godot --headless --path <copy of client/godot> -s table_menus_test.gd -- <fixtures.json>
 
 const MIN_PIXELS := 13.0
@@ -33,7 +33,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_default_failure, _game_over_failure, _trade_failure, _steal_failure]:
+	for check: Callable in [_default_failure, _game_over_failure, _trade_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -114,20 +114,6 @@ func _trade_failure() -> String:
 	await create_timer(0.9).timeout
 	await _frames(2)
 	return _label_failure(board, "trade")
-
-
-## Two seats can be robbed: their "Rob" captions stand at the seats.
-func _steal_failure() -> String:
-	var message := _message("Main")
-	message["view"]["phase"] = {"type": "Steal", "tile": 0, "resume": "Main"}
-	message["legal_actions"] = [{"type": "Steal", "victim": 0}, {"type": "Steal", "victim": 2}]
-	var board := await _board(message)
-	await _frames(2)
-	var failure := _label_failure(board, "steal")
-	if not failure.is_empty():
-		return failure
-	var captions := board.table_hud.find_children("*", "Label3D", true, false).filter(func(node: Node) -> bool: return (node as Label3D).is_visible_in_tree() and (node as Label3D).text.begins_with("Rob"))
-	return "" if captions.size() == 2 else "steal shows %d 'Rob' captions instead of 2" % captions.size()
 
 
 func _board_target_failure(board: Board3D) -> String:

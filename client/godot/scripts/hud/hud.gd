@@ -421,7 +421,7 @@ func _refresh_dialogs() -> void:
 		discards = player.legal_of(SiActionDiscard)
 	_discard_dialog.offer(discards, hand)
 	var steals := player.legal_of(SiActionSteal)
-	if not steals.is_empty() and not _steal_list.visible and not _table_mode:
+	if not steals.is_empty() and not _steal_list.visible:
 		_open_steal(steals)
 
 
@@ -482,8 +482,8 @@ func _open_steal(steals: Array[SiAction]) -> void:
 	for action in steals:
 		var victim := (action as SiActionSteal).victim
 		var cards := player.shown_view.players[victim].resource_count
-		entries.append(["%s  (%d cards)" % [names.name_of(victim), cards], action, victim])
-	_steal_list.open("Rob a player", entries, SiActionSteal)
+		entries.append([names.name_of(victim), "%d cards" % cards, action, victim])
+	_steal_list.open("Whom to rob?", entries, SiActionSteal)
 
 
 func _open_trade() -> void:

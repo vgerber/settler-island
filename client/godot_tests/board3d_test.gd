@@ -756,7 +756,7 @@ func _table_picks_failure() -> String:
 	await _click_label(plenty_board, "Bank %s" % SiResource.ORE)
 	if (plenty[1] as SiRecordingClient).sent.size() != 1 or not (plenty[1] as SiRecordingClient).sent[0] is SiActionPlayYearOfPlenty:
 		return "the two year of plenty picks sent nothing"
-	return await _steal_failure()
+	return ""
 
 
 func _acts(board: Board3D, label: String) -> bool:
@@ -764,22 +764,6 @@ func _acts(board: Board3D, label: String) -> bool:
 		if entry["label"] == label:
 			return entry["sends"]
 	return false
-
-
-func _steal_failure() -> String:
-	var message := _turn_message([{"type": "Steal", "victim": 1}, {"type": "Steal", "victim": 3}])
-	message["view"]["phase"] = {"type": "Steal", "tile": 0, "resume": "Main"}
-	var bound := _table_board(message)
-	var board := bound[0] as Board3D
-	var client := bound[1] as SiRecordingClient
-	await _settle()
-	var listed := _labels(board).filter(func(label: String) -> bool: return label.begins_with("Rob "))
-	if listed.size() != 2:
-		return "the steal phase lists %s, wanted one button per victim" % [listed]
-	await _click_label(board, listed[1])
-	if client.sent.size() != 1 or not client.sent[0] is SiActionSteal or (client.sent[0] as SiActionSteal).victim != 3:
-		return "clicking the second Rob button did not rob seat 3"
-	return ""
 
 
 func _labels(board: Board3D) -> Array[String]:

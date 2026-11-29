@@ -1200,6 +1200,21 @@ fn hud_discard_dialog_sends_exactly_the_picked_legal_discard() {
 }
 
 #[test]
+fn hud_steal_list_sends_the_steal_of_the_clicked_victim() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "hud_steal_list_test.gd",
+        "",
+        "HUD_STEAL_LIST_OK",
+    );
+}
+
+#[test]
 fn ui_frame_shows_title_note_header_button_and_body() {
     let Some(godot) = godot_binary() else {
         return;
