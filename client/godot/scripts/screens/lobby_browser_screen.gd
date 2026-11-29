@@ -4,9 +4,7 @@ extends Control
 ## creates a new one. The server's `LobbyState` reply moves on to the lobby room.
 
 
-const CREATE_WIDTH := 380.0
-const SCREEN_MARGIN := 48
-const LIST_HEIGHT := 520.0
+const LIST_HEIGHT := 200.0
 
 var _lobby_list := ItemList.new()
 var _refresh_button := HudUi.button("Refresh", _refresh, &"SecondaryButton")
@@ -20,7 +18,7 @@ var _away_option := OptionButton.new()
 var _create_password_edit := LineEdit.new()
 var _create_button := HudUi.button("Create", _on_create, &"PrimaryButton")
 var _refresh_timer := Timer.new()
-var _frames := HBoxContainer.new()
+var _menu := MenuColumn.new()
 var _list_frame := UiFrame.create("Lobbies")
 var _create_frame := UiFrame.create("New lobby")
 
@@ -56,14 +54,7 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	add_child(WoodBackdrop.new())
-	var margin := MarginContainer.new()
-	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	for side in ["left", "top", "right", "bottom"]:
-		margin.add_theme_constant_override("margin_" + side, SCREEN_MARGIN)
-	add_child(margin)
-	_frames.add_theme_constant_override("separation", 24)
-	margin.add_child(_frames)
+	add_child(_menu)
 	_build_list()
 	_build_create()
 	_refresh_timer.wait_time = 5.0
@@ -77,9 +68,8 @@ func _build() -> void:
 
 
 func _build_list() -> void:
-	_list_frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_frames.add_child(_list_frame)
+	_menu.column.add_child(_list_frame)
 	var well := HudUi.well("Open tables", "double click joins")
 	_list_frame.body.add_child(well)
 	_lobby_list.custom_minimum_size.y = LIST_HEIGHT
@@ -96,9 +86,8 @@ func _build_list() -> void:
 
 
 func _build_create() -> void:
-	_create_frame.custom_minimum_size.x = CREATE_WIDTH
 	_create_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_frames.add_child(_create_frame)
+	_menu.column.add_child(_create_frame)
 	_lobby_name_edit.placeholder_text = "Lobby name"
 	_create_frame.body.add_child(_lobby_name_edit)
 	var options := GridContainer.new()

@@ -14,6 +14,8 @@ const GAME_SCENE := preload("res://scenes/game.tscn")
 @onready var _toast_timer: Timer = %ToastTimer
 
 var _screen: Node = null
+## Behind the connect, lobby browser and lobby room screens; built on first need, freed when a game starts.
+var _backdrop: WelcomeBackdrop = null
 
 
 func _ready() -> void:
@@ -38,10 +40,25 @@ func _show(scene: PackedScene) -> Node:
 	if _screen != null:
 		_screen_parent.remove_child(_screen)
 		_screen.queue_free()
+	_show_backdrop(scene != GAME_SCENE)
 	_screen = scene.instantiate()
 	_screen_parent.add_child(_screen)
 	Atmosphere.set_mood(Atmosphere.MOOD_TABLE if scene == GAME_SCENE else Atmosphere.MOOD_MENU)
 	return _screen
+
+
+func _show_backdrop(wanted: bool) -> void:
+	if not wanted:
+		if _backdrop != null:
+			_backdrop.queue_free()
+			_backdrop = null
+		return
+	if _backdrop != null:
+		return
+	_backdrop = WelcomeBackdrop.new()
+	add_child(_backdrop)
+	# Behind the screens, above the plain colour.
+	move_child(_backdrop, 1)
 
 
 func _on_online(_user: SiUser, running_lobby: Variant) -> void:

@@ -31,6 +31,11 @@ func set_title(text: String) -> void:
 	_title_label.text = text
 
 
+## Sets the title's font size in pixels, for a frame that carries the game name.
+func set_title_size(font_size: int) -> void:
+	_title_label.add_theme_font_size_override("font_size", font_size)
+
+
 ## One line under the title bar's title; `[b]` marks the part to light up.
 func note(text: String) -> void:
 	_note_label.text = text.replace("[b]", "[b][color=#%s]" % Palette.BAND_BOLD.to_html(false)).replace("[/b]", "[/color][/b]")

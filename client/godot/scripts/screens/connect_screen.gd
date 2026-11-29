@@ -3,7 +3,8 @@ extends Control
 ## Server address and guest name. With a stored session it connects on its own, so a restarted
 ## client goes straight back into a running game.
 
-const FRAME_WIDTH := 460.0
+## The game name in the title band, pixels.
+const TITLE_SIZE := 44
 const DEFAULT_SERVER := "http://127.0.0.1:%d" % SiLimits.DEFAULT_PORT
 
 ## Only the first connect screen of a run connects on its own; after a failure the player decides.
@@ -31,14 +32,12 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	add_child(WoodBackdrop.new())
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
+	var menu := MenuColumn.new()
+	add_child(menu)
 	var frame := UiFrame.create("Settler Island")
+	frame.set_title_size(TITLE_SIZE)
 	frame.note("Join a [b]table[/b]")
-	frame.custom_minimum_size.x = FRAME_WIDTH
-	center.add_child(frame)
+	menu.column.add_child(frame)
 	var login := HudUi.well("Login")
 	frame.body.add_child(login)
 	login.content.add_child(HudUi.label("Server", HudUi.SMALL))

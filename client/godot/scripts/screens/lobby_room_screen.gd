@@ -3,10 +3,8 @@ extends Control
 ## One lobby before its game: the seats, and for the owner bot seats and the start button. `main.gd`
 ## passes every `LobbyState` to `show_lobby`.
 
-const FRAME_WIDTH := 640.0
-
 var _frame := UiFrame.create("Lobby")
-var _center := CenterContainer.new()
+var _menu := MenuColumn.new()
 var _seat_rows := HudUi.vbox(8)
 var _bot_difficulty_option := OptionButton.new()
 var _add_bot_button := HudUi.button("Add bot", _on_add_bot, &"SecondaryButton")
@@ -15,17 +13,14 @@ var _start_button := HudUi.button("Start game", func() -> void: Net.client.send_
 
 
 func _ready() -> void:
-	add_child(WoodBackdrop.new())
-	_center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(_center)
+	add_child(_menu)
 	for difficulty in SiDifficulty.VALUES:
 		_bot_difficulty_option.add_item(difficulty)
 	_build_frame()
 
 
 func _build_frame() -> void:
-	_frame.custom_minimum_size.x = FRAME_WIDTH
-	_center.add_child(_frame)
+	_menu.column.add_child(_frame)
 	var seats := HudUi.well("Seats")
 	seats.content.add_child(_seat_rows)
 	_frame.body.add_child(seats)
