@@ -1,13 +1,13 @@
 extends SceneTree
 ## Renders the sea of a small island at given `clock` values, to judge the wave: stills at clock 0 and 3, or with the
-## argument `sequence` a numbered frame series (clock steps of 0.12) of a close-up. Writes
+## argument `sequence` a numbered frame series (clock steps of 0.13) of a close-up. Writes
 ## `<output directory>/water_<renderer>_<name>.png` at 1280x720; needs a window, quits by itself.
 ## Usage: godot --path client/godot --position 200,200 --rendering-method gl_compatibility \
 ##   -s tools/water_preview.gd -- <output directory> [sequence]
 
 const SIZE := Vector2i(1280, 720)
 const SEQUENCE_FRAMES := 40
-const CLOCK_STEP := 0.12
+const CLOCK_STEP := 0.13
 const SETTLE_FRAMES := 6
 const TILES := [[0, 0, "Desert"], [1, 0, "Clay"], [0, 1, "Wood"], [-1, 1, "Sheep"], [-1, 0, "Wheat"], [0, -1, "Ore"], [1, -1, "Wood"]]
 

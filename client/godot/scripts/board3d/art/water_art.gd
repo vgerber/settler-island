@@ -19,6 +19,10 @@ const GRID_STEPS := 4
 ## Peak of the travelling wave on the water top and the lift of the shoal beside land (`water.gdshader` uniforms).
 const WAVE := 0.016
 const SHOAL_LIFT := 0.008
+## Extra lift of the water at the shore while a wave arrives (`surf_lift`).
+const SURF_LIFT := 0.012
+## Seconds per wave: half of `waves_loop.ogg` (10.06 s), so two waves fit one pass of the ambience.
+const SURF_PERIOD := 5.03
 ## Shoal level of a water hex next to land and of one a ring further out.
 const SHOAL_NEAR := 1.0
 const SHOAL_FAR := 0.45
@@ -79,9 +83,9 @@ static func _grid_point(first: Vector3, second: Vector3, row: int, step: int) ->
 	return Vector3(at_row.x, HEIGHT, at_row.z) * Vector3(float(row) / GRID_STEPS, 1.0, float(row) / GRID_STEPS)
 
 
-## The highest the water top ever reaches above the table: slab, wave and shoal lift together.
+## The highest the water top ever reaches above the table: slab, wave, shoal lift and surf together.
 static func max_surface() -> float:
-	return HEIGHT + WAVE + SHOAL_LIFT
+	return HEIGHT + WAVE + SHOAL_LIFT + SURF_LIFT
 
 
 static func outline(angle: float, inset: float) -> float:
