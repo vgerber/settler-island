@@ -1,5 +1,9 @@
 # Game screen layout and interaction flows
 
+> Since 2026-11-29 the 3D table is the only game view and the flat 2D layout described below is removed. The ground rules,
+> the target decisions and the flows still hold; the layout, sizes and widget tree are history (see
+> `doc/design/3d-interaction.md` and `doc/plans/godot-table-ui.md` for the current screen).
+
 Scope: the in-game screen of the Godot client (`scenes/game.tscn`), briefly the lobby screens. Companion to
 `doc/plans/godot-client.md`. Original design: genre conventions (board in the middle, hand at the bottom, opponents
 at the side), no borrowed art, names or branding.
