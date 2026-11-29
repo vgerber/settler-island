@@ -78,9 +78,11 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 	_city_pieces.show_count(player.cities_left, "Cities left: %d" % player.cities_left)
 	_show_award(_army, "Largest army", "3+ knights", view.largest_army)
 	_show_award(_road_award, "Longest road", "5+ roads in a row", view.longest_road)
-	_status_label.text = _status_text(status, names)
+	var answer := HudText.answer_of(view, seat)
+	# The badge already says what the seat is doing, and both together do not fit the card.
+	_status_label.text = "" if not answer.is_empty() else _status_text(status, names)
 	_status_label.visible = not _status_label.text.is_empty()
-	_show_answer(HudText.answer_of(view, seat))
+	_show_answer(answer)
 
 
 ## Shows Roll dice or End turn for `script` (`SiActionRollDice`, `SiActionEndTurn`) and hides the button for null.

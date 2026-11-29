@@ -135,12 +135,17 @@ func _status_failure() -> String:
 	message["view"]["current"] = 1
 	message["view"]["phase"] = {"type": "TradeOffered", "offer": {"offerer": 1, "give": [0, 2, 0, 0, 0], "receive": [0, 0, 0, 1, 0], "answers": [[2, false]], "addressed": null}}
 	var column := await _column(message)
-	var expected := {0: "answering trade", 1: "offering a trade", 2: "", 3: "answering trade"}
+	var expected := {0: "", 1: "offering a trade", 2: "", 3: ""}
 	for card: PlayerStatusCard in column.get_children():
 		var status := card.find_child("Status", true, false) as Label
 		var shown := status.text if status.visible else ""
 		if shown != expected[card.seat]:
 			return "seat %d shows status '%s', expected '%s'" % [card.seat, shown, expected[card.seat]]
+	for card: PlayerStatusCard in column.get_children():
+		var status := card.find_child("Status", true, false) as Label
+		var needed := status.get_theme_font("font").get_string_size(status.text, HORIZONTAL_ALIGNMENT_LEFT, -1, status.get_theme_font_size("font_size")).x
+		if status.visible and needed > status.size.x:
+			return "seat %d status '%s' needs %.0f px of %.0f" % [card.seat, status.text, needed, status.size.x]
 	var badges := {0: "Waiting", 1: "", 2: "Declined", 3: "Waiting"}
 	for card: PlayerStatusCard in column.get_children():
 		var badge := card.find_child("Answer", true, false) as Control
