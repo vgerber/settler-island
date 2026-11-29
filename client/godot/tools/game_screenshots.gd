@@ -46,7 +46,7 @@ func _init() -> void:
 	if arguments.size() > 4 and arguments[4] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_incoming, _settings_autodecline]
+	_steps = [_setup, _build, _dev_cards, _log_popup, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_incoming, _settings_autodecline]
 	var only := OS.get_environment("SHOT_ONLY")
 	if not only.is_empty():
 		_steps = _steps.filter(func(step: Callable) -> bool: return only.split(",").has(str(step.get_method()).trim_prefix("_")))
@@ -117,6 +117,68 @@ func _table_card_hover() -> void:
 	motion.global_position = motion.position
 	Input.warp_mouse(motion.position)
 	Input.parse_input_event(motion)
+
+
+## 3D table, own roll due: the dice glow and the plum Roll dice button stands under the tray.
+func _dice_before_roll() -> void:
+	if _board_view == "3d":
+		_roll_state("dice_before_roll", false, [{"type": "RollDice"}])
+
+
+## 3D table, the roll just done: End turn instead.
+func _dice_after_roll() -> void:
+	if _board_view != "3d":
+		return
+	_roll_state("dice_after_roll", false, [{"type": "EndTurn"}])
+	_emit_dice(3, 5)
+
+
+## 3D table, another seat's turn before any roll: the tray stands empty.
+func _dice_other_turn() -> void:
+	if _board_view == "3d":
+		_roll_state("dice_other_turn", true, [])
+
+
+func _bank_plain() -> void:
+	if _board_view == "3d":
+		_roll_state("bank_plain", false, [{"type": "EndTurn"}])
+
+
+func _bank_hover() -> void:
+	if _board_view != "3d":
+		return
+	_roll_state("bank_hover", false, [{"type": "EndTurn"}])
+	await process_frame
+	await process_frame
+	var board := _screen.call("board_3d") as Board3D
+	var pile := board.table_hud.bank.rack.pile_of(SiResource.VALUES[1])
+	var motion := InputEventMouseMotion.new()
+	motion.position = board.get_global_transform_with_canvas() * board.table_controls.screen_point(pile)
+	motion.global_position = motion.position
+	Input.warp_mouse(motion.position)
+	Input.parse_input_event(motion)
+
+
+## 3D table: the own turn has just started, the banner sweeping in.
+func _turn_start() -> void:
+	if _board_view != "3d":
+		return
+	_roll_state("turn_start", false, [{"type": "RollDice"}])
+	await process_frame
+	await process_frame
+	(_screen.get("player") as EventPlayer).turn_cue.emit(&"turn")
+	_frames_left = 26
+
+
+func _roll_state(key: String, other_turn: bool, legal: Array) -> void:
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	var own: int = message["seat"]
+	view["phase"] = {"type": "Roll"} if not legal.is_empty() and legal[0]["type"] == "RollDice" else {"type": "Main"}
+	view["current"] = (own + 1) % (view["players"] as Array).size() if other_turn else own
+	view["own"]["hand"] = [2, 3, 1, 2, 2]
+	message["legal_actions"] = legal
+	_show(key, message)
 
 
 func _build_state(key: String, throw_dice: bool) -> void:

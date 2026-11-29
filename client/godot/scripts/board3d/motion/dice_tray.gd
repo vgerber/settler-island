@@ -15,7 +15,7 @@ const WOBBLE_RADIANS := 0.035
 const EXTRA_TURNS := 2.5
 const SHADOW_RADIUS := 0.2
 const GLOW_RADIUS := 0.62
-const GLOW_TUBE := 0.03
+const GLOW_TUBE := 0.05
 const GLOW_HZ := 0.8
 const STILL_GLOW := 0.75
 
