@@ -428,7 +428,9 @@ func _refresh_dialogs() -> void:
 		discards = player.legal_of(SiActionDiscard)
 	_discard_dialog.offer(discards, hand)
 	var steals := player.legal_of(SiActionSteal)
-	if not steals.is_empty() and not _steal_list.visible:
+	if steals.size() == 1:
+		_steal_from_only_victim(steals[0] as SiActionSteal)
+	elif not steals.is_empty() and not _steal_list.visible:
 		_open_steal(steals)
 
 
@@ -482,6 +484,12 @@ func play_card(card: String) -> void:
 			_open_monopoly()
 		_:
 			_act_first(HudDevRow.play_actions[card])
+
+
+## One possible victim is no choice: the card is taken at once and a message says from whom.
+func _steal_from_only_victim(steal: SiActionSteal) -> void:
+	notify("You rob %s" % names.name_of(steal.victim))
+	_act(steal)
 
 
 func _open_steal(steals: Array[SiAction]) -> void:
