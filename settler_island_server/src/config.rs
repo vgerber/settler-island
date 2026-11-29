@@ -3,6 +3,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::str::FromStr;
 use std::time::Duration;
 
+use axum::http::HeaderValue;
 use sqlx::postgres::PgConnectOptions;
 
 const DEFAULT_BOT_DELAY_MILLISECONDS: u64 = 600;
@@ -31,7 +32,8 @@ const MIN_SESSION_SECRET_DISTINCT_BYTES: usize = 8;
 /// Marks a placeholder from an example file, which is public.
 const PLACEHOLDER_MARKER: &[u8] = b"change-me";
 /// Every environment variable the server reads; a test keeps `.env.example` in step with it.
-pub const VARIABLES: [&str; 23] = [
+pub const VARIABLES: [&str; 24] = [
+    "SETTLER_ALLOWED_ORIGINS",
     "SETTLER_SESSION_SECRET",
     "SETTLER_BIND",
     "DATABASE_URL",
@@ -91,6 +93,8 @@ pub struct Config {
     pub trusted_proxies: Vec<IpAddr>,
     /// A separate listener for `/metrics`; `None` serves it on `bind`.
     pub metrics_bind: Option<SocketAddr>,
+    /// Page origins (for example the web client) that may call the session routes from a browser; none by default.
+    pub allowed_origins: Vec<HeaderValue>,
     /// Size of the Postgres connection pool.
     pub db_max_connections: u32,
     /// How long a store call waits for a pooled connection before it fails.
@@ -260,6 +264,7 @@ impl Config {
             trust_forwarded_for: false,
             trusted_proxies: Vec::new(),
             metrics_bind: None,
+            allowed_origins: Vec::new(),
             db_max_connections: DEFAULT_DB_MAX_CONNECTIONS,
             db_acquire_timeout: Duration::from_secs(DEFAULT_DB_ACQUIRE_TIMEOUT_SECONDS),
             log_filter: DEFAULT_LOG_FILTER.to_string(),
@@ -345,6 +350,7 @@ impl Config {
             session_burst: vars.number("SETTLER_SESSION_BURST", DEFAULT_SESSION_BURST)?,
             trust_forwarded_for,
             trusted_proxies,
+            allowed_origins: vars.list("SETTLER_ALLOWED_ORIGINS")?,
             keycloak: keycloak_from(
                 vars.text("SETTLER_KEYCLOAK_ISSUER"),
                 vars.text("SETTLER_KEYCLOAK_AUDIENCE"),
@@ -513,6 +519,10 @@ mod tests {
             ("SETTLER_SESSION_BURST", "9"),
             ("SETTLER_TRUST_FORWARDED_FOR", "true"),
             ("SETTLER_TRUSTED_PROXIES", "192.168.178.20, ::1"),
+            (
+                "SETTLER_ALLOWED_ORIGINS",
+                "http://127.0.0.1:8260, https://play.example",
+            ),
             ("RUST_LOG", "debug"),
             ("SETTLER_LOG_FORMAT", "json"),
             ("SETTLER_MAX_CONNECTIONS", "300"),
@@ -539,6 +549,10 @@ mod tests {
                 trusted_proxies: vec![
                     IpAddr::from([192, 168, 178, 20]),
                     IpAddr::from(std::net::Ipv6Addr::LOCALHOST),
+                ],
+                allowed_origins: vec![
+                    HeaderValue::from_static("http://127.0.0.1:8260"),
+                    HeaderValue::from_static("https://play.example"),
                 ],
                 max_connections: 300,
                 max_connections_per_ip: 4,

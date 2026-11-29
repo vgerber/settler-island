@@ -23,7 +23,7 @@ use std::time::{Duration, Instant};
 use axum::extract::rejection::JsonRejection;
 use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{ConnectInfo, DefaultBodyLimit, FromRequest, Request, State};
-use axum::http::{header, Extensions, HeaderMap, HeaderValue, StatusCode};
+use axum::http::{header, Extensions, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -35,6 +35,7 @@ use settler_island_protocol::{
     GUEST_SESSION_ROUTE, HEALTH_ROUTE, MAX_MESSAGE_BYTES, UPGRADE_SESSION_ROUTE, WEBSOCKET_ROUTE,
 };
 use tokio::net::TcpListener;
+use tower_http::cors::CorsLayer;
 use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 
 pub use config::{
@@ -177,7 +178,7 @@ pub async fn router<S: GameStore, I: IdentityStore>(
         config,
         metrics,
     };
-    let sessions = Router::new()
+    let mut sessions = Router::new()
         .route(GUEST_SESSION_ROUTE, post(guest_session::<I>))
         .route(UPGRADE_SESSION_ROUTE, post(upgrade_session::<I>))
         .route_layer(middleware::from_fn_with_state(
@@ -185,6 +186,14 @@ pub async fn router<S: GameStore, I: IdentityStore>(
             limit_sessions::<I>,
         ))
         .layer(DefaultBodyLimit::max(MAX_SESSION_BODY_BYTES));
+    // Outside the rate limit so a browser's preflight is answered without costing a session request.
+    if !state.config.allowed_origins.is_empty() {
+        let cors = CorsLayer::new()
+            .allow_origin(state.config.allowed_origins.clone())
+            .allow_methods([Method::POST])
+            .allow_headers([header::CONTENT_TYPE]);
+        sessions = sessions.layer(cors);
+    }
     // The WebSocket route stays outside the timeouts: its handler returns at once and the socket outlives it.
     let http_routes = Router::new()
         .route(HEALTH_ROUTE, get(health))
