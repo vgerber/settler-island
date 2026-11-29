@@ -35,7 +35,9 @@ var _viewport := SubViewport.new()
 var _picking := Picking.new(camera_rig)
 var _anchors := BankAnchors.new(camera_rig)
 var _hovered: BoardTarget = null
+var _legal: HudLegal = null
 var _hovered_control: TableControl = null
+var _over_dice := false
 var _pulse_time := 0.0
 var _drag_button := MOUSE_BUTTON_NONE
 var _drag_distance := 0.0
@@ -61,7 +63,9 @@ func _ready() -> void:
 	add_child(trade_panel)
 	resized.connect(_on_resized)
 	get_window().size_changed.connect(_request_render_size)
-	mouse_exited.connect(func() -> void: _set_hovered(null, null))
+	mouse_exited.connect(func() -> void:
+		_set_hovered(null, null)
+		table_hud.bank.rack.show_count_of(null))
 	set_process(false)
 
 
@@ -86,6 +90,7 @@ func bind(event_player: EventPlayer) -> void:
 	_anchors.own_seat = player.seat
 	player.committed.connect(_sync)
 	flight_ends.player = player
+	_legal = HudLegal.new(player)
 	flight_ends.table = _anchors
 	flight_ends.seats = seat_anchors
 	flight_ends.holds = holds
@@ -128,6 +133,8 @@ func clickables() -> Array[Dictionary]:
 	var to_global := get_global_transform_with_canvas()
 	for control in table_controls.clickable():
 		found.append({"label": control.label, "enabled": true, "sends": control.sends_action, "screen_point": to_global * table_controls.screen_point(control)})
+	if _roll_due() and not table_controls.is_modal():
+		found.append({"label": "Roll dice", "enabled": true, "sends": true, "screen_point": to_global * camera_rig.project(motion.tray_center())})
 	for target in [] if table_controls.is_modal() else _targets:
 		found.append({"label": "target %s" % target.action.to_dict()["type"], "enabled": true, "sends": true, "screen_point": screen_point(target)})
 	return found
@@ -153,6 +160,7 @@ func _sync() -> void:
 	if built:
 		motion.deal.start_if_fresh(player.shown_view)
 	scene.sync_stands(player.shown_view, geometry)
+	_update_dice_glow()
 	_collect_targets()
 	_place_fixtures()
 	markers.show_targets(_targets, board, geometry, player.seat)
@@ -221,6 +229,9 @@ func _update_hover() -> void:
 
 
 func _hover_at(pixel: Vector2) -> void:
+	_over_dice = _on_dice(pixel)
+	var rack := table_hud.bank.rack
+	rack.show_count_of(table_controls.nearest_hit(rack.piles, pixel) as BankRack.Pile)
 	if motion.deal.is_playing():
 		_set_hovered(null, null)
 		return
@@ -256,7 +267,7 @@ func _set_hovered(target: BoardTarget, control: TableControl) -> void:
 
 
 func _apply_cursor() -> void:
-	var hot := _hovered != null or _hovered_control != null
+	var hot := _hovered != null or _hovered_control != null or _over_dice
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hot else Control.CURSOR_ARROW
 
 
@@ -276,8 +287,36 @@ func _input(event: InputEvent) -> void:
 	motion.deal.finish_all()
 
 
+func _roll_due() -> bool:
+	return _legal != null and _legal.has(SiActionRollDice) and not motion.deal.is_playing()
+
+
+func _update_dice_glow() -> void:
+	motion.dice.show_glow(_roll_due(), player.animated())
+
+
+## Whether `pixel` lies on the dice tray while a roll is due: the whole tray takes the click, not only the dice.
+func _on_dice(pixel: Vector2) -> bool:
+	if not _roll_due() or table_controls.is_modal():
+		return false
+	var half := TableLayout.TRAY_SIZE / 2.0
+	var centre := motion.tray_center()
+	var outline := PackedVector2Array()
+	for corner in [Vector2(-1.0, -1.0), Vector2(1.0, -1.0), Vector2(1.0, 1.0), Vector2(-1.0, 1.0)]:
+		outline.append(camera_rig.project(centre + Vector3(corner.x * half.x, 0.0, corner.y * half.y)))
+	return Geometry2D.is_point_in_polygon(pixel, outline)
+
+
+func _roll_dice() -> void:
+	UiSounds.play(&"sfx_ui_click")
+	var matching := player.legal_of(SiActionRollDice)
+	if not matching.is_empty():
+		player.act(matching[0])
+
+
 func _on_deal_changed() -> void:
 	markers.visible = not motion.deal.is_playing()
+	_update_dice_glow()
 	_update_hover()
 
 
@@ -340,6 +379,10 @@ func _click(pixel: Vector2) -> void:
 		UiSounds.play(&"sfx_ui_click")
 		control.activated.emit()
 		_update_hover()
+		return
+	if target == null and _on_dice(pixel):
+		accept_event()
+		_roll_dice()
 		return
 	if target == null:
 		if table_controls.pick_disabled(pixel) != null:

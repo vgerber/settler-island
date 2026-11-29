@@ -4,6 +4,10 @@ extends Button
 ## tray of the 3D table. The keys (Space, Enter) are the HUD's. Reads only the `EventPlayer`.
 
 const GAP := 10.0
+## Rolling is the move to find first, so its button is larger than End turn.
+const ROLL_SIZE := Vector2(170.0, 54.0)
+const END_SIZE := Vector2(120.0, 40.0)
+const ROLL_FONT := 22
 
 var _player: EventPlayer = null
 var _legal: HudLegal = null
@@ -14,7 +18,7 @@ func _init() -> void:
 	name = &"TurnButton"
 	theme_type_variation = &"PrimaryButton"
 	focus_mode = Control.FOCUS_NONE
-	custom_minimum_size = Vector2(120.0, 40.0)
+	custom_minimum_size = END_SIZE
 	visible = false
 	pressed.connect(_on_pressed)
 	UiSounds.attach(self)
@@ -30,8 +34,15 @@ func bind(event_player: EventPlayer) -> void:
 func refresh() -> void:
 	_script = _action()
 	visible = _script != null
-	text = "Roll dice" if _script == SiActionRollDice else "End turn"
-	tooltip_text = "Space" if _script == SiActionRollDice else "Enter"
+	var rolling := _script == SiActionRollDice
+	text = "Roll dice" if rolling else "End turn"
+	icon = HudGlyphs.dice() if rolling else null
+	custom_minimum_size = ROLL_SIZE if rolling else END_SIZE
+	if rolling:
+		add_theme_font_size_override("font_size", ROLL_FONT)
+	else:
+		remove_theme_font_size_override("font_size")
+	tooltip_text = "Space" if rolling else "Enter"
 	reset_size()
 
 

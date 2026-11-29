@@ -47,7 +47,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _marker_shape_failure, _tile_rim_failure, _edge_pick_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
+	for check: Callable in [_framing_failure, _marker_shape_failure, _tile_rim_failure, _edge_pick_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _bank_hover_failure, _dice_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -763,6 +763,53 @@ func _click_label(board: Board3D, label: String) -> bool:
 			_mouse_button(board, MOUSE_BUTTON_LEFT, true, entry["screen_point"])
 			await _settle()
 			return true
+	return false
+
+
+## The bank piles show no count until the mouse is over one, and only that one's.
+func _bank_hover_failure() -> String:
+	var bound := _table_board(_bank_message([{"type": "EndTurn"}]))
+	var board := bound[0] as Board3D
+	await _settle()
+	var rack := board.table_hud.bank.rack
+	for pile in rack.piles:
+		if pile.chip.visible:
+			return "the count of %s shows with the mouse away" % pile.label
+	var target := rack.pile_of(SiResource.VALUES[1])
+	board._hover_at(board.table_controls.screen_point(target))
+	for pile in rack.piles:
+		if pile.chip.visible != (pile == target):
+			return "hovering %s shows the chip of %s: %s" % [target.label, pile.label, pile.chip.visible]
+	board._hover_at(Vector2(-1.0, -1.0))
+	if rack.piles.any(func(pile: BankRack.Pile) -> bool: return pile.chip.visible):
+		return "a count stays visible after the mouse left the piles"
+	return ""
+
+
+## The dice tray is on the table in every phase, and while a roll is due the dice glow and a click on them rolls.
+func _dice_failure() -> String:
+	var waiting := _table_board(_turn_message([]))
+	var idle := waiting[0] as Board3D
+	await _settle()
+	if not _tray_shown(idle):
+		return "the dice tray is gone before the first roll"
+	if idle.motion.dice.glowing() or _labels(idle).has("Roll dice"):
+		return "the dice glow or take clicks while no roll is due"
+	var bound := _table_board(_turn_message([{"type": "RollDice"}]))
+	var board := bound[0] as Board3D
+	var client := bound[1] as SiRecordingClient
+	await _settle()
+	if not _tray_shown(board) or not board.motion.dice.glowing():
+		return "the tray or the glow is missing while a roll is due"
+	if not await _click_label(board, "Roll dice") or client.sent.size() != 1 or not client.sent[0] is SiActionRollDice:
+		return "clicking the dice did not roll: %s" % [client.sent]
+	return ""
+
+
+func _tray_shown(board: Board3D) -> bool:
+	for child in board.motion.dice.get_children():
+		if child is MeshInstance3D and (child as MeshInstance3D).mesh == TableArt.dice_tray():
+			return (child as MeshInstance3D).is_visible_in_tree()
 	return false
 
 

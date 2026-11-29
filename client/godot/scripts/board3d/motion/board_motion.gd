@@ -79,6 +79,11 @@ func commit(geometry: BoardGeometry) -> void:
 	pieces.finish_all()
 
 
+## The middle of the dice tray in world units, ZERO before the first commit.
+func tray_center() -> Vector3:
+	return Vector3.ZERO if _layout == null else _layout.tray_center()
+
+
 ## The middle of the dice tray's front edge in world units, INF before the first commit.
 func tray_front() -> Vector3:
 	if _layout == null:

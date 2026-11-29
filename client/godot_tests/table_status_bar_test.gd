@@ -66,7 +66,7 @@ func _prompt_failure() -> String:
 	if bar.prompt_text() != "Place a road (Esc to cancel)":
 		return "an armed road says '%s'" % bar.prompt_text()
 	bar = await _bar(_message(1, [{"type": "RollDice"}]))
-	if bar.prompt_text() != "Roll the dice (Space)":
+	if bar.prompt_text() != "Roll the dice":
 		return "a due roll says '%s'" % bar.prompt_text()
 	bar = await _bar(_message(1, [], 2))
 	if bar.prompt_text() != "Waiting for Seat 3":

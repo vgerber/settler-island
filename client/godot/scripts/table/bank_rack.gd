@@ -67,6 +67,12 @@ func show_counts(bank: Array[int], deck: int) -> void:
 		_set_height(piles[index], count)
 
 
+## Shows the count chip of `hovered` only (null: none); a pile is hovered even while it cannot be clicked.
+func show_count_of(hovered: Pile) -> void:
+	for pile in piles:
+		pile.chip.visible = pile == hovered
+
+
 func _build_pile(index: int) -> Pile:
 	var pile := Pile.new()
 	pile.resource = BankArt.bay_resource(index)
@@ -85,6 +91,8 @@ func _build_pile(index: int) -> Pile:
 	chip_mesh.material_override = ClayMaterials.stock()
 	chip_mesh.transform = chip
 	pile.chip.name = "Chip%d" % index
+	# A count shows only while the mouse is over its stack.
+	pile.chip.visible = false
 	add_child(pile.chip)
 	pile.chip.add_child(chip_mesh)
 	var label_transform := Transform3D(chip.basis * SeatStationArt.label_basis(), chip.origin + chip.basis.y * (SeatStationArt.CHIP_TOP + 0.003))

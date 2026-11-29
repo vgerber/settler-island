@@ -14,21 +14,37 @@ const REBOUND_SLIDE := 0.03
 const WOBBLE_RADIANS := 0.035
 const EXTRA_TURNS := 2.5
 const SHADOW_RADIUS := 0.2
+const GLOW_RADIUS := 0.62
+const GLOW_TUBE := 0.03
+const GLOW_HZ := 0.8
+const STILL_GLOW := 0.75
 
 var _tray := MeshInstance3D.new()
 var _dice: Array[Node3D] = []
 var _meshes: Array[MeshInstance3D] = []
 var _shadows: Array[MeshInstance3D] = []
+var _glow := MeshInstance3D.new()
+var _glow_material := StandardMaterial3D.new()
+var _glow_clock := 0.0
 var _rolls := 0
 var _last: Array[Dictionary] = []
 
 
 func _init() -> void:
 	name = "DiceTray"
-	visible = false
 	_tray.mesh = TableArt.dice_tray()
 	_tray.material_override = ClayMaterials.terrain()
 	add_child(_tray)
+	_glow.mesh = _glow_ring()
+	_glow.material_override = _glow_material
+	_glow_material.albedo_color = Palette.LANTERN
+	_glow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_glow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_glow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_glow.visible = false
+	_glow.scale = Vector3(1.2, 0.5, 0.7)
+	add_child(_glow)
+	set_process(false)
 	for index in 2:
 		var die := Node3D.new()
 		var mesh := MeshInstance3D.new()
@@ -37,19 +53,50 @@ func _init() -> void:
 		die.add_child(mesh)
 		var shadow := BlobShadow.create(SHADOW_RADIUS)
 		die.add_child(shadow)
+		die.visible = false
 		add_child(die)
 		_dice.append(die)
 		_meshes.append(mesh)
 		_shadows.append(shadow)
 
 
-## Places the tray for a layout; a new game hides the dice.
+## Places the tray for a layout; the tray always stays, a new game takes the dice off it.
 func place(new_layout: TableLayout, new_game: bool) -> void:
 	layout = new_layout
 	_tray.position = layout.tray_center()
+	_glow.position = layout.tray_center() + Vector3(0.0, TableArt.TRAY_FLOOR + 0.02, 0.0)
 	if new_game:
 		_last.clear()
-		visible = false
+
+
+## Whether the lantern ring around the dice shows (a roll is due).
+func glowing() -> bool:
+	return _glow.visible
+
+
+## The dice glow in a soft lantern ring while a roll is due; `animated` makes it breathe.
+func show_glow(on: bool, animated: bool) -> void:
+	_glow.visible = on
+	set_process(on and animated)
+	_set_glow_alpha(STILL_GLOW)
+
+
+func _process(delta: float) -> void:
+	_glow_clock += delta
+	_set_glow_alpha(0.75 + 0.25 * sin(_glow_clock * TAU * GLOW_HZ))
+
+
+func _set_glow_alpha(alpha: float) -> void:
+	_glow_material.albedo_color.a = alpha
+
+
+static func _glow_ring() -> TorusMesh:
+	var ring := TorusMesh.new()
+	ring.inner_radius = GLOW_RADIUS
+	ring.outer_radius = GLOW_RADIUS + GLOW_TUBE
+	ring.rings = 40
+	ring.ring_segments = 6
+	return ring
 
 
 ## The value on the top face of die `index` (for tests).
@@ -68,7 +115,8 @@ func roll(event: SiEventDiceRolled, animated: bool) -> void:
 	_last.clear()
 	for index in 2:
 		_last.append(_plan(index, event.first if index == 0 else event.second, event.seat))
-	visible = true
+	for die in _dice:
+		die.visible = true
 	if not animated:
 		_snap()
 		return

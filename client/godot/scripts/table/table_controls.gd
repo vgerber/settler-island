@@ -67,3 +67,15 @@ func radius_pixels(control: TableControl) -> float:
 	var right := _rig.camera.global_basis.x * Vector3(1.0, 0.0, 1.0)
 	var projected := _rig.project(centre).distance_to(_rig.project(centre + right.normalized() * control.pick_radius))
 	return maxf(projected, MIN_PIXELS)
+
+
+## The nearest of `candidates` whose pick disc holds `pixel`, whether or not it can be clicked now.
+func nearest_hit(candidates: Array, pixel: Vector2) -> TableControl:
+	var best: TableControl = null
+	var best_distance := INF
+	for control: TableControl in candidates:
+		var distance := pixel.distance_to(screen_point(control))
+		if distance <= radius_pixels(control) and distance < best_distance:
+			best = control
+			best_distance = distance
+	return best

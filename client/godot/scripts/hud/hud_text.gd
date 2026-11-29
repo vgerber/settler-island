@@ -161,7 +161,7 @@ static func prompt(state: EventPlayer, names: SeatNames, armed: Script) -> Strin
 	if not forced.is_empty():
 		return forced
 	if legal.has(SiActionRollDice):
-		return "Roll the dice (Space)"
+		return "Roll the dice"
 	if legal.has(SiActionEndTurn):
 		return "Build or trade, then end the turn"
 	return _waiting_prompt(view, names)
