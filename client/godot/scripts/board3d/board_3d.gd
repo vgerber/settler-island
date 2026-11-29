@@ -12,6 +12,8 @@ const KEY_ROTATE_DEGREES := 15.0
 const KEY_TILT_DEGREES := 5.0
 const KEY_PAN_PIXELS := 40.0
 const STILL_PULSE := 0.8
+## A side beyond what every GPU can allocate as a render target is clamped; the container scales it back up.
+const MAX_RENDER_SIDE := 8192
 
 var camera_rig := CameraRig.new()
 var scene := BoardScene.new()
@@ -33,6 +35,7 @@ var _hovered_control: TableControl = null
 var _pulse_time := 0.0
 var _drag_button := MOUSE_BUTTON_NONE
 var _drag_distance := 0.0
+var _render_size_pending := false
 
 
 func _ready() -> void:
@@ -51,8 +54,7 @@ func _ready() -> void:
 	_viewport.add_child(table_hud)
 	_viewport.add_child(camera_rig)
 	resized.connect(_on_resized)
-	get_window().size_changed.connect(_match_render_size)
-	item_rect_changed.connect(_match_render_size)
+	get_window().size_changed.connect(_request_render_size)
 	mouse_exited.connect(func() -> void: _set_hovered(null, null))
 	set_process(false)
 
@@ -145,14 +147,25 @@ func _sync() -> void:
 ## Renders the 3D view at the window's real pixels (the UI is laid out in virtual pixels); the 2D size override keeps
 ## the camera, fixtures and picking in the control's own pixels.
 func _match_render_size() -> void:
+	_render_size_pending = false
 	var factor := (get_viewport().get_stretch_transform() * get_global_transform_with_canvas()).get_scale()
 	var physical := Vector2i((size * factor).round())
 	if physical.x < 1 or physical.y < 1:
 		return
-	_container.scale = Vector2.ONE / factor
-	_container.size = size * factor
+	physical = physical.min(Vector2i.ONE * MAX_RENDER_SIDE)
+	_container.scale = size / Vector2(physical)
+	_container.size = Vector2(physical)
 	_viewport.size = physical
 	_viewport.size_2d_override = Vector2i(size.round())
+
+
+## One update per frame however many window signals a maximize sends; the render size is set only from the window and
+## the control's size, so applying it never triggers another request.
+func _request_render_size() -> void:
+	if _render_size_pending:
+		return
+	_render_size_pending = true
+	_match_render_size.call_deferred()
 
 
 ## The 3D render target's size in physical pixels.

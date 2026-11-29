@@ -435,8 +435,21 @@ func _game_screen_failure() -> String:
 
 ## The 3D view renders at the window's physical pixels after any resize (also at the same aspect, where the UI's
 ## virtual size stays put), and the camera fit follows an aspect change.
+## Every listed clickable must still pick itself after a resize.
+func _clickables_pick_failure(board: Board3D) -> String:
+	var to_local := board.get_global_transform_with_canvas().affine_inverse()
+	var listed := board.clickables()
+	if listed.is_empty():
+		return "no clickables listed"
+	for clickable in listed:
+		var point: Vector2 = to_local * (clickable["screen_point"] as Vector2)
+		if board.table_controls.pick(point) == null and board.target_at(point) == null:
+			return "clickable '%s' at %s picks nothing" % [clickable["label"], point]
+	return ""
+
+
 func _render_size_failure() -> String:
-	var message := _turn_message([])
+	var message := _turn_message([{"type": "EndTurn"}])
 	var screen = (load("res://scenes/game.tscn") as PackedScene).instantiate()
 	root.size = Vector2i(1600, 900)
 	await process_frame
@@ -446,10 +459,20 @@ func _render_size_failure() -> String:
 	var board := screen.board_3d() as Board3D
 	var failure := ""
 	var fit := Rect2()
-	for window in [Vector2i(1600, 900), Vector2i(2560, 1440), Vector2i(1600, 1000), Vector2i(1280, 720)]:
+	var changes := [0]
+	(board.find_children("*", "SubViewport", true, false)[0] as SubViewport).size_changed.connect(func() -> void: changes[0] += 1)
+	for window in [Vector2i(1600, 900), Vector2i(2560, 1440), Vector2i(1600, 1000), Vector2i(1280, 720), Vector2i(2560, 1440), Vector2i(1600, 900)]:
+		changes[0] = 0
 		root.size = window
 		for _frame in 10:
 			await process_frame
+		if changes[0] > 2:
+			failure = "the render target changed size %d times for one resize to %s" % [changes[0], window]
+			break
+		failure = _clickables_pick_failure(board)
+		if not failure.is_empty():
+			failure += " in a window of %s" % window
+			break
 		if board.render_size() != window:
 			failure = "render %s in a window of %s" % [board.render_size(), window]
 			break
