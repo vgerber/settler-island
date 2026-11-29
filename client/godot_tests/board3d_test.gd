@@ -431,6 +431,8 @@ func _bound_board(message: Dictionary, slot: Vector2) -> Array:
 	board.add_child(player)
 	player.bind(state)
 	board.bind(player)
+	# A fresh setup opens with the deal; these checks look at the finished board.
+	board.motion.deal.finish_all()
 	return [board, client]
 
 
