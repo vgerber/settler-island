@@ -19,6 +19,9 @@ const ROBBER_DELAY := 0.15
 const PIER_SECONDS := 0.4
 const PIER_GAP := 0.04
 const DURATION := 8.5
+## Tiles flip about 11 times and chips land 25 times a second; one soft cue per beat keeps the deal from rattling.
+const CUE_BEAT := 0.3
+const CUE_VOLUME_DB := -9.0
 ## The riffle: the stack halves part, then the tiles interleave.
 const RIFFLE_START := 0.4
 const RIFFLE_SPLIT_SECONDS := 0.25
@@ -48,6 +51,8 @@ var _active := false
 ## Set while a skip jumps to the end, so the cues of everything passed over stay quiet.
 var _silent := false
 var _clock := 0.0
+## When each cue last sounded, on the deal clock.
+var _last_cue: Dictionary = {}
 var _tiles: Array[Node3D] = []
 var _order: Array[int] = []
 var _backs: Array[MeshInstance3D] = []
@@ -109,6 +114,7 @@ func finish_all() -> void:
 func _begin() -> void:
 	_active = true
 	_clock = 0.0
+	_last_cue.clear()
 	_landed.clear()
 	_flipped.clear()
 	_chipped.clear()
@@ -272,5 +278,7 @@ func _progress(time: float, start: float, length: float) -> float:
 
 
 func _cue(hook: StringName) -> void:
-	if not _silent:
-		player.play_sound(hook)
+	if _silent or _clock - float(_last_cue.get(hook, -INF)) < CUE_BEAT:
+		return
+	_last_cue[hook] = _clock
+	player.play_sound(hook, CUE_VOLUME_DB)
