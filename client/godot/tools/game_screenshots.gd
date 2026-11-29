@@ -152,7 +152,7 @@ func _trade() -> void:
 	_emit_dice(2, 5)
 
 
-## 3D table: own Main turn with the trade mat open and an offer half built (4 clay for 1 ore, a bank trade).
+## 3D table: own Main turn with the trade mat open and an offer half built (2 of 4 clay for 1 ore).
 func _table_trade() -> void:
 	if _board_view != "3d":
 		return
@@ -168,9 +168,9 @@ func _table_trade() -> void:
 	_emit_dice(3, 5)
 	var bank := ((_screen.get_node("%Board") as Board3D).table_hud.bank)
 	((_screen.get_node("%Board") as Board3D).table_hud.hand.trade_control).activated.emit()
-	for click in 4:
-		bank.mat.slot_at(1, 0).activated.emit()
-	bank.mat.slot_at(-1, 4).activated.emit()
+	for click in 2:
+		bank.mat.add_give(0)
+	bank.mat.add_receive(4)
 
 
 ## 3D table: the robber stands on a tile and two seats can be robbed.

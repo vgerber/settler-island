@@ -5,13 +5,13 @@ extends TableAnchors
 ## card flight that ends here lands on the pile or the mat slot whose count it changes.
 
 const BANK_SHARE := Vector2(0.9, 0.72)
-const MAT_SHARE := Vector2(0.06, 0.72)
+const MAT_SHARE := Vector2(0.14, 0.715)
 ## The fixtures are drawn larger than the art's units so cards and text read from the default camera.
 const BANK_SCALE := 1.1
-const MAT_SCALE := 1.5
+const MAT_SCALE := 1.8
 ## Cards on the mat are smaller than the bank's, five per half.
-const SLOT_SCALE := 0.46
-const SLOT_PITCH := 0.18
+const SLOT_SCALE := 0.55
+const SLOT_PITCH := 0.21
 ## The menu buttons stand at the bottom left; an open menu is held up at the middle.
 const MENU_SHARE := Vector2(-0.06, 0.93)
 const OVERLAY_SHARE := Vector2(0.5, 0.5)

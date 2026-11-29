@@ -42,15 +42,15 @@ const TOKEN_RADIUS := 0.08
 const TOKEN_HEIGHT := 0.036
 
 ## Trade mat: the felt top is at `MAT_FELT`, the border rises to `MAT_BORDER`.
-const MAT_HALF_WIDTH := 1.1
-const MAT_HALF_DEPTH := 0.62
+const MAT_HALF_WIDTH := 1.32
+const MAT_HALF_DEPTH := 0.74
 const MAT_FELT := 0.03
 const MAT_BORDER := 0.05
 const MAT_BORDER_WIDTH := 0.06
-const MAT_HALF_X := 0.58
-const MAT_CARD_Z := -0.12
-const MAT_LABEL_Z := -0.48
-const MAT_BUTTON_Z := 0.38
+const MAT_HALF_X := 0.68
+const MAT_CARD_Z := -0.14
+const MAT_LABEL_Z := -0.54
+const MAT_BUTTON_Z := 0.5
 const MAT_BUTTON_X := 0.5
 
 ## Wood button: walnut foot and a tinted cap; labels lie on `BUTTON_TOP`.
@@ -281,8 +281,8 @@ static func _add_mat_border(result: ClayBuilder) -> void:
 ## A thin darker line rectangle that marks where the cards of one half go.
 static func _add_half_frame(result: ClayBuilder, side: int) -> void:
 	var line_color := ClayPalette.shade(FELT, 0.7)
-	var half_width := 0.46
-	var half_depth := 0.28
+	var half_width := 0.56
+	var half_depth := 0.33
 	var line := 0.007
 	var centre := Vector3(side * MAT_HALF_X, MAT_FELT + 0.0015, MAT_CARD_Z)
 	for edge in [-1.0, 1.0]:

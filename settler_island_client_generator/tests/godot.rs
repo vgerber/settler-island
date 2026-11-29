@@ -1005,6 +1005,23 @@ fn table_own_side_shows_the_supply_the_hand_and_takes_a_discard() {
 }
 
 #[test]
+fn table_trade_mat_stacks_cards_apart_and_counts_what_is_held() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-table-trade-mat-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+    run_script(
+        &godot,
+        Project::Game,
+        "table_trade_mat_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "TABLE_TRADE_MAT_OK",
+    );
+}
+
+#[test]
 fn table_cards_sway_and_lift_only_while_animations_run() {
     let Some(godot) = godot_binary() else {
         return;

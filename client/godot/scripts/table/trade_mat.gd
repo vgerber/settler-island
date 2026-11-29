@@ -11,20 +11,28 @@ signal refreshed
 
 const MAX_ASKED := 9
 const MAX_SHOWN_CARDS := 6
-const COUNT_Z := 0.06
-const MINUS_Z := 0.19
-const RATE_Z := -0.31
-const ANSWER_Z := 0.2
-const ANSWER_WIDTH := 1.8
-const BUTTON_Z := 0.42
-const SLOT_PICK_RADIUS := 0.12
-const MINUS_RADIUS := 0.07
-const BUTTON_SCALES: Array[float] = [1.0, 1.0, 0.95, 0.9, 0.62]
+const COUNT_Z := 0.09
+const MINUS_Z := 0.26
+const RATE_Z := -0.37
+const ANSWER_Z := 0.33
+const ANSWER_WIDTH := 2.2
+const BUTTON_Z := 0.5
+const SLOT_PICK_RADIUS := 0.14
+const MINUS_RADIUS := 0.08
+## Cards of a stack lie this far apart (in card units), clearly more than a card's printed top: the stack is seen
+## from far away and equal depths z-fight.
+const CARD_STEP := CardArt.STACK_STEP * 1.5
+## The stack stands this high above the felt, clear of the frame lines and the pad under it.
+const STACK_LIFT := 0.006
+## Text lies this high above the felt, clear of the frame lines (which end 0.003 above it).
+const TEXT_LIFT := 0.008
+const BUTTON_SCALES: Array[float] = [1.0, 1.0, 1.0, 0.95, 0.7]
 const BUTTON_GAP := 0.04
-const TEXT_HEIGHT := 0.12
-const SMALL_TEXT_HEIGHT := 0.11
+const TEXT_HEIGHT := 0.14
+const COUNT_TEXT_HEIGHT := 0.12
+const SMALL_TEXT_HEIGHT := 0.12
 ## "4:1" at this height (13 px at 1280x720) is just narrower than a slot pitch, so neighbours do not touch.
-const RATE_TEXT_HEIGHT := 0.12
+const RATE_TEXT_HEIGHT := 0.11
 const SIDES: Array[int] = [-1, 1]
 const EVERYONE := -1
 ## Idle sway of the mat cards in radians.
@@ -71,10 +79,10 @@ func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 	_ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_build_mat()
 	for side in SIDES:
-		_titles[side] = _add_label("", Vector3(side * BankArt.MAT_HALF_X, BankArt.MAT_FELT + 0.002, BankArt.MAT_LABEL_Z), TEXT_HEIGHT)
+		_titles[side] = _add_label("", Vector3(side * BankArt.MAT_HALF_X, BankArt.MAT_FELT + TEXT_LIFT, BankArt.MAT_LABEL_Z), TEXT_HEIGHT)
 		for index in SiResource.VALUES.size():
 			_build_slot(controls, side, index)
-	_answers = _add_label("", Vector3(0.0, BankArt.MAT_FELT + 0.002, ANSWER_Z), SMALL_TEXT_HEIGHT)
+	_answers = _add_label("", Vector3(0.0, BankArt.MAT_FELT + TEXT_LIFT, ANSWER_Z), SMALL_TEXT_HEIGHT)
 	for index in 4:
 		var button := TableButton.new(BankArt.ButtonKind.WOOD, 1.0)
 		button.position = Vector3(0.0, BankArt.MAT_BORDER, BUTTON_Z)
@@ -161,7 +169,7 @@ func _show_build() -> void:
 	var rates := _player.shown_view.own.bank_rates
 	for slot in _slots:
 		var counts := receive if slot.side < 0 else give
-		_show_stack(slot, counts[slot.index])
+		_show_stack(slot, counts[slot.index], -1 if slot.side < 0 else _hand()[slot.index])
 		slot.sends_action = false
 		slot.enabled = slot.side < 0 and receive_room(slot.index)
 		slot.minus.enabled = counts[slot.index] > 0
@@ -187,8 +195,11 @@ func _show_offer(offer: SiTradeOffer) -> void:
 	var right: Array[int] = offer.give if mine else offer.receive
 	_titles[-1].text = "You get" if mine or addressed else "%s gives" % offerer
 	_titles[1].text = "You give" if mine or addressed else "%s wants" % offerer
+	var gives := mine or addressed
+	var hand := _hand()
 	for slot in _slots:
-		_show_stack(slot, (left if slot.side < 0 else right)[slot.index])
+		var held := hand[slot.index] if gives and slot.side > 0 else -1
+		_show_stack(slot, (left if slot.side < 0 else right)[slot.index], held)
 		slot.enabled = false
 		slot.minus.enabled = false
 		slot.rate_label.text = ""
@@ -368,17 +379,18 @@ func _build_slot(controls: TableControls, side: int, index: int) -> void:
 	slot.pick_radius = SLOT_PICK_RADIUS * scale.x
 	slot.pick_offset = Vector3(0.0, 0.03, 0.0)
 	slot.cards.scale = Vector3.ONE * BankAnchors.SLOT_SCALE
+	slot.cards.position.y = STACK_LIFT
 	slot.visual.add_child(slot.cards)
 	# The stack stays on the mat when it cannot be clicked.
 	slot.set_lid(Node3D.new())
-	var count_point := Vector3(0.0, 0.002, COUNT_Z - BankArt.MAT_CARD_Z)
-	slot.count_label = TableText.label("", TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), count_point))
+	var count_point := Vector3(0.0, TEXT_LIFT, COUNT_Z - BankArt.MAT_CARD_Z)
+	slot.count_label = TableText.label("", COUNT_TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), count_point))
 	slot.chip.name = "Chip"
 	slot.add_child(slot.chip)
 	slot.chip.add_child(slot.count_label)
 	_life.watch(slot.cards, MAT_SWAY, slot)
 	_life.watch_chip(slot.chip)
-	var rate_point := Vector3(0.0, 0.002, RATE_Z - BankArt.MAT_CARD_Z)
+	var rate_point := Vector3(0.0, TEXT_LIFT, RATE_Z - BankArt.MAT_CARD_Z)
 	slot.rate_label = TableText.label("", RATE_TEXT_HEIGHT, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), rate_point))
 	slot.add_child(slot.rate_label)
 	_build_minus(controls, slot)
@@ -400,17 +412,21 @@ func _build_minus(controls: TableControls, slot: Slot) -> void:
 	var body := MeshInstance3D.new()
 	body.mesh = BankArt.trade_token()
 	body.material_override = ClayMaterials.terrain()
-	body.scale = Vector3.ONE * 0.8
 	minus.visual.add_child(body)
-	var sign_point := Vector3(0.0, BankArt.TOKEN_HEIGHT * 0.8 + 0.002, 0.0)
-	minus.visual.add_child(TableText.label("-", 0.12, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), sign_point)))
+	var sign_point := Vector3(0.0, BankArt.TOKEN_HEIGHT + 0.002, 0.0)
+	minus.visual.add_child(TableText.label("-", 0.14, Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), sign_point)))
 	controls.add(minus)
 	slot.add_child(minus)
 
 
-## Shows `count` cards of the slot's resource, or a faint single card for none.
-func _show_stack(slot: Slot, count: int) -> void:
-	slot.count_label.text = str(count)
+## Shows `count` cards of the slot's resource, or a faint single card for none. `held` is how many the hand holds
+## (-1 for a get slot): the count reads "count/held", and a resource the hand lacks is grey.
+func _show_stack(slot: Slot, count: int, held: int) -> void:
+	slot.count_label.text = str(count) if held < 0 else "%d/%d" % [count, held]
+	slot.count_label.modulate = Palette.CREAM.darkened(0.45) if held == 0 else Palette.CREAM
+	var material: Material = ClayMaterials.stock_greyed() if held == 0 else (_ghost if count == 0 else ClayMaterials.stock())
+	for card: MeshInstance3D in slot.cards.get_children():
+		card.material_override = material
 	if slot.shown == count:
 		return
 	var before := slot.shown
@@ -425,10 +441,9 @@ func _show_stack(slot: Slot, count: int) -> void:
 	for layer in range(slot.cards.get_child_count(), layers):
 		var card := MeshInstance3D.new()
 		card.mesh = mesh
-		card.position = Vector3(0.012 * layer, layer * CardArt.STACK_STEP, 0.0)
+		card.material_override = material
+		card.position = Vector3(0.012 * layer, layer * CARD_STEP, 0.0)
 		slot.cards.add_child(card)
-	for card: MeshInstance3D in slot.cards.get_children():
-		card.material_override = _ghost if count == 0 else ClayMaterials.stock()
 	if before < 0 or count == before:
 		return
 	_life.kick(slot.cards, 1.0 if count > before else 0.6)
