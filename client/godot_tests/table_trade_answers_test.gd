@@ -31,7 +31,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_confirm_failure, _waiting_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
+	for check: Callable in [_caption_failure, _confirm_failure, _waiting_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -87,6 +87,19 @@ func _board(message: Dictionary, auto_decline := false) -> Board3D:
 
 func _labels(board: Board3D) -> Array:
 	return board.clickables().map(func(entry: Dictionary) -> String: return entry["label"])
+
+
+## The caption of a seat-coloured button reads on every seat colour (WCAG AA, 4.5:1).
+func _caption_failure() -> String:
+	var button := TableButton.new(BankArt.ButtonKind.WOOD, 1.0)
+	for seat in Palette.SEAT_COLORS.size():
+		button.set_seat(seat)
+		var ratio := Palette.contrast(button._caption.modulate, Palette.seat_color(seat))
+		if ratio < 4.5:
+			button.free()
+			return "the caption on seat %d has a contrast of %.2f" % [seat, ratio]
+	button.free()
+	return ""
 
 
 func _confirm_failure() -> String:

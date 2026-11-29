@@ -90,6 +90,23 @@ const PEAK_SNOW := Color("#DCE0E5")
 const CLEAR := Color(0, 0, 0, 0)
 
 
+## WCAG contrast ratio of two colours, 1 to 21.
+static func contrast(first: Color, second: Color) -> float:
+	var lighter := maxf(_relative_luminance(first), _relative_luminance(second))
+	var darker := minf(_relative_luminance(first), _relative_luminance(second))
+	return (lighter + 0.05) / (darker + 0.05)
+
+
+## Dark ink or white, whichever reads better on `fill`.
+static func readable_on(fill: Color) -> Color:
+	return INK if contrast(INK, fill) > contrast(Color.WHITE, fill) else Color.WHITE
+
+
+static func _relative_luminance(color: Color) -> float:
+	var linear := color.srgb_to_linear()
+	return 0.2126 * linear.r + 0.7152 * linear.g + 0.0722 * linear.b
+
+
 static func seat_color(seat: int) -> Color:
 	return SEAT_COLORS[seat % SEAT_COLORS.size()]
 

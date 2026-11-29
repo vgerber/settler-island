@@ -31,11 +31,14 @@ func resize(size_scale: float, parent_scale := 1.0) -> void:
 
 func set_kind(kind: BankArt.ButtonKind) -> void:
 	_body.mesh = BankArt.wood_button(kind)
+	if _caption != null:
+		_caption.modulate = Palette.CREAM
 
 
 ## The cap in the colour of `seat`.
 func set_seat(seat: int) -> void:
 	_body.mesh = BankArt.seat_button(seat)
+	_caption.modulate = Palette.readable_on(Palette.seat_color(seat))
 
 
 ## `name_for_clicks` is what the control is called to anyone who lists the table's controls.
