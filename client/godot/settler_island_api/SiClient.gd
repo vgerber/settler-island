@@ -23,6 +23,8 @@ signal record_received(message: SiServerMessageRecord)
 ## `request_id` is `None` when the message could not be read far enough to find it.
 signal error_received(message: SiServerMessageError)
 
+const INBOUND_BUFFER_BYTES := 1048576
+
 var _socket: WebSocketPeer = null
 var _open := false
 var _last_request_id := 0
@@ -32,6 +34,8 @@ var _last_request_id := 0
 ## `connected` follows once it is open.
 func connect_to_url(url: String) -> Error:
 	_socket = WebSocketPeer.new()
+	# The default 64 KiB inbound buffer drops messages when several arrive between two polls (a slow web frame).
+	_socket.inbound_buffer_size = INBOUND_BUFFER_BYTES
 	_open = false
 	return _socket.connect_to_url(url)
 

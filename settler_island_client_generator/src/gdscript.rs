@@ -712,6 +712,8 @@ const CLIENT_DOC: &str = "## WebSocket connection to the Settler Island server.
 ";
 
 const CLIENT_BODY: &str = "
+const INBOUND_BUFFER_BYTES := 1048576
+
 var _socket: WebSocketPeer = null
 var _open := false
 var _last_request_id := 0
@@ -721,6 +723,8 @@ var _last_request_id := 0
 ## `connected` follows once it is open.
 func connect_to_url(url: String) -> Error:
 \t_socket = WebSocketPeer.new()
+\t# The default 64 KiB inbound buffer drops messages when several arrive between two polls (a slow web frame).
+\t_socket.inbound_buffer_size = INBOUND_BUFFER_BYTES
 \t_open = false
 \treturn _socket.connect_to_url(url)
 
