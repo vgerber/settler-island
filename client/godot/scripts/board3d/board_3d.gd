@@ -16,6 +16,7 @@ const STILL_PULSE := 0.8
 const MAX_RENDER_SIDE := 8192
 
 var camera_rig := CameraRig.new()
+var _sea_clock := 0.0
 var scene := BoardScene.new()
 var markers := TargetMarkers.new()
 var motion := BoardMotion.new()
@@ -69,6 +70,10 @@ func _process(delta: float) -> void:
 	var pulse := 0.775 + 0.225 * sin(_pulse_time * TAU * 0.8) if player.animated() else STILL_PULSE
 	markers.set_pulse(pulse)
 	scene.set_pulse(pulse)
+	# The sea stands still with animations off or the window out of focus.
+	if player.animated():
+		_sea_clock += delta
+		ClayMaterials.water().set_shader_parameter("clock", _sea_clock)
 
 
 func bind(event_player: EventPlayer) -> void:

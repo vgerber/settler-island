@@ -3,6 +3,9 @@ shader_type spatial;
 // position hashes to a slight colour variation and to the phase of a slow bob (the whole top moves, the
 // chamfer follows through the vertex alpha). INSTANCE_CUSTOM carries the coast: x is a bitmask of the hex edges
 // that touch land (foam on those edges), y the shoal level (lighter, shallower water beside the island).
+// `clock` is advanced by the board while animations run, so Animation Off (reduced motion) freezes the sea: the
+// facets shimmer in steps (a facet changes shade a few times a minute, never a smooth fade), the swell rolls across
+// the board as a slow travelling wave and a few facets next to land flash foam. No screen-space reads.
 // The vertex colour holds a grey AO in red, the foam weight as (red - blue) * 2 and the bob weight in alpha.
 render_mode diffuse_lambert, specular_schlick_ggx;
 
@@ -10,11 +13,16 @@ uniform vec4 deep_color : source_color = vec4(0.165, 0.4, 0.447, 1.0);
 uniform vec4 crest_color : source_color = vec4(0.208, 0.478, 0.525, 1.0);
 uniform vec4 shoal_color : source_color = vec4(0.28, 0.6, 0.6, 1.0);
 uniform vec4 foam_color : source_color = vec4(0.88, 0.95, 0.92, 1.0);
-uniform float bob_height = 0.012;
+uniform float clock = 0.0;
+uniform float bob_height = 0.009;
 uniform float bob_speed = 0.7;
+// Steps per unit of shimmer and its strength.
+uniform float shimmer_steps = 2.0;
+uniform float shimmer_range = 0.07;
+uniform float spark_range = 0.35;
 // How much a facet's own hash lightens or darkens it (one shade per triangle, continuous across hexes).
 uniform float facet_range = 0.12;
-uniform float shoal_lift = 0.012;
+uniform float shoal_lift = 0.008;
 
 varying float variation;
 varying float occlusion;
@@ -33,7 +41,8 @@ void vertex() {
 	variation = hash(floor(cell * 10.0));
 	shoal = clamp(INSTANCE_CUSTOM.y, 0.0, 1.0);
 	land_edges = INSTANCE_CUSTOM.x;
-	VERTEX.y += sin(TIME * bob_speed + variation * 6.2831) * bob_height * COLOR.a;
+	// The phase follows the position, so the bob reads as a swell travelling over the table.
+	VERTEX.y += sin(clock * bob_speed + cell.x * 0.45 + cell.y * 0.3 + variation * 1.5) * bob_height * COLOR.a;
 	VERTEX.y += shoal * shoal_lift * COLOR.a;
 	occlusion = COLOR.r;
 	foam_weight = (COLOR.r - COLOR.b) * 2.0;
@@ -45,6 +54,8 @@ void fragment() {
 	vec3 color = mix(deep_color.rgb, crest_color.rgb, variation * 0.7);
 	color = mix(color, shoal_color.rgb, shoal * 0.75);
 	color *= 1.0 + (facet - 0.5) * facet_range;
+	float shimmer = floor(sin(clock * 0.6 + facet * 6.2831) * shimmer_steps + 0.5) / shimmer_steps;
+	color *= 1.0 + shimmer * shimmer_range;
 	color *= mix(1.0, occlusion, 0.8);
 	float foam = 0.0;
 	// atan is undefined at the hex centre, so the sector is only worked out on the foam ring.
@@ -54,7 +65,9 @@ void fragment() {
 		// The foam edge is broken up by the facet hash, so it reads as surf and not as a drawn line.
 		foam = toward_land * smoothstep(0.35, 0.75, foam_weight) * (0.5 + 0.5 * facet);
 	}
-	ALBEDO = mix(color, foam_color.rgb, foam);
+	// A few facets beside the coast catch the light in turn.
+	float spark = shoal * step(0.9, facet) * step(0.0, sin(clock * 1.1 + facet * 90.0));
+	ALBEDO = mix(color, foam_color.rgb, max(foam, spark * spark_range));
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.2;
 }
