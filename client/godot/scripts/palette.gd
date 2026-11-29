@@ -24,7 +24,6 @@ const FLEECE := Color("#F6F1E4")
 
 ## Crimson, Cobalt, Rose, Plum: hues the terrain does not use, with a light (Rose) and a dark (Plum) seat for the lightness spread.
 const SEAT_COLORS: Array[Color] = [Color("#D41F3A"), Color("#2F4FE0"), Color("#FF8AC0"), Color("#4A2680")]
-const SEAT_NAMES: Array[String] = ["Crimson", "Cobalt", "Rose", "Plum"]
 const OUTLINE := Color("#231C17")
 const KEYLINE := Color("#F4EFE3")
 const LIGHT_SEAT := 2
@@ -41,7 +40,6 @@ const CREAM_MUTED := Color("#BFAE95")
 ## The hover rim and "you can act" glow of the 3D table fixtures, nothing else.
 const LANTERN := Color("#FFF1C9")
 const BORDER := Color("#8A6A44")
-const ACCENT := Color("#1E6B63")
 const DANGER := Color("#A3332A")
 ## Danger text on the dark bars, where DANGER is too dim.
 const DANGER_ON_DARK := Color("#F08A78")
@@ -59,14 +57,7 @@ const DISABLED_BORDER := Color("#C2B597")
 const DISABLED_TEXT := Color("#7A6E5E")
 const RULE := Color("#C9B48E")
 const RULE_FAINT := Color("#C9B48E66")
-const ACCENT_HOVER := Color("#26807A")
-const ACCENT_PRESSED := Color("#15524C")
-const ACCENT_SELECTION := Color("#1E6B6366")
-const DANGER_HOVER := Color("#B8443A")
-const DANGER_PRESSED := Color("#86271F")
-const GHOST_HOVER := Color("#FFFFFF1A")
-const GHOST_PRESSED := Color("#FFFFFF26")
-const CREAM_DISABLED := Color("#BFAE9599")
+const PLUM_SELECTION := Color("#5B3FA066")
 const TABLE_PANEL := Color("#3A2C23")
 const TABLE_PANEL_BORDER := Color("#4E3B2E")
 const LOG_CUT := Color("#C9A46A")
@@ -105,6 +96,12 @@ const PORT_TEAL := Color("#2F7A8A")
 const RATE_GREY := Color("#D9CBAE")
 const BADGE_YES := Color("#5DAA5B")
 const BADGE_NO := Color("#C24B3E")
+## Fill of the rank and answer pills of the status cards, by theme variation.
+const PILL_COLORS := {
+	&"RankPill1": Color("#E8A93A"), &"RankPill2": Color("#B9BEC4"), &"RankPill3": Color("#B8794A"),
+	&"RankPill4": Color("#BFAE95"), &"AnswerPillWaiting": Color("#B9BEC4"), &"AnswerPillAccepted": Color("#5BAA5B"),
+	&"AnswerPillDeclined": Color("#D2574B"),
+}
 const ANSWER_YES_TEXT := Color("#2F6B2E")
 const ANSWER_NO_TEXT := Color("#9B3A2F")
 ## Board-only colours: sea, props, targets.

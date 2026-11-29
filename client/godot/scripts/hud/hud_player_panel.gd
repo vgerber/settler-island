@@ -1,5 +1,5 @@
 class_name HudPlayerPanel
-extends PanelContainer
+extends UiCard
 ## One opponent: seat chip and name, points, card counts, badges and what the seat is doing now.
 ## Built once per seat; `show_player` only sets texts and the panel variation.
 
@@ -25,6 +25,7 @@ var _detail_row := HudUi.hbox(10)
 
 
 func _init(panel_seat: int, compact: bool) -> void:
+	super(Vector4(12.0, 6.0, 12.0, 8.0))
 	seat = panel_seat
 	_chip = HudSeatChip.new(seat, 26.0)
 	var column := HudUi.vbox(2)
@@ -35,7 +36,7 @@ func _init(panel_seat: int, compact: bool) -> void:
 	_detail_row.add_child(_road_label)
 	_detail_row.add_child(_pieces_label)
 	column.add_child(_detail_row)
-	add_child(column)
+	add_content(column)
 	_status_label.clip_text = true
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.theme_type_variation = &"SmallLabel"
@@ -57,8 +58,6 @@ func set_compact(compact: bool) -> void:
 
 
 func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatNames, status: String) -> void:
-	var pending := not status.is_empty()
-	theme_type_variation = _variation(pending)
 	var bot := " (bot)" if names.is_bot(seat) else ""
 	_name_label.text = names.name_of(seat) + bot
 	_points_label.text = str(player.points)
@@ -80,12 +79,6 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 func mark(active: bool, waiting: bool, bot: bool, breathing: bool) -> void:
 	_hourglass.visible = waiting
 	HudGlow.apply(self, seat, active, bot, breathing)
-
-
-func _variation(pending: bool) -> StringName:
-	if _compact:
-		return &"PlayerPanelCompactCurrent" if pending else &"PlayerPanelCompact"
-	return &"SeatPanelCurrent" if pending else &"SeatPanel"
 
 
 func _first_row() -> HBoxContainer:

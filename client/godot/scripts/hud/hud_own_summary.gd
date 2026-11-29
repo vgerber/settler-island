@@ -1,5 +1,5 @@
 class_name HudOwnSummary
-extends PanelContainer
+extends UiCard
 ## The own seat at the left of the bottom bar: chip, name, points and the pieces still to build.
 
 var _chip: HudSeatChip
@@ -9,7 +9,7 @@ var _pieces_label := HudUi.label("", &"SmallLabel")
 
 
 func _init(own_seat: int) -> void:
-	theme_type_variation = &"SeatPanel"
+	super(Vector4(12.0, 6.0, 12.0, 8.0))
 	custom_minimum_size = Vector2(190.0, 0.0)
 	_chip = HudSeatChip.new(own_seat, 26.0)
 	var column := HudUi.vbox(2)
@@ -22,7 +22,7 @@ func _init(own_seat: int) -> void:
 	column.add_child(_points_label)
 	_pieces_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(_pieces_label)
-	add_child(column)
+	add_content(column)
 
 
 func set_seat(own_seat: int) -> void:

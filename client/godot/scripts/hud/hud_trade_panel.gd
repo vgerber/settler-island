@@ -1,5 +1,5 @@
 class_name HudTradePanel
-extends PanelContainer
+extends UiCard
 ## The open player trade as a card in the side column, between the opponents and the log: the terms, one row per addressed seat with its
 ## answer, and the legal answers of the own seat (accept or decline when addressed, confirm with an accepting
 ## seat or withdraw when offering). Built once; `show_trade` sets texts and which buttons show.
@@ -11,9 +11,9 @@ var _offer_label := HudUi.label("")
 var _answer_rows: Array[HBoxContainer] = []
 var _answer_chips: Array[HudSeatChip] = []
 var _answer_labels: Array[Label] = []
-var _accept := HudUi.button("Accept", _choose_pending.bind(0), &"AccentButton")
-var _decline := HudUi.button("Decline", _choose_pending.bind(1))
-var _withdraw := HudUi.button("Withdraw", _choose_pending.bind(2))
+var _accept := HudUi.button("Accept", _choose_pending.bind(0), &"PrimaryButton")
+var _decline := HudUi.button("Decline", _choose_pending.bind(1), &"DangerButton")
+var _withdraw := HudUi.button("Withdraw", _choose_pending.bind(2), &"SecondaryButton")
 var _confirms: Array[Button] = []
 ## The legal action each button sends right now: accept, decline, withdraw, then one confirm per button.
 var _actions: Array[SiAction] = [null, null, null]
@@ -21,7 +21,7 @@ var _confirm_actions: Array[SiAction] = []
 
 
 func _init() -> void:
-	theme_type_variation = &"TradeCard"
+	super(Vector4(14.0, 10.0, 14.0, 12.0))
 	var column := HudUi.vbox(6)
 	column.add_child(_title_label)
 	_offer_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -40,13 +40,13 @@ func _init() -> void:
 	buttons.add_child(_accept)
 	buttons.add_child(_decline)
 	for index in SiLimits.MAX_SEATS - 1:
-		var confirm := HudUi.button("", _choose_confirm.bind(index))
+		var confirm := HudUi.button("", _choose_confirm.bind(index), &"SecondaryButton")
 		_confirms.append(confirm)
 		_confirm_actions.append(null)
 		buttons.add_child(confirm)
 	buttons.add_child(_withdraw)
 	column.add_child(buttons)
-	add_child(column)
+	add_content(column)
 	hide()
 
 

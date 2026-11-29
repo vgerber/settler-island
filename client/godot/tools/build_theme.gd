@@ -101,7 +101,7 @@ func _panels() -> void:
 	theme.set_color("guide_color", "ItemList", Palette.RULE_FAINT)
 	theme.set_color("font_color", "Tree", Palette.INK)
 	theme.set_stylebox("background", "ProgressBar", _style_box(Palette.DISABLED_FILL, Palette.DISABLED_FILL, 0, 6, [0, 0, 0, 0]))
-	theme.set_stylebox("fill", "ProgressBar", _style_box(Palette.ACCENT, Palette.ACCENT, 0, 6, [0, 0, 0, 0]))
+	theme.set_stylebox("fill", "ProgressBar", _style_box(Palette.PLUM, Palette.PLUM, 0, 6, [0, 0, 0, 0]))
 	theme.set_color("font_color", "ProgressBar", Palette.INK)
 	for separator in ["HSeparator", "VSeparator"]:
 		var line := StyleBoxLine.new()
@@ -147,7 +147,7 @@ func _inputs() -> void:
 	theme.set_color("font_uneditable_color", "LineEdit", Palette.INK_MUTED)
 	theme.set_color("font_placeholder_color", "LineEdit", Palette.INK_MUTED)
 	theme.set_color("caret_color", "LineEdit", Palette.INK)
-	theme.set_color("selection_color", "LineEdit", Palette.ACCENT_SELECTION)
+	theme.set_color("selection_color", "LineEdit", Palette.PLUM_SELECTION)
 	theme.set_color("font_selected_color", "LineEdit", Palette.INK)
 
 
@@ -187,49 +187,14 @@ func _labels() -> void:
 
 
 func _variations() -> void:
-	_variation("AccentButton", "Button")
-	_button_states("AccentButton", Palette.ACCENT, Palette.ACCENT_HOVER, Palette.ACCENT_PRESSED, Palette.CLEAR, Palette.CLEAR)
-	_white_text("AccentButton")
-	_variation("GhostButton", "Button")
-	var clear := Palette.CLEAR
-	theme.set_stylebox("normal", "GhostButton", _style_box(clear, clear, 0, 8, [12, 8, 12, 8]))
-	theme.set_stylebox("hover", "GhostButton", _style_box(Palette.GHOST_HOVER, clear, 0, 8, [12, 8, 12, 8]))
-	theme.set_stylebox("pressed", "GhostButton", _style_box(Palette.GHOST_PRESSED, clear, 0, 8, [12, 9, 12, 7]))
-	theme.set_stylebox("hover_pressed", "GhostButton", _style_box(Palette.GHOST_PRESSED, clear, 0, 8, [12, 9, 12, 7]))
-	theme.set_stylebox("disabled", "GhostButton", _style_box(clear, clear, 0, 8, [12, 8, 12, 8]))
-	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-		theme.set_color(color_name, "GhostButton", Palette.CREAM)
-	theme.set_color("font_disabled_color", "GhostButton", Palette.CREAM_DISABLED)
-	var focus_dark := _style_box(clear, Palette.FOCUS_ON_DARK, 2, 10, [0, 0, 0, 0])
-	focus_dark.set_expand_margin_all(3)
-	theme.set_stylebox("focus", "GhostButton", focus_dark)
-
-	_variation("TablePanel", "PanelContainer")
-	theme.set_stylebox("panel", "TablePanel", _style_box(Palette.TABLE_PANEL, Palette.TABLE_PANEL_BORDER, 1, 10, [16, 14, 16, 14]))
-	_variation("SeatPanel", "PanelContainer")
-	var seat := _style_box(Palette.PARCHMENT, Palette.BORDER, 2, 10, [16, 14, 16, 14], 8, Vector2(0, 4), 0.35)
-	seat.border_width_left = 6
-	theme.set_stylebox("panel", "SeatPanel", seat)
-	_variation("SeatPanelCurrent", "PanelContainer")
-	var current := seat.duplicate() as StyleBoxFlat
-	current.border_color = Palette.FOCUS_ON_DARK
-	current.set_border_width_all(2)
-	current.border_width_left = 6
-	current.set_expand_margin_all(2)
-	theme.set_stylebox("panel", "SeatPanelCurrent", current)
-	_variation("Toast", "PanelContainer")
-	theme.set_stylebox("panel", "Toast", _style_box(Color(Palette.INK, 0.94), clear, 0, 10, [16, 12, 16, 12], 10, Vector2(0, 4), 0.5))
 	_variation("ErrorToast", "PanelContainer")
 	var error_toast := _style_box(Color(Palette.INK, 0.94), Palette.DANGER, 0, 10, [16, 12, 16, 12], 10, Vector2(0, 4), 0.5)
 	error_toast.border_width_left = 4
 	theme.set_stylebox("panel", "ErrorToast", error_toast)
 
-	_label_variation("TitleLabel", bitter_bold, 40, Palette.INK)
-	_label_variation("TitleLabelDark", bitter_bold, 40, Palette.CREAM)
 	_label_variation("HeadingLabel", bitter_semibold, 28, Palette.INK)
 	_label_variation("HeadingLabelDark", bitter_semibold, 28, Palette.CREAM)
 	_label_variation("SubheadingLabel", bitter_semibold, 22, Palette.INK)
-	_label_variation("SubheadingLabelDark", bitter_semibold, 22, Palette.CREAM)
 	_label_variation("CountLabel", bold, 20, Palette.INK)
 	_label_variation("SmallLabel", regular, 16, Palette.INK)
 	_label_variation("MutedLabel", regular, 20, Palette.INK_MUTED)
@@ -255,39 +220,6 @@ func _hud_panels() -> void:
 		theme.set_stylebox("panel", bar[0], _style_box(Palette.TABLE_PANEL, Palette.TABLE_PANEL_BORDER, 1, 0, bar[1]))
 	_variation("DieFace", "PanelContainer")
 	theme.set_stylebox("panel", "DieFace", _style_box(Palette.CARD_STOCK, Palette.INK, 2, 10, [4, 4, 4, 4], 4, Vector2(0, 2), 0.3))
-	_variation("TradeCard", "PanelContainer")
-	var trade := _style_box(Palette.PARCHMENT, Palette.FOCUS_ON_DARK, 3, 10, [16, 12, 16, 12], 12, Vector2(0, 4), 0.4)
-	theme.set_stylebox("panel", "TradeCard", trade)
-	_variation("DialogPanel", "PanelContainer")
-	theme.set_stylebox("panel", "DialogPanel", _style_box(Palette.PARCHMENT, Palette.BORDER, 2, 12, [20, 18, 20, 18], 16, Vector2(0, 8), 0.45))
-	_variation("PlayerPanelCompact", "PanelContainer")
-	var compact := _style_box(Palette.PARCHMENT, Palette.BORDER, 2, 10, [12, 6, 12, 6], 8, Vector2(0, 4), 0.35)
-	compact.border_width_left = 6
-	theme.set_stylebox("panel", "PlayerPanelCompact", compact)
-	_card_button()
-	_variation("PlayerPanelCompactCurrent", "PanelContainer")
-	var compact_current := compact.duplicate() as StyleBoxFlat
-	compact_current.border_color = Palette.FOCUS_ON_DARK
-	compact_current.set_border_width_all(2)
-	compact_current.border_width_left = 6
-	theme.set_stylebox("panel", "PlayerPanelCompactCurrent", compact_current)
-
-
-## The square icon buttons in the corner of the 3D table: a card of the status-card style that presses in.
-func _card_button() -> void:
-	_variation("CardButton", "Button")
-	var card := _style_box(Palette.PARCHMENT, Palette.BORDER, 2, 10, [6, 6, 6, 6], 8, Vector2(0, 4), 0.35)
-	theme.set_stylebox("normal", "CardButton", card)
-	var lifted := card.duplicate() as StyleBoxFlat
-	lifted.bg_color = Palette.CARD_STOCK
-	lifted.border_color = Palette.BUTTON_HOVER_BORDER
-	theme.set_stylebox("hover", "CardButton", lifted)
-	var pushed := _style_box(Palette.PARCHMENT_DEEP, Palette.BUTTON_HOVER_BORDER, 2, 10, [6, 8, 6, 4])
-	theme.set_stylebox("pressed", "CardButton", pushed)
-	theme.set_stylebox("hover_pressed", "CardButton", pushed)
-	var focus := _style_box(Palette.CLEAR, Palette.FOCUS_ON_LIGHT, 2, 12, [0, 0, 0, 0])
-	focus.set_expand_margin_all(3)
-	theme.set_stylebox("focus", "CardButton", focus)
 
 
 ## One card style per resource: the terrain colour with the card border.
@@ -314,7 +246,7 @@ func _dev_card_button() -> void:
 ## A toggle button that reads as armed when pressed (build mode).
 func _build_button() -> void:
 	_variation("BuildButton", "Button")
-	_button_states("BuildButton", Palette.BUTTON, Palette.BUTTON_HOVER, Palette.ACCENT, Palette.BORDER, Palette.BUTTON_HOVER_BORDER)
+	_button_states("BuildButton", Palette.BUTTON, Palette.BUTTON_HOVER, Palette.PLUM, Palette.BORDER, Palette.BUTTON_HOVER_BORDER)
 	theme.set_stylebox("disabled", "BuildButton", _style_box(Palette.DISABLED_FILL, Palette.DISABLED_BORDER, 1, 8, [16, 8, 16, 8]))
 	for color_name in ["font_color", "font_hover_color", "font_focus_color"]:
 		theme.set_color(color_name, "BuildButton", Palette.INK)
@@ -325,13 +257,6 @@ func _build_button() -> void:
 
 func _variation(name: String, base: String) -> void:
 	theme.set_type_variation(name, base)
-
-
-func _white_text(type_name: String) -> void:
-	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
-		theme.set_color(color_name, type_name, Color.WHITE)
-	theme.set_color("font_disabled_color", type_name, Palette.DISABLED_TEXT)
-	theme.set_stylebox("disabled", type_name, _style_box(Palette.DISABLED_FILL, Palette.DISABLED_BORDER, 1, 8, [16, 8, 16, 8]))
 
 
 func _label_variation(name: String, font: Font, size: int, color: Color) -> void:
@@ -376,6 +301,8 @@ func _nine_patch(texture: Texture2D, margins: Array, content: Array) -> StyleBox
 func _frame_and_band() -> void:
 	_variation("FramePanel", "PanelContainer")
 	theme.set_stylebox("panel", "FramePanel", _style_box(Palette.PAPER, Palette.WALNUT, 3, 14, [3, 3, 3, 3]))
+	_variation("FramePanelCurrent", "FramePanel")
+	theme.set_stylebox("panel", "FramePanelCurrent", _style_box(Palette.PAPER, Palette.FOCUS_ON_DARK, 3, 14, [3, 3, 3, 3]))
 	_variation("TitleBand", "PanelContainer")
 	var band := _nine_patch(_saved_texture(ThemeTextures.band(), "title_band"), [14, 12, 14, 5], [18, 6, 12, 8])
 	band.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
@@ -394,6 +321,9 @@ func _workshop_labels() -> void:
 	theme.set_font("bold_font", "TitleNote", bold)
 	theme.set_font_size("normal_font_size", "TitleNote", 16)
 	theme.set_font_size("bold_font_size", "TitleNote", 16)
+	_label_variation("BandSwitchLabel", bold, 16, Palette.BAND_BOLD)
+	theme.set_color("font_shadow_color", "BandSwitchLabel", Palette.BAND_TEXT_SHADOW)
+	theme.set_constant("shadow_offset_y", "BandSwitchLabel", 1)
 	_label_variation("WellLabel", bitter_bold, 15, Palette.WALNUT)
 	_label_variation("WellNote", regular, 14, Palette.WELL_MUTED)
 	_label_variation("TileName", bold, 16, Palette.INK)
@@ -506,7 +436,11 @@ func _choice_tiles() -> void:
 		theme.set_stylebox(state, "ChoiceTileUnavailable", dashed)
 
 
+## Rank (1st to 4th) and trade answer pills of the status cards: one variation per state, text in ink.
 func _badges() -> void:
+	for pill in Palette.PILL_COLORS:
+		_variation(pill, "PanelContainer")
+		theme.set_stylebox("panel", pill, _style_box(Palette.PILL_COLORS[pill], Palette.INK, 1, 9, [6, 0, 6, 0]))
 	for badge in [["RateBadge", Palette.RATE_GREY, Palette.WALNUT], ["PortBadge", Palette.PORT_TEAL, Color.WHITE]]:
 		_label_variation(badge[0], bold, 12, badge[2])
 		theme.set_stylebox("normal", badge[0], _style_box(badge[1], badge[1], 0, 9, [7, 1, 7, 1]))

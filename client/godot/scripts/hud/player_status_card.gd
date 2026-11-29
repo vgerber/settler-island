@@ -7,7 +7,7 @@ extends UiCard
 const HAND_WARNING := 7
 const WIDTH := 232.0
 const ANSWER_TEXTS := {"waiting": "Waiting", "accepted": "Accepted", "declined": "Declined"}
-const ANSWER_COLORS := {"waiting": Color("#B9BEC4"), "accepted": Color("#5BAA5B"), "declined": Color("#D2574B")}
+const ANSWER_PILLS := {"waiting": &"AnswerPillWaiting", "accepted": &"AnswerPillAccepted", "declined": &"AnswerPillDeclined"}
 
 ## The own card's Roll or End turn button was pressed; carries the action script.
 signal turn_action_requested(script: Script)
@@ -119,24 +119,12 @@ func _rank_of(view: SiPlayerView) -> int:
 func _show_rank(rank: int, view: SiPlayerView) -> void:
 	var names := ["1st", "2nd", "3rd", "4th"]
 	_rank.text = names[mini(rank, 4) - 1]
-	var colors := [Color("#E8A93A"), Color("#B9BEC4"), Color("#B8794A"), Palette.CREAM_MUTED]
-	var box := _rank_badge.get_theme_stylebox("panel") as StyleBoxFlat
-	box.bg_color = colors[mini(rank, 4) - 1]
+	_rank_badge.theme_type_variation = &"RankPill%d" % mini(rank, 4)
 	var tied := view.players.filter(func(other: SiPublicPlayerView) -> bool: return other.points == view.players[seat].points).size() > 1
 	_rank_badge.tooltip_text = "Rank %d by victory points%s" % [rank, " (tied)" if tied else ""]
 
 
 func _build_rank_badge() -> void:
-	var box := StyleBoxFlat.new()
-	box.set_corner_radius_all(9)
-	box.set_border_width_all(1)
-	box.border_color = Palette.INK
-	box.content_margin_left = 6.0
-	box.content_margin_right = 6.0
-	box.content_margin_top = 0.0
-	box.content_margin_bottom = 0.0
-	_rank_badge.add_theme_stylebox_override("panel", box)
-	_rank.add_theme_color_override("font_color", Palette.INK)
 	_rank_badge.add_child(_rank)
 	_rank_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_rank_badge.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -197,21 +185,11 @@ func _show_answer(answer: String) -> void:
 	if answer.is_empty():
 		return
 	_answer_label.text = ANSWER_TEXTS[answer]
-	(_answer_badge.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = ANSWER_COLORS[answer]
+	_answer_badge.theme_type_variation = ANSWER_PILLS[answer]
 	_answer_badge.tooltip_text = "Trade offer: %s" % ANSWER_TEXTS[answer].to_lower()
 
 
 func _build_answer_badge() -> void:
-	var box := StyleBoxFlat.new()
-	box.set_corner_radius_all(9)
-	box.set_border_width_all(1)
-	box.border_color = Palette.INK
-	box.content_margin_left = 6.0
-	box.content_margin_right = 6.0
-	box.content_margin_top = 0.0
-	box.content_margin_bottom = 0.0
-	_answer_badge.add_theme_stylebox_override("panel", box)
-	_answer_label.add_theme_color_override("font_color", Palette.INK)
 	_answer_badge.add_child(_answer_label)
 	_answer_badge.name = &"Answer"
 	_answer_badge.visible = false

@@ -88,13 +88,7 @@ func _build_header() -> void:
 	_auto_decline.tooltip_text = "Refuse offers of other players without asking"
 	_auto_decline.focus_mode = Control.FOCUS_NONE
 	_auto_decline.toggled.connect(_toggle_auto_decline)
-	var auto_label := RichTextLabel.new()
-	auto_label.theme_type_variation = &"TitleNote"
-	auto_label.bbcode_enabled = true
-	auto_label.fit_content = true
-	auto_label.scroll_active = false
-	auto_label.autowrap_mode = TextServer.AUTOWRAP_OFF
-	auto_label.text = "[b]Auto-decline[/b]"
+	var auto_label := HudUi.label("Auto-decline", &"BandSwitchLabel")
 	auto_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	auto_label.mouse_filter = Control.MOUSE_FILTER_STOP
 	auto_label.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND

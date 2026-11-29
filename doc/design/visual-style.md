@@ -217,20 +217,14 @@ Set it as `gui/theme/custom` in `project.godot`; `default_font` = AtkinsonHyperl
 
 Font colours: `Button` `font_color` ink, `font_hover_color` ink, `font_pressed_color` ink, `font_disabled_color`
 disabled_text, `font_focus_color` ink; `Label` `font_color` ink; `LineEdit` `font_color` ink,
-`font_placeholder_color` ink_muted, `caret_color` ink, `selection_color` `#1E6B6366`; `TooltipLabel` cream at 16.
+`font_placeholder_color` ink_muted, `caret_color` ink, `selection_color` `#5B3FA066`; `TooltipLabel` cream at 16.
 `Button` `h_separation` 8, minimum height 40 (32 hard floor).
 
 Type variations (set `theme_type_variation` on the node):
-- `AccentButton` (base `Button`): normal accent, hover accent_hover, pressed accent_pressed, border none, font
-  white `#FFFFFF` Atkinson Bold. For the one main action per screen: Roll, End turn, Start game, Join.
-- `DangerButton`: normal danger, hover `#B8443A`, pressed `#86271F`, white text. Leave, Reject, Remove bot.
-- `GhostButton`: transparent normal, hover `#FFFFFF1A` on table, cream text; for small toolbar actions on walnut.
-- `TablePanel` (base `PanelContainer`): bg `#3A2C23`, border `#4E3B2E` (1), radius 10, cream text; the HUD rails
-  that sit on the table around the board.
-- `SeatPanel`: like Panel plus a 6 px left border in the seat colour (`border_width_left` 6), radius 10; current
-  turn adds `focus` `#E8A93A` 2 px outline via a second `StyleBoxFlat` with `expand_margin` 2.
-- `Toast` (base `PanelContainer`): bg `#2E241C` alpha 0.94, radius 10, cream text, shadow 10, (0, 4), 0.5; error
-  toasts get a 4 px left border in danger.
+- Buttons, frames, wells, tiles, switches and badges: the "workshop" variations of `doc/plans/ui-style-pass.md`
+  (`PrimaryButton`, `SecondaryButton`, `DangerButton`, `IconButton`, `FramePanel`, `FramePanelCurrent` for the active
+  seat, `TitleBand`, `WellPanel`, `ChoiceTile*`, `RankPill*`, `AnswerPill*`, `RateBadge`, `PortBadge`); the old
+  `AccentButton`, `GhostButton`, `TablePanel`, `SeatPanel` and `Toast` are gone.
 - `TitleLabel` / `HeadingLabel` (base `Label`): Bitter Bold 40 / Bitter SemiBold 28, cream on table, ink on parchment
   (`HeadingLabelDark` for the cream one).
 - `CountLabel`: Atkinson Bold 20, ink.
