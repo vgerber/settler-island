@@ -16,7 +16,9 @@ const STAND_GAP := 0.5
 
 
 static func table() -> Node3D:
-	return _mesh(TableArt.table(), ClayMaterials.table(), Vector3.ZERO)
+	var node := _mesh(TableArt.table(), ClayMaterials.table(), Vector3.ZERO)
+	node.scale = Vector3(TableArt.TABLE_SCALE, 1.0, TableArt.TABLE_SCALE)
+	return node
 
 
 ## One MultiMesh of water hexes at `cells`.

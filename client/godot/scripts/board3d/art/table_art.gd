@@ -4,8 +4,13 @@ extends RefCounted
 ## (`WaterArt`) and the land slabs (`HexSlabArt`) stand on it.
 ## x/z are the board's 2D x/y in hex units, the island centred on the origin.
 
-const TABLE_HALF_WIDTH := 10.5
-const TABLE_HALF_DEPTH := 7.4
+## The modelled top is 21 x 14.8; it is stretched in x/z (`BoardArt.table`) so the island, piers and stands stand far
+## from the rim and the view's corners show wood in every window shape.
+const MODEL_HALF_WIDTH := 10.5
+const MODEL_HALF_DEPTH := 7.4
+const TABLE_SCALE := 1.6
+const TABLE_HALF_WIDTH := MODEL_HALF_WIDTH * TABLE_SCALE
+const TABLE_HALF_DEPTH := MODEL_HALF_DEPTH * TABLE_SCALE
 ## The seat stand is a long low tray with a coloured inlay.
 const STAND_HALF_WIDTH := 0.95
 const STAND_HALF_DEPTH := 0.3

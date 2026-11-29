@@ -14,6 +14,10 @@ extends SceneTree
 const SLOT_SIZES: Array[Vector2] = [Vector2(1260.0, 676.0), Vector2(1008.0, 541.0)]
 ## The island has to fill at least this share of the limiting slot dimension at the default camera.
 const MIN_ISLAND_SHARE := 0.75
+## Window shapes the table has to cover: 16:9, 16:10, 4:3 and 21:9.
+const ASPECT_SLOTS: Array[Vector2] = [Vector2(1260.0, 676.0), Vector2(1080.0, 676.0), Vector2(900.0, 676.0), Vector2(1920.0, 820.0)]
+## Piers, flags and stands keep this far from the table edge.
+const RIM_MARGIN := 0.3
 const PITCHES: Array[float] = [30.0, 55.0, 80.0]
 
 var _fixtures: Dictionary = {}
@@ -41,7 +45,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
+	for check: Callable in [_framing_failure, _tray_failure, _filter_failure, _sync_failure, _stands_failure, _drag_failure, _table_rim_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -130,6 +134,52 @@ func _island_share(board: Board3D, slot: Vector2) -> float:
 		for height in [0.0, BoardArt.PIECE_HEIGHT]:
 			box = box.expand(board.camera_rig.project(Vector3(corner.x, height, corner.y)))
 	return maxf(box.size.x / slot.x, box.size.y / slot.y)
+
+
+## Piers, port flags and every seat stand lie inside the table top, and the table covers every corner of the view at
+## the default camera, in every window shape, so the room behind never shows at the edge of the picture.
+func _table_rim_failure() -> String:
+	var top := Rect2(-TableArt.TABLE_HALF_WIDTH, -TableArt.TABLE_HALF_DEPTH, TableArt.TABLE_HALF_WIDTH * 2.0, TableArt.TABLE_HALF_DEPTH * 2.0).grow(-RIM_MARGIN)
+	for slot in ASPECT_SLOTS:
+		var board := _bound_board(_fixtures["middle"], slot)[0] as Board3D
+		var failure := _footprints_failure(board, top)
+		if not failure.is_empty():
+			return failure
+		for corner in [Vector2.ZERO, Vector2(slot.x, 0.0), Vector2(0.0, slot.y), slot]:
+			var ground := board.camera_rig.default_ground_point(corner)
+			if not top.has_point(Vector2(ground.x, ground.z)):
+				return "view corner %s of slot %s shows the table at %s, outside %s" % [corner, slot, ground, top]
+	return ""
+
+
+func _footprints_failure(board: Board3D, top: Rect2) -> String:
+	var geometry := board.geometry
+	var footprints: Array = []
+	for port in geometry.ports:
+		var corners: Array[Vector2] = [geometry.corner_points[port["corners"][0]], geometry.corner_points[port["corners"][1]]]
+		var edge := (corners[0] + corners[1]) / 2.0
+		var outward := ((port["marker"] as Vector2) - edge).normalized()
+		var turn := Basis(Vector3.UP, atan2(-outward.y, outward.x))
+		footprints.append(["pier at %s" % edge, _projected_box(PortArt.pier("").get_aabb(), turn, edge)])
+		footprints.append(["flag at %s" % edge, _projected_box(PortArt.flag(3, "").get_aabb(), Basis.IDENTITY, edge + outward * (PortArt.PIER_LENGTH - 0.08))])
+	for seat in 4:
+		var placement := BoardArt.stand_placement(seat, geometry.bounds, 0, 4)
+		var position: Vector3 = placement["position"]
+		footprints.append(["stand %d" % seat, _projected_box(TableArt.seat_stand_base().get_aabb(), Basis(Vector3.UP, placement["yaw"]), Vector2(position.x, position.z))])
+	for entry in footprints:
+		var box: Rect2 = entry[1]
+		if not top.encloses(box):
+			return "%s spans %s, outside the table top %s" % [entry[0], box, top]
+	return ""
+
+
+## The x/z box of `box` turned by `turn` and moved to `origin`.
+func _projected_box(box: AABB, turn: Basis, origin: Vector2) -> Rect2:
+	var result := Rect2(origin, Vector2.ZERO)
+	for index in 8:
+		var point := turn * box.get_endpoint(index)
+		result = result.expand(origin + Vector2(point.x, point.z))
+	return result
 
 
 ## The dice tray lies in view on free water: no pier, flag, land tile or stand under it, and the dice rest inside it.
