@@ -68,6 +68,13 @@ cargo run -p settler_island_client_generator -- --check # fail when client/ is s
 Protocol changes land in `settler_island_protocol`; regenerate and commit `client/` together with them. Usage and the
 type mapping are in [client/README.md](client/README.md).
 
+## Documentation
+
+| Document | Content |
+|---|---|
+| [doc/deployment.md](doc/deployment.md) | Web deployment at vgerber.io/games/settlers-island: stack, deploy, backup, pi block, Keycloak client |
+| [doc/state-analysis.md](doc/state-analysis.md) | Status, gaps and roadmap |
+
 ## Layout
 
 | Path | Role |
