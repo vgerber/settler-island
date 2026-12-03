@@ -44,7 +44,7 @@ func _init() -> void:
 	if arguments.size() > 3 and arguments[3] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_incoming, _settings_autodecline]
+	_steps = [_setup, _build, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_declined, _trade_edit, _trade_incoming, _settings_autodecline]
 	var only := OS.get_environment("SHOT_ONLY")
 	if not only.is_empty():
 		_steps = _steps.filter(func(step: Callable) -> bool: return only.split(",").has(str(step.get_method()).trim_prefix("_")))
@@ -379,6 +379,31 @@ func _trade_answers() -> void:
 	view["phase"] = {"type": "TradeOffered", "offer": {"offerer": own, "give": [2, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1], "answers": [[1, true], [2, false]], "addressed": null}}
 	message["legal_actions"] = [{"type": "ConfirmTrade", "with": 1}, {"type": "CancelTrade"}]
 	_show("trade_answers", message)
+	_emit_dice(3, 5)
+	_frames_left = TRADE_SLIDE_FRAMES
+
+
+## The own offer after two declines, still locked as it was sent.
+func _trade_declined() -> void:
+	_declined_offer("trade_declined")
+
+
+## The same offer with one more clay given: the draft that asks again.
+func _trade_edit() -> void:
+	_declined_offer("trade_edit")
+	var board := _screen.get_node("%Board") as Board3D
+	board.trade_panel.add_give(0)
+
+
+func _declined_offer(key: String) -> void:
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	var own: int = message["seat"]
+	view["current"] = own
+	view["own"]["hand"] = [4, 3, 1, 2, 2]
+	view["phase"] = {"type": "TradeOffered", "offer": {"offerer": own, "give": [2, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1], "answers": [[1, false], [2, false]], "addressed": null}}
+	message["legal_actions"] = [{"type": "CancelTrade"}]
+	_show(key, message)
 	_emit_dice(3, 5)
 	_frames_left = TRADE_SLIDE_FRAMES
 

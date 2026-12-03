@@ -65,6 +65,11 @@ var _slide := 1.0
 var _wanted := false
 var _was_wanted := false
 var _was_offered := false
+## The own open offer is being edited after a decline: `give`, `receive` and `recipient` start as the offer and the
+## panel shows them as a draft once a card changed.
+var _edited := false
+## The re-offer waiting for the withdrawal of the open offer to land; sent once, when the phase is back to main.
+var _queued_offer: SiActionOfferTrade = null
 
 
 func _init() -> void:
@@ -263,6 +268,7 @@ func reset_offer() -> void:
 ## Adds one card to what the own seat gets; the bank's piles call this.
 func add_receive(index: int) -> void:
 	if receive_room(index):
+		_touch()
 		receive[index] += 1
 		refresh()
 
@@ -270,6 +276,7 @@ func add_receive(index: int) -> void:
 ## Adds one card to what the own seat gives; the hand tray's stacks call this.
 func add_give(index: int) -> void:
 	if give_room(index):
+		_touch()
 		give[index] += 1
 		refresh()
 
@@ -285,7 +292,7 @@ func give_room(index: int) -> bool:
 ## Which hand stacks may give a card now: only while the panel is open and building an offer.
 func giving_rooms() -> Array[bool]:
 	var rooms: Array[bool] = []
-	var building := interactive() and not _player.shown_view.phase is SiPhaseTradeOffered
+	var building := (interactive() and not _offered()) or (not minimised and _can_edit())
 	for index in SiResource.VALUES.size():
 		rooms.append(building and give_room(index))
 	return rooms
@@ -300,8 +307,11 @@ func refresh() -> void:
 	if _player == null or _player.shown_view == null:
 		return
 	_auto_decline.set_pressed_no_signal(_player.auto_decline)
+	_send_queued_offer()
 	var phase := _player.shown_view.phase
 	var shown_offer := phase is SiPhaseTradeOffered and not _player.declines_automatically()
+	if not shown_offer:
+		_edited = false
 	_wanted = shown_offer or opened
 	if shown_offer and not _was_offered:
 		minimised = false
@@ -311,8 +321,13 @@ func refresh() -> void:
 	elif _wanted and not _was_wanted and not minimised:
 		_slide = 0.0
 	_was_wanted = _wanted
-	if shown_offer:
-		_show_offer((phase as SiPhaseTradeOffered).offer)
+	var offer := (phase as SiPhaseTradeOffered).offer if shown_offer else null
+	if offer != null and _editable(offer) and not _edited:
+		_mirror(offer)
+	if offer != null and _editable(offer):
+		_show_edit(offer)
+	elif shown_offer:
+		_show_offer(offer)
 	elif opened:
 		_show_build()
 	_apply_visibility()
@@ -322,6 +337,13 @@ func refresh() -> void:
 
 func _show_build() -> void:
 	_keep_offer_valid()
+	_show_builder_slots()
+	_show_bank_tile()
+	_show_recipient_tiles()
+	_show_ask_button()
+
+
+func _show_builder_slots() -> void:
 	var rates := _player.shown_view.own.bank_rates
 	var hand := _hand()
 	for index in SiResource.VALUES.size():
@@ -329,9 +351,67 @@ func _show_build() -> void:
 		_give_slots[index].show_counts(give[index], hand[index], rate, rates[index] < 4, give_room(index), give[index] > 0)
 		_get_slots[index].show_counts(receive[index], -1, SiResource.VALUES[index], false, receive_room(index), receive[index] > 0)
 	_show_notes(give, receive, "You give", "You get")
-	_show_bank_tile()
+
+
+## The own open offer with a decline: its cards can be changed, which turns it into a draft that re-offers.
+func _show_edit(offer: SiTradeOffer) -> void:
+	_keep_offer_valid()
+	_show_builder_slots()
+	if not _edited:
+		_bank_tile.visible = true
+		_bank_tile.show_state(ChoiceTile.State.UNAVAILABLE, "Bank", "offer is open")
+		_bank_tile.disabled = true
+		_show_answer_tiles(offer, true)
+		_frame.note(_offer_note(offer, true))
+		_show_offer_actions(true)
+		return
+	_bank_tile.visible = false
 	_show_recipient_tiles()
 	_show_ask_button()
+	_frame.note("Change the offer, then ask again. Answers start over.")
+
+
+## Whether the own open offer may be changed: someone declined it (or a change is under way) and it can be withdrawn.
+func _editable(offer: SiTradeOffer) -> bool:
+	if offer.offerer != _names.own_seat:
+		return false
+	if _edited:
+		return true
+	return _first(SiActionCancelTrade) != null and offer.answers.any(func(answer: Array) -> bool: return not bool(answer[1]))
+
+
+func _drafting() -> bool:
+	return _edited and _offered()
+
+
+## Whether the open offer shown now is the own one and may be changed.
+func _can_edit() -> bool:
+	return _offered() and _editable((_player.shown_view.phase as SiPhaseTradeOffered).offer)
+
+
+## A card of the offer changed: an open own offer turns into a draft.
+func _touch() -> void:
+	_edited = _edited or _can_edit()
+
+
+func _mirror(offer: SiTradeOffer) -> void:
+	give = offer.give.duplicate()
+	receive = offer.receive.duplicate()
+	recipient = EVERYONE if offer.addressed == null else int(offer.addressed)
+
+
+## Sends the queued re-offer once the withdrawal landed; a refused withdrawal (the open offer is back with its
+## choices) or a state without the main choices drops it, so a stale offer never goes out.
+func _send_queued_offer() -> void:
+	if _queued_offer == null or _player.shown_legal_actions.is_empty():
+		return
+	var action := _queued_offer
+	_queued_offer = null
+	if _offered() or not _legal.has(SiActionEndTurn):
+		return
+	_edited = false
+	reset_offer()
+	_player.offer_trade(action)
 
 
 ## Cards left the hand or the hand shrank: the offer never gives more than the hand holds.
@@ -431,9 +511,10 @@ func _show_ask_button() -> void:
 	var giving := HudText.total(give) > 0
 	# Nothing asked back makes the offer a gift; the recipient still has to accept it.
 	var gift := giving and HudText.total(receive) == 0
-	var offerable := giving and _legal.can_offer_trade()
+	var withdraw := _first(SiActionCancelTrade)
+	var offerable := giving and (_legal.can_offer_trade() or (_drafting() and withdraw != null))
 	_show_actions(("Gift to %s" if gift else "Ask %s") % target, _send_offer if offerable else Callable(), true, "", Callable())
-	_primary.disabled = not offerable
+	_primary.disabled = not offerable or _queued_offer != null
 	_frame.note(_building_note(gift))
 
 
@@ -604,6 +685,12 @@ func _send_offer() -> void:
 	action.give = give.duplicate()
 	action.receive = receive.duplicate()
 	action.to = null if recipient == EVERYONE else recipient
+	if _drafting():
+		# The server has no edit: withdraw first, the offer follows when the main phase is back.
+		_queued_offer = action
+		_player.act(_first(SiActionCancelTrade))
+		refresh()
+		return
 	reset_offer()
 	_player.offer_trade(action)
 	refresh()
@@ -625,6 +712,7 @@ func _change(getting: bool, index: int, delta: int) -> void:
 	if delta > 0 and not (receive_room(index) if getting else give_room(index)):
 		return
 	counts[index] = maxi(counts[index] + delta, 0)
+	_touch()
 	refresh()
 
 

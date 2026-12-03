@@ -34,7 +34,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_confirm_failure, _waiting_failure, _tile_failure, _tile_click_failure, _withdraw_failure, _incoming_failure, _gift_failure, _tray_failure, _recipient_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
+	for check: Callable in [_confirm_failure, _waiting_failure, _tile_failure, _tile_click_failure, _withdraw_failure, _edit_failure, _edit_refused_failure, _incoming_failure, _gift_failure, _tray_failure, _recipient_failure, _token_failure, _auto_decline_failure, _manual_failure, _toggle_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -178,6 +178,83 @@ func _withdraw_failure() -> String:
 	var sent := _clients[-1].sent
 	if sent.size() != 1 or not sent[0] is SiActionCancelTrade:
 		return "Withdraw sent %s" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict()))]
+	return ""
+
+
+## A server update after the own action `request` (null for an unrelated one): `message` as the new state.
+func _deliver(board: Board3D, message: Dictionary, request: Variant) -> void:
+	var started := SiServerMessage.from_dict(message) as SiServerMessageGameStarted
+	var update := SiServerMessageGameUpdate.new()
+	var cancelled := SiEventTradeCancelled.new()
+	cancelled.seat = 0
+	update.events.append(cancelled)
+	update.view = started.view
+	update.legal_actions = started.legal_actions
+	update.request_id = request
+	_clients[-1].game_update_received.emit(update)
+	for _frame in 2:
+		await process_frame
+
+
+func _main_message() -> Dictionary:
+	var message := _message(0, [], [{"type": "EndTurn"}])
+	message["view"]["phase"] = {"type": "Main"}
+	return message
+
+
+func _sent_types(board: Board3D) -> Array:
+	return _clients[-1].sent.map(func(action: SiAction) -> String: return action.get_script().get_global_name())
+
+
+## After a decline the rows of the own open offer can be changed; asking again withdraws first and offers once the main
+## phase is back, in that order and once.
+func _edit_failure() -> String:
+	var open := _message(0, [[1, true], [2, false]], [{"type": "ConfirmTrade", "with": 1}, {"type": "CancelTrade"}])
+	open["view"]["own"]["hand"] = [4, 3, 1, 2, 2]
+	var board := await _board(open)
+	var panel := _panel(board)
+	if not panel.giving_rooms()[0] or not panel.receive_room(4):
+		return "the rows of an offer with a decline stay locked"
+	panel._give_slots[0].added.emit()
+	if panel._primary.text != "Ask players" or panel._primary.disabled:
+		return "an edited offer shows '%s' (disabled %s), not a draft to ask again" % [panel._primary.text, panel._primary.disabled]
+	if not _clients[-1].sent.is_empty():
+		return "editing sent %s" % [_sent_types(board)]
+	panel._primary.pressed.emit()
+	panel._primary.pressed.emit()
+	if _sent_types(board) != ["SiActionCancelTrade"]:
+		return "asking again sent %s, not one withdrawal" % [_sent_types(board)]
+	var main := _main_message()
+	main["view"]["own"]["hand"] = [4, 3, 1, 2, 2]
+	await _deliver(board, main, 1)
+	if _sent_types(board) != ["SiActionCancelTrade", "SiActionOfferTrade"]:
+		return "after the withdrawal %s were sent" % [_sent_types(board)]
+	var offer := _clients[-1].sent[1] as SiActionOfferTrade
+	if str(offer.give) != "[1, 2, 0, 0, 0]" or str(offer.receive) != "[0, 0, 0, 1, 0]":
+		return "the new offer is %s" % [str(offer.to_dict())]
+	await _deliver(board, main, null)
+	if _clients[-1].sent.size() != 2:
+		return "a late state sent %d actions" % _clients[-1].sent.size()
+	return ""
+
+
+## Without a decline the rows stay locked, and a refused withdrawal drops the queued offer for good.
+func _edit_refused_failure() -> String:
+	var open := _message(0, [[1, true]], [{"type": "CancelTrade"}])
+	var board := await _board(open)
+	if _panel(board).giving_rooms().has(true):
+		return "the rows of an offer nobody declined can be changed"
+	open = _message(0, [[2, false]], [{"type": "ConfirmTrade", "with": 1}, {"type": "CancelTrade"}])
+	open["view"]["own"]["hand"] = [4, 3, 1, 2, 2]
+	board = await _board(open)
+	var panel := _panel(board)
+	panel._get_slots[4].added.emit()
+	panel._primary.pressed.emit()
+	await _deliver(board, open, 1)
+	var main := _main_message()
+	await _deliver(board, main, null)
+	if _sent_types(board) != ["SiActionCancelTrade"]:
+		return "a refused withdrawal still led to %s" % [_sent_types(board)]
 	return ""
 
 
