@@ -3,7 +3,7 @@ extends Control
 ## The animated island behind the connect, lobby browser and lobby room screens: a demo board (a fixed mid-game
 ## position) on the real 3D table, the moving sea, a slow camera orbit, warm light and a soft vignette. `main.gd`
 ## builds it once, keeps it across the three screens and frees it when a game starts. Animations Off freezes orbit
-## and sea; on the web the backdrop renders at half resolution unless High graphics are chosen.
+## and sea. It renders at the window's physical pixels (device pixel ratio included), like the game table.
 
 ## Seconds for one turn of the camera around the island.
 const ORBIT_SECONDS := 90.0
@@ -18,7 +18,6 @@ const MIN_DISTANCE := 15.0
 const FIELD_OF_VIEW := 32.0
 ## Where the camera looks, slightly above the table so the island sits low in the window.
 const LOOK_HEIGHT := 0.0
-const HALF_RESOLUTION := 0.5
 const VIGNETTE_EDGE := Color(0.08, 0.05, 0.03, 0.7)
 ## How far the shade reaches past the menu column.
 const VIGNETTE_FADE := 120.0
@@ -120,15 +119,10 @@ func _apply_settings() -> void:
 
 func _match_render_size() -> void:
 	var factor := (get_viewport().get_stretch_transform() * get_global_transform_with_canvas()).get_scale()
-	var resolution := HALF_RESOLUTION if _half_resolution() else 1.0
-	var physical := Vector2i((size * factor * resolution).round()).max(Vector2i.ONE)
+	var physical := Vector2i((size * factor).round()).max(Vector2i.ONE)
 	_container.scale = size / Vector2(physical)
 	_container.size = Vector2(physical)
 	_viewport.size = physical
 	_place_camera()
 	if not _animated:
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-
-
-func _half_resolution() -> bool:
-	return OS.has_feature("web") and Settings.graphics_quality != "High"
