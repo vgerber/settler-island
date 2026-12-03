@@ -69,6 +69,7 @@ func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
 	_player = event_player
 	_legal = HudLegal.new(_player)
 	_player.committed.connect(_queue_refresh)
+	_player.clocks().ran_out.connect(_on_time_ran_out)
 	bank.bind(_player, seat_names)
 	_queue_refresh()
 
@@ -115,6 +116,15 @@ func _refresh_own_side() -> void:
 	for kind in OwnSupply.KINDS:
 		buildable[kind] = view.phase is SiPhaseMain and _legal.has(OwnSupply.build_actions[kind])
 	supply.show_supply(holds.shown_public(view.players[_player.seat], view), own, buildable, _armed)
+
+
+## The own clock ran out: the trade, a pick on the bank piles and the cards lifted for a discard go.
+func _on_time_ran_out(seat: int, _kind: String) -> void:
+	if seat != _player.seat:
+		return
+	bank.panel.drop_for_timeout()
+	bank.cancel_pick()
+	hand.put_back_all()
 
 
 func _offer_giving() -> void:

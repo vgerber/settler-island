@@ -162,7 +162,7 @@ func _act_first(script: Script) -> void:
 func _build_cancel() -> void:
 	_cancel.set_caption("Cancel")
 	_cancel.sends_action = false
-	_cancel.activated.connect(_cancel_pick)
+	_cancel.activated.connect(cancel_pick)
 	_controls.add(_cancel)
 	add_child(_cancel)
 
@@ -175,7 +175,8 @@ func _toggle_panel() -> void:
 	refresh()
 
 
-func _cancel_pick() -> void:
+## Drops a monopoly or year of plenty pick in progress.
+func cancel_pick() -> void:
 	_pick = null
 	_picks = []
 	refresh()

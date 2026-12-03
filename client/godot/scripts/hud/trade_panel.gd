@@ -227,6 +227,14 @@ func close() -> void:
 	state_changed.emit()
 
 
+## The own clock ran out: the draft, the re-offer waiting for a withdrawal and the open panel all go, so nothing of
+## this turn is sent in the next one.
+func drop_for_timeout() -> void:
+	_queued_offer = null
+	_edited = false
+	close()
+
+
 func _toggle_auto_decline(value: bool) -> void:
 	_player.auto_decline = value
 
@@ -403,6 +411,8 @@ func _mirror(offer: SiTradeOffer) -> void:
 ## Sends the queued re-offer once the withdrawal landed; a refused withdrawal (the open offer is back with its
 ## choices) or a state without the main choices drops it, so a stale offer never goes out.
 func _send_queued_offer() -> void:
+	if _queued_offer != null and not _player.is_my_turn():
+		_queued_offer = null
 	if _queued_offer == null or _player.shown_legal_actions.is_empty():
 		return
 	var action := _queued_offer

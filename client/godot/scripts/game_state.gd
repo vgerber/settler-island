@@ -21,6 +21,8 @@ var clocks := TurnClocks.new()
 var _awaiting_act: int = 0
 ## The legal actions the outstanding Act was chosen from, given back when the server drops the Act.
 var _legal_before_act: Array[SiAction] = []
+## The choices of the latest update, whether or not an outstanding Act held them back.
+var _latest_legal: Array[SiAction] = []
 
 
 func _init(game_client: SiClient, started: SiServerMessageGameStarted) -> void:
@@ -86,6 +88,7 @@ func _take_started(message: SiServerMessageGameStarted) -> void:
 	seat = message.seat
 	view = message.view
 	legal_actions = message.legal_actions
+	_latest_legal = message.legal_actions
 	clocks.take(message.clocks)
 	events = []
 	started.emit()
@@ -99,6 +102,7 @@ func _on_game_update(message: SiServerMessageGameUpdate) -> void:
 	var answers_my_act: bool = message.request_id != null and message.request_id == _awaiting_act
 	if answers_my_act:
 		_awaiting_act = 0
+	_latest_legal = message.legal_actions
 	if _awaiting_act == 0:
 		legal_actions = message.legal_actions
 	changed.emit(events)
@@ -128,5 +132,11 @@ func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
 	clocks.take_lobby(message.lobby)
 
 
+## A stand-in bot plays the own seat from now on, so an Act still awaiting its reply will not be answered as
+## intended: the choices of the latest update replace the held-back ones, whichever of the two messages came first.
 func _on_time_ran_out(message: SiServerMessageTimeRanOut) -> void:
+	if message.seat == seat and _awaiting_act != 0:
+		_awaiting_act = 0
+		legal_actions = _latest_legal
+		changed.emit([] as Array[SiEvent])
 	clocks.ran_out.emit(message.seat, message.kind)

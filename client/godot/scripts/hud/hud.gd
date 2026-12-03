@@ -98,8 +98,21 @@ func _on_event_started(event: SiEvent) -> void:
 	line_logged.emit(HudText.event_line(event, names), HudEventLog.seat_of(event))
 
 
-func _on_time_ran_out(seat: int, _kind: String) -> void:
+func _on_time_ran_out(seat: int, kind: String) -> void:
 	line_logged.emit(HudText.time_ran_out_line(seat, names), seat)
+	if seat != player.seat:
+		return
+	reset_local()
+	notify("Time ran out - a bot %s" % ("finished your turn" if kind == SiClockKind.TURN else "answered for you"), &"info")
+
+
+## Drops what the player had half done when the own clock ran out: the armed build, the steal choice. The state
+## update that follows decides the rest; whichever message comes first, the choices are the legal actions.
+func reset_local() -> void:
+	_shift_on_click = false
+	_set_armed(null)
+	_steal_list.hide()
+	_queue_refresh()
 
 
 func _on_committed() -> void:

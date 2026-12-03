@@ -1082,6 +1082,23 @@ fn table_trade_panel_counts_what_is_held_trades_with_the_bank_and_pushes_down() 
 }
 
 #[test]
+fn own_time_ran_out_drops_half_done_ui_state_in_either_message_order() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-own-time-ran-out-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+    run_script(
+        &godot,
+        Project::Game,
+        "own_time_ran_out_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "OWN_TIME_RAN_OUT_OK",
+    );
+}
+
+#[test]
 fn table_trade_answers_show_on_the_board_and_auto_decline_refuses_once() {
     let Some(godot) = godot_binary() else {
         return;
