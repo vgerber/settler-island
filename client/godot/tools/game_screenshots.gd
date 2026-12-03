@@ -24,6 +24,8 @@ var _steps: Array[Callable] = []
 ## The game screen, untyped: `GameScreen` uses the `Net` autoload, which a -s script cannot name.
 var _screen: Control = null
 var _name := ""
+## Seat 1 is a human, so its clock survives the lobby check.
+var _second_human := false
 var _frames_left := -1
 var _exit_code := 0
 var _fps_frames := -1
@@ -44,7 +46,7 @@ func _init() -> void:
 	if arguments.size() > 3 and arguments[3] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _discard, _discard_chosen, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_declined, _trade_edit, _trade_incoming, _settings_autodecline]
+	_steps = [_setup, _build, _discard, _discard_chosen, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _clock_own, _clock_urgent, _clock_other, _clock_discard, _trade_answers, _trade_declined, _trade_edit, _trade_incoming, _settings_autodecline]
 	var only := OS.get_environment("SHOT_ONLY")
 	if not only.is_empty():
 		_steps = _steps.filter(func(step: Callable) -> bool: return only.split(",").has(str(step.get_method()).trim_prefix("_")))
@@ -156,7 +158,7 @@ func _turn_start() -> void:
 	_frames_left = 26
 
 
-func _roll_state(key: String, other_turn: bool, legal: Array) -> void:
+func _roll_state(key: String, other_turn: bool, legal: Array, clocks: Array = []) -> void:
 	var message := _middle_message()
 	var view: Dictionary = message["view"]
 	var own: int = message["seat"]
@@ -164,6 +166,11 @@ func _roll_state(key: String, other_turn: bool, legal: Array) -> void:
 	view["current"] = (own + 1) % (view["players"] as Array).size() if other_turn else own
 	view["own"]["hand"] = [2, 3, 1, 2, 2]
 	message["legal_actions"] = legal
+	for clock: Dictionary in clocks:
+		clock["seat"] = own if clock["seat"] == 0 else clock["seat"]
+	if other_turn and _second_human:
+		view["current"] = 1
+	message["clocks"] = clocks
 	_show(key, message)
 
 
@@ -185,7 +192,31 @@ func _build_state(key: String, throw_dice: bool) -> void:
 		_emit_dice(3, 5)
 
 
-func _discard() -> void:
+## The own turn with 62 s left on the clock: the countdown on the button and the status card.
+func _clock_own() -> void:
+	_second_human = true
+	_roll_state("clock_own", false, [{"type": "EndTurn"}], [{"seat": 0, "remaining_ms": 62000, "kind": "Turn"}])
+
+
+## The last seconds: the bar and the button turn danger red.
+func _clock_urgent() -> void:
+	_second_human = true
+	_roll_state("clock_urgent", false, [{"type": "EndTurn"}], [{"seat": 0, "remaining_ms": 7500, "kind": "Turn"}])
+
+
+## Another human's turn: their status card carries the clock.
+func _clock_other() -> void:
+	_second_human = true
+	_roll_state("clock_other", true, [], [{"seat": 1, "remaining_ms": 41000, "kind": "Turn"}])
+
+
+func _clock_discard() -> void:
+	_second_human = true
+	_discard(true)
+	_name = "clock_discard"
+
+
+func _discard(with_clock: bool = false) -> void:
 	var message := _middle_message()
 	var view: Dictionary = message["view"]
 	var own: int = message["seat"]
@@ -195,6 +226,7 @@ func _discard() -> void:
 	view["own"]["hand"] = hand
 	view["players"][own]["resource_count"] = 8
 	message["legal_actions"] = _discards(hand, 4)
+	message["clocks"] = [{"seat": own, "remaining_ms": 24000, "kind": "Side"}] if with_clock else []
 	_show("discard", message)
 	_emit_dice(3, 4)
 
@@ -513,12 +545,12 @@ func _show(key: String, message: Dictionary) -> void:
 func _lobby(own_seat: int, seat_count: int) -> SiLobbyDetails:
 	var seats: Array = []
 	for seat in seat_count:
-		if seat == own_seat:
-			seats.append({"type": "Human", "user": {"id": "me", "name": OWN_SEAT_NAMES[seat], "kind": "Guest"}})
+		if seat == own_seat or (_second_human and seat == 1):
+			seats.append({"type": "Human", "user": {"id": "me" if seat == own_seat else "user%d" % seat, "name": OWN_SEAT_NAMES[seat], "kind": "Guest"}})
 		else:
 			seats.append({"type": "Bot", "difficulty": "Heuristic"})
 	var owner := {"id": "me", "name": OWN_SEAT_NAMES[own_seat], "kind": "Guest"}
-	var info := {"id": 1, "name": "Screenshots", "owner": owner, "has_password": false, "started": true, "points_to_win": 10, "bot_difficulty": "Heuristic"}
+	var info := {"id": 1, "name": "Screenshots", "owner": owner, "has_password": false, "started": true, "points_to_win": 10, "bot_difficulty": "Heuristic", "away_policy": "BotTakesOver", "turn_seconds": 90}
 	return SiLobbyDetails.from_dict({"info": info, "seats": seats})
 
 

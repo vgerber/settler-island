@@ -108,6 +108,7 @@ func bind(event_player: EventPlayer) -> void:
 	player = event_player
 	_anchors.own_seat = player.seat
 	player.committed.connect(_sync)
+	discard_panel.bind_clocks(player.clocks(), player.seat)
 	flight_ends.player = player
 	_legal = HudLegal.new(player)
 	flight_ends.table = _anchors

@@ -14,6 +14,9 @@ signal confirm_requested
 var table_area := Rect2()
 var tray_top := Callable()
 
+var _clocks: TurnClocks = null
+var _seat := 0
+var _progress := ""
 var _frame := UiFrame.create("Discard")
 var _well := HudUi.well("You discard")
 var _slots: Array[TradeSlot] = []
@@ -45,6 +48,20 @@ func _init() -> void:
 	resized.connect(_place)
 
 
+## Adds the time left on the own side clock to the note.
+func bind_clocks(clocks: TurnClocks, seat: int) -> void:
+	_clocks = clocks
+	_seat = seat
+
+
+func _show_note() -> void:
+	var remaining := _clocks.remaining_ms(_seat)
+	var note := _progress
+	if remaining >= 0 and _clocks.kind_of(_seat) == SiClockKind.SIDE:
+		note += "  -  [b]%s[/b]" % TurnClocks.format(remaining)
+	_frame.note(note)
+
+
 ## Stands the panel centred in `area`.
 func dock(area: Rect2) -> void:
 	table_area = area
@@ -72,7 +89,8 @@ func show_choice(required: int, chosen: Array[int], held: Array[int], complete: 
 	var count := HudText.total(chosen)
 	var cards := "%d %s" % [required, "card" if required == 1 else "cards"]
 	_frame.set_title("Discard %s" % cards)
-	_frame.note("[b]%d of %d[/b] chosen" % [count, required])
+	_progress = "[b]%d of %d[/b] chosen" % [count, required]
+	_show_note()
 	for slot in _slots.size():
 		var may_add := count < required and chosen[slot] < held[slot]
 		_slots[slot].show_counts(chosen[slot], held[slot], "", false, may_add, chosen[slot] > 0)
@@ -84,8 +102,11 @@ func show_choice(required: int, chosen: Array[int], held: Array[int], complete: 
 
 func _process(_delta: float) -> void:
 	# The hand tray moves with the camera, so the bottom edge is asked again every frame.
-	if visible:
-		_place()
+	if not visible:
+		return
+	_place()
+	if _clocks != null:
+		_show_note()
 
 
 func _place() -> void:
