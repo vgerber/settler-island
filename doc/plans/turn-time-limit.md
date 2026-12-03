@@ -20,6 +20,12 @@ screen, and when it runs out the turn ends by itself.
   offer of that seat is cancelled first), for a side clock one action. The player keeps their seat and is not marked
   away; their next turn is theirs again. Everybody gets a notice event "time ran out for X".
 - A restored game (server restart) restarts the clocks of pending seats from full.
+- **Ready wait** (user feedback 2026-12-03): a new game holds its clocks and bots until every human connected at the
+  start has sent `GameReady` (the game screen sends it once the board is shown and the opening deal has ended, was
+  skipped or did not play), or until `Config.ready_wait` (default 20 s) passes; a player who leaves stops holding it.
+  Humans may act meanwhile. The client sees `GameStarted` with no clocks, then a `GameUpdate` with no events and the
+  first clocks when the wait ends. A late or stray `GameReady` is ignored without a reply; restored games and rejoins
+  never wait.
 
 ## Interfaces (wave 1 fixes them)
 - Protocol (`settler_island_protocol`):
