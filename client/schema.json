@@ -160,13 +160,13 @@
           "type": "object"
         },
         {
-          "description": "The rate comes from the seat's ports, 4:1 by default.",
+          "description": "Each given resource in whole multiples of its rate (from the seat's ports, 4:1 by default), one card back per\nmultiple, nothing on both sides: 6 wood at 3:1 buys 2 cards. `legal_actions` lists only the single-card trades;\ntheir multiples and mixes are valid all the same.",
           "properties": {
             "give": {
-              "$ref": "#/$defs/Resource"
+              "$ref": "#/$defs/ResourceCounts"
             },
             "receive": {
-              "$ref": "#/$defs/Resource"
+              "$ref": "#/$defs/ResourceCounts"
             },
             "type": {
               "const": "BankTrade",

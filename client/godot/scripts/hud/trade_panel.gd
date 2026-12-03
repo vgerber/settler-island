@@ -452,34 +452,49 @@ func _summary(counts: Array[int]) -> String:
 func _show_bank_tile() -> void:
 	_bank_tile.visible = true
 	var bank := _bank_trade()
-	_bank_action = _act_and_reset.bind(bank) if bank != null else Callable()
+	_bank_action = _trade_with_bank.bind(bank) if bank != null else Callable()
 	if bank == null:
 		_bank_tile.show_state(ChoiceTile.State.UNAVAILABLE, "Bank", _bank_need())
 		_bank_tile.disabled = true
 		return
-	var rate: int = _player.shown_view.own.bank_rates[_only_resource(give)]
-	_bank_tile.show_state(ChoiceTile.State.READY, "Bank", "accepts %d:1" % rate, "Click to trade")
+	_bank_tile.show_state(ChoiceTile.State.READY, "Bank", "accepts %s" % _bank_rate_text(), "Click to trade")
 	_bank_tile.disabled = false
 
 
-## Why the stacks are no bank trade yet, as the bank tile's state line.
+## Why the stacks are no bank trade, as the bank tile's state line; empty when they are one: each given resource a
+## whole multiple of its rate, one card got per multiple.
 func _bank_need() -> String:
-	var given := _only_resource(give)
-	var got := _only_resource(receive)
+	var rates := _player.shown_view.own.bank_rates
 	if HudText.total(give) == 0:
 		return "pick cards to give"
 	if HudText.total(receive) == 0:
 		return "needs a card back"
-	if given < 0:
-		return "give one kind"
-	if got < 0 or receive[got] != 1:
-		return "get one card"
-	var rate: int = _player.shown_view.own.bank_rates[given]
-	if give[given] < rate:
-		return "needs %d more %s" % [rate - give[given], SiResource.VALUES[given].to_lower()]
-	if give[given] > rate:
-		return "give exactly %d" % rate
-	return "bank cannot trade"
+	var paid_for := 0
+	for index in SiResource.VALUES.size():
+		var short := (rates[index] - give[index] % rates[index]) % rates[index]
+		if short > 0:
+			return "needs %d more %s" % [short, SiResource.VALUES[index].to_lower()]
+		@warning_ignore("integer_division")
+		paid_for += give[index] / rates[index]
+	if HudText.total(receive) != paid_for:
+		return "get %d card%s" % [paid_for, "" if paid_for == 1 else "s"]
+	# A single-card bank trade is listed whenever the turn allows any; the bank's piles may still be short.
+	if not _legal.has(SiActionBankTrade) or not _bank_holds(receive):
+		return "bank cannot trade"
+	return ""
+
+
+func _bank_holds(counts: Array[int]) -> bool:
+	for index in counts.size():
+		if counts[index] > _player.shown_view.bank[index]:
+			return false
+	return true
+
+
+## The rate the bank takes the stacks at: "3:1" for one kind given, "this" for a mix.
+func _bank_rate_text() -> String:
+	var given := _only_resource(give)
+	return "this" if given < 0 else "%d:1" % _player.shown_view.own.bank_rates[given]
 
 
 func _show_recipient_tiles() -> void:
@@ -532,7 +547,7 @@ func _building_note(gift: bool) -> String:
 	if gift:
 		return "Nothing back makes it a [b]gift[/b]."
 	if _bank_trade() != null:
-		return "The [b]bank[/b] takes this at %d:1. Click it, or ask the players." % _player.shown_view.own.bank_rates[_only_resource(give)]
+		return "The [b]bank[/b] accepts %s. Click it, or ask the players." % _bank_rate_text()
 	return "Pick what to give and what to get."
 
 
@@ -641,15 +656,21 @@ func _set_recipient(seat: int) -> void:
 	refresh()
 
 
-## The legal bank trade the stacks describe: one resource given at its rate, one resource got.
-func _bank_trade() -> SiAction:
-	var given := _only_resource(give)
-	var got := _only_resource(receive)
-	if given < 0 or got < 0 or receive[got] != 1:
+## The bank trade the stacks describe, built here: the legal actions list only the single-card trades, while the
+## server takes any whole multiple of the rates, mixed too (6 wood at 3:1 for 2 cards).
+func _bank_trade() -> SiActionBankTrade:
+	if not _bank_need().is_empty():
 		return null
-	if give[given] != _player.shown_view.own.bank_rates[given]:
-		return null
-	return _legal.find(SiActionBankTrade, {"give": SiResource.VALUES[given], "receive": SiResource.VALUES[got]})
+	var trade := SiActionBankTrade.new()
+	trade.give.assign(give)
+	trade.receive.assign(receive)
+	return trade
+
+
+func _trade_with_bank(action: SiActionBankTrade) -> void:
+	_player.trade_with_bank(action)
+	reset_offer()
+	refresh()
 
 
 ## The index of the only resource with a count, or -1 when there are none or several.

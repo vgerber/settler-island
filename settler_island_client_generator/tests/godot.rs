@@ -425,8 +425,8 @@ fn action_samples() -> Vec<Action> {
             resources: one_brick,
         },
         Action::BankTrade {
-            give: Resource::Clay,
-            receive: Resource::Ore,
+            give: ResourceCounts::new([6, 0, 0, 0, 0]),
+            receive: ResourceCounts::new([0, 0, 0, 1, 1]),
         },
         Action::OfferTrade {
             give: one_brick,

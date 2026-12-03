@@ -58,6 +58,13 @@ func offer_trade(action: SiActionOfferTrade) -> void:
 		_send(action)
 
 
+## Bank trades are listed one card at a time; a multiple or a mix of them goes out while any is legal, and the
+## server validates it.
+func trade_with_bank(action: SiActionBankTrade) -> void:
+	if not legal_of(SiActionBankTrade).is_empty():
+		_send(action)
+
+
 ## Until the server answers, no further action may be sent from the now stale legal actions.
 func _send(action: SiAction) -> void:
 	_awaiting_act = client.send_act(action)

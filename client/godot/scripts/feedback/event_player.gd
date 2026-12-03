@@ -105,6 +105,10 @@ func offer_trade(action: SiActionOfferTrade) -> void:
 	_state.offer_trade(action)
 
 
+func trade_with_bank(action: SiActionBankTrade) -> void:
+	_state.trade_with_bank(action)
+
+
 func is_busy() -> bool:
 	return _running
 

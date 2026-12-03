@@ -261,7 +261,10 @@ fn bank_trade(
         &view.bank,
         complete_only,
     )?;
-    let action = Action::BankTrade { give, receive };
+    let action = Action::BankTrade {
+        give: ResourceCounts::single(give, own.bank_rates.get(give)),
+        receive: ResourceCounts::single(receive, 1),
+    };
     legal.contains(&action).then_some(action)
 }
 

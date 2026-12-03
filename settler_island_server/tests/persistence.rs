@@ -7,7 +7,8 @@ use common::{
 };
 use settler_island_bot::create_bot;
 use settler_island_game::{
-    replay, Action, Game, GameRecord, GameSettings, Phase, RecordEntry, Seat,
+    replay, Action, Game, GameRecord, GameSettings, Phase, RecordEntry, Resource, ResourceCounts,
+    Seat,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, PublicId, SeatOccupant,
@@ -208,6 +209,78 @@ async fn postgres_games_from_before_the_turn_limit_load_with_it_off() {
         .unwrap();
 
     assert_eq!(store.load_running().await.unwrap()[0].game.turn_seconds, 0);
+}
+
+/// The one resource of a single-resource bank trade side, as the old action named it.
+fn old_bank_side(counts: &ResourceCounts) -> serde_json::Value {
+    let resource = Resource::ALL
+        .into_iter()
+        .find(|resource| counts.get(*resource) > 0)
+        .unwrap();
+    serde_json::to_value(resource).unwrap()
+}
+
+#[tokio::test]
+async fn postgres_bank_trades_stored_with_one_resource_each_way_replay_after_the_migration() {
+    let Some(database) = test_database().await else {
+        return;
+    };
+    let options = database.options();
+    let store = PostgresStore::connect(options.clone(), pool_settings())
+        .await
+        .unwrap();
+    let id = store.create_game(new_game()).await.unwrap();
+    let mut live = Game::new(new_game().settings).unwrap();
+    let mut old_actions = Vec::new();
+    for index in 0..SNAPSHOT_INTERVAL - 1 {
+        let seat = live.pending_seats()[0];
+        let mut legal = live.legal_actions(seat);
+        let trade = legal
+            .iter()
+            .position(|action| matches!(action, Action::BankTrade { .. }));
+        let action = legal.remove(trade.unwrap_or(legal.len() - 1));
+        if let Action::BankTrade { give, receive } = &action {
+            let old = serde_json::json!({
+                "type": "BankTrade", "give": old_bank_side(give), "receive": old_bank_side(receive)
+            });
+            old_actions.push((index, old));
+        }
+        let events = live.apply(seat, action.clone()).unwrap();
+        let entry = RecordEntry {
+            index,
+            seat,
+            action,
+            events,
+        };
+        store.append_action(id, entry, None).await.unwrap();
+    }
+    assert!(!old_actions.is_empty(), "the game made no bank trade");
+    let mut connection = options.connect().await.unwrap();
+    // What rows written before the migration hold.
+    for (index, old) in old_actions {
+        sqlx::query("UPDATE game_actions SET action = $1 WHERE game = $2 AND index = $3")
+            .bind(old)
+            .bind(i64::try_from(id.0).unwrap())
+            .bind(i32::try_from(index).unwrap())
+            .execute(&mut connection)
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql(include_str!(
+        "../migrations/20261203201150_bank_trade_counts.sql"
+    ))
+    .execute(&mut connection)
+    .await
+    .unwrap();
+
+    let (game, _) = store
+        .load_running()
+        .await
+        .unwrap()
+        .remove(0)
+        .rebuild()
+        .unwrap();
+    assert_eq!(game, live);
 }
 
 #[tokio::test]

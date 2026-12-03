@@ -36,10 +36,12 @@ pub enum Action {
     Discard {
         resources: ResourceCounts,
     },
-    /// The rate comes from the seat's ports, 4:1 by default.
+    /// Each given resource in whole multiples of its rate (from the seat's ports, 4:1 by default), one card back per
+    /// multiple, nothing on both sides: 6 wood at 3:1 buys 2 cards. `legal_actions` lists only the single-card trades;
+    /// their multiples and mixes are valid all the same.
     BankTrade {
-        give: Resource,
-        receive: Resource,
+        give: ResourceCounts,
+        receive: ResourceCounts,
     },
     OfferTrade {
         give: ResourceCounts,

@@ -447,6 +447,7 @@ impl ServerLimit {
 mod tests {
     use super::*;
     use serde_json::json;
+    use settler_island_game::ResourceCounts;
 
     #[test]
     fn client_message_is_a_flat_object_tagged_by_type() {
@@ -470,7 +471,7 @@ mod tests {
 
     #[test]
     fn act_carries_the_tagged_game_action() {
-        let text = r#"{"type":"Act","request_id":2,"action":{"type":"BankTrade","give":"Sheep","receive":"Ore"}}"#;
+        let text = r#"{"type":"Act","request_id":2,"action":{"type":"BankTrade","give":[0,0,6,0,0],"receive":[0,0,0,1,1]}}"#;
         let message: ClientMessage = serde_json::from_str(text).unwrap();
 
         assert_eq!(
@@ -478,8 +479,8 @@ mod tests {
             ClientMessage::Act {
                 request_id: 2,
                 action: Action::BankTrade {
-                    give: settler_island_game::Resource::Sheep,
-                    receive: settler_island_game::Resource::Ore,
+                    give: ResourceCounts::single(Resource::Sheep, 6),
+                    receive: ResourceCounts::single(Resource::Wheat, 1).with(Resource::Ore, 1),
                 },
             }
         );

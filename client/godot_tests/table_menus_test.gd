@@ -104,7 +104,7 @@ func _trade_failure() -> String:
 	var message := _message("Main")
 	message["view"]["own"]["hand"] = [4, 3, 1, 2, 2]
 	message["view"]["own"]["bank_rates"] = [4, 3, 4, 2, 4]
-	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BankTrade", "give": "Clay", "receive": "Ore"}]
+	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BankTrade", "give": [4, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1]}]
 	var board := await _board(message)
 	board.table_hud.hand.trade_control.activated.emit()
 	for click in 4:

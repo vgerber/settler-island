@@ -36,43 +36,54 @@ fn port_rate(game: &Game, corner: CornerId, give: Resource) -> u8 {
     }
 }
 
-/// The cards a bank trade pays and receives; `rates` are the seat's `bank_rates`.
+/// Checks a bank trade: each given resource in whole multiples of its rate (`bank_rates`), one card back per
+/// multiple, nothing on both sides.
 fn check_bank_trade(
     game: &Game,
     seat: Seat,
     rates: &ResourceCounts,
-    give: Resource,
-    receive: Resource,
-) -> Result<(ResourceCounts, ResourceCounts), GameError> {
+    give: &ResourceCounts,
+    receive: &ResourceCounts,
+) -> Result<(), GameError> {
     game.require_main_turn(seat)?;
-    if give == receive {
+    if receive.is_empty() || shares_a_resource(give, receive) {
         return Err(GameError::InvalidTrade);
     }
-    let gave = ResourceCounts::single(give, rates.get(give));
-    let received = ResourceCounts::single(receive, 1);
-    if !game.player(seat)?.hand.contains(&gave) {
+    if cards_paid_for(rates, give) != Some(receive.total()) {
+        return Err(GameError::InvalidTrade);
+    }
+    if !game.player(seat)?.hand.contains(give) {
         return Err(GameError::NotEnoughResources);
     }
-    if !game.bank.contains(&received) {
+    if !game.bank.contains(receive) {
         return Err(GameError::BankEmpty);
     }
-    Ok((gave, received))
+    Ok(())
+}
+
+/// How many cards `give` buys at `rates`; `None` when a resource is not a whole multiple of its rate.
+fn cards_paid_for(rates: &ResourceCounts, give: &ResourceCounts) -> Option<u32> {
+    Resource::ALL.iter().try_fold(0, |paid_for, resource| {
+        let given = give.get(*resource);
+        let rate = rates.get(*resource);
+        (given.checked_rem(rate)? == 0).then(|| paid_for + u32::from(given / rate))
+    })
 }
 
 pub(crate) fn bank_trade(
     game: &mut Game,
     seat: Seat,
-    give: Resource,
-    receive: Resource,
+    give: ResourceCounts,
+    receive: ResourceCounts,
 ) -> Result<Vec<Event>, GameError> {
     let rates = bank_rates(game, seat);
-    let (gave, received) = check_bank_trade(game, seat, &rates, give, receive)?;
+    check_bank_trade(game, seat, &rates, &give, &receive)?;
 
-    exchange(game, Holder::Seat(seat), Holder::Bank, gave, received)?;
+    exchange(game, Holder::Seat(seat), Holder::Bank, give, receive)?;
     Ok(vec![Event::BankTraded {
         seat,
-        gave,
-        received,
+        gave: give,
+        received: receive,
     }])
 }
 
@@ -224,6 +235,7 @@ pub(crate) fn cancel_trade(game: &mut Game, seat: Seat) -> Result<Vec<Event>, Ga
     ])
 }
 
+/// Lists only the single-card bank trades; `Action::BankTrade` accepts their multiples too.
 pub(crate) fn legal_main(game: &Game, seat: Seat) -> Vec<Action> {
     let rates = bank_rates(game, seat);
     Resource::ALL
@@ -233,7 +245,13 @@ pub(crate) fn legal_main(game: &Game, seat: Seat) -> Vec<Action> {
                 .into_iter()
                 .map(move |receive| (give, receive))
         })
-        .filter(|(give, receive)| check_bank_trade(game, seat, &rates, *give, *receive).is_ok())
+        .map(|(give, receive)| {
+            (
+                ResourceCounts::single(give, rates.get(give)),
+                ResourceCounts::single(receive, 1),
+            )
+        })
+        .filter(|(give, receive)| check_bank_trade(game, seat, &rates, give, receive).is_ok())
         .map(|(give, receive)| Action::BankTrade { give, receive })
         .collect()
 }
@@ -316,20 +334,106 @@ mod tests {
         game
     }
 
-    fn bank_trade_action(give: Resource, receive: Resource) -> Action {
+    fn bank_trade_action(give: ResourceCounts, receive: ResourceCounts) -> Action {
         Action::BankTrade { give, receive }
     }
 
-    /// Trades `paid` for a resource other than itself and returns how many cards left the hand.
+    /// Takes the listed single-card trade of `paid` for a resource other than itself and returns how many cards left
+    /// the hand.
     fn trade_rate(game: &mut Game, paid: Resource) -> u8 {
         let receive = if paid == Resource::Ore {
             Resource::Wood
         } else {
             Resource::Ore
         };
+        let listed = game
+            .legal_actions(0)
+            .into_iter()
+            .find(|action| {
+                matches!(action, Action::BankTrade { give, receive: got }
+                    if give.get(paid) > 0 && *got == cards(receive, 1))
+            })
+            .unwrap();
         let before = game.player(0).unwrap().hand.get(paid);
-        game.apply(0, bank_trade_action(paid, receive)).unwrap();
+        game.apply(0, listed).unwrap();
         before - game.player(0).unwrap().hand.get(paid)
+    }
+
+    /// A bare game where seat 0 holds `hand` and a settlement on a corner with `port`.
+    fn game_with_port(hand: ResourceCounts, port: Option<Port>) -> Game {
+        let mut game = bare_game(hand);
+        let corner = corner_with(&game, port);
+        put_settlement(&mut game, 0, corner);
+        game
+    }
+
+    /// Applies a bank trade that must succeed and checks the hand, the event and that no card was lost.
+    fn assert_bank_trade(
+        mut game: Game,
+        give: ResourceCounts,
+        receive: ResourceCounts,
+        hand_after: ResourceCounts,
+    ) {
+        let events = game.apply(0, bank_trade_action(give, receive)).unwrap();
+
+        assert_eq!(
+            events,
+            vec![Event::BankTraded {
+                seat: 0,
+                gave: give,
+                received: receive,
+            }]
+        );
+        assert_eq!(game.player(0).unwrap().hand, hand_after);
+        assert_eq!(total(&game), 95);
+    }
+
+    #[test]
+    fn six_for_two_at_three_to_one() {
+        let game = game_with_port(cards(Resource::Wood, 6), Some(Port::Generic));
+        let two_ore = cards(Resource::Ore, 2);
+
+        assert_bank_trade(game, cards(Resource::Wood, 6), two_ore, two_ore);
+    }
+
+    #[test]
+    fn eight_for_two_at_four_to_one() {
+        let game = game_with_port(cards(Resource::Wood, 9), None);
+        let ore_and_wheat = cards(Resource::Ore, 1).with(Resource::Wheat, 1);
+
+        assert_bank_trade(
+            game,
+            cards(Resource::Wood, 8),
+            ore_and_wheat,
+            ore_and_wheat.with(Resource::Wood, 1),
+        );
+    }
+
+    #[test]
+    fn mixed_multiples_buy_one_card_each() {
+        let hand = cards(Resource::Wood, 3).with(Resource::Clay, 3);
+        let game = game_with_port(hand, Some(Port::Generic));
+        let ore_and_wheat = cards(Resource::Ore, 1).with(Resource::Wheat, 1);
+
+        assert_bank_trade(game, hand, ore_and_wheat, ore_and_wheat);
+    }
+
+    #[test]
+    fn a_two_to_one_port_counts_only_for_its_resource() {
+        let hand = cards(Resource::Clay, 2).with(Resource::Wood, 4);
+        let game = game_with_port(hand, Some(Port::Specific(Resource::Clay)));
+        let two_ore = cards(Resource::Ore, 2);
+
+        assert_bank_trade(game.clone(), hand, two_ore, two_ore);
+        let mut at_two = game.clone();
+        assert_eq!(
+            at_two.apply(
+                0,
+                bank_trade_action(cards(Resource::Wood, 2), cards(Resource::Ore, 1))
+            ),
+            Err(GameError::InvalidTrade)
+        );
+        assert_eq!(at_two, game);
     }
 
     #[test]
@@ -389,29 +493,67 @@ mod tests {
 
     #[test]
     fn bank_trade_failures_leave_the_game_unchanged() {
-        let game = bare_game(cards(Resource::Wood, 4));
-        let mut empty_bank = game.clone();
-        empty_bank.bank.set(Resource::Ore, 0);
-        let short = bare_game(cards(Resource::Wood, 3));
+        let game = bare_game(cards(Resource::Wood, 8));
+        let mut short_bank = game.clone();
+        short_bank.bank.set(Resource::Ore, 1);
+        let short_hand = bare_game(cards(Resource::Wood, 7));
         let mut wrong_phase = game.clone();
         wrong_phase.phase = Phase::Roll;
-        let wood_for_ore = bank_trade_action(Resource::Wood, Resource::Ore);
+        let wood = |amount| cards(Resource::Wood, amount);
+        let ore = |amount| cards(Resource::Ore, amount);
+        let trade = bank_trade_action;
         let cases = [
             (
                 game.clone(),
                 0,
-                bank_trade_action(Resource::Wood, Resource::Wood),
+                trade(wood(4), wood(1)),
+                GameError::InvalidTrade,
+            ),
+            // Wood on both sides even though the count works out.
+            (
+                game.clone(),
+                0,
+                trade(wood(4), ore(1).with(Resource::Wood, 1)),
                 GameError::InvalidTrade,
             ),
             (
-                short,
+                game.clone(),
                 0,
-                wood_for_ore.clone(),
+                trade(wood(5), ore(1)),
+                GameError::InvalidTrade,
+            ),
+            (
+                game.clone(),
+                0,
+                trade(wood(8), ore(1)),
+                GameError::InvalidTrade,
+            ),
+            (
+                game.clone(),
+                0,
+                trade(wood(4), ore(2)),
+                GameError::InvalidTrade,
+            ),
+            (
+                game.clone(),
+                0,
+                trade(ResourceCounts::EMPTY, ResourceCounts::EMPTY),
+                GameError::InvalidTrade,
+            ),
+            (
+                short_hand,
+                0,
+                trade(wood(8), ore(2)),
                 GameError::NotEnoughResources,
             ),
-            (empty_bank, 0, wood_for_ore.clone(), GameError::BankEmpty),
-            (game, 1, wood_for_ore.clone(), GameError::NotYourTurn),
-            (wrong_phase, 0, wood_for_ore, GameError::WrongPhase),
+            (short_bank, 0, trade(wood(8), ore(2)), GameError::BankEmpty),
+            (game, 1, trade(wood(4), ore(1)), GameError::NotYourTurn),
+            (
+                wrong_phase,
+                0,
+                trade(wood(4), ore(1)),
+                GameError::WrongPhase,
+            ),
         ];
 
         for (mut attempt, seat, action, error) in cases {
@@ -433,7 +575,10 @@ mod tests {
 
         // Wood (rate 2) for 3 resources other than the empty ore; sheep (3 < rate 4) is unaffordable.
         assert_eq!(legal.len(), 3);
-        assert!(!legal.contains(&bank_trade_action(Resource::Wood, Resource::Ore)));
+        assert!(!legal.contains(&bank_trade_action(
+            cards(Resource::Wood, 2),
+            cards(Resource::Ore, 1)
+        )));
         for action in legal {
             game.clone().apply(0, action).unwrap();
         }
@@ -693,7 +838,10 @@ mod tests {
 
         assert_eq!(game.apply(0, Action::EndTurn), Err(GameError::WrongPhase));
         assert_eq!(
-            game.apply(0, bank_trade_action(Resource::Wood, Resource::Ore)),
+            game.apply(
+                0,
+                bank_trade_action(cards(Resource::Wood, 4), cards(Resource::Ore, 1))
+            ),
             Err(GameError::WrongPhase)
         );
     }

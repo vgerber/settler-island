@@ -282,7 +282,7 @@ func _trade_panel(key: String, clay: int, pushed_down: bool) -> void:
 	view["current"] = own
 	view["own"]["hand"] = [4, 3, 1, 2, 2]
 	view["own"]["bank_rates"] = [4, 3, 4, 2, 4]
-	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BuyDevelopmentCard"}, {"type": "BankTrade", "give": "Clay", "receive": "Ore"}]
+	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BuyDevelopmentCard"}, {"type": "BankTrade", "give": [4, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1]}]
 	_show(key, message)
 	_emit_dice(3, 5)
 	var board := _screen.get_node("%Board") as Board3D
@@ -507,7 +507,7 @@ func _build_actions(view: Dictionary, own: int) -> Array:
 		var building: Variant = board["buildings"][corner]
 		if building != null and int(building["seat"]) == own and building["kind"] == "Settlement":
 			actions.append({"type": "BuildCity", "corner": corner})
-	actions.append({"type": "BankTrade", "give": "Wood", "receive": "Ore"})
+	actions.append({"type": "BankTrade", "give": [0, 4, 0, 0, 0], "receive": [0, 0, 0, 0, 1]})
 	return actions
 
 

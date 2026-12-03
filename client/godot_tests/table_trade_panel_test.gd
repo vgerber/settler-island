@@ -37,7 +37,7 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var failure := ""
 	await _open_board()
-	for check: Callable in [_count_failure, _grey_and_rate_failure, _minus_failure, _bank_failure, _offer_failure, _gift_failure, _docked_failure, _push_down_failure, _close_failure]:
+	for check: Callable in [_count_failure, _grey_and_rate_failure, _minus_failure, _bank_failure, _bank_multiple_failure, _offer_failure, _gift_failure, _docked_failure, _push_down_failure, _close_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -56,14 +56,14 @@ func _finish(failure: String) -> bool:
 	return true
 
 
-## The own seat on the move with `HAND` and the panel open.
-func _open_board() -> void:
+## The own seat on the move with `hand` and the panel open.
+func _open_board(hand: Array[int] = HAND) -> void:
 	var message: Dictionary = (_fixtures["middle"] as Dictionary).duplicate(true)
 	message["view"]["phase"] = {"type": "Main"}
 	message["view"]["current"] = message["seat"]
-	message["view"]["own"]["hand"] = HAND
+	message["view"]["own"]["hand"] = hand
 	message["view"]["own"]["bank_rates"] = RATES
-	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BankTrade", "give": "Clay", "receive": "Ore"}]
+	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BankTrade", "give": [4, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1]}]
 	_client = SiRecordingClient.new()
 	_board = Board3D.new()
 	root.add_child(_board)
@@ -86,11 +86,11 @@ func _panel() -> TradePanel:
 
 
 ## A fresh board: an action sent clears the legal actions until the server answers, which closes the panel.
-func _reset() -> void:
+func _reset(hand: Array[int] = HAND) -> void:
 	_board.player.release()
 	_board.free()
 	_client.free()
-	await _open_board()
+	await _open_board(hand)
 
 
 ## A left click at `point` of the card of `slot`, as the mouse sends it.
@@ -175,14 +175,54 @@ func _bank_failure() -> String:
 	panel.add_give(0)
 	if tile.theme_type_variation != &"ChoiceTileReady" or tile._line_label.text != "accepts 4:1" or tile.disabled:
 		return "the bank tile with 4 clay is %s '%s'" % [tile.theme_type_variation, tile._line_label.text]
-	tile.pressed.emit()
+	var failure := _bank_sent_failure([4, 0, 0, 0, 0], [0, 0, 0, 0, 1])
+	await _reset()
+	return failure
+
+
+## Presses the ready bank tile and checks it sent exactly `give` for `receive` and emptied the stacks.
+func _bank_sent_failure(give: Array[int], receive: Array[int]) -> String:
+	var panel := _panel()
+	panel._bank_tile.pressed.emit()
 	var sent := _client.sent
-	if sent.size() != 1 or not sent[0] is SiActionBankTrade or (sent[0] as SiActionBankTrade).give != SiResource.CLAY or (sent[0] as SiActionBankTrade).receive != SiResource.ORE:
-		return "the bank tile sent %s" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict()))]
+	if sent.size() != 1 or not sent[0] is SiActionBankTrade or (sent[0] as SiActionBankTrade).give != give or (sent[0] as SiActionBankTrade).receive != receive:
+		return "the bank tile sent %s, not %s for %s" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict())), give, receive]
 	if panel.give != [0, 0, 0, 0, 0]:
 		return "the bank trade kept the cards"
-	await _reset()
 	return ""
+
+
+## The legal actions list single-card bank trades only, yet 6 wood at 3:1 buys 2 ore, and 4 clay at 4:1 with 2 wheat at
+## 2:1 buy an ore and a sheep: the panel builds those trades itself and says what a near miss lacks.
+func _bank_multiple_failure() -> String:
+	await _reset([5, 6, 1, 2, 2])
+	var panel := _panel()
+	var tile := panel._bank_tile
+	for click in 5:
+		panel.add_give(1)
+	panel.add_receive(4)
+	if tile._line_label.text != "needs 1 more wood" or not tile.disabled:
+		return "the bank tile with 5 wood reads '%s'" % tile._line_label.text
+	panel.add_give(1)
+	if tile._line_label.text != "get 2 cards" or not tile.disabled:
+		return "the bank tile with 6 wood for 1 ore reads '%s'" % tile._line_label.text
+	panel.add_receive(4)
+	if tile.theme_type_variation != &"ChoiceTileReady" or tile._line_label.text != "accepts 3:1" or tile.disabled:
+		return "the bank tile with 6 wood for 2 ore is %s '%s'" % [tile.theme_type_variation, tile._line_label.text]
+	var failure := _bank_sent_failure([0, 6, 0, 0, 0], [0, 0, 0, 0, 2])
+	if not failure.is_empty():
+		return failure
+	await _reset([5, 6, 1, 2, 2])
+	panel = _panel()
+	for resource in [0, 0, 0, 0, 3, 3]:
+		panel.add_give(resource)
+	panel.add_receive(4)
+	panel.add_receive(2)
+	if panel._bank_tile.theme_type_variation != &"ChoiceTileReady" or panel._bank_tile._line_label.text != "accepts this":
+		return "the bank tile with 4 clay and 2 wheat for ore and sheep reads '%s'" % panel._bank_tile._line_label.text
+	failure = _bank_sent_failure([4, 0, 0, 2, 0], [0, 0, 1, 0, 1])
+	await _reset()
+	return failure
 
 
 ## "Ask players" sends the offer to everyone; after a click on a player the button reads "Ask <name>" and the offer goes to

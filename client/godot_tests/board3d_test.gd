@@ -766,7 +766,7 @@ func _game_screen_discard_failure(size: Vector2, speed: float) -> String:
 
 
 func _controls_on_screen_failure(size: Vector2, discarding: bool) -> String:
-	var message := _turn_message([{"type": "EndTurn"}, {"type": "BankTrade", "give": "Clay", "receive": "Ore"}])
+	var message := _turn_message([{"type": "EndTurn"}, {"type": "BankTrade", "give": [4, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1]}])
 	message["view"]["own"]["hand"] = [4, 3, 1, 2, 2]
 	if discarding:
 		message["view"]["phase"] = {"type": "Discard", "owed": [{"seat": message["seat"], "cards": 7}]}
@@ -909,7 +909,7 @@ func _table_bank_failure() -> String:
 
 ## The trade panel builds offers from clicks on the hand tray stacks and the bank piles, and its tile and button send exactly them.
 func _table_trade_failure() -> String:
-	var legal := [{"type": "EndTurn"}, {"type": "BankTrade", "give": SiResource.CLAY, "receive": SiResource.ORE}]
+	var legal := [{"type": "EndTurn"}, {"type": "BankTrade", "give": [4, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1]}]
 	var bound := _table_board(_bank_message(legal))
 	var board := bound[0] as Board3D
 	var client := bound[1] as SiRecordingClient
@@ -925,7 +925,7 @@ func _table_trade_failure() -> String:
 	if client.sent.size() != 1 or not client.sent[0] is SiActionBankTrade:
 		return "the bank tile's trade was not sent"
 	var trade := client.sent[0] as SiActionBankTrade
-	if trade.give != SiResource.CLAY or trade.receive != SiResource.ORE:
+	if trade.give != [4, 0, 0, 0, 0] or trade.receive != [0, 0, 0, 0, 1]:
 		return "the bank trade is %s for %s" % [trade.give, trade.receive]
 	return await _offer_failure()
 

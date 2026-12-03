@@ -13,7 +13,9 @@ at the side), no borrowed art, names or branding.
 1. **Legal actions drive every control.** A button, card, board target or dialog option is enabled only when a
    matching `SiAction` is in `GameState.legal_actions`, and the client sends that very object. Pickers (discard, year
    of plenty, monopoly, bank trade, steal) collect a choice and then look up the matching legal action; if none
-   matches, the confirm button stays disabled. The one exception is `OfferTrade` (see "Player trade").
+   matches, the confirm button stays disabled. The exceptions are `OfferTrade` (see "Player trade") and bank trades
+   beyond one card: the legal list holds only single-card `BankTrade`s, so the trade panel builds a multiple or mix of
+   the rates itself (6 wood at 3:1 for 2 cards) and sends it while any `BankTrade` is legal; the server validates it.
 2. **Display logic is allowed, rule logic is not.** Deriving who is pending from `phase` (`Discard.remaining`,
    `trade.to`/`trade.answers`, else `view.current`) or which seats touch a tile is display. Deciding whether a move
    is allowed is not.
