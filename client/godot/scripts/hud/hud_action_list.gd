@@ -24,6 +24,8 @@ func open(title: String, entries: Array, script: Script) -> void:
 		row.add_child(tile)
 	body.add_child(row)
 	show()
+	# Placed now, not at the next frame: a frame at the old spot lets a click land where the tiles are not.
+	_place()
 
 
 ## Stands the list centred in `area` (global pixels) with its bottom edge at `bottom` (a Callable returning a global y),
@@ -35,6 +37,10 @@ func dock(area: Rect2, bottom: Callable) -> void:
 
 
 func _process(_delta: float) -> void:
+	_place()
+
+
+func _place() -> void:
 	if not visible or not _bottom.is_valid():
 		return
 	size = get_combined_minimum_size()

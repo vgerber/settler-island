@@ -15,9 +15,13 @@ func _initialize() -> void:
 		action.victim = victim
 		entries.append(["Bot %d" % victim, "%d cards" % (victim + 2), action, victim])
 	list.chosen.connect(func(action: SiAction) -> void: _sent.append(action))
+	list.dock(Rect2(0, 0, 1000, 800), func() -> float: return 700.0)
 	list.open("Whom to rob?", entries, SiActionSteal)
+	var placed_at_once := absf(list.global_position.y + list.size.y - 700.0) < 1.0
 	await process_frame
-	var failure := _failure(list)
+	var failure := "" if placed_at_once else "the list is not at its dock in the frame it opens"
+	if failure.is_empty():
+		failure = _failure(list)
 	list.free()
 	SiTestSupport.finish(self, 0 if failure.is_empty() else 1, "HUD_STEAL_LIST_OK" if failure.is_empty() else "HUD_STEAL_LIST_FAILED " + failure)
 
