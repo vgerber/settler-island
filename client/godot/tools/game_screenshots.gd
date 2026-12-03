@@ -44,7 +44,7 @@ func _init() -> void:
 	if arguments.size() > 3 and arguments[3] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _discard, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_declined, _trade_edit, _trade_incoming, _settings_autodecline]
+	_steps = [_setup, _build, _discard, _discard_chosen, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _trade_answers, _trade_declined, _trade_edit, _trade_incoming, _settings_autodecline]
 	var only := OS.get_environment("SHOT_ONLY")
 	if not only.is_empty():
 		_steps = _steps.filter(func(step: Callable) -> bool: return only.split(",").has(str(step.get_method()).trim_prefix("_")))
@@ -197,6 +197,23 @@ func _discard() -> void:
 	message["legal_actions"] = _discards(hand, 4)
 	_show("discard", message)
 	_emit_dice(3, 4)
+
+
+## The same discard with two cards of Clay and one of Wood picked on the tray.
+func _discard_chosen() -> void:
+	_discard()
+	await process_frame
+	await process_frame
+	var board := _screen.get_node("%Board") as Board3D
+	var hand := board.table_hud.hand
+	for resource in ["Clay", "Clay", "Wood"]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = board.table_controls.screen_point(hand.stack_control(resource))
+		board._gui_input(click)
+	_name = "discard_chosen"
+	_frames_left = THROW_FRAMES
 
 
 func _trade() -> void:

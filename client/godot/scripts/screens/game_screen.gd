@@ -21,6 +21,8 @@ var _status_bar := TableStatusBar.new()
 var _status_cards := PlayerStatusCards.new()
 var _turn_button := TableTurnButton.new()
 var _board := Board3D.new()
+## Stands over the table below the messages while the own seat owes a discard.
+var _discard_prompt := DiscardPrompt.new()
 
 
 func _ready() -> void:
@@ -42,7 +44,7 @@ func _ready() -> void:
 	add_child(_ledger_popup)
 	_dice_popup = HudDiceStatsPopup.new()
 	add_child(_dice_popup)
-	for part: Control in [_status_cards, _turn_button, _status_bar, _corner]:
+	for part: Control in [_status_cards, _turn_button, _status_bar, _discard_prompt, _corner]:
 		add_child(part)
 	_hud.target_filter_changed.connect(_board.set_target_filter)
 	_hud.armed_changed.connect(_board.table_hud.set_armed)
@@ -51,6 +53,7 @@ func _ready() -> void:
 	_hud.notified.connect(_status_bar.notify)
 	_hud.pick_requested.connect(_board.table_hud.bank.begin_pick)
 	_status_bar.turn_card.minimum_size_changed.connect(_fit_board)
+	_discard_prompt.resized.connect(_place_discard_prompt)
 	_status_bar.leave_requested.connect(_leave)
 	_settings_popup.leave_requested.connect(_leave_from_settings)
 	_corner.settings_requested.connect(func() -> void: _settings_popup.open_below(_corner.gear.get_global_rect()))
@@ -89,6 +92,7 @@ func begin(started: SiServerMessageGameStarted) -> void:
 	_turn_button.bind(player)
 	player.turn_cue.connect(_on_turn_cue)
 	_status_bar.bind(player, seat_names)
+	_wire_discard_prompt(_board.table_hud.hand)
 	_dice_popup.bind(player)
 
 
@@ -115,7 +119,24 @@ func _fit_board() -> void:
 	var top := TableStatusBar.RESERVED_HEIGHT
 	var table_area := Rect2(Vector2(covered, top), size - Vector2(covered, top))
 	_board.set_fit_rect(table_area)
+	_place_discard_prompt()
 	_hud.dock_steal(Rect2(table_area.position + global_position, table_area.size), _steal_bottom)
+
+
+func _wire_discard_prompt(hand: OwnHand) -> void:
+	var show := func() -> void: _discard_prompt.show_choice(hand.required(), hand.chosen_cards(), hand.matching() != null)
+	hand.choice_changed.connect(show)
+	_discard_prompt.unchoose_requested.connect(hand.unchoose)
+	_discard_prompt.put_all_back_requested.connect(hand.put_back_all)
+	_discard_prompt.confirm_requested.connect(hand.confirm)
+	show.call()
+
+
+## Centred over the table area, right under the messages.
+func _place_discard_prompt() -> void:
+	var covered := CARDS_MARGIN * 2.0 + PlayerStatusCard.WIDTH
+	var width := _discard_prompt.get_combined_minimum_size().x
+	_discard_prompt.position = Vector2(covered + (size.x - covered - width) * 0.5, TableStatusBar.RESERVED_HEIGHT + 4.0)
 
 
 ## The top of the own hand tray's count chips in global pixels.

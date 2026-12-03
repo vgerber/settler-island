@@ -2,12 +2,14 @@ class_name OwnHand
 extends Node3D
 ## The own hand on the 3D table: the walnut tray with one stack of `CardArt` cards per resource (count chip on top)
 ## and the development cards fanned in its right section. A discard is chosen on the tray: a click on a stack lifts
-## one card of it; "Discard" sends the choice once it is the owed one, "Put back" drops it. Playable development
+## one card of it; the `DiscardPrompt` shows the choice, puts cards back and sends it once it is the owed one. Playable development
 ## cards are clickable. Stacks stand at `slot_pose`, which `TableAnchors.hand_card` uses, so a flight to a stack ends
 ## where the card lies.
 
 signal play_requested(card: String)
 signal discard_chosen(action: SiAction)
+## The owed discard or the cards chosen for it changed (also when the discard ended).
+signal choice_changed
 ## A stack was clicked while the trade mat is open: add one card of that resource (index) to the offer.
 signal give_requested(resource_index: int)
 
@@ -17,7 +19,7 @@ const LAYER_PITCH := 0.035
 const LAYER_SHIFT := 0.008
 ## Cards drawn per stack; a bigger stack is told by its chip.
 const MAX_LAYERS := 6
-const SELECT_LIFT := 0.1
+const SELECT_LIFT := 0.22
 ## Idle sway of the hand cards in radians, and what a card chosen for a discard or give leans by and starts from.
 const SWAY_TILT := 0.03
 const SELECT_ROLL := 0.1
@@ -32,9 +34,6 @@ const FRESH_SETBACK := 0.06
 const CHIP_SCALE := 1.4
 const CHIP_TEXT_HEIGHT := 0.085
 const CHIP_CORNER := Vector3(CardArt.HALF.x - 0.02, 0.03, -CardArt.HALF.y - 0.05)
-const TOKEN_TEXT_SIZE := 0.13
-const TOKEN_POSITIONS: Array[Vector3] = [Vector3(-0.55, 0.0, -0.62), Vector3(0.55, 0.0, -0.62)]
-const TOKEN_PICK_RADIUS := 0.32
 ## The trade token stands at the tray's left end, outside the cheek, drawn larger than the art.
 const TRADE_SCALE := 2.6
 const TRADE_PICK_RADIUS := 0.18
@@ -52,8 +51,6 @@ var _stack_chips: Array[Node3D] = []
 var _dev_controls: Dictionary[String, TableControl] = {}
 var _fresh := Node3D.new()
 var _dev_chip := Node3D.new()
-var _confirm: TableControl = null
-var _clear: TableControl = null
 var _hand: Array[int] = [0, 0, 0, 0, 0]
 var _chosen: Array[int] = [0, 0, 0, 0, 0]
 var _owed: Array[SiAction] = []
@@ -87,10 +84,6 @@ func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 	add_child(_dev_chip)
 	_life.watch(_fresh, SWAY_TILT)
 	_life.watch_chip(_dev_chip)
-	_confirm = _build_token("Discard", TOKEN_POSITIONS[1], true)
-	_clear = _build_token("Put back", TOKEN_POSITIONS[0], false)
-	_confirm.activated.connect(_send_discard)
-	_clear.activated.connect(_put_back)
 	_build_trade_token()
 
 
@@ -110,7 +103,7 @@ func show_hand(own: SiOwnView, discards: Array[SiAction], playable: Dictionary[S
 	_required = 0 if discards.is_empty() else HudText.total((discards[0] as SiActionDiscard).resources)
 	_show_stacks()
 	_show_development(own, playable)
-	_show_discard_tokens()
+	choice_changed.emit()
 
 
 ## Which stacks the open trade mat takes a card from; set by the mat on every change.
@@ -131,17 +124,39 @@ func chosen_cards() -> Array[int]:
 	return _chosen
 
 
+## How many cards the owed discard takes; 0 while none is owed.
+func required() -> int:
+	return _required
+
+
+## Puts one chosen card of `slot` back into the hand.
+func unchoose(slot: int) -> void:
+	if _chosen[slot] == 0:
+		return
+	_chosen[slot] -= 1
+	_show_stacks()
+	choice_changed.emit()
+
+
+func put_back_all() -> void:
+	_chosen = [0, 0, 0, 0, 0]
+	_show_stacks()
+	choice_changed.emit()
+
+
+## Sends the chosen cards as the discard, once they are the owed one.
+func confirm() -> void:
+	var action := matching()
+	if action != null:
+		discard_chosen.emit(action)
+
+
 func stack_control(resource: String) -> TableControl:
 	return _stacks[SiResource.VALUES.find(resource)]
 
 
 func dev_control(card: String) -> TableControl:
 	return _dev_controls[card]
-
-
-## The confirm and the put-back token of a discard.
-func discard_control(confirm: bool) -> TableControl:
-	return _confirm if confirm else _clear
 
 
 static func _layer_pose(layer: int) -> Transform3D:
@@ -188,20 +203,6 @@ func _build_dev_control(card: String) -> void:
 	_dev_controls[card] = control
 	_life.watch(control.visual, SWAY_TILT, control)
 	_life.glow(control)
-
-
-func _build_token(text: String, position: Vector3, sends: bool) -> TableControl:
-	var control := TableControl.new()
-	control.name = "Token%s" % text.replace(" ", "")
-	control.label = text
-	control.sends_action = sends
-	control.position = position
-	control.pick_radius = TOKEN_PICK_RADIUS * scale.x
-	control.visual.add_child(TableText.plate(text, TOKEN_TEXT_SIZE))
-	control.set_rim_radius(0.3)
-	_controls.add(control)
-	add_child(control)
-	return control
 
 
 func _build_trade_token() -> void:
@@ -378,11 +379,6 @@ func _place_development(entry: Array, index: int, entry_count: int, playable: Di
 		control.visual.add_child(_card(CardArt.development_card(card), _layer_pose(layer)))
 
 
-func _show_discard_tokens() -> void:
-	_confirm.visible = _required > 0 and matching() != null
-	_clear.visible = _required > 0 and HudText.total(_chosen) > 0
-
-
 func _choose(slot: int) -> void:
 	if _required == 0:
 		give_requested.emit(slot)
@@ -391,19 +387,7 @@ func _choose(slot: int) -> void:
 		return
 	_chosen[slot] += 1
 	_show_stacks()
-	_show_discard_tokens()
-
-
-func _put_back() -> void:
-	_chosen = [0, 0, 0, 0, 0]
-	_show_stacks()
-	_show_discard_tokens()
-
-
-func _send_discard() -> void:
-	var action := matching()
-	if action != null:
-		discard_chosen.emit(action)
+	choice_changed.emit()
 
 
 func _card(mesh: Mesh, pose: Transform3D) -> MeshInstance3D:

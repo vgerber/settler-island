@@ -615,7 +615,7 @@ func _covered_and_priority_failure() -> String:
 	return await _armed_priority_failure()
 
 
-## A discard of 7 with the confirm and put-back tokens shown and the trade token enabled, at the window shapes a real
+## A discard of 7 with the trade token enabled, at the window shapes a real
 ## game has: every clickable control lies in the viewport and is the one picked at its own point.
 func _window_sizes_failure() -> String:
 	for size in [Vector2(1280.0, 720.0), Vector2(1600.0, 900.0), Vector2(1280.0, 1024.0), Vector2(1600.0, 1250.0)]:
@@ -713,8 +713,6 @@ func _game_screen_discard_failure(size: Vector2, speed: float) -> String:
 		await process_frame
 	var failure := ""
 	var clickables := board.clickables()
-	if clickables.size() < 2:
-		failure = "%d clickables, wanted Discard and Put back" % clickables.size()
 	for clickable in clickables:
 		var point: Vector2 = clickable["screen_point"]
 		if not failure.is_empty():
@@ -745,8 +743,8 @@ func _controls_on_screen_failure(size: Vector2, discarding: bool) -> String:
 		for resource in [SiResource.CLAY, SiResource.CLAY, SiResource.WOOD, SiResource.WOOD, SiResource.SHEEP, SiResource.WHEAT, SiResource.ORE]:
 			hand.stack_control(resource).activated.emit()
 		await _settle()
-	# Discard and Put back while discarding (the menu buttons moved to the HUD), the trade token otherwise.
-	var expected := 2 if discarding else 1
+	# The trade token (the discard buttons are on the `DiscardPrompt`).
+	var expected := 0 if discarding else 1
 	var clickables := board.clickables()
 	if clickables.size() < expected:
 		return "%d clickables, wanted at least %d" % [clickables.size(), expected]
