@@ -270,6 +270,8 @@ func _candidates(screen: Control, hud: Hud) -> Array[Dictionary]:
 		candidates.append({"button": turn})
 	for button in _buttons_in(board.trade_panel):
 		candidates.append({"button": button})
+	for button in _buttons_in(board.discard_panel):
+		candidates.append({"button": button})
 	for clickable in board.clickables():
 		if _is_menu(str(clickable["label"])):
 			continue
