@@ -45,6 +45,7 @@ func bind(event_player: EventPlayer, seat_names: SeatNames = null) -> void:
 	player.event_started.connect(_on_event_started)
 	player.committed.connect(_on_committed)
 	player.toast_requested.connect(notify)
+	player.clocks().ran_out.connect(_on_time_ran_out)
 	_refresh()
 
 
@@ -95,6 +96,10 @@ func _on_event_started(event: SiEvent) -> void:
 	if event is SiEventPhaseChanged:
 		return
 	line_logged.emit(HudText.event_line(event, names), HudEventLog.seat_of(event))
+
+
+func _on_time_ran_out(seat: int, _kind: String) -> void:
+	line_logged.emit(HudText.time_ran_out_line(seat, names), seat)
 
 
 func _on_committed() -> void:

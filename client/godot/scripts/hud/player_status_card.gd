@@ -26,6 +26,9 @@ var _army := HudStatIcon.new("knight", false, true)
 var _road_award := HudStatIcon.new("roads", false, true)
 var _status_label := HudUi.label("", &"MutedLabel")
 var _hourglass := HudHourglass.new()
+var _clock_label := HudUi.label("", &"SmallLabel")
+var _clock_bar := HudClockBar.new()
+var _clocks: TurnClocks = null
 var _answer_badge := PanelContainer.new()
 var _answer_label := HudUi.label("", &"SmallLabel")
 ## The pieces left, shown beside the card only while the mouse is over it (an always-visible row was noise).
@@ -42,6 +45,7 @@ func _init(card_seat: int) -> void:
 	column.add_child(_title_row())
 	column.add_child(_counts_row())
 	column.add_child(_status_row())
+	column.add_child(_clock_bar)
 	add_content(column)
 	_build_pieces_popup()
 	_name_label.name = &"Name"
@@ -49,6 +53,8 @@ func _init(card_seat: int) -> void:
 	_rank.name = &"Rank"
 	_points_label.add_theme_font_size_override("font_size", 22)
 	_status_label.name = &"Status"
+	_clock_label.name = &"Clock"
+	_clock_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	for named: Array in [["Hand", _hand], ["Dev", _dev], ["Knights", _knights], ["Roads", _road_pieces], ["Towns", _town_pieces], ["Cities", _city_pieces], ["AwardArmy", _army], ["AwardRoad", _road_award]]:
 		(named[1] as Node).name = named[0]
 	for piece: HudStatIcon in [_road_pieces, _town_pieces, _city_pieces]:
@@ -56,7 +62,18 @@ func _init(card_seat: int) -> void:
 	mouse_filter = Control.MOUSE_FILTER_PASS
 
 
+## Follows the clock of this seat; the card counts it down every frame.
+func bind_clocks(clocks: TurnClocks) -> void:
+	_clocks = clocks
+	_show_clock()
+
+
 func _process(_delta: float) -> void:
+	_show_clock()
+	_pieces_popup_hover()
+
+
+func _pieces_popup_hover() -> void:
 	var hovered := is_visible_in_tree() and get_global_rect().has_point(get_global_mouse_position())
 	if hovered == _pieces_popup.visible:
 		return
@@ -84,6 +101,18 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 	_status_label.text = "" if not answer.is_empty() else _status_text(status, names)
 	_status_label.visible = not _status_label.text.is_empty()
 	_show_answer(answer)
+
+
+func _show_clock() -> void:
+	var remaining := _clocks.remaining_ms(seat) if _clocks != null else -1
+	_clock_bar.show_time(remaining, _clocks.total_ms(seat) if remaining >= 0 else 1)
+	_clock_label.visible = remaining >= 0
+	if remaining < 0:
+		return
+	_clock_label.text = TurnClocks.format(remaining)
+	_clock_label.theme_type_variation = &"DangerLabel" if _clocks.is_urgent(seat) else &"SmallLabel"
+	var what := "turn" if _clocks.kind_of(seat) == SiClockKind.TURN else "discard"
+	_clock_label.tooltip_text = "Time left for the %s" % what
 
 
 ## The active-seat glow and the hourglass of a seat the game waits for.
@@ -193,5 +222,6 @@ func _status_row() -> HBoxContainer:
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.clip_text = true
 	row.add_child(_status_label)
+	row.add_child(_clock_label)
 	row.add_child(_hourglass)
 	return row

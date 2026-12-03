@@ -76,6 +76,11 @@ func release() -> void:
 	_state.release()
 
 
+## The seats' countdowns, counted on the local clock.
+func clocks() -> TurnClocks:
+	return _state.clocks
+
+
 func legal_of(script: Script) -> Array[SiAction]:
 	var matching: Array[SiAction] = []
 	for action in shown_legal_actions:

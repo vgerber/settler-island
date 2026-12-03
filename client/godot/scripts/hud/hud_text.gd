@@ -221,6 +221,11 @@ static func event_line(event: SiEvent, names: SeatNames) -> String:
 	return line
 
 
+## The log line for a seat whose clock ran out.
+static func time_ran_out_line(seat: int, names: SeatNames) -> String:
+	return "Time ran out for %s" % names.object(seat)
+
+
 ## The short message of an event that is news at the table (a roll, the robber, an award, a steal, a trade), "" for the
 ## rest; a rolled 7 says who has to discard.
 static func event_message(event: SiEvent, view: SiPlayerView, names: SeatNames) -> String:

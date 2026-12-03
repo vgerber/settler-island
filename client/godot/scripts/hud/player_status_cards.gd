@@ -50,6 +50,7 @@ func _status(view: SiPlayerView, seat: int) -> String:
 func _create_cards(seat_count: int) -> void:
 	for offset in seat_count:
 		var card := PlayerStatusCard.new((_player.seat + offset) % seat_count)
+		card.bind_clocks(_player.clocks())
 		_cards.append(card)
 		add_child(card)
 

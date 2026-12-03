@@ -14,6 +14,8 @@ var seat: int = 0
 var view: SiPlayerView = null
 var legal_actions: Array[SiAction] = []
 var events: Array[SiEvent] = []
+## The seats' countdowns; empty while the lobby has no turn limit.
+var clocks := TurnClocks.new()
 
 ## The Act request whose reply is outstanding; legal actions of updates sent before it are stale.
 var _awaiting_act: int = 0
@@ -27,6 +29,8 @@ func _init(game_client: SiClient, started: SiServerMessageGameStarted) -> void:
 	client.game_started_received.connect(_take_started)
 	client.game_update_received.connect(_on_game_update)
 	client.error_received.connect(_on_error)
+	client.lobby_state_received.connect(_on_lobby_state)
+	client.time_ran_out_received.connect(_on_time_ran_out)
 
 
 ## Stops listening; the screen calls it before it drops the state.
@@ -34,6 +38,8 @@ func release() -> void:
 	client.game_started_received.disconnect(_take_started)
 	client.game_update_received.disconnect(_on_game_update)
 	client.error_received.disconnect(_on_error)
+	client.lobby_state_received.disconnect(_on_lobby_state)
+	client.time_ran_out_received.disconnect(_on_time_ran_out)
 
 
 ## Sends one of `legal_actions`; until the reply lands no further action is legal.
@@ -80,6 +86,7 @@ func _take_started(message: SiServerMessageGameStarted) -> void:
 	seat = message.seat
 	view = message.view
 	legal_actions = message.legal_actions
+	clocks.take(message.clocks)
 	events = []
 	started.emit()
 	changed.emit(events)
@@ -88,6 +95,7 @@ func _take_started(message: SiServerMessageGameStarted) -> void:
 func _on_game_update(message: SiServerMessageGameUpdate) -> void:
 	view = message.view
 	events = message.events
+	clocks.take(message.clocks)
 	var answers_my_act: bool = message.request_id != null and message.request_id == _awaiting_act
 	if answers_my_act:
 		_awaiting_act = 0
@@ -114,3 +122,11 @@ func _take_back_dropped_act() -> void:
 	_awaiting_act = 0
 	legal_actions = _legal_before_act
 	changed.emit([] as Array[SiEvent])
+
+
+func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
+	clocks.take_lobby(message.lobby)
+
+
+func _on_time_ran_out(message: SiServerMessageTimeRanOut) -> void:
+	clocks.ran_out.emit(message.seat, message.kind)

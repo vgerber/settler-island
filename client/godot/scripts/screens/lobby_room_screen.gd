@@ -45,8 +45,8 @@ func show_lobby(lobby: SiLobbyDetails) -> void:
 	var is_owner := Net.user != null and info.owner.id == Net.user.id
 	var open_seats := lobby.seats.filter(func(occupant: SiSeatOccupant) -> bool: return occupant is SiSeatOccupantOpen)
 	_frame.set_title(info.name)
-	_frame.note("%d points to win  -  %s%s" % [
-		info.points_to_win, AwayPolicyText.summary(info.away_policy),
+	_frame.note("%d points to win  -  %s  -  %s%s" % [
+		info.points_to_win, TurnTimeText.summary(info.turn_seconds), AwayPolicyText.summary(info.away_policy),
 		"  -  password protected" if info.has_password else "",
 	])
 	if _seat_rows.get_child_count() == 0:

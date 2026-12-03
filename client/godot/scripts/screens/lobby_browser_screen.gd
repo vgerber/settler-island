@@ -15,6 +15,7 @@ var _seats_option := OptionButton.new()
 var _points_spin := SpinBox.new()
 var _difficulty_option := OptionButton.new()
 var _away_option := OptionButton.new()
+var _turn_time_option := OptionButton.new()
 var _create_password_edit := LineEdit.new()
 var _create_button := HudUi.button("Create", _on_create, &"PrimaryButton")
 var _refresh_timer := Timer.new()
@@ -42,6 +43,9 @@ func _ready() -> void:
 	for policy in SiAwayPolicy.VALUES:
 		_away_option.add_item(AwayPolicyText.choice(policy))
 	_away_option.select(SiAwayPolicy.VALUES.find(SiLimits.DEFAULT_AWAY_POLICY))
+	for seconds in SiLimits.TURN_SECONDS_CHOICES:
+		_turn_time_option.add_item(TurnTimeText.choice(seconds))
+	_turn_time_option.select(SiLimits.TURN_SECONDS_CHOICES.find(SiLimits.DEFAULT_TURN_SECONDS))
 	if Net.user != null:
 		_list_frame.note("Playing as [b]%s[/b]" % Net.user.name)
 		_lobby_name_edit.text = "%s's table" % Net.user.name
@@ -63,7 +67,7 @@ func _build() -> void:
 	ScreenNodes.name_all(self, {
 		"LobbyList": _lobby_list, "RefreshButton": _refresh_button, "JoinPasswordEdit": _join_password_edit,
 		"JoinButton": _join_button, "LobbyNameEdit": _lobby_name_edit, "SeatsOption": _seats_option,
-		"PointsSpin": _points_spin, "DifficultyOption": _difficulty_option, "AwayOption": _away_option,
+		"PointsSpin": _points_spin, "DifficultyOption": _difficulty_option, "AwayOption": _away_option, "TurnTimeOption": _turn_time_option,
 		"CreatePasswordEdit": _create_password_edit, "CreateButton": _create_button, "RefreshTimer": _refresh_timer,
 	})
 
@@ -95,7 +99,7 @@ func _build_create() -> void:
 	options.add_theme_constant_override("h_separation", 12)
 	options.add_theme_constant_override("v_separation", 10)
 	_create_frame.body.add_child(options)
-	for entry in [["Seats", _seats_option], ["Points to win", _points_spin], ["Bots", _difficulty_option], ["If a player leaves", _away_option]]:
+	for entry in [["Seats", _seats_option], ["Points to win", _points_spin], ["Bots", _difficulty_option], ["Turn time", _turn_time_option], ["If a player leaves", _away_option]]:
 		options.add_child(HudUi.label(entry[0]))
 		entry[1].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		options.add_child(entry[1])
@@ -124,9 +128,9 @@ func _describe(lobby: SiLobbySummary) -> String:
 	var info := lobby.info
 	var state := "running" if info.started else "%d of %d seats open" % [lobby.open_seats, lobby.seats]
 	var lock := "  [password]" if info.has_password else ""
-	return "%s  -  %s  -  %s  -  %d points, %s bots, %s%s" % [
+	return "%s  -  %s  -  %s  -  %d points, %s bots, %s, %s%s" % [
 		info.name, info.owner.name, state, info.points_to_win, info.bot_difficulty,
-		AwayPolicyText.summary(info.away_policy), lock,
+		TurnTimeText.summary(info.turn_seconds), AwayPolicyText.summary(info.away_policy), lock,
 	]
 
 
@@ -158,4 +162,5 @@ func _on_create() -> void:
 		SiDifficulty.VALUES[_difficulty_option.selected],
 		null if password.is_empty() else password,
 		int(_points_spin.value),
+		SiLimits.TURN_SECONDS_CHOICES[_turn_time_option.selected],
 	)

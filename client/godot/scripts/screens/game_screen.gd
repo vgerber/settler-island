@@ -79,6 +79,7 @@ func _exit_tree() -> void:
 func begin(started: SiServerMessageGameStarted) -> void:
 	state = GameState.new(Net.client, started)
 	state.refused.connect(_on_refused)
+	state.clocks.take_lobby(Net.lobby)
 	player.bind(state)
 	_board.bind(player)
 	var seat_names := SeatNames.from_lobby(Net.lobby, started.seat)

@@ -106,6 +106,10 @@ func _panels() -> void:
 	theme.set_stylebox("background", "ProgressBar", _style_box(Palette.DISABLED_FILL, Palette.DISABLED_FILL, 0, 6, [0, 0, 0, 0]))
 	theme.set_stylebox("fill", "ProgressBar", _style_box(Palette.PLUM, Palette.PLUM, 0, 6, [0, 0, 0, 0]))
 	theme.set_color("font_color", "ProgressBar", Palette.INK)
+	# The turn clock: plum while time is plenty, danger in its last seconds.
+	_variation("ClockBar", "ProgressBar")
+	_variation("ClockBarUrgent", "ProgressBar")
+	theme.set_stylebox("fill", "ClockBarUrgent", _style_box(Palette.DANGER, Palette.DANGER, 0, 6, [0, 0, 0, 0]))
 	for separator in ["HSeparator", "VSeparator"]:
 		var line := StyleBoxLine.new()
 		line.color = Palette.RULE

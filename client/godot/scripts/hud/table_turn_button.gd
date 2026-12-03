@@ -12,6 +12,9 @@ const ROLL_FONT := 22
 var _player: EventPlayer = null
 var _legal: HudLegal = null
 var _script: Script = null
+var _clock_bar := HudClockBar.new()
+## The whole second last ticked, so the tick sounds once per second.
+var _ticked_second := -1
 
 
 func _init() -> void:
@@ -22,6 +25,7 @@ func _init() -> void:
 	visible = false
 	pressed.connect(_on_pressed)
 	UiSounds.attach(self)
+	add_child(_clock_bar)
 
 
 func bind(event_player: EventPlayer) -> void:
@@ -31,11 +35,14 @@ func bind(event_player: EventPlayer) -> void:
 	refresh()
 
 
+func _process(_delta: float) -> void:
+	_show_clock()
+
+
 func refresh() -> void:
 	_script = _action()
 	visible = _script != null
 	var rolling := _script == SiActionRollDice
-	text = "Roll dice" if rolling else "End turn"
 	icon = HudGlyphs.dice() if rolling else null
 	custom_minimum_size = ROLL_SIZE if rolling else END_SIZE
 	if rolling:
@@ -44,6 +51,32 @@ func refresh() -> void:
 		remove_theme_font_size_override("font_size")
 	tooltip_text = "Space" if rolling else "Enter"
 	reset_size()
+	_show_clock()
+
+
+## Counts the own turn clock down on the button and in a bar under it; a soft tick marks each of the last seconds.
+func _show_clock() -> void:
+	var clocks := _player.clocks() if _player != null else null
+	var remaining := clocks.remaining_ms(_player.seat) if clocks != null else -1
+	var own_turn := remaining >= 0 and clocks.kind_of(_player.seat) == SiClockKind.TURN
+	_clock_bar.show_time(remaining if own_turn and visible else -1, clocks.total_ms(_player.seat) if own_turn else 1)
+	_clock_bar.position = Vector2(0.0, size.y + 4.0)
+	_clock_bar.size = Vector2(size.x, HudClockBar.HEIGHT)
+	var base := "Roll dice" if _script == SiActionRollDice else "End turn"
+	text = "%s  %s" % [base, TurnClocks.format(remaining)] if own_turn else base
+	theme_type_variation = &"DangerButton" if own_turn and clocks.is_urgent(_player.seat) else &"PrimaryButton"
+	if own_turn and remaining <= TurnClocks.TICK_MS:
+		_tick(remaining)
+	else:
+		_ticked_second = -1
+
+
+func _tick(remaining: int) -> void:
+	var second := ceili(remaining / 1000.0)
+	if second == _ticked_second or second == 0:
+		return
+	_ticked_second = second
+	UiSounds.play(&"sfx_status_tick")
 
 
 ## Stands the button under the tray, centred on `tray_pixel` (the tray's front edge on screen).

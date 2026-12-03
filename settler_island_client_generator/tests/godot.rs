@@ -1287,6 +1287,29 @@ fn game_state_offers_a_rate_limited_act_again() {
 }
 
 #[test]
+fn turn_clocks_count_down_locally_and_end_when_the_human_leaves_the_seat() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let game = Game::new(GameSettings {
+        seats: 4,
+        points_to_win: 10,
+        seed: 5,
+    })
+    .unwrap();
+    let fixture_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-turn-clocks.json");
+    fs::write(&fixture_path, game_started(&game, 0).to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "turn_clocks_test.gd",
+        fixture_path.to_str().unwrap(),
+        "TURN_CLOCKS_OK",
+    );
+}
+
+#[test]
 fn event_player_shows_a_view_only_after_its_events() {
     let Some(godot) = godot_binary() else {
         return;
