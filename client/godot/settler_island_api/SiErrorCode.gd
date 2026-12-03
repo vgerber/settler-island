@@ -22,6 +22,8 @@ static func from_dict(data: Variant) -> SiErrorCode:
 				return SiErrorCodeInvalidToken.from_dict(data)
 			"AccountsDisabled":
 				return SiErrorCodeAccountsDisabled.from_dict(data)
+			"GuestsDisabled":
+				return SiErrorCodeGuestsDisabled.from_dict(data)
 			"AccountAlreadyLinked":
 				return SiErrorCodeAccountAlreadyLinked.from_dict(data)
 			"InvalidName":

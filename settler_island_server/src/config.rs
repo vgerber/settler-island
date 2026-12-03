@@ -34,13 +34,15 @@ const MIN_SESSION_SECRET_DISTINCT_BYTES: usize = 8;
 /// Marks a placeholder from an example file, which is public.
 const PLACEHOLDER_MARKER: &[u8] = b"change-me";
 /// Every environment variable the server reads; a test keeps `.env.example` in step with it.
-pub const VARIABLES: [&str; 24] = [
+pub const VARIABLES: [&str; 26] = [
     "SETTLER_ALLOWED_ORIGINS",
+    "SETTLER_GUESTS",
     "SETTLER_SESSION_SECRET",
     "SETTLER_BIND",
     "DATABASE_URL",
     "SETTLER_KEYCLOAK_ISSUER",
     "SETTLER_KEYCLOAK_AUDIENCE",
+    "SETTLER_KEYCLOAK_CLIENT_ID",
     "SETTLER_BOT_DELAY_MILLISECONDS",
     "SETTLER_ABANDON_AFTER_HOURS",
     "SETTLER_SESSION_REQUESTS_PER_MINUTE",
@@ -100,7 +102,8 @@ pub struct Config {
     pub trusted_proxies: Vec<IpAddr>,
     /// A separate listener for `/metrics`; `None` serves it on `bind`.
     pub metrics_bind: Option<SocketAddr>,
-    /// Page origins (for example the web client) that may call the session routes from a browser; none by default.
+    /// Page origins (for example the web client) that may call the session and config routes from a browser; none by
+    /// default.
     pub allowed_origins: Vec<HeaderValue>,
     /// Size of the Postgres connection pool.
     pub db_max_connections: u32,
@@ -108,7 +111,8 @@ pub struct Config {
     pub db_acquire_timeout: Duration,
     /// Fixed game seed for tests and reproductions; `None` draws a random seed per game.
     pub seed: Option<u64>,
-    pub session_secret: SessionSecret,
+    /// Signs guest session tokens; `None` turns guests off, so only Keycloak accounts sign in.
+    pub guests: Option<SessionSecret>,
     /// `None` accepts guests only.
     pub keycloak: Option<KeycloakConfig>,
     /// `None` keeps games and identity links in memory only.
@@ -218,6 +222,8 @@ pub struct KeycloakConfig {
     pub issuer: String,
     /// Required in the tokens' `aud`.
     pub audience: String,
+    /// The public client a browser signs in with, published by `GET /api/v1/config`; `None` publishes no sign-in.
+    pub client_id: Option<String>,
     /// How long a failed key fetch is answered with the same error before the realm is asked again.
     pub jwks_failure_backoff: Duration,
 }
@@ -243,8 +249,10 @@ pub enum ConfigError {
     WeakSessionSecret,
     #[error("DATABASE_URL is not a valid Postgres URL: {0}")]
     InvalidDatabaseUrl(#[source] sqlx::Error),
-    #[error("set both SETTLER_KEYCLOAK_ISSUER and SETTLER_KEYCLOAK_AUDIENCE, or neither")]
+    #[error("set both SETTLER_KEYCLOAK_ISSUER and SETTLER_KEYCLOAK_AUDIENCE, or neither; SETTLER_KEYCLOAK_CLIENT_ID needs both")]
     IncompleteKeycloak,
+    #[error("SETTLER_GUESTS=false needs SETTLER_KEYCLOAK_ISSUER, SETTLER_KEYCLOAK_AUDIENCE and SETTLER_KEYCLOAK_CLIENT_ID, or nobody could sign in")]
+    NoSignIn,
     #[error(
         "SETTLER_TRUST_FORWARDED_FOR needs SETTLER_TRUSTED_PROXIES, the proxy addresses to trust"
     )]
@@ -252,7 +260,8 @@ pub enum ConfigError {
 }
 
 impl Config {
-    pub fn new(session_secret: SessionSecret) -> Config {
+    /// Defaults; `guests` signs guest tokens, `None` turns guests off.
+    pub fn new(guests: Option<SessionSecret>) -> Config {
         Config {
             bind: SocketAddr::from(([127, 0, 0, 1], settler_island_protocol::DEFAULT_PORT)),
             bot_delay: Duration::from_millis(DEFAULT_BOT_DELAY_MILLISECONDS),
@@ -279,7 +288,7 @@ impl Config {
             log_filter: DEFAULT_LOG_FILTER.to_string(),
             log_format: LogFormat::Text,
             seed: None,
-            session_secret,
+            guests,
             keycloak: None,
             database_url: None,
         }
@@ -294,10 +303,19 @@ impl Config {
     /// keeps the default.
     pub fn from_vars(lookup: impl Fn(&str) -> Option<String>) -> Result<Config, ConfigError> {
         let vars = Vars { lookup: &lookup };
-        let secret = vars
-            .text("SETTLER_SESSION_SECRET")
-            .ok_or(ConfigError::Missing("SETTLER_SESSION_SECRET"))?;
-        let defaults = Config::new(SessionSecret::new(secret)?);
+        let guests = guest_secret(&vars)?;
+        let keycloak = keycloak_from(
+            vars.text("SETTLER_KEYCLOAK_ISSUER"),
+            vars.text("SETTLER_KEYCLOAK_AUDIENCE"),
+            vars.text("SETTLER_KEYCLOAK_CLIENT_ID"),
+        )?;
+        let browser_sign_in = keycloak
+            .as_ref()
+            .is_some_and(|keycloak| keycloak.client_id.is_some());
+        if guests.is_none() && !browser_sign_in {
+            return Err(ConfigError::NoSignIn);
+        }
+        let defaults = Config::new(None);
         let abandon_after_hours = vars.bounded(
             "SETTLER_ABANDON_AFTER_HOURS",
             DEFAULT_ABANDON_AFTER_HOURS,
@@ -360,10 +378,8 @@ impl Config {
             trust_forwarded_for,
             trusted_proxies,
             allowed_origins: vars.list("SETTLER_ALLOWED_ORIGINS")?,
-            keycloak: keycloak_from(
-                vars.text("SETTLER_KEYCLOAK_ISSUER"),
-                vars.text("SETTLER_KEYCLOAK_AUDIENCE"),
-            )?,
+            guests,
+            keycloak,
             database_url: vars
                 .text("DATABASE_URL")
                 .map(|url| url.parse().map_err(ConfigError::InvalidDatabaseUrl))
@@ -434,17 +450,30 @@ impl Vars<'_> {
     }
 }
 
+/// The guest token secret when guests are on; with guests off nothing is signed, so no secret is needed.
+fn guest_secret(vars: &Vars) -> Result<Option<SessionSecret>, ConfigError> {
+    if !vars.parsed("SETTLER_GUESTS", true)? {
+        return Ok(None);
+    }
+    let secret = vars
+        .text("SETTLER_SESSION_SECRET")
+        .ok_or(ConfigError::Missing("SETTLER_SESSION_SECRET"))?;
+    SessionSecret::new(secret).map(Some)
+}
+
 fn keycloak_from(
     issuer: Option<String>,
     audience: Option<String>,
+    client_id: Option<String>,
 ) -> Result<Option<KeycloakConfig>, ConfigError> {
     match (issuer, audience) {
         (Some(issuer), Some(audience)) => Ok(Some(KeycloakConfig {
             issuer,
             audience,
+            client_id,
             jwks_failure_backoff: DEFAULT_JWKS_FAILURE_BACKOFF,
         })),
-        (None, None) => Ok(None),
+        (None, None) if client_id.is_none() => Ok(None),
         _ => Err(ConfigError::IncompleteKeycloak),
     }
 }
@@ -503,7 +532,7 @@ mod tests {
     }
 
     fn defaults() -> Config {
-        Config::new(SessionSecret::new(SECRET.1).unwrap())
+        Config::new(Some(SessionSecret::new(SECRET.1).unwrap()))
     }
 
     #[test]
@@ -521,6 +550,8 @@ mod tests {
             ("DATABASE_URL", "postgres://u:p@db/x"),
             ("SETTLER_KEYCLOAK_ISSUER", "http://kc/realms/r"),
             ("SETTLER_KEYCLOAK_AUDIENCE", "game"),
+            ("SETTLER_KEYCLOAK_CLIENT_ID", "game-web"),
+            ("SETTLER_GUESTS", "false"),
             ("SETTLER_BOT_DELAY_MILLISECONDS", "50"),
             ("SETTLER_TRADE_ANSWER_SECONDS", "7"),
             ("SETTLER_ABANDON_AFTER_HOURS", "2"),
@@ -575,8 +606,10 @@ mod tests {
                 keycloak: Some(KeycloakConfig {
                     issuer: "http://kc/realms/r".to_string(),
                     audience: "game".to_string(),
+                    client_id: Some("game-web".to_string()),
                     jwks_failure_backoff: Duration::from_secs(5),
                 }),
+                guests: None,
                 database_url: Some("postgres://u:p@db/x".parse().unwrap()),
                 log_filter: "debug".to_string(),
                 log_format: LogFormat::Json,
@@ -660,7 +693,7 @@ mod tests {
         assert_eq!(
             config,
             Config {
-                session_secret: config.session_secret.clone(),
+                guests: config.guests.clone(),
                 database_url: config.database_url.clone(),
                 ..defaults()
             }
@@ -682,6 +715,7 @@ mod tests {
             ("SETTLER_MAX_GAMES_PER_USER", "0"),
             ("SETTLER_AUTH_TIMEOUT_SECONDS", "0"),
             ("SETTLER_DB_MAX_CONNECTIONS", "0"),
+            ("SETTLER_GUESTS", "no"),
         ] {
             let error = load(&[SECRET, (name, value)]).unwrap_err();
             assert!(
@@ -735,9 +769,50 @@ mod tests {
     #[test]
     fn keycloak_needs_issuer_and_audience_together() {
         assert!(matches!(
-            keycloak_from(Some("http://issuer".to_string()), None),
+            keycloak_from(Some("http://issuer".to_string()), None, None),
             Err(ConfigError::IncompleteKeycloak)
         ));
-        assert!(matches!(keycloak_from(None, None), Ok(None)));
+        assert!(matches!(
+            keycloak_from(None, None, Some("web".to_string())),
+            Err(ConfigError::IncompleteKeycloak)
+        ));
+        assert!(matches!(keycloak_from(None, None, None), Ok(None)));
+    }
+
+    const ACCOUNTS: [(&str, &str); 3] = [
+        ("SETTLER_KEYCLOAK_ISSUER", "http://kc/realms/r"),
+        ("SETTLER_KEYCLOAK_AUDIENCE", "game"),
+        ("SETTLER_KEYCLOAK_CLIENT_ID", "game-web"),
+    ];
+
+    #[test]
+    fn with_guests_off_no_secret_is_needed_but_a_browser_sign_in_is() {
+        let mut accounts_only = vec![("SETTLER_GUESTS", "false")];
+        accounts_only.extend_from_slice(&ACCOUNTS);
+        let config = load(&accounts_only).unwrap();
+        assert_eq!(config.guests, None);
+
+        for missing in ACCOUNTS.map(|(name, _)| name) {
+            let partial: Vec<(&str, &str)> = accounts_only
+                .iter()
+                .copied()
+                .filter(|(name, _)| *name != missing)
+                .collect();
+            assert!(
+                matches!(
+                    load(&partial),
+                    Err(ConfigError::NoSignIn | ConfigError::IncompleteKeycloak)
+                ),
+                "{missing}"
+            );
+        }
+        assert!(matches!(
+            load(&[("SETTLER_GUESTS", "false")]),
+            Err(ConfigError::NoSignIn)
+        ));
+        assert!(matches!(
+            load(&[("SETTLER_GUESTS", "true")]),
+            Err(ConfigError::Missing("SETTLER_SESSION_SECRET"))
+        ));
     }
 }

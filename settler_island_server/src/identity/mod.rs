@@ -41,7 +41,8 @@ pub(crate) fn new_public_id() -> PublicId {
 }
 
 pub(crate) struct Identity<I> {
-    guests: GuestTokens,
+    /// `None` when guests are off.
+    guests: Option<GuestTokens>,
     keycloak: Option<KeycloakVerifier>,
     store: I,
 }
@@ -49,19 +50,20 @@ pub(crate) struct Identity<I> {
 impl<I: IdentityStore> Identity<I> {
     pub(crate) fn new(config: &Config, store: I) -> Identity<I> {
         Identity {
-            guests: GuestTokens::new(config.session_secret.clone()),
+            guests: config.guests.clone().map(GuestTokens::new),
             keycloak: config.keycloak.as_ref().map(KeycloakVerifier::new),
             store,
         }
     }
 
     pub(crate) async fn guest_session(&self, name: &str) -> Result<GuestSession, ErrorCode> {
+        let guests = self.guests.as_ref().ok_or(ErrorCode::GuestsDisabled)?;
         let name = clean_name(name, MAX_USER_NAME_CHARS).ok_or(ErrorCode::InvalidName)?;
         let guest = Guest {
             id: UserId(uuid::Uuid::new_v4().to_string()),
             name,
         };
-        let token = self.guests.issue(&guest, unix_now());
+        let token = guests.issue(&guest, unix_now());
         let player = self.player(guest.id, guest.name, UserKind::Guest).await?;
         Ok(GuestSession {
             token,
@@ -124,7 +126,8 @@ impl<I: IdentityStore> Identity<I> {
 
     /// A guest token stops working once its user id belongs to an account: the account is the identity from then on.
     async fn live_guest(&self, token: &str) -> Result<Guest, ErrorCode> {
-        let guest = self.guests.verify(token, unix_now()).map_err(|error| {
+        let guests = self.guests.as_ref().ok_or(ErrorCode::GuestsDisabled)?;
+        let guest = guests.verify(token, unix_now()).map_err(|error| {
             debug!(%error, "guest token rejected");
             ErrorCode::InvalidToken
         })?;

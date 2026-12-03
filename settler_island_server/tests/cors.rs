@@ -52,3 +52,24 @@ async fn other_origins_get_no_cors_headers() {
         .headers()
         .contains_key("access-control-allow-origin"));
 }
+
+#[tokio::test]
+async fn an_allowed_page_origin_may_read_the_server_config() {
+    let config = Config {
+        allowed_origins: vec![HeaderValue::from_static(PAGE_ORIGIN)],
+        ..test_config()
+    };
+    let address = start(config).await;
+    let response = reqwest::Client::new()
+        .get(format!("http://{address}/api/v1/config"))
+        .header("Origin", PAGE_ORIGIN)
+        .send()
+        .await
+        .unwrap();
+
+    assert!(response.status().is_success());
+    assert_eq!(
+        response.headers()["access-control-allow-origin"],
+        PAGE_ORIGIN
+    );
+}

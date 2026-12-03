@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use schemars::generate::SchemaSettings;
 use serde_json::{json, Value};
 use settler_island_protocol::{
-    ClientMessage, GuestSession, GuestSessionRequest, HttpError, ServerMessage, UpgradeRequest,
-    Upgraded,
+    ClientMessage, GuestSession, GuestSessionRequest, HttpError, ServerConfig, ServerMessage,
+    UpgradeRequest, Upgraded,
 };
 
 pub const SCHEMA_FILE: &str = "schema.json";
@@ -55,10 +55,11 @@ pub fn protocol_schema() -> Value {
     generator.subschema_for::<UpgradeRequest>();
     generator.subschema_for::<Upgraded>();
     generator.subschema_for::<HttpError>();
+    generator.subschema_for::<ServerConfig>();
     json!({
         "$schema": "https://json-schema.org/draft/2020-12/schema",
         "title": "Settler Island protocol",
-        "description": "A WebSocket text frame holds one ClientMessage (client to server) or one ServerMessage (server to client). GuestSessionRequest, GuestSession, UpgradeRequest, Upgraded and HttpError are the bodies of the HTTP session routes.",
+        "description": "A WebSocket text frame holds one ClientMessage (client to server) or one ServerMessage (server to client). GuestSessionRequest, GuestSession, UpgradeRequest, Upgraded and HttpError are the bodies of the HTTP session routes, ServerConfig the reply of the config route.",
         "oneOf": [client, server],
         "$defs": generator.definitions(),
     })

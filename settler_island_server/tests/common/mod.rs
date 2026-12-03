@@ -38,7 +38,9 @@ pub fn test_config() -> Config {
         // Tests open many sessions from one address; the limiter has its own test.
         session_burst: 10_000,
         session_requests_per_minute: 600_000,
-        ..Config::new(SessionSecret::new(TEST_SESSION_SECRET.to_vec()).unwrap())
+        ..Config::new(Some(
+            SessionSecret::new(TEST_SESSION_SECRET.to_vec()).unwrap(),
+        ))
     }
 }
 

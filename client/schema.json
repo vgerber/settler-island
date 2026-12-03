@@ -1003,6 +1003,19 @@
           "type": "object"
         },
         {
+          "description": "Guest sessions and guest tokens are turned off on this server; sign in with an account.",
+          "properties": {
+            "type": {
+              "const": "GuestsDisabled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "type": {
               "const": "AccountAlreadyLinked",
@@ -2139,6 +2152,23 @@
       ],
       "type": "object"
     },
+    "KeycloakSignIn": {
+      "description": "The Keycloak realm and public client a browser uses for the authorization code flow with PKCE.",
+      "properties": {
+        "client_id": {
+          "type": "string"
+        },
+        "issuer": {
+          "description": "The realm URL, e.g. `https://auth.example/realms/name`; its OpenID endpoints live below it.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "issuer",
+        "client_id"
+      ],
+      "type": "object"
+    },
     "LobbyDetails": {
       "properties": {
         "info": {
@@ -2880,6 +2910,30 @@
         }
       ]
     },
+    "ServerConfig": {
+      "description": "Reply to `GET /api/v1/config`: which sign-ins this server accepts, so a web build needs no settings of its own.",
+      "properties": {
+        "guests": {
+          "description": "Whether `POST /api/v1/sessions/guest` issues guest tokens; when false only Keycloak accounts play.",
+          "type": "boolean"
+        },
+        "keycloak": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KeycloakSignIn"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Where a browser signs in with an account; `None` when the server takes no accounts or names no client."
+        }
+      },
+      "required": [
+        "guests"
+      ],
+      "type": "object"
+    },
     "ServerLimit": {
       "description": "Which cap `ErrorCode::LimitReached` hit.",
       "enum": [
@@ -3344,7 +3398,7 @@
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "A WebSocket text frame holds one ClientMessage (client to server) or one ServerMessage (server to client). GuestSessionRequest, GuestSession, UpgradeRequest, Upgraded and HttpError are the bodies of the HTTP session routes.",
+  "description": "A WebSocket text frame holds one ClientMessage (client to server) or one ServerMessage (server to client). GuestSessionRequest, GuestSession, UpgradeRequest, Upgraded and HttpError are the bodies of the HTTP session routes, ServerConfig the reply of the config route.",
   "oneOf": [
     {
       "$ref": "#/$defs/ClientMessage"

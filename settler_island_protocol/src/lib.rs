@@ -32,6 +32,8 @@ pub const GUEST_SESSION_ROUTE: &str = "/api/v1/sessions/guest";
 /// `POST` an `UpgradeRequest`, get `Upgraded`.
 pub const UPGRADE_SESSION_ROUTE: &str = "/api/v1/sessions/upgrade";
 pub const HEALTH_ROUTE: &str = "/api/v1/health";
+/// `GET` the `ServerConfig`: how clients sign in to this server.
+pub const CONFIG_ROUTE: &str = "/api/v1/config";
 
 /// How clients know a user: random, stable across restarts, and not derivable from the server's own user id.
 #[derive(
@@ -94,6 +96,23 @@ pub struct UpgradeRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Upgraded {
     pub user: User,
+}
+
+/// Reply to `GET /api/v1/config`: which sign-ins this server accepts, so a web build needs no settings of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct ServerConfig {
+    /// Whether `POST /api/v1/sessions/guest` issues guest tokens; when false only Keycloak accounts play.
+    pub guests: bool,
+    /// Where a browser signs in with an account; `None` when the server takes no accounts or names no client.
+    pub keycloak: Option<KeycloakSignIn>,
+}
+
+/// The Keycloak realm and public client a browser uses for the authorization code flow with PKCE.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct KeycloakSignIn {
+    /// The realm URL, e.g. `https://auth.example/realms/name`; its OpenID endpoints live below it.
+    pub issuer: String,
+    pub client_id: String,
 }
 
 /// Body of every failed HTTP request.
@@ -332,6 +351,8 @@ pub enum ErrorCode {
     TakenOver,
     InvalidToken,
     AccountsDisabled,
+    /// Guest sessions and guest tokens are turned off on this server; sign in with an account.
+    GuestsDisabled,
     AccountAlreadyLinked,
     InvalidName,
     InvalidLobbyName,
@@ -385,6 +406,9 @@ impl ErrorCode {
             ErrorCode::TakenOver => "this account joined on another connection",
             ErrorCode::InvalidToken => "the token is invalid or expired",
             ErrorCode::AccountsDisabled => "this server does not accept accounts",
+            ErrorCode::GuestsDisabled => {
+                "this server does not accept guests, sign in with an account"
+            }
             ErrorCode::AccountAlreadyLinked => "the account is already linked to another user",
             ErrorCode::InvalidName => {
                 return format!("the name must have 1 to {MAX_USER_NAME_CHARS} visible characters")

@@ -1467,7 +1467,9 @@ mod tests {
     }
 
     fn config() -> Config {
-        let mut config = Config::new(SessionSecret::new((0..64).collect::<Vec<u8>>()).unwrap());
+        let mut config = Config::new(Some(
+            SessionSecret::new((0..64).collect::<Vec<u8>>()).unwrap(),
+        ));
         config.seed = Some(5);
         // These tests drive the lobby by hand from its first move; the opening wait has its own integration tests.
         config.ready_wait = Duration::ZERO;

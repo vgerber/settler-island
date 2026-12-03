@@ -12,7 +12,8 @@ messages), meet in lobbies and play; the server owns all game state.
 - **Lobbies**: 3 or 4 seats, optional password, bots in open seats, 3 to 15 points to win, one lobby per user.
 - **Guests and Keycloak**: guests get a server-signed session token (`POST /api/v1/sessions/guest`); Keycloak
   accounts authenticate with an access token and can claim a guest identity (`POST /api/v1/sessions/upgrade`). Both map
-  to one user id. The session routes are rate limited per client address.
+  to one user id. The session routes are rate limited per client address. `SETTLER_GUESTS=false` turns guests off
+  (accounts only); `GET /api/v1/config` tells clients which sign-ins the server accepts.
 - **Persistence**: every action is written to Postgres before its events are sent; games survive a restart and a
   returning player is told which lobby holds their game (`Welcome.running_lobby`). Games without a connected human for
   a week are closed.
@@ -30,10 +31,10 @@ cargo run -p settler_island_server                        # listens on 127.0.0.1
 ```
 
 Without `DATABASE_URL` the server keeps games in memory only. For accounts, start the local Keycloak with
-`docker compose --profile auth up -d keycloak` and set the two `SETTLER_KEYCLOAK_*` variables (see `.env.example`).
+`docker compose --profile auth up -d keycloak` and set the `SETTLER_KEYCLOAK_*` variables (see `.env.example`).
 
-Endpoints: WebSocket `/api/v1/ws`, `GET /api/v1/health`, `GET /metrics`, `POST /api/v1/sessions/guest`,
-`POST /api/v1/sessions/upgrade`.
+Endpoints: WebSocket `/api/v1/ws`, `GET /api/v1/health`, `GET /api/v1/config`, `GET /metrics`,
+`POST /api/v1/sessions/guest`, `POST /api/v1/sessions/upgrade`.
 
 ## Tests
 

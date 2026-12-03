@@ -31,8 +31,9 @@ use axum::{Json, Router};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 use settler_island_protocol::{
-    ErrorCode, GuestSession, GuestSessionRequest, HttpError, ServerLimit, UpgradeRequest, Upgraded,
-    GUEST_SESSION_ROUTE, HEALTH_ROUTE, MAX_MESSAGE_BYTES, UPGRADE_SESSION_ROUTE, WEBSOCKET_ROUTE,
+    ErrorCode, GuestSession, GuestSessionRequest, HttpError, KeycloakSignIn, ServerConfig,
+    ServerLimit, UpgradeRequest, Upgraded, CONFIG_ROUTE, GUEST_SESSION_ROUTE, HEALTH_ROUTE,
+    MAX_MESSAGE_BYTES, UPGRADE_SESSION_ROUTE, WEBSOCKET_ROUTE,
 };
 use tokio::net::TcpListener;
 use tower_http::cors::CorsLayer;
@@ -99,6 +100,8 @@ impl IntoResponse for HttpFailure {
     fn into_response(self) -> Response {
         let status = match self.0 {
             ErrorCode::InvalidToken => StatusCode::UNAUTHORIZED,
+            // The guest routes do not exist on a server without guests.
+            ErrorCode::GuestsDisabled => StatusCode::NOT_FOUND,
             ErrorCode::AccountAlreadyLinked => StatusCode::CONFLICT,
             ErrorCode::RateLimited => StatusCode::TOO_MANY_REQUESTS,
             ErrorCode::MessageTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
@@ -178,7 +181,7 @@ pub async fn router<S: GameStore, I: IdentityStore>(
         config,
         metrics,
     };
-    let mut sessions = Router::new()
+    let sessions = Router::new()
         .route(GUEST_SESSION_ROUTE, post(guest_session::<I>))
         .route(UPGRADE_SESSION_ROUTE, post(upgrade_session::<I>))
         .route_layer(middleware::from_fn_with_state(
@@ -186,19 +189,22 @@ pub async fn router<S: GameStore, I: IdentityStore>(
             limit_sessions::<I>,
         ))
         .layer(DefaultBodyLimit::max(MAX_SESSION_BODY_BYTES));
+    let mut browser_routes = Router::new()
+        .route(CONFIG_ROUTE, get(server_config::<I>))
+        .merge(sessions);
     // Outside the rate limit so a browser's preflight is answered without costing a session request.
     if !state.config.allowed_origins.is_empty() {
         let cors = CorsLayer::new()
             .allow_origin(state.config.allowed_origins.clone())
-            .allow_methods([Method::POST])
+            .allow_methods([Method::GET, Method::POST])
             .allow_headers([header::CONTENT_TYPE]);
-        sessions = sessions.layer(cors);
+        browser_routes = browser_routes.layer(cors);
     }
     // The WebSocket route stays outside the timeouts: its handler returns at once and the socket outlives it.
     let http_routes = Router::new()
         .route(HEALTH_ROUTE, get(health))
         .route("/metrics", get(metrics_page::<I>))
-        .merge(sessions)
+        .merge(browser_routes)
         .layer(RequestBodyTimeoutLayer::new(HTTP_REQUEST_TIMEOUT))
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -227,6 +233,20 @@ pub async fn serve<S: GameStore, I: IdentityStore>(
 
 async fn health() -> Json<Health> {
     Json(Health { status: "ok" })
+}
+
+async fn server_config<I>(State(state): State<AppState<I>>) -> Json<ServerConfig> {
+    let keycloak = state.config.keycloak.as_ref().and_then(|keycloak| {
+        let client_id = keycloak.client_id.clone()?;
+        Some(KeycloakSignIn {
+            issuer: keycloak.issuer.clone(),
+            client_id,
+        })
+    });
+    Json(ServerConfig {
+        guests: state.config.guests.is_some(),
+        keycloak,
+    })
 }
 
 async fn metrics_page<I>(State(state): State<AppState<I>>) -> Result<String, HttpFailure> {

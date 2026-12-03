@@ -22,6 +22,7 @@ const WEBSOCKET_ROUTE := "/api/v1/ws"
 const GUEST_SESSION_ROUTE := "/api/v1/sessions/guest"
 const UPGRADE_SESSION_ROUTE := "/api/v1/sessions/upgrade"
 const HEALTH_ROUTE := "/api/v1/health"
+const CONFIG_ROUTE := "/api/v1/config"
 
 ## What each purchase costs, counted in `SiResource.VALUES` order.
 const COSTS: Dictionary[String, Array] = {

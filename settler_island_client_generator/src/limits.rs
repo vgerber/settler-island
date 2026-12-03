@@ -4,10 +4,10 @@
 use std::fmt::Write;
 
 use settler_island_protocol::{
-    Purchase, Resource, DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY, DEFAULT_POINTS_TO_WIN,
-    DEFAULT_PORT, DEFAULT_TURN_SECONDS, GUEST_SESSION_ROUTE, HEALTH_ROUTE, MAX_LOBBIES_PER_PAGE,
-    MAX_LOBBY_NAME_CHARS, MAX_POINTS_TO_WIN, MAX_SEATS, MAX_USER_NAME_CHARS, MIN_POINTS_TO_WIN,
-    MIN_SEATS, TURN_SECONDS_CHOICES, UPGRADE_SESSION_ROUTE, WEBSOCKET_ROUTE,
+    Purchase, Resource, CONFIG_ROUTE, DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY,
+    DEFAULT_POINTS_TO_WIN, DEFAULT_PORT, DEFAULT_TURN_SECONDS, GUEST_SESSION_ROUTE, HEALTH_ROUTE,
+    MAX_LOBBIES_PER_PAGE, MAX_LOBBY_NAME_CHARS, MAX_POINTS_TO_WIN, MAX_SEATS, MAX_USER_NAME_CHARS,
+    MIN_POINTS_TO_WIN, MIN_SEATS, TURN_SECONDS_CHOICES, UPGRADE_SESSION_ROUTE, WEBSOCKET_ROUTE,
 };
 
 use crate::gdscript::HEADER;
@@ -41,6 +41,7 @@ pub fn limits_class() -> String {
         ("GUEST_SESSION_ROUTE", GUEST_SESSION_ROUTE),
         ("UPGRADE_SESSION_ROUTE", UPGRADE_SESSION_ROUTE),
         ("HEALTH_ROUTE", HEALTH_ROUTE),
+        ("CONFIG_ROUTE", CONFIG_ROUTE),
     ];
     // Travel as the same plain strings as the `SiDifficulty` and `SiAwayPolicy` constants.
     let enum_defaults = [
@@ -96,10 +97,12 @@ fn quoted(text: &str) -> String {
 
 const SESSION_CLIENT: &str = "class_name SiSessionClient
 extends Node
-## HTTP requests to the session routes. Add it to the scene tree, call `request_guest_session` and pass
-## the token of `guest_session_received` to `SiClient.send_authenticate`. A refused request emits `failed`
-## with the server's message and its `SiHttpError`, which is null when no error body arrived.
+## HTTP requests to the session and config routes. Add it to the scene tree, call `request_config` to learn
+## how the server lets players sign in, then `request_guest_session` and pass the token of
+## `guest_session_received` to `SiClient.send_authenticate`. A refused request emits `failed` with the
+## server's message and its `SiHttpError`, which is null when no error body arrived.
 
+signal config_received(config: SiServerConfig)
 signal guest_session_received(session: SiGuestSession)
 signal upgraded_received(upgraded: SiUpgraded)
 signal failed(reason: String, error: SiHttpError)
@@ -108,10 +111,15 @@ const _HEADERS: PackedStringArray = [\"Content-Type: application/json\"]
 
 
 ## `base_url` is the server's HTTP address, e.g. `\"http://127.0.0.1:%d\" % SiLimits.DEFAULT_PORT`.
+func request_config(base_url: String) -> Error:
+\treturn _send(base_url + SiLimits.CONFIG_ROUTE, HTTPClient.METHOD_GET, \"\", _on_config)
+
+
+## Fails with `SiErrorCodeGuestsDisabled` when the server takes accounts only.
 func request_guest_session(base_url: String, user_name: String) -> Error:
 \tvar request := SiGuestSessionRequest.new()
 \trequest.name = user_name
-\treturn _post(base_url + SiLimits.GUEST_SESSION_ROUTE, request.to_dict(), _on_guest_session)
+\treturn _send(base_url + SiLimits.GUEST_SESSION_ROUTE, HTTPClient.METHOD_POST, JSON.stringify(request.to_dict()), _on_guest_session)
 
 
 ## Links the guest of `guest_token` to the Keycloak account of `account_token`.
@@ -119,14 +127,14 @@ func request_upgrade(base_url: String, guest_token: String, account_token: Strin
 \tvar request := SiUpgradeRequest.new()
 \trequest.guest_token = guest_token
 \trequest.account_token = account_token
-\treturn _post(base_url + SiLimits.UPGRADE_SESSION_ROUTE, request.to_dict(), _on_upgraded)
+\treturn _send(base_url + SiLimits.UPGRADE_SESSION_ROUTE, HTTPClient.METHOD_POST, JSON.stringify(request.to_dict()), _on_upgraded)
 
 
-func _post(url: String, body: Dictionary, on_reply: Callable) -> Error:
+func _send(url: String, method: HTTPClient.Method, body: String, on_reply: Callable) -> Error:
 \tvar http := HTTPRequest.new()
 \tadd_child(http)
 \thttp.request_completed.connect(_on_completed.bind(http, on_reply))
-\tvar error := http.request(url, _HEADERS, HTTPClient.METHOD_POST, JSON.stringify(body))
+\tvar error := http.request(url, _HEADERS, method, body)
 \tif error != OK:
 \t\thttp.queue_free()
 \t\tfailed.emit(\"cannot send the request to %s (%d)\" % [url, error], null)
@@ -150,6 +158,13 @@ func _on_completed(result: int, status: int, _headers: PackedStringArray, body: 
 \t\treturn
 \tvar error := SiHttpError.from_dict(data)
 \tfailed.emit(error.message, error)
+
+
+func _on_config(data: Dictionary) -> void:
+\tif not data.get(\"guests\") is bool:
+\t\tfailed.emit(\"the config reply is malformed\", null)
+\t\treturn
+\tconfig_received.emit(SiServerConfig.from_dict(data))
 
 
 func _on_guest_session(data: Dictionary) -> void:

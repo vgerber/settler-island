@@ -26,6 +26,8 @@ use settler_island_server::{Config, KeycloakConfig};
 use sha2::Sha256;
 
 const AUDIENCE: &str = "settler-island-server";
+/// The public client a browser signs in with.
+const WEB_CLIENT: &str = "settler-island-web";
 const KID: &str = "realm-key-1";
 
 /// Generated once per test run; the realm publishes only the first, the second plays a forger.
@@ -94,11 +96,18 @@ async fn start_with_realm() -> (SocketAddr, Realm) {
 async fn start_with_misbehaving_realm(behaviour: RealmBehaviour) -> (SocketAddr, Realm) {
     let realm = start_realm(behaviour).await;
     let config = Config {
-        keycloak: Some(KeycloakConfig {
-            issuer: realm.issuer.clone(),
-            audience: AUDIENCE.to_string(),
-            jwks_failure_backoff: JWKS_FAILURE_BACKOFF,
-        }),
+        keycloak: Some(realm.keycloak(None)),
+        ..test_config()
+    };
+    (start(config).await, realm)
+}
+
+/// The deployment's setup: accounts only, with a browser client to sign in with.
+async fn start_accounts_only() -> (SocketAddr, Realm) {
+    let realm = start_realm(RealmBehaviour::default()).await;
+    let config = Config {
+        guests: None,
+        keycloak: Some(realm.keycloak(Some(WEB_CLIENT))),
         ..test_config()
     };
     (start(config).await, realm)
@@ -112,6 +121,15 @@ fn now() -> u64 {
 }
 
 impl Realm {
+    fn keycloak(&self, client_id: Option<&str>) -> KeycloakConfig {
+        KeycloakConfig {
+            issuer: self.issuer.clone(),
+            audience: AUDIENCE.to_string(),
+            client_id: client_id.map(str::to_string),
+            jwks_failure_backoff: JWKS_FAILURE_BACKOFF,
+        }
+    }
+
     fn claims(&self, subject: &str, username: &str) -> Value {
         json!({
             "sub": subject,
@@ -276,6 +294,58 @@ async fn tampered_and_expired_guest_tokens_are_rejected() {
     for token in [guest_token(&expired), tampered] {
         assert_eq!(rejection(address, &token).await, ErrorCode::InvalidToken);
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn with_guests_off_guest_routes_are_not_found_guest_tokens_refused_and_accounts_play() {
+    let (address, realm) = start_accounts_only().await;
+    let account_token = realm.token("sub-1", "kim");
+    let guest =
+        guest_token(&json!({"id": "u-1", "name": "Ada", "kind": "Guest", "expires": now() + 60}));
+    let guest_request = reqwest::Client::new()
+        .post(format!("http://{address}/api/v1/sessions/guest"))
+        .json(&json!({"name": "Ada"}))
+        .send()
+        .await
+        .unwrap();
+
+    for response in [
+        guest_request,
+        upgrade(address, &guest, &account_token).await,
+    ] {
+        assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND);
+        let error: HttpError = response.json().await.unwrap();
+        assert_eq!(error.code, ErrorCode::GuestsDisabled);
+    }
+    assert_eq!(rejection(address, &guest).await, ErrorCode::GuestsDisabled);
+    let (_, user) = Client::authenticated(address, &account_token).await;
+    assert_eq!((user.name.as_str(), user.kind), ("kim", UserKind::Account));
+}
+
+async fn server_config(address: SocketAddr) -> Value {
+    let response = reqwest::get(format!("http://{address}/api/v1/config"))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), reqwest::StatusCode::OK);
+    response.json().await.unwrap()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_config_route_tells_browsers_how_to_sign_in() {
+    let guests_only = start(test_config()).await;
+    let (no_browser_client, _realm) = start_with_realm().await;
+    let (accounts_only, realm) = start_accounts_only().await;
+
+    let guests_without_sign_in = json!({"guests": true, "keycloak": null});
+    assert_eq!(server_config(guests_only).await, guests_without_sign_in);
+    assert_eq!(
+        server_config(no_browser_client).await,
+        guests_without_sign_in
+    );
+    assert_eq!(
+        server_config(accounts_only).await,
+        json!({"guests": false, "keycloak": {"issuer": realm.issuer, "client_id": WEB_CLIENT}})
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

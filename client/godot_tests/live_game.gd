@@ -1,5 +1,5 @@
 extends SceneTree
-## Plays against a real server through `SiClient`: gets a guest token over HTTP, authenticates, opens a lobby with three bots, starts
+## Plays against a real server through `SiClient`: reads the server config, gets a guest token over HTTP, authenticates, opens a lobby with three bots, starts
 ## the game and always picks the first legal action until enough game updates arrived.
 ## Usage: godot --headless --path <project> -s live_game.gd -- http://127.0.0.1:<port>
 
@@ -34,10 +34,18 @@ func _init() -> void:
 	_client.game_update_received.connect(_on_game_update)
 	_client.error_received.connect(_on_error)
 	root.add_child.call_deferred(_session)
+	_session.config_received.connect(_on_config)
 	_session.guest_session_received.connect(_on_session)
 	_session.failed.connect(func(reason: String, _error: SiHttpError): _finish(1, "LIVE_FAILED %s" % reason))
 	# The session node enters the tree deferred, so start the request after that.
-	_session.request_guest_session.call_deferred(_base_url, "Godot")
+	_session.request_config.call_deferred(_base_url)
+
+
+func _on_config(config: SiServerConfig) -> void:
+	if not config.guests or config.keycloak != null:
+		_finish(1, "LIVE_FAILED unexpected config %s" % config.to_dict())
+		return
+	_session.request_guest_session(_base_url, "Godot")
 
 
 func _on_session(session: SiGuestSession) -> void:
