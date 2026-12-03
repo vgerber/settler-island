@@ -124,6 +124,11 @@ func chosen_cards() -> Array[int]:
 	return _chosen
 
 
+## The held counts per resource, in the order of `SiResource.VALUES`.
+func held() -> Array[int]:
+	return _hand
+
+
 ## How many cards the owed discard takes; 0 while none is owed.
 func required() -> int:
 	return _required
@@ -176,7 +181,7 @@ func _build_stack(slot: int) -> void:
 	control.pick_offset = Vector3(0.0, 0.03, -LAYER_PITCH * 2.0)
 	control.set_lid(Node3D.new())
 	control.set_rim_radius(0.2)
-	control.activated.connect(_choose.bind(slot))
+	control.activated.connect(choose.bind(slot))
 	_controls.add(control)
 	add_child(control)
 	_stacks.append(control)
@@ -245,8 +250,8 @@ func _show_stacks() -> void:
 			var previous := _stack_built[slot]
 			_stack_built[slot] = built
 			_fit_stack(control, SiResource.VALUES[slot], count, _chosen[slot])
-			if previous.is_empty() or count != previous[0]:
-				_show_chip(_stack_chips[slot], OwnSideArt.hand_slot(slot), count, SeatStationArt.count_chip())
+			if previous.is_empty() or count != previous[0] or _chosen[slot] != previous[1]:
+				_show_chip(_stack_chips[slot], OwnSideArt.hand_slot(slot), count, SeatStationArt.count_chip(), 0.0, _chip_text(slot))
 			_react(slot, previous)
 		control.visible = count > 0
 		var discarding := _required > 0 and _chosen[slot] < count and HudText.total(_chosen) < _required
@@ -311,7 +316,7 @@ func chip_points() -> Array[Vector3]:
 
 ## The count chip at the top corner of a full-height stack lying at slot pose `slot`, so every chip sits on one line
 ## whatever its stack holds; hidden for an empty one.
-func _show_chip(holder: Node3D, slot: Transform3D, count: int, mesh: Mesh, shift := 0.0) -> void:
+func _show_chip(holder: Node3D, slot: Transform3D, count: int, mesh: Mesh, shift := 0.0, text := "") -> void:
 	_clear_children(holder)
 	holder.visible = count > 0
 	if count == 0:
@@ -325,7 +330,12 @@ func _show_chip(holder: Node3D, slot: Transform3D, count: int, mesh: Mesh, shift
 	chip.transform = pose
 	holder.add_child(chip)
 	var lifted := Transform3D(pose.basis * SeatStationArt.label_basis(), pose.origin + pose.basis.y * (SeatStationArt.CHIP_TOP * CHIP_SCALE + 0.003))
-	holder.add_child(TableText.label(str(count), CHIP_TEXT_HEIGHT * CHIP_SCALE, lifted, Palette.INK))
+	holder.add_child(TableText.label(str(count) if text.is_empty() else text, CHIP_TEXT_HEIGHT * CHIP_SCALE * (1.0 if text.is_empty() else 0.68), lifted, Palette.INK))
+
+
+## A stack with cards chosen for the discard counts "chosen/held" on its chip, as the discard panel does.
+func _chip_text(slot: int) -> String:
+	return "%d/%d" % [_chosen[slot], _hand[slot]] if _chosen[slot] > 0 else ""
 
 
 func _show_development(own: SiOwnView, playable: Dictionary[String, bool]) -> void:
@@ -379,7 +389,8 @@ func _place_development(entry: Array, index: int, entry_count: int, playable: Di
 		control.visual.add_child(_card(CardArt.development_card(card), _layer_pose(layer)))
 
 
-func _choose(slot: int) -> void:
+## A card of `slot` goes to the discard, or to the open trade offer when no discard is owed.
+func choose(slot: int) -> void:
 	if _required == 0:
 		give_requested.emit(slot)
 		return

@@ -210,9 +210,14 @@ func _refresh() -> void:
 	_refresh_queued = false
 	var view := _player.shown_view
 	var finished := _player.is_finished()
-	_chip.seat = view.current
+	# During a seven the seat on the move is not the one the game waits for; a discard owed by this seat is its own.
+	var own_discard := view.phase is SiPhaseDiscard and HudText.pending_seats(view).has(_player.seat)
+	_chip.seat = _player.seat if own_discard else view.current
 	_chip.visible = not finished
-	if finished:
+	if own_discard:
+		_who.text = "Your discard"
+		_phase.text = ""
+	elif finished:
 		_who.text = "Game over"
 		_phase.text = ""
 	else:

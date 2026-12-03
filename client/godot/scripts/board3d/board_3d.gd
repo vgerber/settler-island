@@ -38,6 +38,8 @@ var flight_ends := FlightEnds.new()
 var table_controls := TableControls.new(camera_rig)
 var seat_anchors := SeatAnchors.new(scene, camera_rig)
 var trade_panel := TradePanel.new()
+## The owed discard, docked above the hand tray like the trade panel.
+var discard_panel := DiscardPanel.new()
 var table_hud := TableHud.new(table_controls, SeatStations.new(scene, seat_anchors), trade_panel)
 
 var _container := SubViewportContainer.new()
@@ -75,6 +77,9 @@ func _ready() -> void:
 	_viewport.add_child(camera_rig)
 	trade_panel.tray_top = tray_top
 	add_child(trade_panel)
+	discard_panel.tray_top = tray_top
+	add_child(discard_panel)
+	_wire_discard_panel(table_hud.hand)
 	resized.connect(_on_resized)
 	get_window().size_changed.connect(_request_render_size)
 	mouse_exited.connect(func() -> void:
@@ -142,7 +147,17 @@ func set_fit_rect(rect: Rect2) -> void:
 	camera_rig.set_fit_rect(_anchors.island_area())
 	_place_fixtures()
 	trade_panel.dock(rect)
+	discard_panel.dock(rect)
 	_update_hover()
+
+
+func _wire_discard_panel(hand: OwnHand) -> void:
+	var show := func() -> void: discard_panel.show_choice(hand.required(), hand.chosen_cards(), hand.held(), hand.matching() != null)
+	hand.choice_changed.connect(show)
+	discard_panel.choose_requested.connect(hand.choose)
+	discard_panel.unchoose_requested.connect(hand.unchoose)
+	discard_panel.put_all_back_requested.connect(hand.put_back_all)
+	discard_panel.confirm_requested.connect(hand.confirm)
 
 
 ## What a player can click: every shown, enabled table control and every board target, in global pixels.

@@ -212,45 +212,40 @@ func _discard_failure() -> String:
 	var bound := await _board(legal, edit)
 	var board := bound[0] as Board3D
 	var hand := board.table_hud.hand
-	var prompt := DiscardPrompt.new()
-	root.add_child(prompt)
-	var show := func() -> void: prompt.show_choice(hand.required(), hand.chosen_cards(), hand.matching() != null)
-	hand.choice_changed.connect(show)
-	prompt.confirm_requested.connect(hand.confirm)
-	show.call()
+	var panel := board.discard_panel
+	var confirm := panel.confirm_button()
+	var wood := SiResource.VALUES.find("Wood")
 	var clay := hand.stack_control("Clay")
-	if not clay.enabled or not prompt.visible or not prompt.confirm_button().disabled:
-		return "a discard offers no stack to pick from, hides the prompt or enables an empty choice"
-	if prompt.progress_text() != "0 of 2 chosen" or prompt.confirm_button().text != "Discard 0 of 2":
-		return "the empty choice reads '%s' and '%s'" % [prompt.progress_text(), prompt.confirm_button().text]
+	await process_frame
+	if not clay.enabled or not panel.visible or not confirm.disabled:
+		return "a discard offers no stack to pick from, hides the panel or enables an empty choice"
+	if panel.count_texts() != ["0/2", "0/1", "0/0", "0/0", "0/0"] or confirm.text != "Discard 0 of 2":
+		return "the empty choice reads %s and '%s'" % [panel.count_texts(), confirm.text]
 	var stack_nodes := clay.visual.get_children()
 	_click(board, clay)
-	if prompt.progress_text() != "1 of 2 chosen" or not prompt.confirm_button().disabled:
-		return "one pick of two reads '%s', confirm disabled %s" % [prompt.progress_text(), prompt.confirm_button().disabled]
-	_click(board, hand.stack_control("Wood"))
-	if hand.chosen_cards() != [1, 1, 0, 0, 0] or prompt.confirm_button().disabled:
-		return "two picks gave %s and the confirm is disabled %s" % [hand.chosen_cards(), prompt.confirm_button().disabled]
-	if prompt.chip_texts() != ["1 Clay", "1 Wood"] or prompt.confirm_button().text != "Discard 2 cards":
-		return "the chosen cards read %s and '%s'" % [prompt.chip_texts(), prompt.confirm_button().text]
+	if panel.count_texts()[0] != "1/2" or not confirm.disabled:
+		return "one pick of two reads %s, confirm disabled %s" % [panel.count_texts(), confirm.disabled]
+	# A card of the panel counts like a card of the tray.
+	panel.choose_requested.emit(wood)
+	if hand.chosen_cards() != [1, 1, 0, 0, 0] or confirm.disabled or confirm.text != "Discard 2 cards":
+		return "two picks gave %s and the confirm reads '%s' (disabled %s)" % [hand.chosen_cards(), confirm.text, confirm.disabled]
 	# Choosing a card only lifts it: a re-created stack node is blank for a frame and the tray blinked on every pick.
 	if clay.visual.get_children() != stack_nodes:
 		return "picking a card for the discard re-created the nodes of its stack"
-	hand.unchoose(SiResource.VALUES.find("Wood"))
-	if hand.chosen_cards() != [1, 0, 0, 0, 0] or prompt.chip_texts() != ["1 Clay"] or not prompt.confirm_button().disabled:
-		return "unchoosing a Wood gave %s and %s" % [hand.chosen_cards(), prompt.chip_texts()]
-	hand.put_back_all()
+	panel.unchoose_requested.emit(wood)
+	if hand.chosen_cards() != [1, 0, 0, 0, 0] or not confirm.disabled:
+		return "unchoosing a Wood gave %s" % [hand.chosen_cards()]
+	panel.put_all_back_requested.emit()
 	if clay.visual.get_children() != stack_nodes:
 		return "putting the cards back re-created the nodes of the stack"
-	if hand.chosen_cards() != [0, 0, 0, 0, 0] or not prompt.chip_texts().is_empty():
+	if hand.chosen_cards() != [0, 0, 0, 0, 0] or panel.count_texts()[0] != "0/2":
 		return "put all back did not empty the choice"
 	for pick in 3:
 		_click(board, clay)
 	if hand.chosen_cards() != [2, 0, 0, 0, 0]:
 		return "a third pick went beyond the held cards: %s" % [hand.chosen_cards()]
-	prompt.confirm_button().pressed.emit()
+	confirm.pressed.emit()
 	var sent: Array[SiAction] = (bound[1] as SiRecordingClient).sent
-	hand.choice_changed.disconnect(show)
-	prompt.free()
 	if sent.size() != 1 or (sent[0] as SiActionDiscard).resources != [2, 0, 0, 0, 0]:
 		return "confirming sent %d actions" % sent.size()
 	return ""

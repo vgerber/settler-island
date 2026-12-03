@@ -63,6 +63,11 @@ func show_counts(shown: int, held: int, caption: String, port: bool, may_add: bo
 	queue_redraw()
 
 
+## The "/held" text under the count, empty on the get side.
+func held_text() -> String:
+	return _held_label.text
+
+
 func _draw() -> void:
 	if count == 0:
 		return
