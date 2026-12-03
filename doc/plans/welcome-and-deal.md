@@ -11,7 +11,7 @@ turned over one after another.
   (boats bob, flags wave if they already do). No pieces or a handful of decorative settlements in seat colours.
 - The 2D frames from the UI style pass float over it; the wood plank floor of the screens goes. A subtle vignette
   keeps the frames readable. The title band of the connect frame carries the game name large (Bitter).
-- Animations Off (reduced motion) stops the orbit and the sea; Graphics Low renders the backdrop at half resolution.
+- Animations Off (reduced motion) stops the orbit and the sea; the backdrop renders at full resolution (3D capped at DPR 2).
   The backdrop is built once and kept across connect, lobby browser and lobby room; it is freed when a game starts.
 - Web: must keep 30 fps or more in headless Chrome at 1280x720; otherwise drop to a still render.
 
