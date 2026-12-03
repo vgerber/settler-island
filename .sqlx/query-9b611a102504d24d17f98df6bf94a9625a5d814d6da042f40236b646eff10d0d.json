@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, lobby_id, lobby_name,\n                      bot_difficulty AS \"bot_difficulty: Json<Difficulty>\",\n                      away_policy AS \"away_policy: Json<AwayPolicy>\",\n                      settings AS \"settings: Json<RecordSettings>\", seed,\n                      EXTRACT(EPOCH FROM now() - unattended_since)::BIGINT AS \"unattended_seconds?\"\n               FROM games WHERE status = 'running' ORDER BY id",
+  "query": "SELECT id, lobby_id, lobby_name,\n                      bot_difficulty AS \"bot_difficulty: Json<Difficulty>\",\n                      away_policy AS \"away_policy: Json<AwayPolicy>\",\n                      turn_seconds,\n                      settings AS \"settings: Json<RecordSettings>\", seed,\n                      EXTRACT(EPOCH FROM now() - unattended_since)::BIGINT AS \"unattended_seconds?\"\n               FROM games WHERE status = 'running' ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -30,16 +30,21 @@
       },
       {
         "ordinal": 5,
+        "name": "turn_seconds",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
         "name": "settings: Json<RecordSettings>",
         "type_info": "Jsonb"
       },
       {
-        "ordinal": 6,
+        "ordinal": 7,
         "name": "seed",
         "type_info": "Int8"
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "unattended_seconds?",
         "type_info": "Int8"
       }
@@ -55,8 +60,9 @@
       false,
       false,
       false,
+      false,
       null
     ]
   },
-  "hash": "abc9a15fe94d3aa6f327746cd8bb0795c41859ce7670cb67b13532506df32dea"
+  "hash": "9b611a102504d24d17f98df6bf94a9625a5d814d6da042f40236b646eff10d0d"
 }

@@ -9,8 +9,9 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, ServerLimit, ServerMessage,
-    DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY, DEFAULT_POINTS_TO_WIN, MAX_LOBBIES_PER_PAGE,
-    MAX_LOBBY_NAME_CHARS, MAX_MESSAGE_BYTES, MAX_POINTS_TO_WIN, MIN_POINTS_TO_WIN,
+    DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY, DEFAULT_POINTS_TO_WIN, DEFAULT_TURN_SECONDS,
+    MAX_LOBBIES_PER_PAGE, MAX_LOBBY_NAME_CHARS, MAX_MESSAGE_BYTES, MAX_POINTS_TO_WIN,
+    MIN_POINTS_TO_WIN, TURN_SECONDS_CHOICES,
 };
 use tokio::sync::Notify;
 use tracing::{debug, error};
@@ -34,6 +35,7 @@ struct LobbyOptions {
     points_to_win: Option<u8>,
     bot_difficulty: Option<Difficulty>,
     away_policy: Option<AwayPolicy>,
+    turn_seconds: Option<u16>,
 }
 
 /// The one field `probe_request_id` reads.
@@ -227,12 +229,14 @@ impl<I: IdentityStore> Connection<I> {
                 points_to_win,
                 bot_difficulty,
                 away_policy,
+                turn_seconds,
             } => {
                 let options = LobbyOptions {
                     seats,
                     points_to_win,
                     bot_difficulty,
                     away_policy,
+                    turn_seconds,
                 };
                 self.create(user, request_id, &name, password, options)
                     .await
@@ -327,6 +331,10 @@ impl<I: IdentityStore> Connection<I> {
         if !(MIN_POINTS_TO_WIN..=MAX_POINTS_TO_WIN).contains(&points_to_win) {
             return Err(ErrorCode::InvalidPointsToWin);
         }
+        let turn_seconds = options.turn_seconds.unwrap_or(DEFAULT_TURN_SECONDS);
+        if !TURN_SECONDS_CHOICES.contains(&turn_seconds) {
+            return Err(ErrorCode::InvalidTurnSeconds);
+        }
         let password_hash = match password.filter(|password| !password.is_empty()) {
             Some(password) => Some(hash_password(password).await?),
             None => None,
@@ -341,6 +349,7 @@ impl<I: IdentityStore> Connection<I> {
             points_to_win,
             bot_difficulty: options.bot_difficulty.unwrap_or(DEFAULT_BOT_DIFFICULTY),
             away_policy: options.away_policy.unwrap_or(DEFAULT_AWAY_POLICY),
+            turn_seconds,
         };
         self.lobby = Some(self.registry.create(lobby).await?);
         Ok(())

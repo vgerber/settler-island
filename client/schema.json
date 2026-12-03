@@ -552,6 +552,17 @@
               "minimum": 0,
               "type": "integer"
             },
+            "turn_seconds": {
+              "default": null,
+              "description": "One of `TURN_SECONDS_CHOICES`, 0 for no limit; `None` means `DEFAULT_TURN_SECONDS`.",
+              "format": "uint16",
+              "maximum": 65535,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
             "type": {
               "const": "CreateLobby",
               "type": "string"
@@ -736,6 +747,21 @@
             "request_id"
           ],
           "type": "object"
+        }
+      ]
+    },
+    "ClockKind": {
+      "description": "Which obligation a seat's clock times.",
+      "oneOf": [
+        {
+          "const": "Turn",
+          "description": "The seat's own turn, from its start until the turn passes on.",
+          "type": "string"
+        },
+        {
+          "const": "Side",
+          "description": "Something the seat must do in another seat's turn, such as discarding after a 7.",
+          "type": "string"
         }
       ]
     },
@@ -1009,6 +1035,18 @@
           "properties": {
             "type": {
               "const": "InvalidPointsToWin",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "type": {
+              "const": "InvalidTurnSeconds",
               "type": "string"
             }
           },
@@ -2132,6 +2170,13 @@
         },
         "started": {
           "type": "boolean"
+        },
+        "turn_seconds": {
+          "description": "Seconds each human turn may take; 0 means no limit.",
+          "format": "uint16",
+          "maximum": 65535,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -2142,7 +2187,8 @@
         "started",
         "points_to_win",
         "bot_difficulty",
-        "away_policy"
+        "away_policy",
+        "turn_seconds"
       ],
       "type": "object"
     },
@@ -2714,6 +2760,31 @@
       ],
       "type": "string"
     },
+    "SeatClock": {
+      "description": "Time left on a seat's clock when the message was sent, so clients need not share the server's clock. Only seats a\nconnected human holds (`SeatOccupant::Human`) are timed; a later `LobbyState` that shows the seat otherwise ends it.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ClockKind"
+        },
+        "remaining_ms": {
+          "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seat": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seat",
+        "remaining_ms",
+        "kind"
+      ],
+      "type": "object"
+    },
     "SeatOccupant": {
       "oneOf": [
         {
@@ -2918,6 +2989,14 @@
         {
           "description": "Sent at the start and on rejoin; `legal_actions` is empty when the seat need not act.",
           "properties": {
+            "clocks": {
+              "default": [],
+              "description": "The running clocks of every seat; empty when the lobby has no turn limit.",
+              "items": {
+                "$ref": "#/$defs/SeatClock"
+              },
+              "type": "array"
+            },
             "legal_actions": {
               "items": {
                 "$ref": "#/$defs/Action"
@@ -2957,6 +3036,14 @@
         {
           "description": "Events are filtered for the receiving seat.",
           "properties": {
+            "clocks": {
+              "default": [],
+              "description": "The running clocks of every seat; empty when the lobby has no turn limit.",
+              "items": {
+                "$ref": "#/$defs/SeatClock"
+              },
+              "type": "array"
+            },
             "events": {
               "items": {
                 "$ref": "#/$defs/Event"
@@ -2990,6 +3077,30 @@
             "events",
             "view",
             "legal_actions"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Sent to every member when a seat's clock ran out; a bot plays for the seat until that obligation is over.",
+          "properties": {
+            "kind": {
+              "$ref": "#/$defs/ClockKind"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "TimeRanOut",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "kind"
           ],
           "type": "object"
         },

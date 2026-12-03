@@ -8,12 +8,15 @@ const MAX_SEATS := 4
 const MIN_POINTS_TO_WIN := 3
 const MAX_POINTS_TO_WIN := 15
 const DEFAULT_POINTS_TO_WIN := 10
+const DEFAULT_TURN_SECONDS := 90
 const MAX_USER_NAME_CHARS := 24
 const MAX_LOBBY_NAME_CHARS := 40
 const MAX_LOBBIES_PER_PAGE := 50
 const DEFAULT_PORT := 8253
 const DEFAULT_BOT_DIFFICULTY := "Heuristic"
 const DEFAULT_AWAY_POLICY := "BotTakesOver"
+## The turn limits a lobby accepts, in seconds; 0 means no limit.
+const TURN_SECONDS_CHOICES: Array[int] = [0, 60, 90, 120, 180]
 
 const WEBSOCKET_ROUTE := "/api/v1/ws"
 const GUEST_SESSION_ROUTE := "/api/v1/sessions/guest"

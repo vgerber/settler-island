@@ -22,8 +22,8 @@ use settler_island_game::{
     Port, Resource, ResourceCounts, Resume, TileId,
 };
 use settler_island_protocol::{
-    AwayPolicy, ClientMessage, ErrorCode, LobbyDetails, LobbyId, LobbyInfo, LobbySummary, PublicId,
-    SeatOccupant, ServerLimit, ServerMessage, User, UserKind,
+    AwayPolicy, ClientMessage, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo,
+    LobbySummary, PublicId, SeatClock, SeatOccupant, ServerLimit, ServerMessage, User, UserKind,
 };
 use settler_island_server::{serve, Config, MemoryIdentityStore, MemoryStore, SessionSecret};
 
@@ -500,6 +500,7 @@ fn fixtures() -> Value {
             points_to_win: Some(3),
             bot_difficulty: Some(Difficulty::Random),
             away_policy: Some(AwayPolicy::WaitForPlayer),
+            turn_seconds: None,
         },
         ClientMessage::CreateLobby {
             request_id: 4,
@@ -509,6 +510,7 @@ fn fixtures() -> Value {
             points_to_win: None,
             bot_difficulty: None,
             away_policy: None,
+            turn_seconds: None,
         },
         ClientMessage::JoinLobby {
             request_id: 5,
@@ -547,6 +549,7 @@ fn fixtures() -> Value {
         points_to_win: 3,
         bot_difficulty: Difficulty::Heuristic,
         away_policy: AwayPolicy::BotTakesOver,
+        turn_seconds: 0,
     };
     let lobby = LobbyDetails {
         info: info.clone(),
@@ -590,11 +593,27 @@ fn fixtures() -> Value {
             lobby,
         },
         ServerMessage::LobbyLeft { request_id: 6 },
+        ServerMessage::TimeRanOut {
+            seat,
+            kind: ClockKind::Side,
+        },
         ServerMessage::GameStarted {
             request_id: Some(9),
             seat,
             view: middle.view(Some(seat)),
             legal_actions: middle.legal_actions(seat),
+            clocks: vec![
+                SeatClock {
+                    seat,
+                    remaining_ms: 41_500,
+                    kind: ClockKind::Turn,
+                },
+                SeatClock {
+                    seat: 1,
+                    remaining_ms: 900,
+                    kind: ClockKind::Side,
+                },
+            ],
         },
         ServerMessage::Record {
             request_id: 11,
@@ -620,6 +639,7 @@ fn fixtures() -> Value {
                 events: entry.events.clone(),
                 view: outcome.final_view.clone(),
                 legal_actions: Vec::new(),
+                clocks: Vec::new(),
             }),
     );
     let event_values: Vec<Value> = event_samples().iter().map(to_json).collect();
@@ -791,6 +811,7 @@ fn game_started(game: &Game, seat: u8) -> Value {
         seat,
         view: game.view(Some(seat)),
         legal_actions: game.legal_actions(seat),
+        clocks: Vec::new(),
     })
 }
 

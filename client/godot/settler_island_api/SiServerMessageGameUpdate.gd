@@ -8,6 +8,8 @@ const VARIANT := "GameUpdate"
 var events: Array[SiEvent] = []
 var view: SiPlayerView = null
 var legal_actions: Array[SiAction] = []
+## The running clocks of every seat; empty when the lobby has no turn limit.
+var clocks: Array[SiSeatClock] = []
 var request_id: Variant = null
 
 static func from_dict(data: Variant) -> SiServerMessageGameUpdate:
@@ -15,6 +17,8 @@ static func from_dict(data: Variant) -> SiServerMessageGameUpdate:
 	decoded.events.assign((data.get("events") as Array).map(func(item0): return SiEvent.from_dict(item0)))
 	decoded.view = SiPlayerView.from_dict(data.get("view"))
 	decoded.legal_actions.assign((data.get("legal_actions") as Array).map(func(item0): return SiAction.from_dict(item0)))
+	if data.has("clocks"):
+		decoded.clocks.assign((data.get("clocks") as Array).map(func(item0): return SiSeatClock.from_dict(item0)))
 	decoded.request_id = (null if data.get("request_id") == null else int(data.get("request_id")))
 	return decoded
 
@@ -24,6 +28,7 @@ func to_dict() -> Dictionary:
 		"events": events.map(func(item0): return item0.to_dict()),
 		"view": view.to_dict(),
 		"legal_actions": legal_actions.map(func(item0): return item0.to_dict()),
+		"clocks": clocks.map(func(item0): return item0.to_dict()),
 	}
 	if request_id != null:
 		encoded["request_id"] = int(request_id)

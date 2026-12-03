@@ -18,6 +18,8 @@ signal lobby_left_received(message: SiServerMessageLobbyLeft)
 signal game_started_received(message: SiServerMessageGameStarted)
 ## Events are filtered for the receiving seat.
 signal game_update_received(message: SiServerMessageGameUpdate)
+## Sent to every member when a seat's clock ran out; a bot plays for the seat until that obligation is over.
+signal time_ran_out_received(message: SiServerMessageTimeRanOut)
 ## Filtered for the requesting seat while the game runs, complete once it is finished.
 signal record_received(message: SiServerMessageRecord)
 ## `request_id` is `None` when the message could not be read far enough to find it.
@@ -95,7 +97,7 @@ func send_list_lobbies(page: int, per_page: int) -> int:
 	message.per_page = per_page
 	return send_message(message)
 
-func send_create_lobby(name_value: String, seats: int, away_policy: Variant = null, bot_difficulty: Variant = null, password: Variant = null, points_to_win: Variant = null) -> int:
+func send_create_lobby(name_value: String, seats: int, away_policy: Variant = null, bot_difficulty: Variant = null, password: Variant = null, points_to_win: Variant = null, turn_seconds: Variant = null) -> int:
 	var message := SiClientMessageCreateLobby.new()
 	message.name = name_value
 	message.seats = seats
@@ -103,6 +105,7 @@ func send_create_lobby(name_value: String, seats: int, away_policy: Variant = nu
 	message.bot_difficulty = bot_difficulty
 	message.password = password
 	message.points_to_win = points_to_win
+	message.turn_seconds = turn_seconds
 	return send_message(message)
 
 func send_join_lobby(lobby: int, password: Variant = null) -> int:
@@ -165,6 +168,8 @@ func _receive(text: String) -> void:
 		game_started_received.emit(message)
 	elif message is SiServerMessageGameUpdate:
 		game_update_received.emit(message)
+	elif message is SiServerMessageTimeRanOut:
+		time_ran_out_received.emit(message)
 	elif message is SiServerMessageRecord:
 		record_received.emit(message)
 	elif message is SiServerMessageError:

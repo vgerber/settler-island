@@ -26,6 +26,7 @@ pub(crate) struct NewLobby {
     pub points_to_win: u8,
     pub bot_difficulty: Difficulty,
     pub away_policy: AwayPolicy,
+    pub turn_seconds: u16,
 }
 
 #[derive(Debug, Clone)]
@@ -361,6 +362,7 @@ impl<S: GameStore> Registry<S> {
             points_to_win: lobby.points_to_win,
             bot_difficulty: lobby.bot_difficulty,
             away_policy: lobby.away_policy,
+            turn_seconds: lobby.turn_seconds,
         };
         let (handle, summary) = lobby::spawn(
             setup,

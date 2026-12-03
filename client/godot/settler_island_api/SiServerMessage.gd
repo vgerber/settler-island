@@ -19,6 +19,8 @@ static func from_dict(data: Variant) -> SiServerMessage:
 				return SiServerMessageGameStarted.from_dict(data)
 			"GameUpdate":
 				return SiServerMessageGameUpdate.from_dict(data)
+			"TimeRanOut":
+				return SiServerMessageTimeRanOut.from_dict(data)
 			"Record":
 				return SiServerMessageRecord.from_dict(data)
 			"Error":

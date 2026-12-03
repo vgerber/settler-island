@@ -223,6 +223,7 @@ pub fn echoed_request_id(message: &ServerMessage) -> Option<u32> {
         | ServerMessage::Lobbies { request_id, .. }
         | ServerMessage::LobbyLeft { request_id }
         | ServerMessage::Record { request_id, .. } => Some(*request_id),
+        ServerMessage::TimeRanOut { .. } => None,
         ServerMessage::LobbyState { request_id, .. }
         | ServerMessage::GameStarted { request_id, .. }
         | ServerMessage::GameUpdate { request_id, .. }
@@ -435,6 +436,7 @@ impl Client {
                 points_to_win,
                 bot_difficulty: None,
                 away_policy: None,
+                turn_seconds: None,
             })
             .await;
         lobby.info.id

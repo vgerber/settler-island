@@ -8,8 +8,8 @@ use settler_island_game::{
 
 use crate::store::StoredGame;
 use settler_island_protocol::{
-    AwayPolicy, ErrorCode, LobbyDetails, LobbyId, LobbyInfo, LobbySummary, SeatOccupant,
-    ServerMessage,
+    AwayPolicy, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo, LobbySummary, SeatClock,
+    SeatOccupant, ServerMessage,
 };
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{sleep_until, Instant};
@@ -24,6 +24,8 @@ use crate::store::{wants_snapshot, GameId, GameStore, NewGame, SeatPlayer, Store
 const COMMAND_QUEUE: usize = 64;
 /// How long to wait before retrying a store write that failed.
 const STORE_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
+/// A side clock lasts a third of the turn limit, but never less than this many seconds.
+const MIN_SIDE_SECONDS: u16 = 20;
 
 pub(crate) type Reply = oneshot::Sender<Result<(), ErrorCode>>;
 
@@ -152,6 +154,7 @@ pub(crate) struct LobbySetup {
     pub points_to_win: u8,
     pub bot_difficulty: Difficulty,
     pub away_policy: AwayPolicy,
+    pub turn_seconds: u16,
 }
 
 struct Member {
@@ -212,6 +215,58 @@ struct RunningGame {
     in_progress: GameInProgress,
 }
 
+/// A seat's clock; only connected humans in a lobby with a turn limit have one that runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Clock {
+    Idle,
+    Running {
+        kind: ClockKind,
+        due: Instant,
+    },
+    /// Ran out: a stand-in bot plays the seat until the obligation of `kind` is over.
+    Expired {
+        kind: ClockKind,
+    },
+}
+
+impl Clock {
+    /// The clock after an action: one still timing the same obligation keeps its deadline (or its stand-in), anything
+    /// else starts over from `start` for the seat's new obligation, if it has one.
+    fn next(
+        self,
+        obligation: Option<ClockKind>,
+        turn_started: bool,
+        start: impl Fn(ClockKind) -> Instant,
+    ) -> Clock {
+        let timing = match self {
+            Clock::Running { kind, .. } | Clock::Expired { kind } => Some(kind),
+            Clock::Idle => None,
+        };
+        let restarts_turn = turn_started && obligation == Some(ClockKind::Turn);
+        if timing.is_some() && timing == obligation && !restarts_turn {
+            return self;
+        }
+        match obligation {
+            Some(kind) => Clock::Running {
+                kind,
+                due: start(kind),
+            },
+            None => Clock::Idle,
+        }
+    }
+}
+
+/// What a clock times for `seat` now: its own turn, or a discard after another seat rolled a 7.
+fn obligation(game: &Game, seat: Seat) -> Option<ClockKind> {
+    if game.is_finished() {
+        return None;
+    }
+    if game.current_seat() == seat {
+        return Some(ClockKind::Turn);
+    }
+    game.phase().owed_discard(seat).map(|_| ClockKind::Side)
+}
+
 /// How a running game ends.
 enum GameEnd {
     Finished { winner: Seat },
@@ -246,6 +301,10 @@ struct Lobby<S> {
     /// When a running game with no connected human is closed; `None` while a human is connected, or when the grace
     /// is too long for an `Instant`, which means never.
     abandon_at: Option<Instant>,
+    /// Seconds each human turn may take; 0 means no limit.
+    turn_seconds: u16,
+    /// Indexed by seat while a game runs.
+    clocks: Vec<Clock>,
     store: Arc<S>,
     config: Arc<Config>,
     metrics: Arc<Metrics>,
@@ -294,6 +353,8 @@ fn open<S: GameStore>(
         bot_deadline: Instant::now(),
         answers_due: None,
         abandon_at: None,
+        turn_seconds: setup.turn_seconds,
+        clocks: Vec::new(),
         store,
         config,
         metrics,
@@ -358,6 +419,8 @@ pub(crate) fn restore<S: GameStore>(
         bot_deadline: Instant::now(),
         answers_due: None,
         abandon_at: None,
+        turn_seconds: stored.game.turn_seconds,
+        clocks: vec![Clock::Idle; stored.game.seats.len()],
         store,
         config,
         metrics,
@@ -396,6 +459,7 @@ impl<S: GameStore> Lobby<S> {
         while !self.members.is_empty() || self.game_running() {
             let bot_move_at = self.bot_move().map(|(_, at)| at);
             let abandon_at = self.abandon_at.filter(|_| self.game_running());
+            let clock_due = self.next_clock_due();
             tokio::select! {
                 command = commands.recv() => {
                     let Some(command) = command else { break };
@@ -403,6 +467,9 @@ impl<S: GameStore> Lobby<S> {
                 }
                 () = sleep_until(bot_move_at.unwrap_or_else(Instant::now)), if bot_move_at.is_some() => {
                     self.play_bot().await;
+                }
+                () = sleep_until(clock_due.unwrap_or_else(Instant::now)), if clock_due.is_some() => {
+                    self.expire_clocks().await;
                 }
                 () = sleep_until(abandon_at.unwrap_or_else(Instant::now)), if abandon_at.is_some() => {
                     if self.abandon().await {
@@ -513,8 +580,13 @@ impl<S: GameStore> Lobby<S> {
             lobby: self.id,
             user: user_id.clone(),
         });
+        // A player back in a running game gets a full clock for what is pending on their seat.
+        let clocks_changed = self.update_clocks(&[]);
         self.broadcast_state(Some((&user_id, request_id)));
         self.send_game_started(&user_id, Some(request_id));
+        if clocks_changed {
+            self.broadcast_update(&[], None);
+        }
         Ok(())
     }
 
@@ -552,6 +624,8 @@ impl<S: GameStore> Lobby<S> {
                 self.owner = next;
             }
         }
+        // The lobby state tells the others that the seat is no longer a connected human's, so its clock is gone.
+        self.update_clocks(&[]);
         if !self.members.is_empty() {
             self.broadcast_state(None);
         }
@@ -640,6 +714,7 @@ impl<S: GameStore> Lobby<S> {
             lobby_name: self.name.clone(),
             bot_difficulty: self.bot_difficulty,
             away_policy: self.away_policy,
+            turn_seconds: self.turn_seconds,
         };
         let stored = self.store.create_game(new_game).await;
         let id = stored.inspect_err(|error| {
@@ -673,6 +748,8 @@ impl<S: GameStore> Lobby<S> {
             in_progress: self.metrics.game_started(),
         });
         self.bot_deadline = Instant::now() + self.config.bot_delay;
+        self.clocks = vec![Clock::Idle; self.seats.len()];
+        self.update_clocks(&[]);
         info!(lobby = self.id.0, game = id.0, "game started");
         self.broadcast_state(Some((user, request_id)));
         for member in self.member_ids() {
@@ -711,9 +788,134 @@ impl<S: GameStore> Lobby<S> {
             apply_and_store(running, self.store.as_ref(), &self.metrics, seat, action).await?;
         self.bot_deadline = Instant::now() + self.config.bot_delay;
         self.track_trade();
+        self.update_clocks(&events);
         self.note_game_end();
         self.broadcast_update(&events, Some((seat, request_id)));
         Ok(())
+    }
+
+    /// Starts, keeps or stops every seat's clock after `events`, and takes the stand-in back from a seat whose timed
+    /// obligation is over; `true` when a clock changed.
+    fn update_clocks(&mut self, events: &[Event]) -> bool {
+        let Some(running) = self.game.as_mut() else {
+            return false;
+        };
+        let turn_started = events.iter().rev().find_map(|event| match event {
+            Event::TurnStarted { seat } => Some(*seat),
+            _ => None,
+        });
+        let now = Instant::now();
+        let turn = clock_length(self.config.clock_second, self.turn_seconds, ClockKind::Turn);
+        let side = clock_length(self.config.clock_second, self.turn_seconds, ClockKind::Side);
+        let start = |kind| match kind {
+            ClockKind::Turn => now + turn,
+            ClockKind::Side => now + side,
+        };
+        let mut changed = false;
+        for ((seat, occupant), clock) in (0..).zip(&self.seats).zip(&mut self.clocks) {
+            let timed = self.turn_seconds > 0 && matches!(occupant, Occupant::Human { .. });
+            let obligation = timed.then(|| obligation(&running.game, seat)).flatten();
+            let next = clock.next(obligation, turn_started == Some(seat), start);
+            if next == *clock {
+                continue;
+            }
+            // Only a seat its human still holds loses the stand-in; one the human left keeps the bot `leave` chose.
+            if matches!(clock, Clock::Expired { .. }) && timed {
+                running.bots[usize::from(seat)] = None;
+            }
+            *clock = next;
+            changed = true;
+        }
+        changed
+    }
+
+    fn next_clock_due(&self) -> Option<Instant> {
+        self.clocks
+            .iter()
+            .filter_map(|clock| match clock {
+                Clock::Running { due, .. } => Some(*due),
+                _ => None,
+            })
+            .min()
+    }
+
+    /// Hands every seat whose clock ran out to a stand-in bot and tells everybody; a seat whose turn ran out withdraws
+    /// its open trade offer first.
+    async fn expire_clocks(&mut self) {
+        let now = Instant::now();
+        let expired: Vec<(Seat, ClockKind)> = (0..)
+            .zip(&self.clocks)
+            .filter_map(|(seat, clock)| match clock {
+                Clock::Running { kind, due } if *due <= now => Some((seat, *kind)),
+                _ => None,
+            })
+            .collect();
+        for (seat, kind) in expired {
+            let Some(running) = self.game.as_mut() else {
+                return;
+            };
+            let index = usize::from(seat);
+            running.bots[index] = Some(create_bot(
+                self.bot_difficulty,
+                bot_seed(running.seed, index),
+            ));
+            self.clocks[index] = Clock::Expired { kind };
+            info!(lobby = self.id.0, seat, ?kind, "time ran out");
+            for member in &self.members {
+                member.outbox.send(ServerMessage::TimeRanOut { seat, kind });
+            }
+            if kind == ClockKind::Turn {
+                self.withdraw_offer(seat).await;
+            }
+        }
+        self.bot_deadline = self.bot_deadline.max(now + self.config.bot_delay);
+    }
+
+    /// Cancels the open trade offer of `seat`, if it has one.
+    async fn withdraw_offer(&mut self, seat: Seat) {
+        let Some(running) = self.game.as_mut() else {
+            return;
+        };
+        let offering = running
+            .game
+            .phase()
+            .trade_offer()
+            .is_some_and(|offer| offer.offerer == seat);
+        if !offering {
+            return;
+        }
+        let store = self.store.as_ref();
+        match apply_and_store(running, store, &self.metrics, seat, Action::CancelTrade).await {
+            Ok(events) => {
+                self.track_trade();
+                self.update_clocks(&events);
+                self.broadcast_update(&events, None);
+            }
+            // The stand-in deals with the offer instead.
+            Err(code) => warn!(
+                lobby = self.id.0,
+                seat,
+                ?code,
+                "withdrawing the offer failed"
+            ),
+        }
+    }
+
+    /// Time left on every running clock.
+    fn seat_clocks(&self) -> Vec<SeatClock> {
+        let now = Instant::now();
+        (0..)
+            .zip(&self.clocks)
+            .filter_map(|(seat, clock)| match clock {
+                Clock::Running { kind, due } => Some(SeatClock {
+                    seat,
+                    remaining_ms: u32::try_from(due.saturating_duration_since(now).as_millis())
+                        .unwrap_or(u32::MAX),
+                    kind: *kind,
+                }),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The bot seat to move next and when. Bots wait while no human is connected, so a restored or abandoned game
@@ -828,6 +1030,7 @@ impl<S: GameStore> Lobby<S> {
                 self.metrics.bot_actions.inc();
                 self.bot_deadline = Instant::now() + self.config.bot_delay;
                 self.track_trade();
+                self.update_clocks(&events);
                 self.note_game_end();
                 self.broadcast_update(&events, None);
             }
@@ -869,6 +1072,7 @@ impl<S: GameStore> Lobby<S> {
         let Some(running) = &self.game else {
             return;
         };
+        let clocks = self.seat_clocks();
         for member in &self.members {
             let Some(seat) = self.seat_of(&member.player.id) else {
                 continue;
@@ -884,6 +1088,7 @@ impl<S: GameStore> Lobby<S> {
                     .collect(),
                 view: running.game.view(Some(seat)),
                 legal_actions: running.game.legal_actions(seat),
+                clocks: clocks.clone(),
             });
         }
     }
@@ -923,6 +1128,7 @@ impl<S: GameStore> Lobby<S> {
             seat,
             view: running.game.view(Some(seat)),
             legal_actions: running.game.legal_actions(seat),
+            clocks: self.seat_clocks(),
         });
     }
 
@@ -1007,6 +1213,7 @@ impl<S: GameStore> Lobby<S> {
             points_to_win: self.points_to_win,
             bot_difficulty: self.bot_difficulty,
             away_policy: self.away_policy,
+            turn_seconds: self.turn_seconds,
         }
     }
 
@@ -1130,6 +1337,15 @@ fn away_occupant(policy: AwayPolicy, difficulty: Difficulty, user: Player) -> Oc
     }
 }
 
+/// How long a clock of `kind` runs in a lobby with `turn_seconds`, counted in `second`s.
+fn clock_length(second: Duration, turn_seconds: u16, kind: ClockKind) -> Duration {
+    let seconds = match kind {
+        ClockKind::Turn => turn_seconds,
+        ClockKind::Side => (turn_seconds / 3).max(MIN_SIDE_SECONDS),
+    };
+    second.saturating_mul(u32::from(seconds))
+}
+
 /// The bot that plays the seat, where a bot does.
 fn stand_in(occupant: &Occupant, seed: u64) -> Option<Box<dyn Bot>> {
     match occupant {
@@ -1154,11 +1370,11 @@ mod tests {
 
     use settler_island_bot::{create_bot, Bot, Difficulty};
     use settler_island_game::{Action, Phase, PlayerView, Resource, ResourceCounts, Seat};
-    use settler_island_protocol::{AwayPolicy, LobbyId, PublicId, User, UserKind};
+    use settler_island_protocol::{AwayPolicy, ClockKind, LobbyId, PublicId, User, UserKind};
     use tokio::sync::{mpsc, Notify};
     use tokio::time::Instant;
 
-    use super::{open, Lobby, LobbyNotice, LobbySetup, Member, Occupant, SeatCount};
+    use super::{open, Clock, Lobby, LobbyNotice, LobbySetup, Member, Occupant, SeatCount};
     use crate::config::{Config, SessionSecret};
     use crate::identity::{Player, UserId};
     use crate::metrics::Metrics;
@@ -1212,6 +1428,7 @@ mod tests {
             points_to_win: 10,
             bot_difficulty: Difficulty::Random,
             away_policy: AwayPolicy::BotTakesOver,
+            turn_seconds: 0,
         };
         let store = Arc::new(MemoryStore::default());
         let mut lobby = open(setup, store, Arc::new(config), metrics, notices);
@@ -1356,5 +1573,87 @@ mod tests {
         ada_leaves_while_bob_stays(&mut lobby);
 
         assert_eq!(lobby.bot_move(), None);
+    }
+
+    /// Rolls whenever it may and otherwise ends the turn, so hands grow until a 7 makes someone discard.
+    struct Hoarder;
+
+    impl Bot for Hoarder {
+        fn choose(&mut self, _view: &PlayerView, legal: &[Action]) -> Action {
+            [Action::RollDice, Action::EndTurn]
+                .into_iter()
+                .find(|action| legal.contains(action))
+                .unwrap_or_else(|| legal[0].clone())
+        }
+    }
+
+    /// Seat 0 (Ada) owes a discard after another seat rolled a 7.
+    fn ada_owes_a_discard(lobby: &Lobby<MemoryStore>) -> bool {
+        let game = &lobby.game.as_ref().unwrap().game;
+        game.current_seat() != 0 && game.phase().owed_discard(0).is_some()
+    }
+
+    #[tokio::test]
+    async fn a_discard_left_alone_is_made_by_a_stand_in_once_the_side_clock_runs_out() {
+        let config = Config {
+            clock_second: Duration::from_millis(1),
+            ..config()
+        };
+        let mut lobby = started_lobby(Arc::new(Metrics::new().unwrap()), config).await;
+        lobby.turn_seconds = 90;
+        lobby.game.as_mut().unwrap().bots = (0..3)
+            .map(|_| Some(Box::new(Hoarder) as Box<dyn Bot>))
+            .collect();
+        for _ in 0..5000 {
+            if ada_owes_a_discard(&lobby) {
+                break;
+            }
+            lobby.play_bot().await;
+        }
+        assert!(
+            ada_owes_a_discard(&lobby),
+            "no 7 caught Ada with a full hand"
+        );
+        lobby.game.as_mut().unwrap().bots[0] = None;
+
+        // A third of 90 s, at a millisecond per second.
+        let Clock::Running { kind, due } = lobby.clocks[0] else {
+            panic!("expected a running clock, got {:?}", lobby.clocks[0]);
+        };
+        assert_eq!(kind, ClockKind::Side);
+        let left = due.saturating_duration_since(Instant::now());
+        assert!(left <= Duration::from_millis(30), "{left:?} left");
+        tokio::time::sleep_until(due).await;
+        lobby.expire_clocks().await;
+        assert_eq!(
+            lobby.clocks[0],
+            Clock::Expired {
+                kind: ClockKind::Side
+            }
+        );
+
+        for _ in 0..10 {
+            if !ada_owes_a_discard(&lobby) {
+                break;
+            }
+            lobby.play_bot().await;
+        }
+        let running = lobby.game.as_ref().unwrap();
+        assert!(!ada_owes_a_discard(&lobby));
+        assert!(
+            running.bots[0].is_none(),
+            "the stand-in made one discard only"
+        );
+        assert_eq!(lobby.clocks[0], Clock::Idle);
+        let last_of_ada = running
+            .record
+            .entries
+            .iter()
+            .rev()
+            .find(|entry| entry.seat == 0);
+        assert!(matches!(
+            last_of_ada.map(|entry| &entry.action),
+            Some(Action::Discard { .. })
+        ));
     }
 }

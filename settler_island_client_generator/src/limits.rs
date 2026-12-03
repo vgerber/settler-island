@@ -5,9 +5,9 @@ use std::fmt::Write;
 
 use settler_island_protocol::{
     Purchase, Resource, DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY, DEFAULT_POINTS_TO_WIN,
-    DEFAULT_PORT, GUEST_SESSION_ROUTE, HEALTH_ROUTE, MAX_LOBBIES_PER_PAGE, MAX_LOBBY_NAME_CHARS,
-    MAX_POINTS_TO_WIN, MAX_SEATS, MAX_USER_NAME_CHARS, MIN_POINTS_TO_WIN, MIN_SEATS,
-    UPGRADE_SESSION_ROUTE, WEBSOCKET_ROUTE,
+    DEFAULT_PORT, DEFAULT_TURN_SECONDS, GUEST_SESSION_ROUTE, HEALTH_ROUTE, MAX_LOBBIES_PER_PAGE,
+    MAX_LOBBY_NAME_CHARS, MAX_POINTS_TO_WIN, MAX_SEATS, MAX_USER_NAME_CHARS, MIN_POINTS_TO_WIN,
+    MIN_SEATS, TURN_SECONDS_CHOICES, UPGRADE_SESSION_ROUTE, WEBSOCKET_ROUTE,
 };
 
 use crate::gdscript::HEADER;
@@ -30,6 +30,7 @@ pub fn limits_class() -> String {
         ("MIN_POINTS_TO_WIN", MIN_POINTS_TO_WIN.to_string()),
         ("MAX_POINTS_TO_WIN", MAX_POINTS_TO_WIN.to_string()),
         ("DEFAULT_POINTS_TO_WIN", DEFAULT_POINTS_TO_WIN.to_string()),
+        ("DEFAULT_TURN_SECONDS", DEFAULT_TURN_SECONDS.to_string()),
         ("MAX_USER_NAME_CHARS", MAX_USER_NAME_CHARS.to_string()),
         ("MAX_LOBBY_NAME_CHARS", MAX_LOBBY_NAME_CHARS.to_string()),
         ("MAX_LOBBIES_PER_PAGE", MAX_LOBBIES_PER_PAGE.to_string()),
@@ -58,6 +59,13 @@ pub fn limits_class() -> String {
     for (name, value) in enum_defaults {
         let _ = writeln!(output, "const {name} := {}", quoted(&value)); // Writing to a String cannot fail.
     }
+    let choices: Vec<String> = TURN_SECONDS_CHOICES.iter().map(u16::to_string).collect();
+    // Writing to a String cannot fail.
+    let _ = writeln!(
+        output,
+        "## The turn limits a lobby accepts, in seconds; 0 means no limit.\nconst TURN_SECONDS_CHOICES: Array[int] = [{}]",
+        choices.join(", ")
+    );
     output.push('\n');
     for (name, path) in routes {
         let _ = writeln!(output, "const {name} := {}", quoted(path)); // Writing to a String cannot fail.

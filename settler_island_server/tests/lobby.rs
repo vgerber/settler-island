@@ -18,6 +18,7 @@ fn create_with(
         points_to_win,
         bot_difficulty,
         away_policy: None,
+        turn_seconds: None,
     }
 }
 
@@ -67,6 +68,7 @@ async fn only_the_owner_manages_bots_and_starts_and_every_member_gets_their_own_
             seat,
             view,
             legal_actions,
+            ..
         } = owner.receive().await
         {
             assert_eq!(request_id, Some(start_id));
@@ -81,6 +83,7 @@ async fn only_the_owner_manages_bots_and_starts_and_every_member_gets_their_own_
             seat,
             view,
             legal_actions,
+            ..
         } = guest.receive().await
         {
             assert_eq!(request_id, None);
@@ -312,6 +315,7 @@ async fn a_user_is_in_at_most_one_lobby() {
         points_to_win: None,
         bot_difficulty: None,
         away_policy: None,
+        turn_seconds: None,
     };
     assert_eq!(first.expect_error(create).await, ErrorCode::AlreadyInLobby);
     assert_eq!(
@@ -427,6 +431,7 @@ async fn requests_need_authenticate_first_and_valid_names() {
         points_to_win: None,
         bot_difficulty: None,
         away_policy: None,
+        turn_seconds: None,
     };
     assert_eq!(
         client.expect_error(long_lobby).await,
@@ -440,6 +445,7 @@ async fn requests_need_authenticate_first_and_valid_names() {
         points_to_win: None,
         bot_difficulty: None,
         away_policy: None,
+        turn_seconds: None,
     };
     assert_eq!(
         client.expect_error(five_seats).await,

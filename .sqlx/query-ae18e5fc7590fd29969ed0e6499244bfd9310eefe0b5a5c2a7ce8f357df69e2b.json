@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO games (lobby_id, lobby_name, bot_difficulty, away_policy, settings, seed)\n             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+  "query": "INSERT INTO games (lobby_id, lobby_name, bot_difficulty, away_policy, turn_seconds, settings, seed)\n             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
   "describe": {
     "columns": [
       {
@@ -15,6 +15,7 @@
         "Text",
         "Jsonb",
         "Jsonb",
+        "Int4",
         "Jsonb",
         "Int8"
       ]
@@ -23,5 +24,5 @@
       false
     ]
   },
-  "hash": "3a207a47fe812cde300ae62252bfe9f3252b989ddf7244c96cdc0bf1c3d1406f"
+  "hash": "ae18e5fc7590fd29969ed0e6499244bfd9310eefe0b5a5c2a7ce8f357df69e2b"
 }

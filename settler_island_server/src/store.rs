@@ -39,6 +39,8 @@ pub struct NewGame {
     pub bot_difficulty: Difficulty,
     /// What a seat whose human is away does.
     pub away_policy: AwayPolicy,
+    /// Seconds each human turn may take; 0 means no limit.
+    pub turn_seconds: u16,
 }
 
 /// The game state after the first `actions` actions.
@@ -296,6 +298,7 @@ mod tests {
             lobby_name: "Table".to_string(),
             bot_difficulty: Difficulty::Heuristic,
             away_policy: AwayPolicy::BotTakesOver,
+            turn_seconds: 90,
         }
     }
 

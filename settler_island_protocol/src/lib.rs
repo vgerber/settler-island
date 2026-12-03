@@ -18,6 +18,10 @@ pub const MAX_LOBBIES_PER_PAGE: u32 = 50;
 pub const DEFAULT_BOT_DIFFICULTY: Difficulty = Difficulty::Heuristic;
 /// What a lobby does with a leaving player's seat unless `CreateLobby` names another policy.
 pub const DEFAULT_AWAY_POLICY: AwayPolicy = AwayPolicy::BotTakesOver;
+/// A lobby's turn limit unless `CreateLobby` names another.
+pub const DEFAULT_TURN_SECONDS: u16 = 90;
+/// The turn limits `CreateLobby` accepts; 0 turns the limit off.
+pub const TURN_SECONDS_CHOICES: [u16; 5] = [0, 60, 90, 120, 180];
 
 /// The port the server listens on unless `SETTLER_BIND` says otherwise.
 pub const DEFAULT_PORT: u16 = 8253;
@@ -128,6 +132,9 @@ pub enum ClientMessage {
         /// `None` means `DEFAULT_AWAY_POLICY`.
         #[serde(default)]
         away_policy: Option<AwayPolicy>,
+        /// One of `TURN_SECONDS_CHOICES`, 0 for no limit; `None` means `DEFAULT_TURN_SECONDS`.
+        #[serde(default)]
+        turn_seconds: Option<u16>,
     },
     JoinLobby {
         request_id: u32,
@@ -209,6 +216,9 @@ pub enum ServerMessage {
         seat: Seat,
         view: PlayerView,
         legal_actions: Vec<Action>,
+        /// The running clocks of every seat; empty when the lobby has no turn limit.
+        #[serde(default)]
+        clocks: Vec<SeatClock>,
     },
     /// Events are filtered for the receiving seat.
     GameUpdate {
@@ -216,6 +226,14 @@ pub enum ServerMessage {
         events: Vec<Event>,
         view: PlayerView,
         legal_actions: Vec<Action>,
+        /// The running clocks of every seat; empty when the lobby has no turn limit.
+        #[serde(default)]
+        clocks: Vec<SeatClock>,
+    },
+    /// Sent to every member when a seat's clock ran out; a bot plays for the seat until that obligation is over.
+    TimeRanOut {
+        seat: Seat,
+        kind: ClockKind,
     },
     /// Filtered for the requesting seat while the game runs, complete once it is finished.
     Record {
@@ -241,6 +259,26 @@ pub struct LobbyInfo {
     pub points_to_win: u8,
     pub bot_difficulty: Difficulty,
     pub away_policy: AwayPolicy,
+    /// Seconds each human turn may take; 0 means no limit.
+    pub turn_seconds: u16,
+}
+
+/// Which obligation a seat's clock times.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub enum ClockKind {
+    /// The seat's own turn, from its start until the turn passes on.
+    Turn,
+    /// Something the seat must do in another seat's turn, such as discarding after a 7.
+    Side,
+}
+
+/// Time left on a seat's clock when the message was sent, so clients need not share the server's clock. Only seats a
+/// connected human holds (`SeatOccupant::Human`) are timed; a later `LobbyState` that shows the seat otherwise ends it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SeatClock {
+    pub seat: Seat,
+    pub remaining_ms: u32,
+    pub kind: ClockKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -292,6 +330,7 @@ pub enum ErrorCode {
     InvalidLobbyName,
     InvalidSeatCount,
     InvalidPointsToWin,
+    InvalidTurnSeconds,
     InvalidPage,
     LobbyNotFound,
     LobbyFull,
@@ -355,6 +394,14 @@ impl ErrorCode {
                 return format!(
                     "points to win must be between {MIN_POINTS_TO_WIN} and {MAX_POINTS_TO_WIN}"
                 )
+            }
+            ErrorCode::InvalidTurnSeconds => {
+                let choices: Vec<String> =
+                    TURN_SECONDS_CHOICES.iter().map(u16::to_string).collect();
+                return format!(
+                    "the turn limit must be one of {} seconds, 0 for none",
+                    choices.join(", ")
+                );
             }
             ErrorCode::InvalidPage => {
                 return format!("per_page must be between 1 and {MAX_LOBBIES_PER_PAGE}")
@@ -511,6 +558,7 @@ mod tests {
                 points_to_win: None,
                 bot_difficulty: None,
                 away_policy: None,
+                turn_seconds: None,
             }
         );
     }
@@ -540,6 +588,7 @@ mod tests {
             events: Vec::new(),
             view: game.view(Some(1)),
             legal_actions: Vec::new(),
+            clocks: Vec::new(),
         };
         let value = serde_json::to_value(&message).unwrap();
 

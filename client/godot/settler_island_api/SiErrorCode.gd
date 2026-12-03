@@ -32,6 +32,8 @@ static func from_dict(data: Variant) -> SiErrorCode:
 				return SiErrorCodeInvalidSeatCount.from_dict(data)
 			"InvalidPointsToWin":
 				return SiErrorCodeInvalidPointsToWin.from_dict(data)
+			"InvalidTurnSeconds":
+				return SiErrorCodeInvalidTurnSeconds.from_dict(data)
 			"InvalidPage":
 				return SiErrorCodeInvalidPage.from_dict(data)
 			"LobbyNotFound":

@@ -57,6 +57,8 @@ fn new_game() -> NewGame {
         bot_difficulty: Difficulty::Heuristic,
         // Not the column default, so a reload proves the policy is stored.
         away_policy: AwayPolicy::WaitForPlayer,
+        // Not the column default either.
+        turn_seconds: 120,
     }
 }
 
@@ -185,6 +187,27 @@ async fn postgres_unattended_time_survives_a_reload_and_is_cleared_on_return() {
         store.set_attended(id, false).await,
         Err(StoreError::UnknownGame(_))
     ));
+}
+
+#[tokio::test]
+async fn postgres_games_from_before_the_turn_limit_load_with_it_off() {
+    let Some(database) = test_database().await else {
+        return;
+    };
+    let options = database.options();
+    let store = PostgresStore::connect(options.clone(), pool_settings())
+        .await
+        .unwrap();
+    let id = store.create_game(new_game()).await.unwrap();
+    let mut connection = options.connect().await.unwrap();
+    // What the migration gave the rows that existed before it.
+    sqlx::query("UPDATE games SET turn_seconds = DEFAULT WHERE id = $1")
+        .bind(i64::try_from(id.0).unwrap())
+        .execute(&mut connection)
+        .await
+        .unwrap();
+
+    assert_eq!(store.load_running().await.unwrap()[0].game.turn_seconds, 0);
 }
 
 #[tokio::test]

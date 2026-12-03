@@ -150,6 +150,8 @@ impl PostgresStore {
                 lobby_name: row.lobby_name,
                 bot_difficulty: row.bot_difficulty.0,
                 away_policy: row.away_policy.0,
+                turn_seconds: u16::try_from(row.turn_seconds)
+                    .map_err(|_| corrupt(raw, "turn seconds"))?,
             },
             actions,
             snapshot,
@@ -223,6 +225,7 @@ struct GameRow {
     lobby_name: String,
     bot_difficulty: Json<Difficulty>,
     away_policy: Json<AwayPolicy>,
+    turn_seconds: i32,
     settings: Json<RecordSettings>,
     seed: i64,
     unattended_seconds: Option<i64>,
@@ -237,12 +240,13 @@ impl GameStore for PostgresStore {
             points_to_win: game.settings.points_to_win,
         };
         let id = sqlx::query_scalar!(
-            "INSERT INTO games (lobby_id, lobby_name, bot_difficulty, away_policy, settings, seed)
-             VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+            "INSERT INTO games (lobby_id, lobby_name, bot_difficulty, away_policy, turn_seconds, settings, seed)
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
             lobby,
             game.lobby_name,
             Json(game.bot_difficulty) as _,
             Json(game.away_policy) as _,
+            i32::from(game.turn_seconds),
             Json(settings) as _,
             // Stored as the same 64 bits.
             i64::from_ne_bytes(game.settings.seed.to_ne_bytes()),
@@ -306,6 +310,7 @@ impl GameStore for PostgresStore {
             r#"SELECT id, lobby_id, lobby_name,
                       bot_difficulty AS "bot_difficulty: Json<Difficulty>",
                       away_policy AS "away_policy: Json<AwayPolicy>",
+                      turn_seconds,
                       settings AS "settings: Json<RecordSettings>", seed,
                       EXTRACT(EPOCH FROM now() - unattended_since)::BIGINT AS "unattended_seconds?"
                FROM games WHERE status = 'running' ORDER BY id"#,

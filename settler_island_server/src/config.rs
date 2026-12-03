@@ -66,6 +66,8 @@ pub struct Config {
     pub bot_delay: Duration,
     /// How long a bot that offered a trade waits for the humans it asked before it confirms or withdraws.
     pub trade_answer_time: Duration,
+    /// How long one second of a lobby's `turn_seconds` lasts; only tests shorten it, as lobbies accept no short limit.
+    pub clock_second: Duration,
     /// A connection that sends nothing (not even a ping) for this long is closed.
     pub idle_timeout: Duration,
     pub messages_per_second: u32,
@@ -250,6 +252,7 @@ impl Config {
             bind: SocketAddr::from(([127, 0, 0, 1], settler_island_protocol::DEFAULT_PORT)),
             bot_delay: Duration::from_millis(DEFAULT_BOT_DELAY_MILLISECONDS),
             trade_answer_time: Duration::from_secs(DEFAULT_TRADE_ANSWER_SECONDS),
+            clock_second: Duration::from_secs(1),
             idle_timeout: DEFAULT_IDLE_TIMEOUT,
             messages_per_second: DEFAULT_MESSAGES_PER_SECOND,
             abandon_after: Duration::from_secs(DEFAULT_ABANDON_AFTER_HOURS * 3600),

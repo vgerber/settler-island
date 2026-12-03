@@ -265,5 +265,6 @@ fn stored_game(name: &str) -> NewGame {
         lobby_name: name.to_string(),
         bot_difficulty: Difficulty::Random,
         away_policy: AwayPolicy::BotTakesOver,
+        turn_seconds: 0,
     }
 }
