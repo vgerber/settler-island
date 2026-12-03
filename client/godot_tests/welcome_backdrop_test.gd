@@ -1,7 +1,7 @@
 extends SceneTree
 ## Runs inside a copy of the game project: the welcome backdrop renders at the window's pixel size after every resize,
 ## also when the window keeps the design aspect (the control then keeps its size and only the stretch factor changes),
-## and the settings popup asks inside itself before it leaves the game.
+## render sizes cap the device pixel ratio at 2, and the settings popup asks inside itself before it leaves the game.
 ## Usage: godot --headless --path <copy of client/godot> -s welcome_backdrop_test.gd
 
 const SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(2560, 1440), Vector2i(800, 450), Vector2i(1000, 700)]
@@ -11,7 +11,9 @@ func _initialize() -> void:
 	# Loaded at run time: these scripts name autoloads, which a `-s` script cannot see while it compiles.
 	var backdrop: Control = (load("res://scripts/screens/welcome_backdrop.gd") as GDScript).new()
 	root.add_child(backdrop)
-	var failure := await _resize_failure(backdrop)
+	var failure := _pixel_ratio_failure()
+	if failure.is_empty():
+		failure = await _resize_failure(backdrop)
 	if failure.is_empty():
 		failure = await _leave_failure()
 	SiTestSupport.finish(self, 0 if failure.is_empty() else 1, "BACKDROP_OK" if failure.is_empty() else "BACKDROP_FAILED " + failure)
@@ -27,6 +29,17 @@ func _resize_failure(backdrop: Control) -> String:
 		await process_frame
 		if viewport.size != window_size:
 			return "render size %s at window %s" % [viewport.size, window_size]
+	return ""
+
+
+## A 1280x720 point window: DPR 1 and 2 render every window pixel, DPR 3 renders as if it were 2.
+func _pixel_ratio_failure() -> String:
+	var size := Vector2(1600, 900)
+	var cases := [[Vector2(0.8, 0.8), 1.0, Vector2i(1280, 720)], [Vector2(1.6, 1.6), 2.0, Vector2i(2560, 1440)], [Vector2(2.4, 2.4), 3.0, Vector2i(2560, 1440)], [Vector2(8.0, 8.0), 1.0, Vector2i(8192, 7200)]]
+	for case: Array in cases:
+		var physical := RenderSize.physical(size, case[0], case[1])
+		if physical != case[2]:
+			return "render size %s at stretch %s and pixel ratio %s, expected %s" % [physical, case[0], case[1], case[2]]
 	return ""
 
 

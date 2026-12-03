@@ -3,7 +3,7 @@ extends Control
 ## The animated island behind the connect, lobby browser and lobby room screens: a demo board (a fixed mid-game
 ## position) on the real 3D table, the moving sea, a slow camera orbit, warm light and a soft vignette. `main.gd`
 ## builds it once, keeps it across the three screens and frees it when a game starts. Animations Off freezes orbit
-## and sea. It renders at the window's physical pixels (device pixel ratio included), like the game table.
+## and sea. It renders at the window's physical pixels like the game table (`RenderSize`).
 
 ## Seconds for one turn of the camera around the island.
 const ORBIT_SECONDS := 90.0
@@ -118,8 +118,7 @@ func _apply_settings() -> void:
 
 
 func _match_render_size() -> void:
-	var factor := (get_viewport().get_stretch_transform() * get_global_transform_with_canvas()).get_scale()
-	var physical := Vector2i((size * factor).round()).max(Vector2i.ONE)
+	var physical := RenderSize.of(self).max(Vector2i.ONE)
 	_container.scale = size / Vector2(physical)
 	_container.size = Vector2(physical)
 	_viewport.size = physical

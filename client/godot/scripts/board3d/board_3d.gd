@@ -12,8 +12,6 @@ const KEY_ROTATE_DEGREES := 15.0
 const KEY_TILT_DEGREES := 5.0
 const KEY_PAN_PIXELS := 40.0
 const STILL_PULSE := 0.8
-## A side beyond what every GPU can allocate as a render target is clamped; the container scales it back up.
-const MAX_RENDER_SIDE := 8192
 ## A count chip reaches this far above its point on screen, plus a gap, in pixels.
 const TRADE_CHIP_REACH := 28.0
 
@@ -229,11 +227,9 @@ func _target_of(action: SiAction) -> BoardTarget:
 
 func _match_render_size() -> void:
 	_render_size_pending = false
-	var factor := (get_viewport().get_stretch_transform() * get_global_transform_with_canvas()).get_scale()
-	var physical := Vector2i((size * factor).round())
+	var physical := RenderSize.of(self)
 	if physical.x < 1 or physical.y < 1:
 		return
-	physical = physical.min(Vector2i.ONE * MAX_RENDER_SIDE)
 	_container.scale = size / Vector2(physical)
 	_container.size = Vector2(physical)
 	_viewport.size = physical
