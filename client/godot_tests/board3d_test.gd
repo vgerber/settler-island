@@ -47,7 +47,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _marker_shape_failure, _tile_rim_failure, _edge_pick_failure, _tray_failure, _filter_failure, _sync_failure, _flat_tiles_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _bank_hover_failure, _dice_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
+	for check: Callable in [_framing_failure, _marker_shape_failure, _tile_rim_failure, _edge_pick_failure, _tray_failure, _tight_windows_failure, _filter_failure, _sync_failure, _flat_tiles_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _bank_hover_failure, _dice_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -215,6 +215,46 @@ func _tray_failure() -> String:
 			var pixel := board.camera_rig.project(Vector3(corner.x, WaterArt.HEIGHT, corner.y))
 			if not Rect2(Vector2.ZERO, slot).has_point(pixel):
 				return "tray corner %s projects to %s outside slot %s" % [corner, pixel, slot]
+	return ""
+
+
+## At small and odd windows the dice tray (and the button under it) stands on no bank pile, no card of the hand tray, no
+## supply rack and on the screen: the fixtures follow the window, so the tray has to make room for them.
+func _tight_windows_failure() -> String:
+	for slot in [Vector2(800.0, 600.0), Vector2(1024.0, 600.0), Vector2(900.0, 700.0), Vector2(1280.0, 720.0), Vector2(800.0, 1000.0), Vector2(1600.0, 900.0)]:
+		var bound := _table_board(_fixtures["middle"])
+		var board := bound[0] as Board3D
+		board.size = slot
+		board.set_fit_rect(Rect2(Vector2.ZERO, slot))
+		await process_frame
+		var failure := _fixtures_apart_failure(board, slot)
+		if not failure.is_empty():
+			return "window %s: %s" % [slot, failure]
+	return ""
+
+
+func _fixtures_apart_failure(board: Board3D, slot: Vector2) -> String:
+	var center := board.motion.tray_center()
+	var tray := TableLayout.tray_footprint(Vector2(center.x, center.z))
+	var others := {}
+	for pile in board.table_hud.bank.rack.piles:
+		var half := Vector2(CardArt.HALF.x, CardArt.HALF.y + BankRack.CHIP_GAP) * BankAnchors.BANK_SCALE
+		others["bank pile %s" % pile.label] = Rect2(Vector2(pile.global_position.x, pile.global_position.z) - half, half * 2.0)
+	var hand := board.table_hud.hand.global_position
+	var hand_half := Vector2(OwnSideArt.HAND_HALF_WIDTH, OwnSideArt.HAND_FRONT_Z) * TableAnchors.HAND_SCALE
+	others["hand tray"] = Rect2(Vector2(hand.x, hand.z) - hand_half, hand_half * 2.0)
+	var supply := board.table_hud.supply.global_position
+	var supply_half := Vector2(OwnSideArt.RACK_HALF_WIDTH, OwnSideArt.RACK_HALF_DEPTH) * TableAnchors.RACK_SCALE
+	others["supply rack"] = Rect2(Vector2(supply.x, supply.z) - supply_half, supply_half * 2.0)
+	for name: String in others:
+		if tray.intersects(others[name]):
+			return "the dice tray %s overlaps the %s %s" % [tray, name, others[name]]
+	var button := board.camera_rig.project(board.motion.tray_front()) + Vector2(0.0, TableTurnButton.GAP + TableTurnButton.ROLL_SIZE.y)
+	for corner in [tray.position, tray.end, Vector2(tray.position.x, tray.end.y), Vector2(tray.end.x, tray.position.y)]:
+		if not Rect2(Vector2.ZERO, slot).has_point(board.camera_rig.project(Vector3(corner.x, WaterArt.HEIGHT, corner.y))):
+			return "the dice tray corner %s is off the screen" % corner
+	if not Rect2(Vector2.ZERO, slot).has_point(button):
+		return "the Roll dice button reaches %s, off the screen" % button
 	return ""
 
 

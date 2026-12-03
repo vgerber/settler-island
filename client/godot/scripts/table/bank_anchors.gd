@@ -7,6 +7,10 @@ extends TableAnchors
 const BANK_SHARE := Vector2(0.9, 0.72)
 ## The fixtures are drawn larger than the art's units so cards and text read from the default camera.
 const BANK_SCALE := 1.1
+## Room around the rack for the cards that stand on it and the count chips above them, in world units.
+const BANK_CLEAR_MARGIN := 0.35
+## The tray and its button keep this far inside the table area (the button is wider than the tray).
+const TRAY_INSET := Vector2(100.0, 66.0)
 ## The menu buttons stand at the bottom left; an open menu is held up at the middle.
 const MENU_SHARE := Vector2(-0.06, 0.93)
 const OVERLAY_SHARE := Vector2(0.5, 0.5)
@@ -25,6 +29,21 @@ func menu_point() -> Vector3:
 
 func overlay_point() -> Vector3:
 	return _ground(OVERLAY_SHARE)
+
+
+## Every fixture's ground (x and z of the world): the bank rack with the count chips above it, the hand tray and the
+## supply rack.
+func footprints() -> Array[Rect2]:
+	var origin := bank_origin()
+	var half := Vector2(BankArt.RACK_HALF_WIDTH, BankArt.RACK_HALF_DEPTH) * BANK_SCALE + Vector2.ONE * BANK_CLEAR_MARGIN
+	var found := tray_footprints()
+	found.append(Rect2(Vector2(origin.x, origin.z) - half, half * 2.0))
+	return found
+
+
+## Where the dice tray may stand so that it and its button are on the screen.
+func tray_ground() -> Rect2:
+	return visible_ground(TRAY_INSET)
 
 
 ## The foot of the pile of `resource` in the bank rack: the card that lies lowest.

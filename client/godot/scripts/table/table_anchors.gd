@@ -74,6 +74,30 @@ func supply_slot(seat: int, kind: String, index: int) -> Vector3:
 	return rack_point() + OwnSideArt.supply_slot(kind, index) * RACK_SCALE
 
 
+## The ground the hand tray and the supply rack cover (x and z of the world, hex units), for pieces that must keep
+## clear of them.
+func tray_footprints() -> Array[Rect2]:
+	var hand := hand_point()
+	var rack := rack_point()
+	var hand_half := Vector2(OwnSideArt.HAND_HALF_WIDTH, maxf(OwnSideArt.HAND_FRONT_Z, -OwnSideArt.HAND_BACK_Z)) * HAND_SCALE
+	var rack_half := Vector2(OwnSideArt.RACK_HALF_WIDTH, OwnSideArt.RACK_HALF_DEPTH) * RACK_SCALE
+	return [Rect2(Vector2(hand.x, hand.z) - hand_half, hand_half * 2.0), Rect2(Vector2(rack.x, rack.z) - rack_half, rack_half * 2.0)]
+
+
+## The ground (x and z of the world) that shows on the screen at the default camera inside `inset` pixels of the table
+## area: the part of the sea where a piece and its button stay in view. The sea narrows toward the near edge, so the
+## narrower of the near and far rows bounds it.
+func visible_ground(inset: Vector2) -> Rect2:
+	var area := table_area().grow_individual(-inset.x, -inset.y, -inset.x, -inset.y)
+	var top_left := _rig.default_ground_point(area.position)
+	var top_right := _rig.default_ground_point(Vector2(area.end.x, area.position.y))
+	var bottom_left := _rig.default_ground_point(Vector2(area.position.x, area.end.y))
+	var bottom_right := _rig.default_ground_point(area.end)
+	var left := maxf(top_left.x, bottom_left.x)
+	var top := minf(top_left.z, top_right.z)
+	return Rect2(left, top, minf(top_right.x, bottom_right.x) - left, maxf(bottom_left.z, bottom_right.z) - top)
+
+
 func _ground(share: Vector2) -> Vector3:
 	var area := table_area()
 	var point := _rig.default_ground_point(area.position + area.size * share)

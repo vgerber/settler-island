@@ -26,6 +26,8 @@ var _scene: BoardScene = null
 var _layout: TableLayout = null
 var _ends: FlightEnds = null
 var _layers: Array[MotionLayer] = [dice, pieces, cards, pulses, awards, seat_pulses, celebration, deal]
+var _keep_clear: Array[Rect2] = []
+var _keep_inside := Rect2()
 var _built_corners := -1
 var _committed: SiPlayerView = null
 
@@ -69,6 +71,8 @@ func commit(geometry: BoardGeometry) -> void:
 	var new_game := view.board.corners.size() != _built_corners
 	_built_corners = view.board.corners.size()
 	_layout = TableLayout.new(_scene, geometry)
+	_layout.keep_clear = _keep_clear
+	_layout.keep_inside = _keep_inside
 	_ends.layout = _layout
 	for layer in _layers:
 		layer.layout = _layout
@@ -77,6 +81,16 @@ func commit(geometry: BoardGeometry) -> void:
 		return
 	_committed = view
 	pieces.finish_all()
+
+
+## Stands the tray clear of the other fixtures and on the screen (see `TableLayout.keep_clear`); they move with the window size.
+func keep_tray_clear(rects: Array[Rect2], inside: Rect2) -> void:
+	_keep_clear = rects
+	_keep_inside = inside
+	if _layout == null:
+		return
+	_layout.set_keep_clear(rects, inside)
+	dice.place(_layout, false)
 
 
 ## The middle of the dice tray in world units, ZERO before the first commit.

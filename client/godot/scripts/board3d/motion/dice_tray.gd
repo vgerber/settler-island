@@ -63,10 +63,21 @@ func _init() -> void:
 ## Places the tray for a layout; the tray always stays, a new game takes the dice off it.
 func place(new_layout: TableLayout, new_game: bool) -> void:
 	layout = new_layout
+	var moved := not _tray.position.is_equal_approx(layout.tray_center())
 	_tray.position = layout.tray_center()
 	_glow.position = layout.tray_center() + Vector3(0.0, TableArt.TRAY_FLOOR + 0.02, 0.0)
 	if new_game:
 		_last.clear()
+	if moved and not _last.is_empty():
+		_rest_on_tray()
+
+
+## The dice that lay on the tray follow it when the window makes it move.
+func _rest_on_tray() -> void:
+	finish_all()
+	for index in _last.size():
+		_last[index]["land"] = layout.dice_rest(index)
+	_snap()
 
 
 ## Whether the lantern ring around the dice shows (a roll is due).

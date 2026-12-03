@@ -9,6 +9,8 @@ const DIE_SPACING := 0.5
 ## Free space the tray keeps around its footprint from piers (with their flags), land tiles and stands.
 const PIER_CLEARANCE := 0.4
 const STAND_CLEARANCE := 0.2
+## The Roll dice button hangs below the tray; fixtures stay clear of it too, in hex units.
+const BUTTON_DEPTH := 1.0
 const TRAY_SEARCH_STEP := 0.25
 ## The tray is searched for near this point: the near right corner of the island, in hex units from its bounds end.
 const TRAY_WISH := Vector2(-0.5, -1.0)
@@ -16,6 +18,10 @@ const TRAY_WISH := Vector2(-0.5, -1.0)
 const HEX_HALF := Vector2(0.9, 1.05)
 
 var geometry: BoardGeometry
+## Ground (x and z) of the other table fixtures that the tray keeps clear of; they follow the window, the tray follows them.
+var keep_clear: Array[Rect2] = []
+## The ground the tray has to stand in to be on the screen; empty means no limit.
+var keep_inside := Rect2()
 var _scene: BoardScene
 var _tray := Vector3.INF
 
@@ -65,24 +71,45 @@ func dice_rest(index: int) -> Vector3:
 	return tray_center() + Vector3((index - 0.5) * DIE_SPACING, TableArt.TRAY_FLOOR + DieArt.HALF, 0.0)
 
 
+## Sets the fixtures to keep clear of and the ground to stay in, and lets the tray find its spot again.
+func set_keep_clear(rects: Array[Rect2], inside: Rect2) -> void:
+	keep_clear = rects
+	keep_inside = inside
+	_tray = Vector3.INF
+
+
 func _find_tray() -> Vector3:
+	var crowded := _obstacles(keep_clear)
+	var water := Vector2(WaterArt.HALF_WIDTH, WaterArt.HALF_DEPTH)
+	var spot := _search_tray(crowded, keep_inside, water)
+	if spot.is_finite() or not keep_inside.has_area():
+		return spot if spot.is_finite() else _search_tray(_obstacles([]), Rect2(), water)
+	# A tight window leaves no free water in view: the tray may stand on the table beyond the sea.
+	spot = _search_tray(crowded, keep_inside, keep_inside.size + keep_inside.position.abs())
+	return spot if spot.is_finite() else _search_tray(_obstacles([]), Rect2(), water)
+
+
+func _search_tray(obstacles: Dictionary, inside: Rect2, reach: Vector2) -> Vector3:
 	var wish := geometry.bounds.end + TRAY_WISH
-	var obstacles := _obstacles()
 	var best := Vector2(INF, INF)
-	var limit := Vector2(WaterArt.HALF_WIDTH, WaterArt.HALF_DEPTH) - TRAY_SIZE / 2.0
+	var limit := reach - TRAY_SIZE / 2.0
 	var steps := Vector2i(ceili(limit.x / TRAY_SEARCH_STEP), ceili(limit.y / TRAY_SEARCH_STEP))
 	for column in range(-steps.x, steps.x + 1):
 		for row in range(-steps.y, steps.y + 1):
 			var candidate := Vector2(column, row) * TRAY_SEARCH_STEP
 			if candidate.distance_to(wish) >= best.distance_to(wish):
 				continue
-			if absf(candidate.x) <= limit.x and absf(candidate.y) <= limit.y and _is_free(tray_footprint(candidate), obstacles):
-				best = candidate
-	return Vector3(best.x, WaterArt.HEIGHT, best.y)
+			if absf(candidate.x) > limit.x or absf(candidate.y) > limit.y:
+				continue
+			var footprint := tray_footprint(candidate)
+			if (inside.has_area() and not inside.encloses(footprint)) or not _is_free(footprint, obstacles):
+				continue
+			best = candidate
+	return Vector3(best.x, WaterArt.HEIGHT, best.y) if best.is_finite() else Vector3.INF
 
 
-## Everything on the water the tray must keep clear of: pier points with their clearance, land and stand rects.
-func _obstacles() -> Dictionary:
+## Everything on the water the tray must keep clear of: pier points with their clearance, land and stand rects, apart from the fixtures.
+func _obstacles(fixtures: Array[Rect2]) -> Dictionary:
 	var pier_points: Array[Vector2] = []
 	for port in geometry.ports:
 		var corners: Array = port["corners"]
@@ -100,10 +127,14 @@ func _obstacles() -> Dictionary:
 		if not is_zero_approx(placement["yaw"]):
 			half = Vector2(half.y, half.x)
 		blocked.append(Rect2(Vector2(position.x, position.z) - half, half * 2.0).grow(STAND_CLEARANCE))
-	return {"piers": pier_points, "rects": blocked}
+	return {"piers": pier_points, "rects": blocked, "fixtures": fixtures}
 
 
 static func _is_free(footprint: Rect2, obstacles: Dictionary) -> bool:
+	var with_button := Rect2(footprint.position, footprint.size + Vector2(0.0, BUTTON_DEPTH))
+	for rect: Rect2 in obstacles["fixtures"]:
+		if with_button.intersects(rect):
+			return false
 	var pier_zone := footprint.grow(PIER_CLEARANCE)
 	for point: Vector2 in obstacles["piers"]:
 		if pier_zone.has_point(point):
