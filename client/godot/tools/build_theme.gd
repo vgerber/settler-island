@@ -89,14 +89,17 @@ func _panels() -> void:
 	theme.set_stylebox("panel", "TooltipPanel", _style_box(Palette.INK, Palette.INK, 0, 6, [10, 6, 10, 6], 4, Vector2(0, 2), 0.4))
 	theme.set_color("font_color", "TooltipLabel", Palette.CREAM)
 	theme.set_font_size("font_size", "TooltipLabel", 16)
-	theme.set_stylebox("panel", "ItemList", _style_box(Palette.CARD_STOCK, Palette.BORDER, 1, 8, [6, 6, 6, 6]))
+	theme.set_stylebox("panel", "ItemList", _style_box(Palette.WELL, Palette.WELL_BORDER, 2, 10, [6, 6, 6, 6]))
 	theme.set_stylebox("panel", "Tree", _style_box(Palette.CARD_STOCK, Palette.BORDER, 1, 8, [6, 6, 6, 6]))
-	theme.set_stylebox("focus", "ItemList", _style_box(Palette.CLEAR, Palette.FOCUS_ON_LIGHT, 2, 8, [6, 6, 6, 6]))
-	var selected := _style_box(Palette.PARCHMENT_DEEP, Palette.BORDER, 1, 6, [4, 2, 4, 2])
-	theme.set_stylebox("selected", "ItemList", selected)
-	theme.set_stylebox("selected_focus", "ItemList", selected)
-	theme.set_stylebox("hovered", "ItemList", _style_box(Palette.PARCHMENT, Palette.PARCHMENT, 0, 6, [4, 2, 4, 2]))
-	for color_name in ["font_color", "font_hovered_color", "font_selected_color"]:
+	theme.set_stylebox("focus", "ItemList", StyleBoxEmpty.new())
+	theme.set_stylebox("cursor", "ItemList", StyleBoxEmpty.new())
+	theme.set_stylebox("cursor_unfocused", "ItemList", StyleBoxEmpty.new())
+	var selected := _style_box(Palette.PAPER_LIGHT, Palette.BRASS, 2, 6, [8, 4, 8, 4])
+	# Every selected state looks the same; Godot's defaults for the hovered ones are white on white.
+	for style_name in ["selected", "selected_focus", "hovered_selected", "hovered_selected_focus"]:
+		theme.set_stylebox(style_name, "ItemList", selected)
+	theme.set_stylebox("hovered", "ItemList", _style_box(Palette.WELL_FAINT, Palette.WELL_FAINT, 0, 6, [8, 4, 8, 4]))
+	for color_name in ["font_color", "font_hovered_color", "font_selected_color", "font_hovered_selected_color"]:
 		theme.set_color(color_name, "ItemList", Palette.INK)
 	theme.set_color("guide_color", "ItemList", Palette.RULE_FAINT)
 	theme.set_color("font_color", "Tree", Palette.INK)

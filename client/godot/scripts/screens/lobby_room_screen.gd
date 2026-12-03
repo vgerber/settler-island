@@ -21,9 +21,7 @@ func _ready() -> void:
 
 func _build_frame() -> void:
 	_menu.column.add_child(_frame)
-	var seats := HudUi.well("Seats")
-	seats.content.add_child(_seat_rows)
-	_frame.body.add_child(seats)
+	_frame.body.add_child(_seat_rows)
 	var bots := HudUi.hbox(12)
 	_bot_difficulty_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bots.add_child(_bot_difficulty_option)

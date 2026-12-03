@@ -71,10 +71,9 @@ func _build() -> void:
 func _build_list() -> void:
 	_list_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_menu.column.add_child(_list_frame)
-	var well := HudUi.well("Open tables", "double click joins")
-	_list_frame.body.add_child(well)
 	_lobby_list.custom_minimum_size.y = LIST_HEIGHT
-	well.content.add_child(_lobby_list)
+	_lobby_list.tooltip_text = "Double click a table to join"
+	_list_frame.body.add_child(_lobby_list)
 	var join_row := HudUi.hbox(12)
 	_join_password_edit.placeholder_text = "Password (if the lobby has one)"
 	_join_password_edit.secret = true
