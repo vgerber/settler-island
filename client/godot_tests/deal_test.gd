@@ -2,7 +2,8 @@ extends SceneTree
 ## Runs inside a copy of the game project (client/godot): the opening deal of `Board3D`. It starts only in a fresh
 ## first setup turn with animations on (not on a mid-game rejoin, not in the second setup round, not with animations
 ## off), it takes no board input while it plays, a key skips it, and the skip (like the end of the clock) leaves every
-## tile face up on its hex with its props, chip and the robber and piers in place.
+## tile face up on its hex with its props, chip and the robber and piers in place. The board reports itself shown (the
+## game screen then tells the server it is ready) at once without a deal and only once a deal is over.
 ## Usage: godot --headless --path <copy of client/godot> -s deal_test.gd -- <fixtures.json>
 
 const SLOT := Vector2(1260.0, 676.0)
@@ -12,6 +13,8 @@ var _begun := false
 var _failures: PackedStringArray = []
 var _boards: Array[Board3D] = []
 var _clients: Array[SiRecordingClient] = []
+## The boards that emitted `board_shown`.
+var _shown: Array[Board3D] = []
 
 
 func _init() -> void:
@@ -64,6 +67,7 @@ func _board(message: Dictionary, speed := 1.0) -> Board3D:
 	board.add_child(player)
 	player.bind(GameState.new(client, started))
 	player.speed_factor = speed
+	board.board_shown.connect(func() -> void: _shown.append(board))
 	board.bind(player)
 	_boards.append(board)
 	return board
@@ -76,10 +80,16 @@ func _second_round() -> Dictionary:
 
 
 func _check_starts_only_in_a_fresh_setup() -> void:
-	_expect(_board(_fixtures["setup"]).motion.deal.is_playing(), "a fresh setup does not deal")
-	_expect(not _board(_fixtures["middle"]).motion.deal.is_playing(), "a game in progress deals on rejoin")
+	var fresh := _board(_fixtures["setup"])
+	_expect(fresh.motion.deal.is_playing(), "a fresh setup does not deal")
+	_expect(not _shown.has(fresh), "the board is reported shown while the deal plays")
+	var rejoined := _board(_fixtures["middle"])
+	_expect(not rejoined.motion.deal.is_playing(), "a game in progress deals on rejoin")
+	_expect(_shown.has(rejoined), "a rejoined board is not reported shown")
 	_expect(not _board(_second_round()).motion.deal.is_playing(), "the second setup round deals")
-	_expect(not _board(_fixtures["setup"], 0.0).motion.deal.is_playing(), "the deal plays with animations off")
+	var still := _board(_fixtures["setup"], 0.0)
+	_expect(not still.motion.deal.is_playing(), "the deal plays with animations off")
+	_expect(_shown.has(still), "a board without a deal is not reported shown")
 
 
 func _check_board_input_is_blocked() -> void:
@@ -106,6 +116,7 @@ func _check_skip_ends_with_everything_in_place() -> void:
 	_expect(tiles[0].transform.basis != Basis.IDENTITY or tiles[0].position.x < -3.0, "the stack is not beside the board")
 	board.motion.deal.finish_all()
 	_expect(not board.motion.deal.is_playing(), "the skip leaves the deal running")
+	_expect(_shown.count(board) == 1, "a skipped deal does not report the board shown once")
 	var board_state := board.player.shown_view.board
 	for index in tiles.size():
 		var tile := tiles[index]
@@ -138,3 +149,4 @@ func _check_the_clock_ends_the_deal() -> void:
 	var board := _board(_fixtures["setup"], 8.0)
 	await create_timer(DealMotion.DURATION / 8.0 + 0.6).timeout
 	_expect(not board.motion.deal.is_playing(), "the deal never ends by itself")
+	_expect(_shown.has(board), "the end of the deal does not report the board shown")

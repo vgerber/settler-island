@@ -81,6 +81,8 @@ func begin(started: SiServerMessageGameStarted) -> void:
 	state.refused.connect(_on_refused)
 	state.clocks.take_lobby(Net.lobby)
 	player.bind(state)
+	# The server holds the clocks and the bots of a new game until its players see the board.
+	_board.board_shown.connect(func() -> void: Net.client.send_game_ready(), CONNECT_ONE_SHOT)
 	_board.bind(player)
 	var seat_names := SeatNames.from_lobby(Net.lobby, started.seat)
 	_hud.bind(player, seat_names)

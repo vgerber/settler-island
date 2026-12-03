@@ -17,6 +17,9 @@ const MAX_RENDER_SIDE := 8192
 ## A count chip reaches this far above its point on screen, plus a gap, in pixels.
 const TRADE_CHIP_REACH := 28.0
 
+## Emitted once, when the board is on screen and the opening deal (if one plays) is over or skipped.
+signal board_shown
+
 var player: EventPlayer = null
 ## Positions in hex units; built from the first view of the game.
 var geometry: BoardGeometry = null
@@ -58,6 +61,7 @@ var _pulse_time := 0.0
 var _drag_button := MOUSE_BUTTON_NONE
 var _drag_distance := 0.0
 var _render_size_pending := false
+var _shown := false
 
 
 func _ready() -> void:
@@ -118,6 +122,7 @@ func bind(event_player: EventPlayer) -> void:
 	motion.bind(player, scene, flight_ends)
 	motion.deal.changed.connect(_on_deal_changed)
 	_sync()
+	_note_shown()
 
 
 ## The names the table says on its seats and its bank.
@@ -371,6 +376,14 @@ func _on_deal_changed() -> void:
 	markers.visible = not motion.deal.is_playing()
 	_update_dice_glow()
 	_update_hover()
+	_note_shown()
+
+
+func _note_shown() -> void:
+	if _shown or motion.deal.is_playing():
+		return
+	_shown = true
+	board_shown.emit()
 
 
 func _gui_input(event: InputEvent) -> void:
