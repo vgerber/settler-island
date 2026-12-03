@@ -12,7 +12,6 @@ const ROLL_FONT := 22
 var _player: EventPlayer = null
 var _legal: HudLegal = null
 var _script: Script = null
-var _clock_bar := HudClockBar.new()
 ## The whole second last ticked, so the tick sounds once per second.
 var _ticked_second := -1
 
@@ -25,7 +24,6 @@ func _init() -> void:
 	visible = false
 	pressed.connect(_on_pressed)
 	UiSounds.attach(self)
-	add_child(_clock_bar)
 
 
 func bind(event_player: EventPlayer) -> void:
@@ -54,14 +52,11 @@ func refresh() -> void:
 	_show_clock()
 
 
-## Counts the own turn clock down on the button and in a bar under it; a soft tick marks each of the last seconds.
+## Counts the own turn clock down on the button; a soft tick marks each of the last seconds.
 func _show_clock() -> void:
 	var clocks := _player.clocks() if _player != null else null
 	var remaining := clocks.remaining_ms(_player.seat) if clocks != null else -1
 	var own_turn := remaining >= 0 and clocks.kind_of(_player.seat) == SiClockKind.TURN
-	_clock_bar.show_time(remaining if own_turn and visible else -1, clocks.total_ms(_player.seat) if own_turn else 1)
-	_clock_bar.position = Vector2(0.0, size.y + 4.0)
-	_clock_bar.size = Vector2(size.x, HudClockBar.HEIGHT)
 	var base := "Roll dice" if _script == SiActionRollDice else "End turn"
 	text = "%s  %s" % [base, TurnClocks.format(remaining)] if own_turn else base
 	theme_type_variation = &"DangerButton" if own_turn and clocks.is_urgent(_player.seat) else &"PrimaryButton"
