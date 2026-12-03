@@ -1,19 +1,28 @@
 class_name ConnectScreen
 extends Control
-## Server address and guest name. With a stored session it connects on its own, so a restarted
-## client goes straight back into a running game.
+## Server address, then the guest name or, when the server takes no guests, a Keycloak "Sign in"
+## (web only). With a stored session it connects on its own, so a restarted client goes straight
+## back into a running game; back from the realm's sign-in it connects with the new account.
 
 ## The game name in the title band, pixels.
 const TITLE_SIZE := 44
 const DEFAULT_SERVER := "http://127.0.0.1:%d" % SiLimits.DEFAULT_PORT
+const DESKTOP_NEEDS_WEB := "This server takes signed-in players only; sign in through the web version of the game."
+const STARTUP_RETRY_SECONDS := 1.0
+const NO_LOGIN := "This server takes no guests and offers no sign-in."
 
 ## Only the first connect screen of a run connects on its own; after a failure the player decides.
 static var _tried_stored_session: bool = false
 
 var _server_edit := LineEdit.new()
 var _name_edit := LineEdit.new()
+var _name_label := HudUi.label("Name", HudUi.SMALL)
 var _connect_button := HudUi.button("Connect", _on_connect, &"PrimaryButton")
+var _sign_in_button := HudUi.button("Sign in", _on_sign_in, &"PrimaryButton")
 var _status_label := HudUi.label("", &"MutedLabel")
+## The server whose config was asked for last, and whether it takes guests.
+var _config_server: String = ""
+var _guests: bool = true
 
 
 func _ready() -> void:
@@ -25,6 +34,16 @@ func _ready() -> void:
 	var last_login := Net.last_login()
 	_server_edit.text = str(last_login.get("server", default_server()))
 	_name_edit.text = str(last_login.get("name", ""))
+	_server_edit.text_submitted.connect(func(text: String) -> void: _load_config(text.strip_edges()))
+	# A desktop client asks only a server it has used; the local default is asked on Connect.
+	if OS.has_feature("web") or not last_login.is_empty():
+		await _load_config(_server_edit.text.strip_edges())
+		# A browser can drop a request made while the page is still starting; one more try decides.
+		if _config_server.is_empty():
+			get_tree().create_timer(STARTUP_RETRY_SECONDS).timeout.connect(_retry_config)
+	if not _guests:
+		_resume_account()
+		return
 	if _tried_stored_session or Net.stored_token(_server_edit.text, _name_edit.text).is_empty():
 		return
 	_tried_stored_session = true
@@ -42,28 +61,103 @@ func _build() -> void:
 	frame.body.add_child(login)
 	login.content.add_child(HudUi.label("Server", HudUi.SMALL))
 	login.content.add_child(_server_edit)
-	login.content.add_child(HudUi.label("Name", HudUi.SMALL))
+	login.content.add_child(_name_label)
 	_name_edit.placeholder_text = "Your name"
 	login.content.add_child(_name_edit)
 	frame.body.add_child(_connect_button)
+	_sign_in_button.visible = false
+	frame.body.add_child(_sign_in_button)
 	_status_label.visible = false
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	frame.body.add_child(_status_label)
 	menu.add_quit_button()
-	ScreenNodes.name_all(self, {"ServerEdit": _server_edit, "NameEdit": _name_edit, "ConnectButton": _connect_button, "StatusLabel": _status_label})
+	ScreenNodes.name_all(self, {"ServerEdit": _server_edit, "NameEdit": _name_edit, "ConnectButton": _connect_button, "SignInButton": _sign_in_button, "StatusLabel": _status_label})
 
 
-## On the web the `server` query parameter, else the page's own origin; elsewhere the local default.
+## On the web the page's own address (see `ServerConfig.server_from_location`); elsewhere the local default.
 static func default_server() -> String:
 	if not OS.has_feature("web"):
 		return DEFAULT_SERVER
-	var from_query := str(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('server') || ''"))
-	if not from_query.is_empty():
-		return from_query
-	return str(JavaScriptBridge.eval("window.location.origin"))
+	var location := KeycloakLogin.WebBrowser.new()
+	return ServerConfig.server_from_location(location.origin(), location.pathname(), location.search())
+
+
+## Asks `server` whether it takes guests and how it signs in, and shows the matching login.
+func _load_config(server: String) -> void:
+	_config_server = server
+	var config: ServerConfig = await ServerConfig.fetch(self, server)
+	if server != _config_server:
+		return
+	# An unreachable server keeps the guest form; connecting asks again, then says what is wrong.
+	_guests = config.guests or not config.error.is_empty()
+	if not config.error.is_empty():
+		_config_server = ""
+	if config.has_keycloak():
+		Net.keycloak.configure(config.keycloak_issuer, config.keycloak_client_id)
+	_name_label.visible = _guests
+	_name_edit.visible = _guests
+	_connect_button.visible = _guests
+	_sign_in_button.visible = not _guests and KeycloakLogin.is_supported() and config.has_keycloak()
+	if _guests:
+		_show_status("")
+	elif not KeycloakLogin.is_supported():
+		_show_status(DESKTOP_NEEDS_WEB)
+	elif not config.has_keycloak():
+		_show_status(NO_LOGIN)
+	else:
+		_show_status("")
+
+
+## A signal connection rather than an await, so a screen freed meanwhile is not resumed.
+func _retry_config() -> void:
+	await _load_config(_server_edit.text.strip_edges())
+	if not _guests:
+		_resume_account()
+
+
+## Back from the realm, or reloaded while signed in: connects with the account on its own, once.
+func _resume_account() -> void:
+	if not _sign_in_button.visible:
+		return
+	if Net.keycloak.has_redirect():
+		_set_busy(true)
+		_show_status("Signing in...")
+		var error: String = await Net.keycloak.complete_redirect()
+		if not error.is_empty():
+			_set_busy(false)
+			_show_status(error)
+			return
+		_start_account()
+		return
+	if _tried_stored_session or not Net.keycloak.is_signed_in():
+		return
+	_tried_stored_session = true
+	_start_account()
+
+
+func _on_sign_in() -> void:
+	if Net.keycloak.is_signed_in():
+		_start_account()
+		return
+	_set_busy(true)
+	_show_status("Opening the sign-in...")
+	Net.keycloak.sign_in()
+
+
+func _start_account() -> void:
+	_set_busy(true)
+	_show_status("Connecting...")
+	Net.start_account(_server_edit.text)
 
 
 func _on_connect() -> void:
+	var server := _server_edit.text.strip_edges()
+	if server != _config_server:
+		_set_busy(true)
+		await _load_config(server)
+		_set_busy(false)
+		if not _guests:
+			return
 	var user_name := _name_edit.text.strip_edges()
 	if user_name.is_empty():
 		_show_status("Enter a name")
@@ -76,6 +170,11 @@ func _on_connect() -> void:
 func _on_failed(reason: String) -> void:
 	_set_busy(false)
 	_show_status(reason)
+	# The server may have turned guests off since, or its config was not readable; ask again.
+	if _guests:
+		await _load_config(_server_edit.text.strip_edges())
+		if _status_label.text.is_empty():
+			_show_status(reason)
 
 
 func _on_online(user: SiUser, running_lobby: Variant) -> void:
@@ -90,5 +189,6 @@ func _show_status(text: String) -> void:
 
 func _set_busy(busy: bool) -> void:
 	_connect_button.disabled = busy
+	_sign_in_button.disabled = busy
 	_server_edit.editable = not busy
 	_name_edit.editable = not busy

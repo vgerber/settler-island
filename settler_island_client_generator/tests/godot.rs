@@ -25,7 +25,9 @@ use settler_island_protocol::{
     AwayPolicy, ClientMessage, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo,
     LobbySummary, PublicId, SeatClock, SeatOccupant, ServerLimit, ServerMessage, User, UserKind,
 };
-use settler_island_server::{serve, Config, MemoryIdentityStore, MemoryStore, SessionSecret};
+use settler_island_server::{
+    serve, Config, KeycloakConfig, MemoryIdentityStore, MemoryStore, SessionSecret,
+};
 
 const GODOT_TIMEOUT: Duration = Duration::from_secs(240);
 
@@ -727,18 +729,22 @@ fn test_runtime() -> tokio::runtime::Runtime {
 }
 
 fn start_server(runtime: &tokio::runtime::Runtime, seed: Option<u64>) -> String {
+    let config = Config {
+        bot_delay: Duration::ZERO,
+        // Scripted clients answer every update at once; the limiter has its own server tests.
+        messages_per_second: 10_000,
+        seed,
+        ..Config::new(Some(
+            SessionSecret::new((0..32).collect::<Vec<u8>>()).unwrap(),
+        ))
+    };
+    start_server_with(runtime, config)
+}
+
+fn start_server_with(runtime: &tokio::runtime::Runtime, config: Config) -> String {
     let address = runtime.block_on(async {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
-        let config = Config {
-            bot_delay: Duration::ZERO,
-            // Scripted clients answer every update at once; the limiter has its own server tests.
-            messages_per_second: 10_000,
-            seed,
-            ..Config::new(Some(
-                SessionSecret::new((0..32).collect::<Vec<u8>>()).unwrap(),
-            ))
-        };
         tokio::spawn(serve(
             listener,
             config,
@@ -1389,6 +1395,51 @@ fn settings_keep_graphics_ignore_the_old_board_view_and_write_the_renderer_overr
     };
 
     run_script(&godot, Project::Game, "settings_test.gd", "", "SETTINGS_OK");
+}
+
+#[test]
+fn web_build_finds_its_api_under_the_page_path_and_signs_in_with_pkce() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "web_login_test.gd",
+        "",
+        "WEB_LOGIN_OK",
+    );
+}
+
+#[test]
+fn connect_screen_on_the_desktop_explains_a_server_without_guests() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let runtime = test_runtime();
+    let keycloak = KeycloakConfig {
+        // Never contacted: the desktop client only reads the published sign-in.
+        issuer: "http://127.0.0.1:1/realms/test".to_owned(),
+        audience: "settlers-island".to_owned(),
+        client_id: Some("settlers-island-web".to_owned()),
+        jwks_failure_backoff: Duration::from_secs(1),
+    };
+    let server = start_server_with(
+        &runtime,
+        Config {
+            keycloak: Some(keycloak),
+            ..Config::new(None)
+        },
+    );
+
+    run_script(
+        &godot,
+        Project::Game,
+        "connect_guests_off_test.gd",
+        &server,
+        "CONNECT_GUESTS_OFF_OK",
+    );
 }
 
 #[test]

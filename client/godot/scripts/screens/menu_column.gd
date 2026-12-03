@@ -28,10 +28,19 @@ static func free_left() -> float:
 	return MARGIN * 2.0 + WIDTH
 
 
-## A "Quit" button below the frames; a web page has nothing to quit.
+## A "Quit" button below the frames; a web page has nothing to quit, but a signed-in account gets "Sign out".
 func add_quit_button() -> void:
 	if OS.has_feature("web"):
+		_add_sign_out_button()
 		return
 	var quit := HudUi.button("Quit", func() -> void: get_tree().quit(), &"SecondaryButton")
 	quit.name = "QuitButton"
 	column.add_child(quit)
+
+
+func _add_sign_out_button() -> void:
+	if not Net.is_signed_in_with_account():
+		return
+	var sign_out := HudUi.button("Sign out", Net.sign_out, &"SecondaryButton")
+	sign_out.name = "SignOutButton"
+	column.add_child(sign_out)
