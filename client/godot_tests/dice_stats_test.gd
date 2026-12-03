@@ -1,6 +1,6 @@
 extends SceneTree
-## Runs inside a copy of the game project: the dice popup sums the totals of every seat from the view, shows the
-## rolls and sevens, and its expected markers grow with the rolls (rolls times the odds of each total).
+## Runs inside a copy of the game project: the dice popup sums the totals of every seat from the view, shows only
+## the chart (no text lines), and its expected markers grow with the rolls (rolls times the odds of each total).
 ## Usage: godot --headless --path <copy of client/godot> -s dice_stats_test.gd
 
 
@@ -24,9 +24,8 @@ func _failure(popup: HudDiceStatsPopup) -> String:
 		return "the chart shows %s instead of the summed %s" % [popup.chart.counts, expected_counts]
 	if popup.chart.rolls() != 27:
 		return "the chart counts %d rolls instead of 27" % popup.chart.rolls()
-	var texts := _texts(popup)
-	if not texts.has("Rolls  27") or not texts.has("Sevens  6  (expected 4.5)"):
-		return "the summary reads %s" % [texts]
+	if _texts(popup) != ["Dice"]:
+		return "the popup carries text %s besides its title and the chart" % [_texts(popup)]
 	var seven_marker := popup.chart.marker_height(5)
 	if not is_equal_approx(popup.chart.expected(5), 4.5) or not is_equal_approx(seven_marker, popup.chart.marker_height(0) * 6.0):
 		return "the expected markers do not follow the odds: %f for a 7" % seven_marker

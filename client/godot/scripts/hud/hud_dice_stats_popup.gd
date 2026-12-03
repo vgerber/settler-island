@@ -1,24 +1,16 @@
 class_name HudDiceStatsPopup
 extends HudCardPopup
-## The dice statistics behind the chart button: how often each total came up against the odds, the rolls so far and
-## the sevens. Follows the shown view, so it updates after every roll while open.
+## The dice statistics behind the chart button: only the chart of how often each total came up against the odds.
+## Follows the shown view, so it updates after every roll while open.
 
 var chart := HudDiceChart.new()
 var _player: EventPlayer = null
-var _well := HudUi.well("Totals")
-var _rolls_label := HudUi.label("", &"CountLabel")
-var _sevens_label := HudUi.label("", &"CountLabel")
 
 
 func _init() -> void:
 	super("Dice")
 	body.custom_minimum_size = Vector2(440.0, 0.0)
-	_well.content.add_child(chart)
-	body.add_child(_well)
-	var summary := HudUi.hbox(24)
-	summary.add_child(_rolls_label)
-	summary.add_child(_sevens_label)
-	body.add_child(summary)
+	body.add_child(chart)
 	show_view(null, false)
 
 
@@ -37,10 +29,6 @@ func show_view(view: SiPlayerView, animate: bool) -> void:
 			for index in mini(player.dice_totals.size(), HudDiceChart.TOTAL_COUNT):
 				counts[index] += player.dice_totals[index]
 	chart.show_counts(counts, animate)
-	var rolls := chart.rolls()
-	_well.note_label.text = "plum line: expected" if rolls > 0 else "no rolls yet"
-	_rolls_label.text = "Rolls  %d" % rolls
-	_sevens_label.text = "Sevens  %d  (expected %.1f)" % [counts[5], chart.expected(5)]
 
 
 func _on_committed() -> void:
