@@ -36,6 +36,9 @@ Without `DATABASE_URL` the server keeps games in memory only. For accounts, star
 Endpoints: WebSocket `/api/v1/ws`, `GET /api/v1/health`, `GET /api/v1/config`, `GET /metrics`,
 `POST /api/v1/sessions/guest`, `POST /api/v1/sessions/upgrade`.
 
+Container image: `docker build -t settlers-island-server .` builds the release server; it listens on `0.0.0.0:8253`
+as a non-root user and reads the same environment.
+
 ## Tests
 
 ```sh

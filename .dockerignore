@@ -1,0 +1,11 @@
+# Only sources reach the build: no build output, agent state, local secrets or Godot caches.
+target
+.build
+.claude
+.handoffs
+.git
+.github
+.env
+client/godot/.godot
+client/godot_tests/.godot
+doc

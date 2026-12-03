@@ -17,3 +17,9 @@ opt-level = 3
 opt-level = 3
 [profile.dev.package.rsa]
 opt-level = 3
+
+# The server image: smaller and faster at the cost of a slower release build.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
