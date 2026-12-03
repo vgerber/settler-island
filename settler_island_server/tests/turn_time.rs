@@ -2,8 +2,9 @@ mod common;
 
 use std::time::Duration;
 
-use common::{start, start_with, test_config, Client, SharedStore};
-use settler_island_game::Event;
+use common::{play_as, start, start_with, test_config, Client, Play, SharedStore};
+use settler_island_bot::create_bot;
+use settler_island_game::{Action, Event, Phase, Resource, ResourceCounts};
 use settler_island_protocol::{
     ClientMessage, ClockKind, Difficulty, ErrorCode, LobbyDetails, LobbyId, SeatClock,
     ServerMessage,
@@ -172,4 +173,62 @@ async fn a_restored_game_keeps_its_limit_and_restarts_the_clocks_from_full() {
         remaining > 5000,
         "only {remaining} ms left after the restart"
     );
+}
+
+#[tokio::test]
+async fn an_open_offer_of_the_seat_whose_turn_ran_out_is_withdrawn() {
+    // A 3 s turn leaves the human time to place and roll at test speed.
+    let address = start(config(Duration::from_millis(50))).await;
+    let (mut ada, _) = Client::welcomed(address, "Ada").await;
+    ada.expect_lobby(create_lobby(Some(60))).await;
+    for _ in 0..2 {
+        ada.expect_lobby(|request_id| ClientMessage::AddBot {
+            request_id,
+            difficulty: Difficulty::Random,
+        })
+        .await;
+    }
+    ada.request(|request_id| ClientMessage::StartGame { request_id })
+        .await;
+    let dealt = ada.next_game_started().await;
+    let mut human = create_bot(Difficulty::Random, 7);
+    let mut play = Play::new(dealt.view, dealt.legal_actions);
+    play_as(&mut ada, human.as_mut(), &mut play, |play| {
+        play.view.current == 0 && play.view.phase == Phase::Main
+    })
+    .await;
+
+    let held = Resource::ALL
+        .into_iter()
+        .find(|resource| {
+            play.view
+                .own
+                .as_ref()
+                .is_some_and(|own| own.hand.get(*resource) > 0)
+        })
+        .expect("the human holds a card after the setup");
+    let wanted = Resource::ALL
+        .into_iter()
+        .find(|resource| *resource != held)
+        .unwrap();
+    ada.send(|request_id| ClientMessage::Act {
+        request_id,
+        action: Action::OfferTrade {
+            give: ResourceCounts::single(held, 1),
+            receive: ResourceCounts::single(wanted, 9),
+            to: None,
+        },
+    })
+    .await;
+
+    assert_eq!(next_time_ran_out(&mut ada).await, (0, ClockKind::Turn));
+    // The offer is gone at once; the stand-in would also cancel it, so this guards the outcome, not who does it.
+    loop {
+        let ServerMessage::GameUpdate { events, view, .. } = ada.receive().await else {
+            continue;
+        };
+        assert_eq!(events.first(), Some(&Event::TradeCancelled { seat: 0 }));
+        assert!(view.phase.trade_offer().is_none());
+        return;
+    }
 }
