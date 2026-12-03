@@ -101,8 +101,8 @@ func _messages_failure() -> String:
 	award.holder = 2
 	_player.event_started.emit(award)
 	shown = bar.message_texts()
-	if shown.size() != 2 or not shown[1].begins_with("Longest road"):
-		return "an award shows %s" % [shown]
+	if shown.size() != 1 or not shown[0].begins_with("Longest road"):
+		return "an award shows %s, wanted it alone in place of the seven" % [shown]
 	await create_timer(HOLD_SECONDS + 0.3).timeout
 	if not bar.message_texts().is_empty():
 		return "the messages stay after their time: %s" % [bar.message_texts()]
@@ -124,6 +124,9 @@ func _turn_sweep_failure() -> String:
 	_player.call("_cue_turn", other, own)
 	if cues != [&"turn"] or bar.sweeps() != 1:
 		return "an own turn start cued %s and swept %d times, wanted one each" % [cues, bar.sweeps()]
+	_player.event_started.emit(_dice(2, 5))
+	if not bar.message_texts().is_empty():
+		return "a message shows under the sweep: %s" % [bar.message_texts()]
 	_player.call("_cue_turn", own, own)
 	if bar.sweeps() != 1:
 		return "the same own turn swept again"
@@ -138,8 +141,8 @@ func _limit_failure() -> String:
 	var bar := await _bar(_message(1, []))
 	for total in 5:
 		_player.event_started.emit(_dice(1, total % 4 + 1))
-	if bar.message_texts().size() != 3:
-		return "five messages leave %d standing, wanted 3" % bar.message_texts().size()
+	if bar.message_texts().size() != 1:
+		return "five messages leave %d standing, wanted 1" % bar.message_texts().size()
 	return ""
 
 

@@ -12,7 +12,8 @@ const MESSAGE_HEIGHT := 48.0
 const MESSAGE_WIDTH := 300.0
 const GAP := 6.0
 const RESERVED_HEIGHT := MARGIN + MESSAGE_HEIGHT
-const MAX_VISIBLE := 3
+## One message at a time, the newest replacing the last; the log keeps them all.
+const MAX_VISIBLE := 1
 ## The prompt always has room for two lines, so the cards under the turn card (and the Roll dice and End turn
 ## button on the own one) never move when the prompt changes between one and two lines.
 const PROMPT_LINES := 2
@@ -79,6 +80,8 @@ func _init() -> void:
 	top.add_child(_messages)
 	add_child(top)
 	add_child(_sweep)
+	# The sweep stands where the message strip is; the strip waits until it has gone.
+	_sweep.visibility_changed.connect(func() -> void: _messages.visible = not _sweep.visible)
 
 
 func _build_banner() -> void:
@@ -184,9 +187,11 @@ func turn_text() -> String:
 	return _who.text if _phase.text.is_empty() else "%s - %s" % [_who.text, _phase.text]
 
 
-## The texts of the messages that are not on their way out, oldest first.
+## The texts of the messages that are not on their way out, oldest first; none while the strip is hidden.
 func message_texts() -> Array[String]:
 	var texts: Array[String] = []
+	if not _messages.visible:
+		return texts
 	for message in _messages.get_children():
 		if not message.is_queued_for_deletion():
 			texts.append((message.find_children("*", "Label", true, false)[0] as Label).text)
