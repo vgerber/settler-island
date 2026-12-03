@@ -57,6 +57,7 @@ pub(crate) enum LobbyRequest {
     Act { action: Action },
     GetState,
     GetRecord,
+    GameReady,
 }
 
 /// Sent to the registry. Only `Starting` is answered; the registry never waits on a lobby, so a lobby may wait on it.
@@ -267,6 +268,14 @@ fn obligation(game: &Game, seat: Seat) -> Option<ClockKind> {
     game.phase().owed_discard(seat).map(|_| ClockKind::Side)
 }
 
+/// A new game's pause until the humans have their board on screen.
+struct OpeningWait {
+    /// The connected humans that have not reported ready yet.
+    pending: Vec<UserId>,
+    /// The wait ends here even if someone never reports.
+    due: Instant,
+}
+
 /// How a running game ends.
 enum GameEnd {
     Finished { winner: Seat },
@@ -305,6 +314,8 @@ struct Lobby<S> {
     turn_seconds: u16,
     /// Indexed by seat while a game runs.
     clocks: Vec<Clock>,
+    /// While `Some`, a new game holds its clocks and bots until its humans are ready.
+    opening: Option<OpeningWait>,
     store: Arc<S>,
     config: Arc<Config>,
     metrics: Arc<Metrics>,
@@ -355,6 +366,7 @@ fn open<S: GameStore>(
         abandon_at: None,
         turn_seconds: setup.turn_seconds,
         clocks: Vec::new(),
+        opening: None,
         store,
         config,
         metrics,
@@ -421,6 +433,7 @@ pub(crate) fn restore<S: GameStore>(
         abandon_at: None,
         turn_seconds: stored.game.turn_seconds,
         clocks: vec![Clock::Idle; stored.game.seats.len()],
+        opening: None,
         store,
         config,
         metrics,
@@ -460,6 +473,7 @@ impl<S: GameStore> Lobby<S> {
             let bot_move_at = self.bot_move().map(|(_, at)| at);
             let abandon_at = self.abandon_at.filter(|_| self.game_running());
             let clock_due = self.next_clock_due();
+            let opening_due = self.opening.as_ref().map(|opening| opening.due);
             tokio::select! {
                 command = commands.recv() => {
                     let Some(command) = command else { break };
@@ -470,6 +484,9 @@ impl<S: GameStore> Lobby<S> {
                 }
                 () = sleep_until(clock_due.unwrap_or_else(Instant::now)), if clock_due.is_some() => {
                     self.expire_clocks().await;
+                }
+                () = sleep_until(opening_due.unwrap_or_else(Instant::now)), if opening_due.is_some() => {
+                    self.end_opening();
                 }
                 () = sleep_until(abandon_at.unwrap_or_else(Instant::now)), if abandon_at.is_some() => {
                     if self.abandon().await {
@@ -624,6 +641,8 @@ impl<S: GameStore> Lobby<S> {
                 self.owner = next;
             }
         }
+        // Once the seat is no longer a connected human's, the player neither holds up the start nor gets a clock.
+        self.mark_ready(user);
         // The lobby state tells the others that the seat is no longer a connected human's, so its clock is gone.
         self.update_clocks(&[]);
         if !self.members.is_empty() {
@@ -637,7 +656,13 @@ impl<S: GameStore> Lobby<S> {
         request_id: u32,
         request: LobbyRequest,
     ) -> Result<(), ErrorCode> {
-        let seat = self.seat_of(user).ok_or(ErrorCode::NotInLobby)?;
+        let Some(seat) = self.seat_of(user) else {
+            // A ready that arrives after its sender left needs no answer.
+            return match request {
+                LobbyRequest::GameReady => Ok(()),
+                _ => Err(ErrorCode::NotInLobby),
+            };
+        };
         match request {
             LobbyRequest::AddBot { difficulty } => self.add_bot(user, request_id, difficulty),
             LobbyRequest::RemoveBot { seat } => self.remove_bot(user, request_id, seat),
@@ -649,6 +674,10 @@ impl<S: GameStore> Lobby<S> {
                 Ok(())
             }
             LobbyRequest::GetRecord => self.send_record(seat, user, request_id),
+            LobbyRequest::GameReady => {
+                self.mark_ready(user);
+                Ok(())
+            }
         }
     }
 
@@ -749,6 +778,7 @@ impl<S: GameStore> Lobby<S> {
         });
         self.bot_deadline = Instant::now() + self.config.bot_delay;
         self.clocks = vec![Clock::Idle; self.seats.len()];
+        self.opening = self.opening_wait();
         self.update_clocks(&[]);
         info!(lobby = self.id.0, game = id.0, "game started");
         self.broadcast_state(Some((user, request_id)));
@@ -757,6 +787,48 @@ impl<S: GameStore> Lobby<S> {
             self.send_game_started(&member, echo);
         }
         Ok(())
+    }
+
+    /// The wait for every connected human to show the board; none when the server does not wait.
+    fn opening_wait(&self) -> Option<OpeningWait> {
+        if self.config.ready_wait.is_zero() {
+            return None;
+        }
+        let pending: Vec<UserId> = self
+            .seats
+            .iter()
+            .filter_map(|occupant| match occupant {
+                Occupant::Human { player } => Some(player.id.clone()),
+                _ => None,
+            })
+            .collect();
+        if pending.is_empty() {
+            return None;
+        }
+        let due = Instant::now().checked_add(self.config.ready_wait)?;
+        Some(OpeningWait { pending, due })
+    }
+
+    /// `user` no longer holds up the opening wait, which ends once nobody does.
+    fn mark_ready(&mut self, user: &UserId) {
+        let Some(opening) = self.opening.as_mut() else {
+            return;
+        };
+        opening.pending.retain(|pending| pending != user);
+        if opening.pending.is_empty() {
+            self.end_opening();
+        }
+    }
+
+    /// Lets the clocks run and the bots move; the first clocks go out in an update without events.
+    fn end_opening(&mut self) {
+        if self.opening.take().is_none() {
+            return;
+        }
+        self.bot_deadline = Instant::now() + self.config.bot_delay;
+        if self.update_clocks(&[]) {
+            self.broadcast_update(&[], None);
+        }
     }
 
     /// Asks the registry to count the members as seated in a new game, within the server's game caps.
@@ -800,6 +872,7 @@ impl<S: GameStore> Lobby<S> {
         let Some(running) = self.game.as_mut() else {
             return false;
         };
+        let waiting = self.opening.is_some();
         let turn_started = events.iter().rev().find_map(|event| match event {
             Event::TurnStarted { seat } => Some(*seat),
             _ => None,
@@ -813,7 +886,8 @@ impl<S: GameStore> Lobby<S> {
         };
         let mut changed = false;
         for ((seat, occupant), clock) in (0..).zip(&self.seats).zip(&mut self.clocks) {
-            let timed = self.turn_seconds > 0 && matches!(occupant, Occupant::Human { .. });
+            let timed =
+                !waiting && self.turn_seconds > 0 && matches!(occupant, Occupant::Human { .. });
             let obligation = timed.then(|| obligation(&running.game, seat)).flatten();
             let next = clock.next(obligation, turn_started == Some(seat), start);
             if next == *clock {
@@ -919,10 +993,10 @@ impl<S: GameStore> Lobby<S> {
     }
 
     /// The bot seat to move next and when. Bots wait while no human is connected, so a restored or abandoned game
-    /// does not play itself out, and while the game waits for an away player; a bot that offered a trade waits for
+    /// does not play itself out, during the opening wait, and while the game waits for an away player; a bot that offered a trade waits for
     /// the connected humans it asked, up to `answers_due`.
     fn bot_move(&self) -> Option<(Seat, Instant)> {
-        if self.members.is_empty() {
+        if self.members.is_empty() || self.opening.is_some() {
             return None;
         }
         let running = self.game.as_ref().filter(|running| !running.stalled)?;
@@ -1395,6 +1469,8 @@ mod tests {
     fn config() -> Config {
         let mut config = Config::new(SessionSecret::new((0..64).collect::<Vec<u8>>()).unwrap());
         config.seed = Some(5);
+        // These tests drive the lobby by hand from its first move; the opening wait has its own integration tests.
+        config.ready_wait = Duration::ZERO;
         config
     }
 

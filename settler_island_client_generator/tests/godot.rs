@@ -529,6 +529,7 @@ fn fixtures() -> Value {
         ClientMessage::StartGame { request_id: 9 },
         ClientMessage::GetState { request_id: 10 },
         ClientMessage::GetRecord { request_id: 11 },
+        ClientMessage::GameReady { request_id: 12 },
     ];
     let sample_actions: Vec<Action> = actions
         .iter()

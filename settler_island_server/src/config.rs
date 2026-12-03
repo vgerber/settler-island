@@ -11,6 +11,8 @@ const DEFAULT_IDLE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
 const DEFAULT_LOG_FILTER: &str = "info";
 const DEFAULT_ABANDON_AFTER_HOURS: u64 = 168;
 const DEFAULT_TRADE_ANSWER_SECONDS: u64 = 20;
+/// Covers the client's opening deal animation (about 8 s) with room for a slow machine.
+const DEFAULT_READY_WAIT: Duration = Duration::from_secs(20);
 const DEFAULT_MESSAGES_PER_SECOND: u32 = 20;
 const DEFAULT_SESSION_REQUESTS_PER_MINUTE: u32 = 10;
 const DEFAULT_SESSION_BURST: u32 = 5;
@@ -68,6 +70,9 @@ pub struct Config {
     pub trade_answer_time: Duration,
     /// How long one second of a lobby's `turn_seconds` lasts; only tests shorten it, as lobbies accept no short limit.
     pub clock_second: Duration,
+    /// How long a new game waits at most for its connected humans to report their board ready before clocks run and
+    /// bots move; zero starts at once.
+    pub ready_wait: Duration,
     /// A connection that sends nothing (not even a ping) for this long is closed.
     pub idle_timeout: Duration,
     pub messages_per_second: u32,
@@ -253,6 +258,7 @@ impl Config {
             bot_delay: Duration::from_millis(DEFAULT_BOT_DELAY_MILLISECONDS),
             trade_answer_time: Duration::from_secs(DEFAULT_TRADE_ANSWER_SECONDS),
             clock_second: Duration::from_secs(1),
+            ready_wait: DEFAULT_READY_WAIT,
             idle_timeout: DEFAULT_IDLE_TIMEOUT,
             messages_per_second: DEFAULT_MESSAGES_PER_SECOND,
             abandon_after: Duration::from_secs(DEFAULT_ABANDON_AFTER_HOURS * 3600),

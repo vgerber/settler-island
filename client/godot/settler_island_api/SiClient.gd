@@ -146,6 +146,13 @@ func send_get_record() -> int:
 	var message := SiClientMessageGetRecord.new()
 	return send_message(message)
 
+## A seated player's board is shown and its opening deal has ended. A new game waits for this from every connected
+## human (or until the server's cap) before clocks run and bots move; the end of the wait arrives as a
+## `GameUpdate` with no events and the first clocks. Never answered; ignored when nothing waits for it.
+func send_game_ready() -> int:
+	var message := SiClientMessageGameReady.new()
+	return send_message(message)
+
 
 func _receive(text: String) -> void:
 	var data: Variant = JSON.parse_string(text)

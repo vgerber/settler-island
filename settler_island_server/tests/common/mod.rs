@@ -33,6 +33,8 @@ pub fn test_config() -> Config {
         bot_delay: Duration::ZERO,
         // Scripted humans answer at once or not at all; a long wait would only slow the tests.
         trade_answer_time: Duration::from_millis(200),
+        // Scripted clients never report their board ready; the opening wait has its own tests in `ready.rs`.
+        ready_wait: Duration::ZERO,
         // Tests open many sessions from one address; the limiter has its own test.
         session_burst: 10_000,
         session_requests_per_minute: 600_000,

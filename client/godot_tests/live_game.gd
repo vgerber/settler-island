@@ -90,6 +90,8 @@ func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
 
 func _on_game_started(message: SiServerMessageGameStarted) -> void:
 	print("game started, seat %d, phase %s" % [message.seat, message.view.phase.to_dict()["type"]])
+	# A scripted client shows no board; it is ready at once, so the bots need not wait for the server's cap.
+	_client.send_game_ready()
 	_act(message.legal_actions)
 
 

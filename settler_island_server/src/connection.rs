@@ -274,6 +274,12 @@ impl<I: IdentityStore> Connection<I> {
                 self.forward(user.id, request_id, LobbyRequest::GetRecord)
                     .await
             }
+            // A ready that comes too late (the lobby or its wait already gone) is no client mistake.
+            ClientMessage::GameReady { .. } if self.lobby.is_none() => Ok(()),
+            ClientMessage::GameReady { request_id } => {
+                self.forward(user.id, request_id, LobbyRequest::GameReady)
+                    .await
+            }
         }
     }
 

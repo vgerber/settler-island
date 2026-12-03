@@ -29,6 +29,8 @@ static func from_dict(data: Variant) -> SiClientMessage:
 				return SiClientMessageGetState.from_dict(data)
 			"GetRecord":
 				return SiClientMessageGetRecord.from_dict(data)
+			"GameReady":
+				return SiClientMessageGameReady.from_dict(data)
 	push_warning("SiClientMessage: unknown variant %s" % [JSON.stringify(data)])
 	return null
 

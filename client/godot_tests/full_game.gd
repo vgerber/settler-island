@@ -95,6 +95,8 @@ func _on_game_started(message: SiServerMessageGameStarted) -> void:
 	if _state != null:
 		return
 	print("game started, seat %d" % message.seat)
+	# A scripted client shows no board; it is ready at once, so the bots need not wait for the server's cap.
+	_client.send_game_ready()
 	_state = GameState.new(_client, message)
 	_state.changed.connect(_on_changed)
 	_on_changed([] as Array[SiEvent])

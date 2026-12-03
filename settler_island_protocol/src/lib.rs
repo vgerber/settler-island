@@ -166,6 +166,12 @@ pub enum ClientMessage {
     GetRecord {
         request_id: u32,
     },
+    /// A seated player's board is shown and its opening deal has ended. A new game waits for this from every connected
+    /// human (or until the server's cap) before clocks run and bots move; the end of the wait arrives as a
+    /// `GameUpdate` with no events and the first clocks. Never answered; ignored when nothing waits for it.
+    GameReady {
+        request_id: u32,
+    },
 }
 
 impl ClientMessage {
@@ -181,7 +187,8 @@ impl ClientMessage {
             | ClientMessage::StartGame { request_id }
             | ClientMessage::Act { request_id, .. }
             | ClientMessage::GetState { request_id }
-            | ClientMessage::GetRecord { request_id } => *request_id,
+            | ClientMessage::GetRecord { request_id }
+            | ClientMessage::GameReady { request_id } => *request_id,
         }
     }
 }

@@ -747,6 +747,25 @@
             "request_id"
           ],
           "type": "object"
+        },
+        {
+          "description": "A seated player's board is shown and its opening deal has ended. A new game waits for this from every connected\nhuman (or until the server's cap) before clocks run and bots move; the end of the wait arrives as a\n`GameUpdate` with no events and the first clocks. Never answered; ignored when nothing waits for it.",
+          "properties": {
+            "request_id": {
+              "format": "uint32",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "GameReady",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "request_id"
+          ],
+          "type": "object"
         }
       ]
     },
