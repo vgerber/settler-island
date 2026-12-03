@@ -22,7 +22,6 @@ func _init() -> void:
 	if not OS.has_feature("web"):
 		game.content.add_child(_graphics_row())
 	game.content.add_child(_toggle_row("Skip animations when unfocused", "skip_when_unfocused"))
-	game.content.add_child(_toggle_row("Auto-decline trade offers", "auto_decline_trades"))
 	body.add_child(game)
 	var sound := HudUi.well("Sound")
 	sound.content.add_child(_toggle_row("Sound", "sound_enabled"))
