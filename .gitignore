@@ -5,3 +5,4 @@ target
 .build/
 .handoffs/
 .claude/
+deploy/settlers-island/deploy.env

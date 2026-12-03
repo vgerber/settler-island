@@ -1,0 +1,33 @@
+{
+  "clientId": "settlers-island-web",
+  "name": "Settlers Island Web",
+  "description": "Public OIDC client for the Settlers Island web client (authorization code with PKCE, no secret).",
+  "enabled": true,
+  "protocol": "openid-connect",
+  "publicClient": true,
+  "standardFlowEnabled": true,
+  "implicitFlowEnabled": false,
+  "directAccessGrantsEnabled": false,
+  "serviceAccountsEnabled": false,
+  "rootUrl": "https://vgerber.io/games/settlers-island/",
+  "baseUrl": "https://vgerber.io/games/settlers-island/",
+  "redirectUris": ["https://vgerber.io/games/settlers-island/*"],
+  "webOrigins": ["https://vgerber.io"],
+  "attributes": {
+    "pkce.code.challenge.method": "S256",
+    "post.logout.redirect.uris": "https://vgerber.io/games/settlers-island/*"
+  },
+  "protocolMappers": [
+    {
+      "name": "audience-settlers-island",
+      "protocol": "openid-connect",
+      "protocolMapper": "oidc-audience-mapper",
+      "consentRequired": false,
+      "config": {
+        "included.custom.audience": "settlers-island",
+        "id.token.claim": "false",
+        "access.token.claim": "true"
+      }
+    }
+  ]
+}
