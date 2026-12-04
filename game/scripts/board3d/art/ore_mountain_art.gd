@@ -14,8 +14,8 @@ const PLATEAU := STRATUM * 3.0
 const PLATEAU_RADIUS := 0.38
 ## The robber's ledge (at `TerrainPropsArt.ROBBER_SPOT`) and the mine shelf, a flat strip at plateau height.
 const LEDGE_HEIGHT := STRATUM * 2.0
-const SHELF_START := Vector2(0.38, -0.4)
-const SHELF_END := Vector2(0.66, -0.1)
+const SHELF_START := Vector2(0.33, -0.3)
+const SHELF_END := Vector2(0.62, -0.08)
 const SNOW_HEIGHT := 0.38
 ## Side of the lookup cells that bucket the model's triangles for height queries.
 const CELL := 0.1

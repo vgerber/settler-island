@@ -3,7 +3,8 @@
 #   blender -b -P client/godot/tools/blender/export_models.py -- ore_mountain
 # Parts (terrace prisms, the mine shelf, convex summits) are joined with an exact boolean union, so the result is closed.
 # Blender +Z is up and -Y is the game's +Z (toward the camera); a game spot (x, z) is Blender (x, -z).
-# The heights match OreMountainArt (STRATUM, PLATEAU, LEDGE_HEIGHT, SHELF_START/END, SNOW_HEIGHT).
+# The heights match OreMountainArt (STRATUM, PLATEAU, LEDGE_HEIGHT, SNOW_HEIGHT); the shelf holds the mine that
+# OrePropsArt places from SHELF_START to SHELF_END.
 import math
 import os
 import random
@@ -23,23 +24,35 @@ PLATEAU = STRATUM * 3.0
 LEDGE_HEIGHT = STRATUM * 2.0
 SNOW_HEIGHT = 0.38
 ROBBER_SPOT = (-0.5, -0.05)
-SHELF_START = (0.38, 0.4)
-SHELF_END = (0.66, 0.1)
-SHELF_HALF_WIDTH = 0.15
-## The slab top ends at apothem 0.78 (HexSlabArt.APOTHEM less its bevel); the mountain keeps a clay margin inside it.
+## The mine shelf widens the plateau in this sector (degrees, counter-clockwise from +X) out to SHELF_APOTHEM.
+SHELF_SECTOR = (-15.0, 62.0)
+## The shelf top ends at this apothem; its sides fall to the terraces in steps of (top height, outward growth).
+SHELF_APOTHEM = 0.58
+SHELF_STEPS = [(PLATEAU, 0.0), (LEDGE_HEIGHT, 0.06), (STRATUM, 0.12)]
+## The slab top ends at apothem 0.78 (HexSlabArt.APOTHEM less its bevel); the mountain keeps a clay margin inside it
+## and no vertex may reach past REACH (measured on the slab's edge normals, like hex_radius).
 RIM_APOTHEM = 0.72
+REACH = 0.74
 ## Terraces as (top height, top apothem); walls lean out by WALL_LEAN at their foot and the outlines wobble a little.
 TERRACES = [(STRATUM, 0.66), (LEDGE_HEIGHT, 0.55), (PLATEAU, 0.41)]
 WALL_LEAN = 0.025
 WOBBLE = 0.018
 LEDGE_RADIUS = 0.15
-## Summits as (x, y, height, base radius, sides, seed): behind the plateau, between the sight lines to the back pieces.
+## Summits as (x, y, height, base radius, sides, seed, shoulders): irregular cones behind the plateau, between the
+## sight lines to the back pieces. A shoulder (direction in degrees, share of the height, distance and radius as shares
+## of the base radius) is a lower cone grown into the flank, so a summit reads as a massif with a secondary facet group.
+## The sight line to the back corner allows a saddle up to about 0.4 between the main and the right summit.
 SUMMITS = [
-    (-0.2, 0.54, 0.7, 0.23, 7, 3),
-    (-0.56, 0.28, 0.56, 0.21, 6, 7),
-    (0.17, 0.58, 0.5, 0.18, 5, 11),
+    (-0.19, 0.58, 0.68, 0.24, 6, 3, [(-75.0, 0.58, 0.75, 0.8), (0.0, 0.52, 0.9, 0.9)]),
+    (-0.56, 0.3, 0.54, 0.26, 7, 7, [(20.0, 0.64, 0.75, 0.8)]),
+    (0.18, 0.59, 0.47, 0.22, 5, 11, [(-100.0, 0.66, 0.75, 0.8), (175.0, 0.72, 0.9, 0.9)]),
 ]
-SNOW_LINE = SNOW_HEIGHT + 0.005
+## A shoulder's tip leans this share of the way back toward its summit's axis.
+SHOULDER_LEAN = 0.6
+## The snow cap starts at this share of a summit's height, never under SNOW_HEIGHT.
+SNOW_SHARE = 0.64
+## The rock of the summits, darker than the terraces so the summits stand apart under the game's bright light.
+ROCK_SHADE = 0.68
 BEVEL_WIDTH = 0.012
 BEVEL_ANGLE = math.radians(30.0)
 ## Edges shorter than this (union and bevel slivers, far under the bevel width) collapse.
@@ -75,17 +88,26 @@ def disc(centre, radius, sides, grow=0.0):
     ]
 
 
-def shelf(grow=0.0):
-    """The mine shelf in plan, counter-clockwise, from the plateau past SHELF_END, clipped to the rim. Its back corner
-    at the mine is cut off: a full corner there rises over the road on the tile's back right edge."""
-    along = Vector(SHELF_END) - Vector(SHELF_START)
-    length = along.length
-    along.normalize()
-    across = Vector((-along.y, along.x))
-    width = SHELF_HALF_WIDTH + grow
-    corners = [(-0.08 - grow, -width), (length + 0.1 + grow, -width), (length + 0.1 + grow, width), (0.1, width), (-0.08 - grow, grow)]
-    points = [Vector(SHELF_START) + along * u + across * v for u, v in corners]
-    return clip_to_hex([(point.x, point.y) for point in points], RIM_APOTHEM - 0.03 + grow)
+def shelf(grow):
+    """The mine shelf in plan, counter-clockwise: the plateau's sector SHELF_SECTOR out to the hex SHELF_APOTHEM, its
+    sides moved out by `grow` and the hex grown with it, so each lower step stands out like a terrace."""
+    first, last = (math.radians(angle) for angle in SHELF_SECTOR)
+    count = 6
+    fan = [(0.0, 0.0)] + [(math.cos(first + (last - first) * index / count) * 1.2, math.sin(first + (last - first) * index / count) * 1.2) for index in range(count + 1)]
+    return clip_to_hex(lean_out(fan, grow) if grow > 0.0 else fan, SHELF_APOTHEM + grow)
+
+
+def lean_out(polygon, distance):
+    """A convex counter-clockwise polygon with every edge moved `distance` outward, point for point."""
+    result = []
+    for index, point in enumerate(polygon):
+        before = Vector(point) - Vector(polygon[index - 1])
+        after = Vector(polygon[(index + 1) % len(polygon)]) - Vector(point)
+        normals = [Vector((edge.y, -edge.x)).normalized() for edge in (before, after)]
+        bisector = (normals[0] + normals[1]).normalized()
+        offset = bisector * (distance / bisector.dot(normals[0]))
+        result.append((point[0] + offset.x, point[1] + offset.y))
+    return result
 
 
 def clip_to_hex(polygon, apothem):
@@ -122,30 +144,47 @@ def prism(builder, top, foot, height):
         builder.faces.new((feet[index], feet[following], tops[following], tops[index]))
 
 
-def summit(builder, x, y, height, radius, sides, seed):
-    """A faceted summit: the convex hull of a jittered foot ring, a shoulder ring twisted half a side, a crown ring
-    (jagged around the snow line on a snowy summit) and the tip."""
+def snow_line(height):
+    """Where a summit's snow cap starts, or None for a summit too low for one."""
+    line = max(SNOW_HEIGHT, height * SNOW_SHARE)
+    return line if height > line + 0.06 else None
+
+
+def cone(builder, x, y, height, radius, sides, seed, lean=(0.0, 0.0)):
+    """A faceted cone: the convex hull of a jittered foot ring, a lower ring twisted half a side, a crown ring (jagged
+    at the snow line on a snowy cone) and the tip. The rings bulge a little out of the straight cone, so the hull keeps
+    them as creases and the cone keeps a pointed top. The upper rings and the tip shift by `lean` times their height
+    share, so a shoulder leans into its summit's flank instead of standing as a spike of its own."""
     generator = random.Random(seed)
-    snowy = height > SNOW_LINE + 0.06
-    crown = max(SNOW_LINE, height * 0.68) if snowy else height * 0.72
-    # The rings bulge a little out of the cone from the foot to the tip, so the hull keeps them as creases (the crown
-    # one is the snow line) and the summit keeps a pointed top.
-    rings = [(0.0, 1.0, 0.0, 0.0), (height * 0.35, 0.72, 0.5, 0.0), (crown, 1.2 * (1.0 - crown / height), 0.0, 0.04 if snowy else 0.0)]
+    line = snow_line(height)
+    crown = line if line is not None else height * 0.72
+    rings = [(0.0, 1.0, 0.0, 0.0), (height * 0.3, 0.76, 0.5, 0.0), (crown, 1.05 * (1.0 - crown / height), 0.0, 0.035 if line is not None else 0.0)]
     points = []
     for ring_height, scale, twist, jag in rings:
         for index in range(sides):
             angle = math.tau * (index + twist + generator.uniform(-0.15, 0.15)) / sides
             ring_radius = radius * scale * generator.uniform(0.85, 1.1)
             lift = jag if index % 2 else 0.0
-            points.append((*inside_rim(x + math.cos(angle) * ring_radius, y + math.sin(angle) * ring_radius), ring_height + lift))
-    points.append((x + generator.uniform(-0.02, 0.02), y + generator.uniform(-0.02, 0.02), height))
+            share = ring_height / height
+            points.append((*inside_rim(x + lean[0] * share + math.cos(angle) * ring_radius, y + lean[1] * share + math.sin(angle) * ring_radius), ring_height + lift))
+    points.append((x + lean[0] + generator.uniform(-0.015, 0.015), y + lean[1] + generator.uniform(-0.015, 0.015), height))
     part = bmesh.new()
     for point in points:
         part.verts.new(point)
     bmesh.ops.convex_hull(part, input=part.verts)
+    # Points the hull swallows stay behind as loose vertices.
+    bmesh.ops.delete(part, geom=[vertex for vertex in part.verts if not vertex.link_faces], context="VERTS")
     bmesh.ops.recalc_face_normals(part, faces=part.faces)
     copy_into(builder, part)
     part.free()
+
+
+def shoulder(x, y, height, radius, sides, seed, direction, share, distance, size):
+    """A lower cone grown into a summit's flank, as cone arguments."""
+    angle = math.radians(direction)
+    offset = (math.cos(angle) * radius * distance, math.sin(angle) * radius * distance)
+    lean = (-offset[0] * SHOULDER_LEAN, -offset[1] * SHOULDER_LEAN)
+    return (x + offset[0], y + offset[1], height * share, radius * size, max(5, sides - 1), seed + int(direction), lean)
 
 
 def inside_rim(x, y):
@@ -177,20 +216,22 @@ def terrace_colour(face):
     return clay.ao(wall, face.center.z)
 
 
-def summit_colour_rule(target):
+def rock_colour_rule(target, line):
+    """Dark rock with facet shading, snow on the faces above the snow line `line` (None: no snow)."""
     vertices = target.data.vertices
+    rock = clay.shade(clay.color("clay.STONE_DARK"), ROCK_SHADE)
 
     def rule(face):
         lowest = min(vertices[index].co.z for index in face.vertices)
-        if lowest >= SNOW_HEIGHT:
+        if line is not None and lowest >= line - 0.001:
             return lit(clay.color("game.PEAK_SNOW"), face.normal)
-        return lit(clay.color("clay.STONE_DARK"), face.normal)
+        return lit(rock, face.normal)
 
     return rule
 
 
-def part_object(collection, name, fill, colour=None):
-    """A painted part: `colour(face)` or, without one, `summit_colour_rule`. The union carries the colours over."""
+def part_object(collection, name, fill, colour):
+    """A part filled by `fill(builder)` and painted by `colour(found)(face)`. The union carries the colours over."""
     builder = bmesh.new()
     fill(builder)
     mesh = bpy.data.meshes.new(name)
@@ -198,18 +239,27 @@ def part_object(collection, name, fill, colour=None):
     builder.free()
     found = bpy.data.objects.new(name, mesh)
     collection.objects.link(found)
-    clay.paint_faces(found, colour or summit_colour_rule(found))
+    clay.paint_faces(found, colour(found))
     return found
+
+
+def terraces(_found):
+    """Terraces, ledge and shelf share one rule: tops in the ore colour, walls in stone grey."""
+    return terrace_colour
 
 
 def build_parts(collection):
     parts = []
     for level, (height, apothem) in enumerate(TERRACES):
-        parts.append(part_object(collection, f"terrace_{level}", lambda builder, h=height, a=apothem, s=level: prism(builder, outline(a, s), outline(a, s, WALL_LEAN), h), terrace_colour))
-    parts.append(part_object(collection, "ledge", lambda builder: prism(builder, disc(ROBBER_SPOT, LEDGE_RADIUS, 8), disc(ROBBER_SPOT, LEDGE_RADIUS, 8, WALL_LEAN), LEDGE_HEIGHT), terrace_colour))
-    parts.append(part_object(collection, "shelf", lambda builder: prism(builder, shelf(), shelf(WALL_LEAN), PLATEAU), terrace_colour))
-    for index, (x, y, height, radius, sides, seed) in enumerate(SUMMITS):
-        parts.append(part_object(collection, f"summit_{index}", lambda builder, a=(x, y, height, radius, sides, seed): summit(builder, *a)))
+        parts.append(part_object(collection, f"terrace_{level}", lambda builder, top=height, reach=apothem, seed=level: prism(builder, outline(reach, seed), outline(reach, seed, WALL_LEAN), top), terraces))
+    parts.append(part_object(collection, "ledge", lambda builder: prism(builder, disc(ROBBER_SPOT, LEDGE_RADIUS, 8), disc(ROBBER_SPOT, LEDGE_RADIUS, 8, WALL_LEAN), LEDGE_HEIGHT), terraces))
+    for step, (height, grow) in enumerate(SHELF_STEPS):
+        parts.append(part_object(collection, f"shelf_{step}", lambda builder, top=height, outward=grow: prism(builder, shelf(outward), lean_out(shelf(outward), WALL_LEAN), top), terraces))
+    for index, (x, y, height, radius, sides, seed, shoulders) in enumerate(SUMMITS):
+        cones = [(x, y, height, radius, sides, seed)] + [shoulder(x, y, height, radius, sides, seed, *spec) for spec in shoulders]
+        for part, arguments in enumerate(cones):
+            line = snow_line(arguments[2])
+            parts.append(part_object(collection, f"summit_{index}_{part}", lambda builder, shape=arguments: cone(builder, *shape), lambda found, snow=line: rock_colour_rule(found, snow)))
     return parts
 
 
@@ -251,7 +301,11 @@ def tidy(mesh, merge_coplanar):
     bmesh.ops.remove_doubles(builder, verts=builder.verts, dist=0.0001)
     if merge_coplanar:
         bmesh.ops.dissolve_limit(builder, angle_limit=math.radians(0.5), verts=builder.verts, edges=builder.edges)
-    bmesh.ops.dissolve_degenerate(builder, dist=SLIVER, edges=builder.edges)
+    # Slivers are welded away: dissolving them can tear a large face with a hole-like outline open.
+    bmesh.ops.remove_doubles(builder, verts=builder.verts, dist=SLIVER)
+    bmesh.ops.dissolve_degenerate(builder, dist=0.00001, edges=builder.edges)
+    # Dissolving can strand a vertex that only joined two collinear edges.
+    bmesh.ops.delete(builder, geom=[vertex for vertex in builder.verts if not vertex.link_edges], context="VERTS")
     bmesh.ops.recalc_face_normals(builder, faces=builder.faces)
     problems = shell_problems(builder)
     if problems:
@@ -264,19 +318,28 @@ def shell_problems(builder):
     problems = []
     open_edges = sum(1 for edge in builder.edges if len(edge.link_faces) != 2)
     if open_edges:
-        problems.append(f"{open_edges} edges are not shared by exactly two faces")
+        where = sorted({tuple(round(value, 2) for value in edge.verts[0].co) for edge in builder.edges if len(edge.link_faces) != 2})[:6]
+        problems.append(f"{open_edges} edges are not shared by exactly two faces, near {where}")
     if builder.calc_volume(signed=True) <= 0.0:
         problems.append("the normals point inward")
+    reach = max(reach_of(vertex.co) for vertex in builder.verts)
+    if reach > REACH:
+        problems.append(f"the mountain reaches {reach:.3f} from the centre, past {REACH}")
     # Checked on triangles, as the game gets them: a bevelled face may be a little out of plane.
     triangles = builder.copy()
     bmesh.ops.triangulate(triangles, faces=triangles.faces)
     triangles.normal_update()
     downward = [face for face in triangles.faces if is_turned_down(face)]
+    where = ", ".join(str(tuple(round(value, 3) for value in face.calc_center_median())) + f" area {face.calc_area():.2e}" for face in downward)
     triangles.free()
     if downward:
-        where = ", ".join(str(tuple(round(value, 3) for value in face.calc_center_median())) + f" area {face.calc_area():.2e}" for face in downward)
         problems.append(f"{len(downward)} faces turned down above the slab top at {where}")
     return problems
+
+
+def reach_of(point):
+    """How far a point lies out along the nearest of the slab's six edge normals."""
+    return max(point.x * math.cos(math.radians(60.0 * index)) + point.y * math.sin(math.radians(60.0 * index)) for index in range(6))
 
 
 def is_turned_down(face):

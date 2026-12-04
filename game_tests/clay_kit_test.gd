@@ -7,6 +7,8 @@ extends SceneTree
 ## Usage: godot --headless --path <copy of client/godot> -s clay_kit_test.gd
 
 const PROP_RING_LIMIT := 0.86
+## Clay the mountain and the mine keep inside the slab top's edge.
+const ORE_RIM_MARGIN := 0.02
 ## Low poly: no mesh of the kit exceeds its triangle budget (the lead's rule: faceted, few segments).
 const BUDGET_SLAB := 700
 const BUDGET_ORE_SLAB := 2400 # the ore slab carries the Blender-modelled mountain (about 2.2k with its summits)
@@ -315,21 +317,16 @@ func _check_ore_mountain() -> void:
 	_expect(OreMountainArt.height(0.0, 0.84) < 0.02, "ore mountain does not fall to the rim in front")
 	_check_ore_mountain_colours()
 	_check_ore_mountain_is_closed()
+	_check_ore_mountain_reach()
+	_check_mine_stands_on_the_shelf()
+	_check_ore_props_are_closed()
 
 
 ## The mountain is one closed shell with its faces turned out: with backface culling an open or flipped piece shows a
 ## hole, and a face turned down above the slab top is a flap seen from below.
 func _check_ore_mountain_is_closed() -> void:
 	var points := ModelLibrary.triangles(OreMountainArt.LIBRARY, OreMountainArt.MODEL)
-	var edges := {}
-	for first in range(0, points.size(), 3):
-		for corner in 3:
-			var edge := [_weld(points[first + corner]), _weld(points[first + (corner + 1) % 3])]
-			edges[edge] = edges.get(edge, 0) + 1
-	var unmatched := 0
-	for edge: Array in edges:
-		if edges.get([edge[1], edge[0]], 0) != edges[edge]:
-			unmatched += 1
+	var unmatched := _unmatched_edges(points)
 	_expect(unmatched == 0, "ore mountain has %d open or inconsistently wound edges" % unmatched)
 	# The winding convention is read from the plateau: its triangles face up.
 	var winding := signf(_triangle_normal(points, _triangle_under(points, Vector2.ZERO)).y)
@@ -345,6 +342,72 @@ func _check_ore_mountain_is_closed() -> void:
 			downward += 1
 	_expect(volume > 0.0, "ore mountain faces point inward (signed volume %.3f)" % volume)
 	_expect(downward == 0, "ore mountain has %d faces turned down above the slab top" % downward)
+
+
+## Edges not matched by one running the other way: open edges, or faces wound against their neighbours.
+func _unmatched_edges(points: PackedVector3Array) -> int:
+	var edges := {}
+	for first in range(0, points.size(), 3):
+		for corner in 3:
+			var edge := [_weld(points[first + corner]), _weld(points[first + (corner + 1) % 3])]
+			edges[edge] = edges.get(edge, 0) + 1
+	var unmatched := 0
+	for edge: Array in edges:
+		if edges.get([edge[1], edge[0]], 0) != edges[edge]:
+			unmatched += 1
+	return unmatched
+
+
+## No part of the mountain reaches the slab's bevel: the slab top ends at APOTHEM less BEVEL on the six edge normals.
+func _check_ore_mountain_reach() -> void:
+	var reach := 0.0
+	for point in ModelLibrary.triangles(OreMountainArt.LIBRARY, OreMountainArt.MODEL):
+		reach = maxf(reach, _hex_reach(point))
+	_expect(reach < HexSlabArt.APOTHEM - HexSlabArt.BEVEL - ORE_RIM_MARGIN, "ore mountain reaches %.3f, over the slab bevel" % reach)
+
+
+## How far a point lies out along the nearest of the slab's edge normals (at 0, 60, ... degrees, like `hex_outline`).
+func _hex_reach(point: Vector3) -> float:
+	var reach := 0.0
+	for index in 6:
+		reach = maxf(reach, Vector2(point.x, point.z).dot(Vector2.from_angle(PI / 3.0 * index)))
+	return reach
+
+
+## The mine and its props stand fully on the shelf top: no bottom hangs over a lower terrace (its open or dark
+## underside shows from the camera), none reaches the chip or the slab bevel. Their bottoms are their downward faces
+## near the shelf height.
+func _check_mine_stands_on_the_shelf() -> void:
+	for tile_seed in 6:
+		var generator := RandomNumberGenerator.new()
+		generator.seed = tile_seed
+		var builder := ClayBuilder.new()
+		OrePropsArt.add_mine(builder, generator)
+		var arrays := builder.to_mesh().surface_get_arrays(0)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		var overhang := PackedStringArray()
+		var reach := 0.0
+		for vertex in vertices:
+			reach = maxf(reach, _hex_reach(vertex))
+		for first in range(0, indices.size(), 3):
+			if normals[indices[first]].y > -0.5 or vertices[indices[first]].y > OreMountainArt.PLATEAU + 0.02:
+				continue
+			for corner in 3:
+				var point := vertices[indices[first + corner]]
+				var off_shelf := OreMountainArt.height(point.x, point.z) < OreMountainArt.PLATEAU - 0.01
+				if off_shelf or Vector2(point.x, point.z).length() < ChipArt.RIM_RADIUS:
+					overhang.append("%s" % point)
+		_expect(overhang.is_empty(), "mine (seed %d) has %d bottom corners off the shelf top, first %s" % [tile_seed, overhang.size(), " ".join(overhang.slice(0, 3))])
+		_expect(reach < HexSlabArt.APOTHEM - HexSlabArt.BEVEL - ORE_RIM_MARGIN, "mine (seed %d) reaches %.3f, over the slab bevel" % [tile_seed, reach])
+
+
+## Props of the ore tile stand at terrace edges and on slopes, where the camera sees under them: each is closed.
+func _check_ore_props_are_closed() -> void:
+	for model in ModelLibrary.models(OrePropsArt.LIBRARY, ""):
+		var unmatched := _unmatched_edges(ModelLibrary.triangles(OrePropsArt.LIBRARY, model))
+		_expect(unmatched == 0, "ore prop %s has %d open or inconsistently wound edges" % [model, unmatched])
 
 
 func _weld(point: Vector3) -> Vector3i:

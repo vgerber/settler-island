@@ -24,9 +24,22 @@ blender -b client/godot/tools/blender/ore_mountain.blend --python client/godot/t
 blender -b -P client/godot/tools/blender/export_models.py -- ore_mountain
 ```
 Pieces on the far corners and edges of an ore tile must stay visible from the game camera, so the summits stand
-between the sight lines to them (the main one is 0.7 high, the shelf's back corner at the mine is cut off). After
-reshaping run `cargo test -p settler_island_client_generator --test godot ore_mountains`; it raycasts every piece spot
-of the tile and its neighbours at the default and the lowest camera pitch. The clay kit test checks the shell.
+between the sight lines to them: the main one (0.68 high) between the back left road and the back corner, a saddle no
+higher than about 0.4 toward the right summit, and shoulders (lower cones leaning into a summit's flank) toward the
+camera, where the sight lines run high. The mine shelf widens the plateau in a sector at the back right and falls to
+the terraces in steps of one stratum. No vertex reaches past `REACH` on the slab's edge normals. After reshaping run
+`cargo test -p settler_island_client_generator --test godot ore_mountains`; it raycasts every piece spot of the tile
+and its neighbours at the default and the lowest camera pitch. The clay kit test checks the shell, the reach and that
+the mine's props stand on the shelf top.
+
+## Ore props
+`build_ore_props.py` rebuilds `mine_entrance` in `props_ore.blend` (a timbered tunnel mouth in a rock outcrop, sized for
+the shelf) and closes the open bottom of every other prop, since props at terrace edges show their undersides:
+```
+blender -b client/godot/tools/blender/props_ore.blend --python client/godot/tools/blender/build_ore_props.py
+blender -b -P client/godot/tools/blender/export_models.py -- props_ore
+```
+Where the mine and its rail, cart, heaps, crate and lantern stand is `OrePropsArt` (shelf frame, `MINE_TURN`, `*_AT`).
 
 ## Paint
 `palette.json` holds the game's muted colours; the Godot test fails when it is stale, so after changing a colour run
