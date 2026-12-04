@@ -1,0 +1,184 @@
+name: Build
+
+# Desktop and web exports of the Godot client, and the server and web images. Tags v* also publish a GitHub Release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: 4.7.2
+  # From https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/SHA512-SUMS.txt
+  GODOT_SHA512: 9aa00f7a605200940bce3027a567b782f49bd8e940dd06ae9e987bd65aee1b1467edd56ed84fcdcbdd44354bf613bdbb4e5d2913e925850368e150c59ed54c65
+  GODOT_TEMPLATES_SHA512: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
+
+jobs:
+  export:
+    name: export Godot client
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # The editor and the export templates (about 1 GB unpacked) are cached under one key per version.
+      - name: Cache Godot
+        id: godot-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/godot-bin
+            ~/.local/share/godot/export_templates
+          key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_SHA512 }}-${{ env.GODOT_TEMPLATES_SHA512 }}
+
+      - name: Download Godot and export templates
+        if: steps.godot-cache.outputs.cache-hit != 'true'
+        run: |
+          base="https://github.com/godotengine/godot-builds/releases/download/${GODOT_VERSION}-stable"
+          editor="Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          templates="Godot_v${GODOT_VERSION}-stable_export_templates.tpz"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$editor.zip" "$base/$editor.zip"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$templates" "$base/$templates"
+          echo "$GODOT_SHA512  $RUNNER_TEMP/$editor.zip" | sha512sum -c -
+          echo "$GODOT_TEMPLATES_SHA512  $RUNNER_TEMP/$templates" | sha512sum -c -
+          mkdir -p ~/godot-bin
+          unzip -q -o "$RUNNER_TEMP/$editor.zip" -d ~/godot-bin
+          templates_dir=~/.local/share/godot/export_templates
+          mkdir -p "$templates_dir"
+          unzip -q -o "$RUNNER_TEMP/$templates" -d "$RUNNER_TEMP/templates"
+          mv "$RUNNER_TEMP/templates/templates" "$templates_dir/${GODOT_VERSION}.stable"
+
+      - name: Import resources
+        working-directory: client/godot
+        run: |
+          # The first import may exit non-zero while it builds the script class cache; the second run is the real one.
+          godot="$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          "$godot" --headless --import || true
+          "$godot" --headless --import
+
+      - name: Export all platforms
+        working-directory: client/godot
+        run: |
+          godot="$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
+          mkdir -p ../../.build/web ../../.build/linux ../../.build/windows ../../.build/macos
+          "$godot" --headless --export-release Web ../../.build/web/index.html
+          "$godot" --headless --export-release Linux ../../.build/linux/settler-island.x86_64
+          "$godot" --headless --export-release "Windows Desktop" ../../.build/windows/settler-island.exe
+          "$godot" --headless --export-release macOS ../../.build/macos/settler-island.zip
+
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME//\//-}"
+          mkdir -p dist
+          [ -f .build/web/index.wasm ] || { echo "web export is missing index.wasm"; exit 1; }
+          [ -f .build/linux/settler-island.x86_64 ] || { echo "linux export is missing"; exit 1; }
+          [ -f .build/windows/settler-island.exe ] || { echo "windows export is missing"; exit 1; }
+          (cd .build/web && zip -qr "$GITHUB_WORKSPACE/dist/settler-island-web-$version.zip" .)
+          (cd .build/linux && chmod +x settler-island.x86_64 && zip -qr "$GITHUB_WORKSPACE/dist/settler-island-linux-x86_64-$version.zip" .)
+          (cd .build/windows && zip -qr "$GITHUB_WORKSPACE/dist/settler-island-windows-x86_64-$version.zip" .)
+          cp .build/macos/settler-island.zip "dist/settler-island-macos-universal-$version.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: dist/settler-island-web-*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/settler-island-linux-*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/settler-island-windows-*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/settler-island-macos-*.zip
+      # The raw web export feeds the web image job without unzipping again.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-export
+          path: .build/web
+          if-no-files-found: error
+
+  images:
+    name: server and web images
+    needs: export
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REGISTRY: ghcr.io
+      SERVER_IMAGE: ghcr.io/vgerber/settlers-island-server
+      WEB_IMAGE: ghcr.io/vgerber/settlers-island-web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: web-export
+          path: web-export
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: server-meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.SERVER_IMAGE }}
+          tags: |
+            type=ref,event=branch
+            type=sha
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.server-meta.outputs.tags }}
+          labels: ${{ steps.server-meta.outputs.labels }}
+          cache-from: type=gha,scope=server
+          cache-to: type=gha,scope=server,mode=max
+
+      - id: web-meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.WEB_IMAGE }}
+          tags: |
+            type=ref,event=branch
+            type=sha
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/settlers-island/web.Dockerfile
+          build-contexts: export=web-export
+          push: true
+          tags: ${{ steps.web-meta.outputs.tags }}
+          labels: ${{ steps.web-meta.outputs.labels }}
+
+  release:
+    name: GitHub Release
+    needs: [export, images]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: "{web,linux,windows,macos}"
+          path: dist
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes
