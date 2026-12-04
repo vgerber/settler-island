@@ -16,10 +16,17 @@ The plan and the style rules are in `doc/plans/blender-board-kit.md` and `doc/de
   unchanged.
 
 ## Ore mountain
-Pieces on the far corners and edges of an ore tile must stay visible from the game camera, so the peaks stay out of the
-sight lines to them (the central peak is about 0.5 high, the shelf's back corner slopes down). After reshaping run
-`cargo test -p settler_island_client_generator --test godot ore_mountains`; it raycasts every piece spot of the tile
-and its neighbours at the default and the lowest camera pitch.
+`build_ore_mountain.py` builds the mountain from parameters (terraces, robber ledge, mine shelf, summits), joins the
+parts with an exact boolean union into one closed shell, paints it, applies the bevel and fails on open edges, inward
+normals or faces turned down; edit the script, not the mesh:
+```
+blender -b client/godot/tools/blender/ore_mountain.blend --python client/godot/tools/blender/build_ore_mountain.py
+blender -b -P client/godot/tools/blender/export_models.py -- ore_mountain
+```
+Pieces on the far corners and edges of an ore tile must stay visible from the game camera, so the summits stand
+between the sight lines to them (the main one is 0.7 high, the shelf's back corner at the mine is cut off). After
+reshaping run `cargo test -p settler_island_client_generator --test godot ore_mountains`; it raycasts every piece spot
+of the tile and its neighbours at the default and the lowest camera pitch. The clay kit test checks the shell.
 
 ## Paint
 `palette.json` holds the game's muted colours; the Godot test fails when it is stale, so after changing a colour run

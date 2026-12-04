@@ -314,6 +314,57 @@ func _check_ore_mountain() -> void:
 	_expect(summit > OreMountainArt.SNOW_HEIGHT, "ore mountain summit is only %.3f high" % summit)
 	_expect(OreMountainArt.height(0.0, 0.84) < 0.02, "ore mountain does not fall to the rim in front")
 	_check_ore_mountain_colours()
+	_check_ore_mountain_is_closed()
+
+
+## The mountain is one closed shell with its faces turned out: with backface culling an open or flipped piece shows a
+## hole, and a face turned down above the slab top is a flap seen from below.
+func _check_ore_mountain_is_closed() -> void:
+	var points := ModelLibrary.triangles(OreMountainArt.LIBRARY, OreMountainArt.MODEL)
+	var edges := {}
+	for first in range(0, points.size(), 3):
+		for corner in 3:
+			var edge := [_weld(points[first + corner]), _weld(points[first + (corner + 1) % 3])]
+			edges[edge] = edges.get(edge, 0) + 1
+	var unmatched := 0
+	for edge: Array in edges:
+		if edges.get([edge[1], edge[0]], 0) != edges[edge]:
+			unmatched += 1
+	_expect(unmatched == 0, "ore mountain has %d open or inconsistently wound edges" % unmatched)
+	# The winding convention is read from the plateau: its triangles face up.
+	var winding := signf(_triangle_normal(points, _triangle_under(points, Vector2.ZERO)).y)
+	var volume := 0.0
+	var downward := 0
+	for first in range(0, points.size(), 3):
+		volume += points[first].dot(points[first + 1].cross(points[first + 2])) * winding / 6.0
+		var lowest := minf(minf(points[first].y, points[first + 1].y), points[first + 2].y)
+		# As `SPECK` and `DOWNWARD` in build_ore_mountain.py: bevel specks under a pixel and walls that lean a few degrees
+		# out where the bevel bent them do not count.
+		var area := (points[first + 1] - points[first]).cross(points[first + 2] - points[first]).length() / 2.0
+		if lowest > 0.01 and area > 0.00005 and _triangle_normal(points, first).y * winding < -0.25:
+			downward += 1
+	_expect(volume > 0.0, "ore mountain faces point inward (signed volume %.3f)" % volume)
+	_expect(downward == 0, "ore mountain has %d faces turned down above the slab top" % downward)
+
+
+func _weld(point: Vector3) -> Vector3i:
+	return Vector3i((point * 10000.0).round())
+
+
+func _triangle_normal(points: PackedVector3Array, first: int) -> Vector3:
+	return (points[first + 1] - points[first]).cross(points[first + 2] - points[first]).normalized()
+
+
+## The topmost triangle over `spot` in plan.
+func _triangle_under(points: PackedVector3Array, spot: Vector2) -> int:
+	var found := 0
+	var highest := -INF
+	for first in range(0, points.size(), 3):
+		var hit: Variant = Geometry3D.ray_intersects_triangle(Vector3(spot.x, 10.0, spot.y), Vector3.DOWN, points[first], points[first + 1], points[first + 2])
+		if hit != null and (hit as Vector3).y > highest:
+			highest = (hit as Vector3).y
+			found = first
+	return found
 
 
 ## The facet colours come from the Blender file: every facet has one, and the summits carry snow.
