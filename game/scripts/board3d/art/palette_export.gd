@@ -8,6 +8,7 @@ const PATH := "res://tools/blender/palette.json"
 const GAME_COLORS: Array[String] = [
 	"SAND", "PIER", "PIER_TIE", "CHIP_RIM", "CREAM_MUTED", "CARD_STOCK", "INK", "OUTLINE", "KEYLINE", "HOT_NUMBER",
 	"LOG_CUT", "ROBBER", "DESERT", "DESERT_PATTERN", "FLEECE", "PINE_LIGHT", "DESERT_ROCK", "SEA", "WAVE", "TABLE",
+	"PEAK_SNOW",
 ]
 
 
