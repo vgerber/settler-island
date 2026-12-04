@@ -1,7 +1,7 @@
 # Sound effects inventory and sourcing
 
 Researched 2026-11-28 for the 3D table mode. Read with `doc/design/sounds.md` (earlier pack research),
-`client/godot/audio/SOURCES.md` (what is shipped) and `doc/design/3d-motion.md` (event table).
+`game/audio/SOURCES.md` (what is shipped) and `doc/design/3d-motion.md` (event table).
 
 ## How sound works today
 

@@ -1,6 +1,6 @@
 # Visual style: Godot client
 
-Art direction for `client/godot/`. Working title of the look: **map table by lamplight**. The board is a hand-inked
+Art direction for `game/`. Working title of the look: **map table by lamplight**. The board is a hand-inked
 map lying on a dark walnut table; the UI is parchment and card stock laid on that table; pieces read like painted
 wooden tokens with an ink outline. Everything is drawn with `_draw` primitives first, so no external art is needed;
 fonts are the only assets. Original design: genre conventions (hexes, number chips with pips, a robber pawn, two
@@ -84,7 +84,7 @@ Cobalt triangle, Rose square, Plum diamond.
 
 ## 2. Typography
 
-Two families, both SIL Open Font License, from Google Fonts. Add under `client/godot/assets/fonts/` with their
+Two families, both SIL Open Font License, from Google Fonts. Add under `game/assets/fonts/` with their
 licence files:
 
 - `Bitter-Bold.ttf`, `Bitter-SemiBold.ttf`, `Bitter-OFL.txt` (slab serif: headings, chip numbers, dice totals,
@@ -194,7 +194,7 @@ standard layouts on a 3x3 grid at 25 / 50 / 75 %. Rolling: 6 random faces over 4
 result; the total shows beside them in Bitter Bold 28. A 7 tints both die borders `danger` and shows the robber
 glyph next to the total.
 
-## 5. Godot theme (`client/godot/theme/main_theme.tres`)
+## 5. Godot theme (`game/theme/main_theme.tres`)
 
 Set it as `gui/theme/custom` in `project.godot`; `default_font` = AtkinsonHyperlegible-Regular, `default_font_size`
 = 20. Colours below are the tokens from section 1. Use one `StyleBoxFlat` per entry, `anti_aliasing` on,

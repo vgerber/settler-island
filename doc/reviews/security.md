@@ -26,49 +26,49 @@ Severity: **medium** = an anonymous or guest attacker can degrade or take down t
 - **Reproduction:** `$S/fuzz/mem.py <port> <pid> 200 700000 partial` (200 sockets, each sending a 700 KB partial frame). `$S/leaks/hold.py $S <port> <pid> 500` (500 raw upgrades with no `Authenticate`, one ping each).
 - **Observed:** 200 partial-frame sockets raised RSS from 7.6 MB to 175 MB (about 0.83 MB each), and all stayed open. Attackers measured 839 MB at 1000 sockets. 500 idle unauthenticated sockets cost about 145 KB each (7 to 79 MB), and 3000 cost about 440 MB. A ping-only socket was still open after 330 s. Memory returned after close, so this is not a leak. `/health` stayed responsive.
 - **Expected:** frame limit close to the 64 KiB message limit, `Authenticate` within about 10 s, global and per-IP connection caps, and a smaller idle footprint.
-- **Location:** `settler_island_server/src/lib.rs:53` (`MAX_FRAME_BYTES = 1024 * 1024`), `lib.rs:174-190` (upgrade with no limiter and default buffer sizes); `connection.rs:106-125` (`read_loop` uses the 300 s `idle_timeout` in every state, and `Ping`/`Pong` count as activity).
+- **Location:** `server/settler_island_server/src/lib.rs:53` (`MAX_FRAME_BYTES = 1024 * 1024`), `lib.rs:174-190` (upgrade with no limiter and default buffer sizes); `connection.rs:106-125` (`read_loop` uses the 300 s `idle_timeout` in every state, and `Ping`/`Pong` count as activity).
 - **Fix:** set `max_message_size`/`max_frame_size` to `MAX_MESSAGE_BYTES` plus small slack. Use a short timeout (about 10 s) while `user` is `None`, and do not count Ping/Pong as activity before authentication. Add a global and per-IP connection semaphore taken in `upgrade` and held for the socket's lifetime. The roughly 145 KB idle cost is most likely tungstenite's default 128 KiB read/write buffers. Measure it, then set `read_buffer_size`/`write_buffer_size` on the upgrade.
 
 ### M2. Unbounded concurrent Argon2 verifies and unlimited lobby-password guesses (medium, abuse, code-confirmed)
 - **Reproduction:** `$S/lobby/t_brute.py 40 12`. The lead's re-run failed in the script's own setup, and the code confirms the path.
 - **Observed:** attackers measured about 455 guesses/s, RSS 913 MB with 40 sockets and 3.08 GB with 150. Each `JoinLobby` with a password runs `spawn_blocking(password::verify)` with `Argon2::default()` (19 MiB of memory per call). There is no semaphore and no failed-attempt counter. The only brake is the per-connection limit of 20 messages/s, and connections are unlimited.
 - **Expected:** a bounded number of concurrent hashes and verifies, plus a limit on wrong guesses per (user, lobby) and per IP with backoff.
-- **Location:** `settler_island_server/src/connection.rs:324-330` (verify), `:387-395` (hash); `password.rs:14,25`.
+- **Location:** `server/settler_island_server/src/connection.rs:324-330` (verify), `:387-395` (hash); `password.rs:14,25`.
 - **Fix:** a process-wide semaphore of 4-8 permits around hash and verify, owned by `password.rs` with an async API. Count wrong passwords per (user, lobby) and per IP, and answer `RateLimited` after about 5 per minute.
 
 ### M3. Outbox bounded by message count, not bytes: a non-reading client pins about 6 MB (medium, dos, reproduced)
 - **Reproduction:** `PID=$($S/leaks/srv.sh 19302 SETTLER_BOT_DELAY_MILLISECONDS=0); $S/leaks/venv/bin/python $S/leaks/slowmany.py $S/leaks 19302 $PID 40 16 40`. 40 guests each start a game, send `GetState` 16 times per second and never read.
 - **Observed:** RSS went from 8 MB to 248 MB in 40 s (about 6 MB per client). The clients were kicked eventually, but the memory stayed with the allocator. 100 clients reached 629 MB, and repeated rounds reached 1074 MB. A request of about 60 bytes produces a reply of about 12 KB (200x amplification). Each client needs its own guest session, which the default limit of 10/min (burst 5) per IP slows but does not stop.
 - **Expected:** a cap on queued bytes per connection (for example 256 KiB) and a disconnect when the writer is stuck for a few seconds.
-- **Location:** `settler_island_server/src/outbox.rs:9` (`OUTBOX_CAPACITY = 1024` messages); `connection.rs:59` and the `write_loop` around `:82-105`.
+- **Location:** `server/settler_island_server/src/outbox.rs:9` (`OUTBOX_CAPACITY = 1024` messages); `connection.rs:59` and the `write_loop` around `:82-105`.
 - **Fix:** give each outbox a byte budget and kick the connection when it is exceeded. Cut the capacity to 64-128 messages. Wrap `sink.send` in a timeout of about 10 s. Optionally rate-limit `GetState`/`GetRecord` more tightly than other messages.
 
 ### M4. Abandoned running games are kept for 168 h with no per-user or global cap (medium, abuse/leak, reproduced)
 - **Reproduction:** `$S/integrity/t6.py 40` (loop on one token: `CreateLobby`, `AddBot` x3, `StartGame`, `LeaveLobby`). `$S/leaks/aband.py $S/leaks <port>` for a single game. `$S/load/dropout.py <port> 1000 2` for bulk.
 - **Observed:** after the run, `settler_lobbies=40` and `settler_running_games=40` with 0 connections, and all of them appear in `ListLobbies`. The games freeze, because bots wait while no human is connected. Each costs about 80-100 KB of RAM (1000 games: 8 to 111 MB). With Postgres the rows persist as well: about 360 bytes per action and about 1200 actions per finished game, so up to about 0.4 MB per game. One connection creates about 4 games/s. The per-IP session limit and the one-lobby-per-user rule still allow roughly 14k games per day per IP, and many more if forwarded-for trust is misconfigured.
 - **Expected:** global and per-user caps on lobbies and running games, a short abandon time for games where no human is connected, and started lobbies with no members hidden from the list.
-- **Location:** `settler_island_server/src/lobby.rs:450` (`abandon_at = now + abandon_after` when the last human leaves); `config.rs:11` (`DEFAULT_ABANDON_AFTER_HOURS = 168`); `registry.rs` create/claim (no cap).
+- **Location:** `server/settler_island_server/src/lobby.rs:450` (`abandon_at = now + abandon_after` when the last human leaves); `config.rs:11` (`DEFAULT_ABANDON_AFTER_HOURS = 168`); `registry.rs` create/claim (no cap).
 - **Fix:** global and per-`UserId` caps that reject with a new error code. A separate, short grace for games with no human present, for example `SETTLER_UNATTENDED_ABANDON_MINUTES` defaulting to 15-60. Rate-limit `CreateLobby`/`StartGame`. Hide started lobbies with no members from `ListLobbies`. Add a metric for games with no human present.
 
 ### M5. `.env.example` ships a public session secret that passes validation (medium, config, code-confirmed)
 - **Reproduction:** `grep SESSION_SECRET .env.example` shows `local-development-secret-change-me-0123456789` (45 bytes). `config.rs:125-132` only checks `bytes.len() < MIN_SESSION_SECRET_BYTES`.
 - **Observed:** a deployment that copies the example signs guest tokens with a public HMAC key, so anyone can mint a token for any `UserId`, including linked account ids.
 - **Expected:** the server refuses a known placeholder or a low-entropy secret, or the example leaves the value blank.
-- **Location:** `.env.example:7`; `settler_island_server/src/config.rs:125-132`.
+- **Location:** `.env.example:7`; `server/settler_island_server/src/config.rs:125-132`.
 - **Fix:** blank the example value and put the generator command (`openssl rand -base64 48`) in a comment. Reject the old placeholder, anything containing `change-me`, and secrets with very few distinct bytes.
 
 ### M6. One guest id can be linked to several Keycloak accounts; the guest token stays valid after upgrade (medium, auth, code-confirmed)
 - **Reproduction:** `$S/auth/attack.mjs`, section `upgrade`. This needs the Keycloak fake and was not re-run. In the code, `MemoryIdentityStore::link` uses `links.entry(subject).or_insert_with(user)`, which is keyed by subject only. `identity_links.user_id` has no UNIQUE constraint (migration `20261122151852_create_tables.sql:10-12`). `Identity::upgrade` only checks that the subject is not already bound to another user.
 - **Observed:** anyone who holds a guest token (30-day lifetime) can attach their own account to that user, even after the rightful owner has upgraded. Both accounts and the old guest token then act as the same `UserId`.
 - **Expected:** one subject per user id (`AccountAlreadyLinked` otherwise), and guest tokens of an upgraded user no longer accepted.
-- **Location:** `settler_island_server/src/identity/store.rs:47-53`; `postgres.rs` link query (about `:349-366`); `identity/mod.rs:66-82`.
+- **Location:** `server/settler_island_server/src/identity/store.rs:47-53`; `postgres.rs` link query (about `:349-366`); `identity/mod.rs:66-82`.
 - **Fix:** a new migration adding `UNIQUE (user_id)` on `identity_links`, a reverse lookup in the memory store, and a rejection in `upgrade`. Treat a linked user's guest token as `InvalidToken`, since the account id is the link.
 
 ### M7. No HTTP header/body read timeouts or connection cap (slowloris) (medium, dos, code-confirmed)
 - **Reproduction:** `$S/http/slow.py <port> hdr|body|ws|idle 100`; `$S/http/many.py <port> 2500`.
 - **Observed:** all stalled sockets were still open after 100 s, and 2500 stalled connections cost about 14 KB each. The server is plain `axum::serve` with no `header_read_timeout`, no timeout layer and no connection limit. The cost per connection is small, which keeps this at medium. Ultimately it exhausts file descriptors.
 - **Expected:** header and body read timeouts and a total and per-IP connection cap in the server, or the same enforced by the proxy and documented.
-- **Location:** `settler_island_server/src/main.rs:50-60`; `lib.rs:137-148`.
+- **Location:** `server/settler_island_server/src/main.rs:50-60`; `lib.rs:137-148`.
 - **Fix:** serve through `hyper_util` with `header_read_timeout`, add `tower_http` request and body timeouts on the HTTP routes, and share the connection semaphore from M1. The deployment part is nginx `client_header_timeout`, `client_body_timeout` and `limit_conn` (see section 5, wave D).
 
 ### L1. `RateLimited` and `MessageTooLarge` errors carry no `request_id` (low, protocol, code-confirmed and seen in load runs)
@@ -82,7 +82,7 @@ Severity: **medium** = an anonymous or guest attacker can degrade or take down t
 
 ### L3. Display and lobby names accept bidi overrides, zero-width and other format characters (low, integrity, reproduced)
 - **Reproduction:** `curl -X POST -H 'content-type: application/json' -d '{"name":"‮evil​"}' http://127.0.0.1:<port>/api/v1/sessions/guest` is accepted.
-- **Location:** `settler_island_server/src/names.rs:4-9`. Only `char::is_control` is rejected. This also applies to Keycloak names.
+- **Location:** `server/settler_island_server/src/names.rs:4-9`. Only `char::is_control` is rejected. This also applies to Keycloak names.
 - **Fix:** reject the Unicode categories Cf, Zl and Zp and filler characters (U+3164, U+115F and similar), and require at least one visible character.
 
 ### L4. Rate-limit keys: IPv6 per /128, and forwarded-for trusted with no proxy allow-list (low, abuse)
@@ -102,7 +102,7 @@ Severity: **medium** = an anonymous or guest attacker can degrade or take down t
 
 ### L7. Information exposure (low, info-leak)
 - `kc:<sub>` user ids (the Keycloak subject) reach every client through `ListLobbies` and lobby details (`identity/mod.rs:59-62`).
-- The contents of `CardsDiscarded` are broadcast to every seat. Other players should see only the count (`settler_island_game/src/event.rs`, `visible_to`).
+- The contents of `CardsDiscarded` are broadcast to every seat. Other players should see only the count (`server/settler_island_game/src/event.rs`, `visible_to`).
 - `/metrics` is unauthenticated on the game port (`lib.rs:129-134`). It holds aggregates only.
 - **Fix:** opaque public ids (a protocol change), discard counts only for other seats, and a separate metrics listener on an internal bind, or blocking it at the proxy.
 
@@ -172,14 +172,14 @@ All runs used a release build on the development machine (32 cores, 60 GB) with 
 ## 5. Fix plan
 
 Rules for every task:
-- TDD: the regression test comes first and must fail before the fix. Where it fits, the test is a server integration test in `settler_island_server/tests/` that reproduces the attack, using a real WebSocket client against an ephemeral port.
+- TDD: the regression test comes first and must fail before the fix. Where it fits, the test is a server integration test in `server/settler_island_server/tests/` that reproduces the attack, using a real WebSocket client against an ephemeral port.
 - After the fix, prove the test bites: revert the fix in a trap-guarded script and confirm the test fails.
 - One concern per commit, and a green `tools/check.sh` (plus `tools/check.sh db` for store changes) before merge.
 
-Tasks in one wave touch disjoint files. Shared files (`config.rs`, `Cargo.toml`, the protocol `ErrorCode`, `client/`) are changed only by the lead in wave 0. No critical or high findings exist, so waves 1-2 carry the mediums, ordered by impact.
+Tasks in one wave touch disjoint files. Shared files (`config.rs`, `Cargo.toml`, the protocol `ErrorCode`, `game/settler_island_api/`) are changed only by the lead in wave 0. No critical or high findings exist, so waves 1-2 carry the mediums, ordered by impact.
 
 **Wave 0. Lead, shared files (one sitting)**
-- 0a. Protocol: add `ErrorCode::LimitReached` (or `TooManyGames` plus `TooManyConnections`) and regenerate `client/` in the same commit.
+- 0a. Protocol: add `ErrorCode::LimitReached` (or `TooManyGames` plus `TooManyConnections`) and regenerate `game/settler_island_api/` in the same commit.
 - 0b. `config.rs`, every new setting at once, with defaults and validation tests:
   - `max_connections`, `max_connections_per_ip`, `auth_timeout` (10 s)
   - `max_running_games`, `max_games_per_user`, `unattended_abandon_after` (30 min)
@@ -215,7 +215,7 @@ Tasks in one wave touch disjoint files. Shared files (`config.rs`, `Cargo.toml`,
 
 **Wave 4. Needs a plan in `doc/plans/` first (gameplay or protocol design)**
 - 4A. L6: turn clock and reconnect grace. Rules and the lobby task are involved, so use the most capable model.
-- 4B. L7: opaque public user ids (protocol change and client regeneration) and count-only `CardsDiscarded` for other seats (`settler_island_game/src/event.rs`, with a rules test that other seats see only the count).
+- 4B. L7: opaque public user ids (protocol change and client regeneration) and count-only `CardsDiscarded` for other seats (`server/settler_island_game/src/event.rs`, with a rules test that other seats see only the count).
 - 4C. L10 retention: a job that deletes or archives finished games older than N days.
 
 **Wave D. Deployment work (proxy, TLS, NAS), not code; do it together with claiming the NAS port**

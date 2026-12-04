@@ -12,7 +12,7 @@ finished games are kept forever (no retention job).
   close a game nobody returns to.
 - Restarts: restored lobbies keep the policy (stored with the game; a migration adds the column, default
   `BotTakesOver` for existing rows); with `WaitForPlayer` restored human seats get no bot.
-- Client: the lobby browser's create form offers the choice; the room and the game show it; regenerate `client/`.
+- Client: the lobby browser's create form offers the choice; the room and the game show it; regenerate `game/settler_island_api/`.
 - Acceptance: integration tests for both policies (leave mid-game: bot moves vs nobody moves; rejoin continues;
   restart keeps the policy with Postgres), mouse-only playtest green.
 

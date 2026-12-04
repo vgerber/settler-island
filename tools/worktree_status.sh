@@ -48,7 +48,7 @@ emit_worktree() {
   if [ "$path" = "$root" ]; then tag="(main copy)"; fi
   if [ -d "$path" ]; then
     ahead="$(git -C "$path" cherry "$main_branch" HEAD 2>/dev/null | grep -c '^+' || true)"
-    dirty="$(git -C "$path" status --short 2>/dev/null | grep -v '^?? target$' | head -1)"
+    dirty="$(git -C "$path" status --short 2>/dev/null | grep -v '^?? server/target$' | head -1)"
     if [ -n "$dirty" ]; then dirty=dirty; else dirty=clean; fi
     age="$(git -C "$path" log -1 --format=%cr 2>/dev/null | sed 's/ ago//')"
   else

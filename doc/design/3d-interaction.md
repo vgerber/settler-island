@@ -124,7 +124,7 @@ setting (speed 0): no pulse, no camera tweens, instant pieces and dice. The came
 a key. Keyboard target cycling (Tab through `targets()`, Enter to act) is not in this milestone and is the same open
 gap as in the 2D board; design it once for `BoardView` later.
 
-**Testing Board3D (equivalent of the headless mouse-only test).** `godot_tests/ui_game.gd` casts `%Board` to `Board`
+**Testing Board3D (equivalent of the headless mouse-only test).** `game_tests/ui_game.gd` casts `%Board` to `Board`
 and computes the click point with `board.to_pixels(target.point)`. Change it to `BoardView` and
 `board.screen_point(target)` (2D: `to_pixels`; 3D: `unproject_position` in control pixels). The rest (`targets()`,
 `_click_at` through `root.push_input`, the dead-end check) stays, and the script runs once per `Settings.board_view`.

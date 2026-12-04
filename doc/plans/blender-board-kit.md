@@ -9,18 +9,18 @@ Stays in code (functional geometry, not art): hex slabs and their relief, water 
 flag text and icons, blob shadows, the 3D table UI fixtures and cards.
 
 ## Pipeline (wave 0, one agent)
-- Sources: `client/godot/tools/blender/*.blend` (`.gdignore`d). One file per library: `pieces.blend`,
+- Sources: `game/tools/blender/*.blend` (`.gdignore`d). One file per library: `pieces.blend`,
   `robber.blend`, `dice.blend`, `ports.blend`, `props_<terrain>.blend` (wood, sheep, wheat, clay, ore, desert),
   `ore_mountain.blend`. Every exported object is a mesh object at the file's top level whose name is its model name
   (`settlement`, `pine_a`, `sheep_b`, ...); helpers and references live in a collection named `_scratch`, which is not
   exported.
-- `export_models.py` exports each `.blend` to `client/godot/assets/models/<file>.glb` with every top-level mesh object
+- `export_models.py` exports each `.blend` to `game/assets/models/<file>.glb` with every top-level mesh object
   as a named node (no `_scratch`), colours from the active colour attribute `Col`, y up, no materials, modifiers
-  applied. `blender -b -P client/godot/tools/blender/export_models.py [name ...]`.
+  applied. `blender -b -P game/tools/blender/export_models.py [name ...]`.
 - `tools/blender/clay_style.py`: shared Blender helpers every author uses: the palette (read from
   `tools/blender/palette.json`), `paint_faces(object, rule)`, `shade(color, factor)`, `mute(color)`, flat shading,
   bevel presets, a `check(object, budget)` that reports triangles, non-flat faces, loose geometry and unpainted faces.
-- `tools/blender/palette.json` is written by `client/godot/tools/export_palette.gd` from `Palette`/`ClayPalette`
+- `tools/blender/palette.json` is written by `game/tools/export_palette.gd` from `Palette`/`ClayPalette`
   (muted values as the game uses them); a Godot test fails when it is stale, so the palette has one source.
 - Godot: `scripts/board3d/art/model_library.gd`, `class_name ModelLibrary`:
   - `static func mesh(library: String, model: String) -> ArrayMesh`: flat-shaded mesh built through
@@ -48,7 +48,7 @@ flag text and icons, blob shadows, the 3D table UI fixtures and cards.
 
 ## Waves
 - Wave 0, pipeline: the section above; the agent also moves `ore_mountain.blend` onto it and writes a short author
-  guide `client/godot/tools/blender/README.md`.
+  guide `game/tools/blender/README.md`.
 - Wave 1 (two agents, file-disjoint):
   - A: `pieces.blend`, `robber.blend`, `dice.blend`; `piece_art.gd`, `robber_art.gd`, `die_art.gd` load them.
   - B: `ports.blend` (pier, boat, crates, flag pole and cloth); `port_art.gd` loads them, flag text and icons stay.
@@ -64,7 +64,7 @@ flag text and icons, blob shadows, the 3D table UI fixtures and cards.
 ## Acceptance
 - Every model listed above comes from a `.blend`; no `ClayBuilder` shape calls remain in `piece_art.gd`,
   `robber_art.gd`, `die_art.gd`, `port_art.gd` and the prop functions of `terrain_props_art.gd` (placement only).
-- `blender -b -P client/godot/tools/blender/export_models.py` re-exports every `.glb`; re-exporting an unchanged
+- `blender -b -P game/tools/blender/export_models.py` re-exports every `.glb`; re-exporting an unchanged
   `.blend` changes no model's triangles or colours.
 - The clay kit test passes: budgets unchanged (props 2700, tile 3100, piece 700, robber 600, die 300, port 900), flat
   shading, props deterministic per tile and on the tile, dice faces, ore heights; new: every library model exists,

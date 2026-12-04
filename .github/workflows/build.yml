@@ -52,7 +52,7 @@ jobs:
           mv "$RUNNER_TEMP/templates/templates" "$templates_dir/${GODOT_VERSION}.stable"
 
       - name: Import resources
-        working-directory: client/godot
+        working-directory: game
         run: |
           # The first import may exit non-zero while it builds the script class cache; the second run is the real one.
           godot="$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
@@ -60,14 +60,14 @@ jobs:
           "$godot" --headless --import
 
       - name: Export all platforms
-        working-directory: client/godot
+        working-directory: game
         run: |
           godot="$HOME/godot-bin/Godot_v${GODOT_VERSION}-stable_linux.x86_64"
-          mkdir -p ../../.build/web ../../.build/linux ../../.build/windows ../../.build/macos
-          "$godot" --headless --export-release Web ../../.build/web/index.html
-          "$godot" --headless --export-release Linux ../../.build/linux/settler-island.x86_64
-          "$godot" --headless --export-release "Windows Desktop" ../../.build/windows/settler-island.exe
-          "$godot" --headless --export-release macOS ../../.build/macos/settler-island.zip
+          mkdir -p ../.build/web ../.build/linux ../.build/windows ../.build/macos
+          "$godot" --headless --export-release Web ../.build/web/index.html
+          "$godot" --headless --export-release Linux ../.build/linux/settler-island.x86_64
+          "$godot" --headless --export-release "Windows Desktop" ../.build/windows/settler-island.exe
+          "$godot" --headless --export-release macOS ../.build/macos/settler-island.zip
 
       - name: Package
         run: |
@@ -139,7 +139,7 @@ jobs:
             type=semver,pattern={{major}}.{{minor}}
       - uses: docker/build-push-action@v6
         with:
-          context: .
+          context: server
           push: true
           tags: ${{ steps.server-meta.outputs.tags }}
           labels: ${{ steps.server-meta.outputs.labels }}

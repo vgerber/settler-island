@@ -11,7 +11,7 @@ port="${WEB_PORT:-8260}"
 server="${SETTLER_SERVER:-http://127.0.0.1:8253}"
 out="$root/.build/web"
 mkdir -p "$out"
-cd "$root/client/godot"
+cd "$root/game"
 # The import may rewrite project.godot; the tracked file is the truth.
 "$godot" --headless --import >/dev/null 2>&1 || true
 git checkout -- project.godot

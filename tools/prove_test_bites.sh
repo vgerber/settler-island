@@ -2,12 +2,12 @@
 # Proves a test bites: tools/prove_test_bites.sh -c '<test command>' <sabotage.patch> [<sabotage.patch> ...]
 #
 # Applies the patches in order (git apply, relative to the repository root; write one with `git diff` after breaking
-# the fix by hand, or `git diff -R` of the fix), runs the test command once and expects it to FAIL. Exit 0 = the test
-# bit (it failed under sabotage). Exit 1 = the test still passed, so it does not guard the fix. Exit 2 = usage or a patch
-# that does not apply. Every touched file is saved first and restored from the copy in a trap (also on Ctrl-C or error),
+# the fix by hand, or `git diff -R` of the fix), runs the test command once from the repository root (cargo needs
+# `cd server`) and expects it to FAIL. Exit 0 = the test bit (it failed under sabotage). Exit 1 = the test still passed,
+# so it does not guard the fix. Exit 2 = usage or a patch that does not apply. Every touched file is saved first and restored from the copy in a trap (also on Ctrl-C or error),
 # files a patch created are removed, and the script checks that `git status` and `git diff` match their state before.
 # Uncommitted work in the touched files is safe. Example:
-#   tools/prove_test_bites.sh -c 'cargo test -p settler_island_game longest_road' .build/revert-fix.patch
+#   tools/prove_test_bites.sh -c 'cd server && cargo test -p settler_island_game longest_road' .build/revert-fix.patch
 # --help prints this header; --self-test runs against a temporary repository.
 set -e
 source "$(dirname "$0")/common.sh"

@@ -91,7 +91,7 @@ Wave 1 (foundations, parallel):
   - Files: tools/*.sh, a new tools/common.sh and prove_test_bites.sh, .gitignore, .cargo/config.toml.
   - Done when: check.sh stamps the worktree it runs in (self-test case), full mode sets SETTLER_REQUIRE_GODOT=1, db mode fails fast on docker errors, and the help prints the whole header.
 - 1g Godot harness.
-  - Files: godot.rs, a new godot_tests/test_support.gd, the test .gd files, the exit code in board_screenshot.gd.
+  - Files: godot.rs, a new game_tests/test_support.gd, the test .gd files, the exit code in board_screenshot.gd.
   - Done when: the project is imported once (OnceLock) and run through one helper, the require flag works, the default path comes from $HOME, and the tools exit non-zero on failure.
 - 1h Palette source.
   - Files: palette.gd, build_theme.gd, main_theme.tres, hud_text.gd, resource_art.gd.
@@ -102,7 +102,7 @@ Wave 1 (foundations, parallel):
 
 Wave 2 (consumers, parallel):
 - 2a SiLimits (the protocol task of this wave).
-  - Files: protocol lib.rs, generator src, server lib.rs (routes, line 88 text), client/.
+  - Files: protocol lib.rs, generator src, server lib.rs (routes, line 88 text), game/settler_island_api/.
   - Done when: the protocol re-exports the limits, the error texts use format!, SiLimits.gd holds the limits, costs, DEFAULT_BIND port and routes, the session types are generated, HttpError is parsed, and --check is green.
 - 2b Trade and robber rules.
   - Files: trade.rs, robber.rs.
@@ -111,7 +111,7 @@ Wave 2 (consumers, parallel):
   - Files: building.rs, development.rs, turn.rs.
   - Done when: check_road_placement is shared, every lookup comes before the first mutation, and require_main_turn is used.
 - 2d Bot.
-  - Files: settler_island_bot/src/** and tests.
+  - Files: server/settler_island_bot/src/** and tests.
   - Done when: no rule constant is copied, the bot uses bank_rates and Purchase, the fallback has a debug_assert, and bot_seed is exported.
 - 2e Lobby.
   - Files: lobby.rs, registry.rs, metrics.rs.
@@ -137,7 +137,7 @@ Wave 2 (consumers, parallel):
 
 Wave 3 (protocol train, one change after another; the other tasks run alongside):
 - 3a Trade in the phase (protocol).
-  - Files: phase.rs, game.rs, view.rs, trade.rs, client/, hud_trade_panel.gd.
+  - Files: phase.rs, game.rs, view.rs, trade.rs, game/settler_island_api/, hud_trade_panel.gd.
 - 3b Record and store dedup (alongside 3a).
   - Files: record.rs, store.rs, tests/persistence.rs.
   - Change: store RecordEntry, one replay function in the game crate, store::wants_snapshot. The lobby call sites switch in 3d.

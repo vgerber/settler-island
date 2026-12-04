@@ -2,8 +2,8 @@
 
 Researched 2026-11-27. Only CC0 sources, so the files can live in the public repository with no attribution duties
 (a credits line is still polite). Confirm the licence on each page when downloading; OpenGameArt pages can change.
-Files go to `client/godot/audio/<hook>.ogg` (the `Sfx` autoload from `feedback.md` looks them up by hook name), with
-the pack's licence file next to them under `client/godot/audio/licenses/`.
+Files go to `game/audio/<hook>.ogg` (the `Sfx` autoload from `feedback.md` looks them up by hook name), with
+the pack's licence file next to them under `game/audio/licenses/`.
 
 ## Sources
 | Pack | Licence | Files | Use for |

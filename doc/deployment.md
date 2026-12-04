@@ -93,12 +93,12 @@ API and asks for the admin password; it changes nothing else in the realm.
 `.github/workflows/build.yml` runs on every push to `main`, on tags `v*` and by hand. It downloads Godot 4.7.2 and its
 export templates (SHA-512 pinned in the workflow, cached), imports the project and exports four builds, each uploaded
 as an artifact zip: `linux` (x86_64), `windows` (x86_64), `macos` (universal) and `web`. Desktop builds embed the pack
-in the executable; the export presets are in `client/godot/export_presets.cfg`, output under `.build/<platform>/`.
+in the executable; the export presets are in `game/export_presets.cfg`, output under `.build/<platform>/`.
 
 - **macOS** is ad-hoc signed only, no Apple developer account and no notarization. Gatekeeper blocks the app on the
   first start: unzip, then right-click the app and choose Open (or clear the quarantine flag with
   `xattr -dr com.apple.quarantine <app>`). Windows may show a SmartScreen warning for the same reason.
-- **Images** go to `ghcr.io/vgerber/settlers-island-server` (root `Dockerfile`) and `ghcr.io/vgerber/settlers-island-web`
+- **Images** go to `ghcr.io/vgerber/settlers-island-server` (`server/Dockerfile`, context `server/`) and `ghcr.io/vgerber/settlers-island-web`
   (`deploy/settlers-island/web.Dockerfile`: nginx with `nginx.conf` and the web export baked in), tagged `main`,
   `sha-<short>` and, for a release, `1.2.3` and `1.2`. Build the web image locally from an export with
   `tools/web_build.sh --no-serve`, then

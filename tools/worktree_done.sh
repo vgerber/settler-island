@@ -69,7 +69,7 @@ for commit in $unmerged; do
 done
 
 problems=""
-dirty="$(git -C "$worktree" status --short | grep -v "^?? target$" || true)"
+dirty="$(git -C "$worktree" status --short | grep -v "^?? server/target$" || true)"
 if [ -n "$dirty" ]; then problems="uncommitted changes:
 $dirty
 "; fi

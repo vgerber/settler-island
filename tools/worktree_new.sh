@@ -2,7 +2,8 @@
 # Creates an agent worktree: tools/worktree_new.sh <tag> [--base <commit>]
 #
 # - worktree .claude/worktrees/<tag> on a new branch agent/<tag>, from local main (or --base), in the main copy
-# - .build/<tag> (created) linked as <worktree>/target, so the build directory is deleted with the agent
+# - .build/<tag> (created) linked as <worktree>/server/target (the Rust workspace build directory), so it is deleted
+#   with the agent
 # - durable handoff .handoffs/<tag>.md at the repository root of the main copy (git-ignored, survives the worktree)
 # Prints three lines for the agent brief: worktree path, handoff path, the prove_test_bites.sh command.
 # SETTLER_MAIN_BRANCH overrides the branch name "main". Never deletes anything.
@@ -25,7 +26,7 @@ if [ "$1" = "--self-test" ]; then
   cd "$scratch/repo"
   "$script" selftest-tag >/dev/null
   test -d "$scratch/repo/.claude/worktrees/selftest-tag"
-  test -L "$scratch/repo/.claude/worktrees/selftest-tag/target"
+  test -L "$scratch/repo/.claude/worktrees/selftest-tag/server/target"
   test -f "$scratch/repo/.handoffs/selftest-tag.md"
   if "$script" selftest-tag 2>/dev/null; then echo "self-test failed: duplicate tag accepted" >&2; exit 1; fi
   echo "worktree_new.sh self-test passed"
@@ -57,7 +58,8 @@ if ! git -C "$root" rev-parse --verify --quiet "$base^{commit}" >/dev/null; then
 
 mkdir -p "$root/.claude/worktrees" "$build" "$root/.handoffs"
 git -C "$root" worktree add -q -b "agent/$tag" "$worktree" "$base"
-ln -s "$build" "$worktree/target"
+mkdir -p "$worktree/server"
+ln -s "$build" "$worktree/server/target"
 
 cat > "$handoff" <<TEMPLATE
 # Handoff $tag

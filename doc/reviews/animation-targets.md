@@ -2,7 +2,7 @@
 
 Question from the user: does every animation start where its object comes from and land on the right location and
 card stack? Short answer: board pieces mostly yes, cards no. Input for wave 3 F of `doc/plans/godot-table-ui.md`.
-Paths under `client/godot/scripts/`; cf = `board3d/motion/card_flights.gd`, ab = `award_badges.gd`, pm =
+Paths under `game/scripts/`; cf = `board3d/motion/card_flights.gd`, ab = `award_badges.gd`, pm =
 `piece_motion.gd`, tl = `table_layout.gd`, bm = `board_motion.gd`.
 
 ## Findings

@@ -126,7 +126,7 @@ once step 1 has landed; 2e needs all of them.
 | 2d Robber (done) | half discard, move, victim choice, steal | Sonnet | Tests for 7 with 7 and 8+ cards, no adjacent victim, empty victim |
 | 2e Heuristic bot (done: 200/200 wins vs random, median 59 turns) | placement scoring, build priorities, trades, robber choice, trade answers | Opus | Over 200 seeded games it beats 3 random bots in at least 90 %; median game length is reported |
 | 3a Server core (done) | Axum host, actor model, typed protocol and `doc/protocol.md`, lobby rules (owner starts, capacity, broadcast, bot seats), game messages | Opus | Integration test: 1 WebSocket client plays a seeded game against 3 bots to a win |
-| 3d Godot client (done) | `settler_island_protocol` types derive `JsonSchema`; `cargo run --bin generate_client` writes `client/godot/` (GDScript classes with `from_dict`/`to_dict`, a typed WebSocket client with one send function per request and one signal per server message) and `client/schema.json`; the gate fails when the output is stale | Sonnet | A headless Godot script connects, registers as a guest, plays a few actions against bots |
+| 3d Godot client (done) | `settler_island_protocol` types derive `JsonSchema`; `cargo run --bin generate_client` writes `game/settler_island_api/` (GDScript classes with `from_dict`/`to_dict`, a typed WebSocket client with one send function per request and one signal per server message) and `game/schema.json`; the gate fails when the output is stale | Sonnet | A headless Godot script connects, registers as a guest, plays a few actions against bots |
 | 3b Identity (done) | guest session tokens, Keycloak token check, guest upgrade, local realm in `keycloak/realm-local.json` | Sonnet | Tests: expired/forged token rejected; guest and Keycloak user in one game |
 | 3c Persistence (done) | docker-compose Postgres, migrations, action log + snapshots, replay on start, reconnect | Opus | Kill the server mid-game, restart, all 4 clients reconnect and finish the same game |
 | 4 Ops (done) | env config, tracing, `/metrics`, CI workflow | Sonnet | CI runs the gate on every push |
@@ -138,7 +138,7 @@ Client leftovers after steps 5 and 6: card faces are plain quads; no stand shake
 an award (ignored test `board3d_motion_cuts_show_their_symptom`); the own stand is cropped at the default 3D view; the
 log shrinks to its title while a trade card is open at 1600x900; High was checked with a copied pack, not an export.
 From step 5: nobody has listened to the sounds yet (hook-to-file mapping is a first pass, Kenney Casino/Impact/RPG
-packs were blocked for scripted download, see `client/godot/audio/SOURCES.md`); the "Your turn" banner briefly covered the top-bar hint (gone with the 2D view);
+packs were blocked for scripted download, see `game/audio/SOURCES.md`); the "Your turn" banner briefly covered the top-bar hint (gone with the 2D view);
 `tools/game_screenshots.gd` sometimes prints a `_drop_mouse_over` error when it frees a screen (not in the gate).
 
 ## Decisions (2026-11-22)

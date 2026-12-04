@@ -1,0 +1,3 @@
+# The build context is server/ (the Rust workspace): no build output or local secrets reach the build.
+target
+.env

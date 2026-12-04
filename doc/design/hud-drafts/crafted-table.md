@@ -204,7 +204,7 @@ settings panel, history drawer, game-over buttons and the clean-view/key hints; 
 Shaders: one tiny `canvas_item` shader for the lantern glow; one `spatial` unshaded alpha shader for ghosts; no
 post-processing.
 
-Files in `client/godot/scripts/hud/`:
+Files in `game/scripts/hud/`:
 - delete: `hud_top_bar`, `hud_action_bar`, `hud_action_list`, `hud_dice`, `hud_hourglass`, `hud_glow`, `hud_resource_card`,
   `hud_resource_icon`, `hud_resource_picker`, `hud_dev_row`, `hud_hand`, `hud_player_panel`, `hud_players`, `hud_seat_chip`,
   `hud_bank_pane`, `hud_own_summary`, `hud_waiting`, `hud_turn_banner`, `hud_trade_panel`, `hud_trade_builder`,

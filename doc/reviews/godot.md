@@ -2,7 +2,7 @@
 
 Lead review over four slices (core, board, HUD, tests). Every high and medium slice finding was checked
 against the code; duplicates are merged and cross-slice findings added. Paths are relative to the repo root;
-`client/godot/` is shortened to `godot/`.
+`client/godot/` (now `game/`) is shortened to `godot/`.
 
 ## Summary
 
@@ -35,7 +35,7 @@ Ranked by value to the project.
 ### 2. No board interface: Board3D cannot be swapped in, and callers use 2D internals (high, structure)
 - **Where:** `godot/scripts/screens/game_screen.gd:5`; `godot/scenes/game.tscn:3,16`;
   `godot/scripts/board/board.gd:15-21,38-49`; `godot/tools/board_screenshot.gd:53-60`;
-  `client/godot_tests/board_test.gd:77,99,124,140`; `client/godot_tests/ui_game.gd:248,375`
+  `game_tests/board_test.gd:77,99,124,140`; `game_tests/ui_game.gd:248,375`
 - **Why:** `GameScreen` types `_board` as `Board`, and the scene bakes in `board.gd`. Board's public surface is
   `bind` plus writable `state`, `hex_size`, `origin`, `geometry`, `to_pixels` and `corner_position`. Tests and
   tools compute click points with `board.to_pixels(BoardGeometry.tile_center(...))`, which only works for a
@@ -49,7 +49,7 @@ Ranked by value to the project.
 
 ### 3. Click targets are untyped dictionaries read through a private field (high, by-design)
 - **Where:** `godot/scripts/board/board.gd:22-23,74-85`; `godot/scripts/board/board_painter.gd:128-132,387-413`;
-  `client/godot_tests/ui_game.gd:248`; `godot/tools/board_screenshot.gd:52-60`
+  `game_tests/ui_game.gd:248`; `godot/tools/board_screenshot.gd:52-60`
 - **Why:** `{action, kind, point}` is a string-keyed Dictionary, `_hovered` uses `{}` for "none", and
   `ui_game.gd` reads it with `board.get("_targets")`, which goes null without an error after a rename.
   `board_screenshot.gd` re-implements target collection; its copy already drifted (no edge targets, the robber
@@ -157,25 +157,25 @@ Ranked by value to the project.
   and `_authenticate_request`. `start()` closes any previous socket first; line 149's `stop()` goes.
 
 ### 13. Godot test harness: repeated scaffolding, one import per test, no shared helpers (medium, structure)
-- **Where:** `settler_island_client_generator/tests/godot.rs:70-82,159-163,344-361,386-438,501-610`;
-  `client/godot_tests/board_test.gd:7-14,27-29,37,51-63,147-159`; `client/godot_tests/game_state_test.gd:6-30`;
-  `client/godot_tests/ui_game.gd:57,397-412`; `client/godot_tests/hud_discard.gd:11-13,81-92`;
-  `client/godot_tests/round_trip.gd:30-32`; `godot/tools/screenshot.gd:17-26,97-100`;
+- **Where:** `server/settler_island_client_generator/tests/godot.rs:70-82,159-163,344-361,386-438,501-610`;
+  `game_tests/board_test.gd:7-14,27-29,37,51-63,147-159`; `game_tests/game_state_test.gd:6-30`;
+  `game_tests/ui_game.gd:57,397-412`; `game_tests/hud_discard.gd:11-13,81-92`;
+  `game_tests/round_trip.gd:30-32`; `godot/tools/screenshot.gd:17-26,97-100`;
   `godot/tools/board_screenshot.gd:17-25,63-73`
 - **Why:** Every Rust test repeats skip / write fixture / `prepare_*` / `run_script` / marker assert and types
   the script name twice; fixtures land outside the test root. `prepare_game_project` copies all of
-  `client/godot` and `run_script` re-imports it for each of six tests. Because only one `.gd` is copied, a
+  `game` and `run_script` re-imports it for each of six tests. Because only one `.gd` is copied, a
   test cannot use a helper script: `RecordingClient` is identical in two tests, the synthetic click sequence
   exists in three places, fixture loading in three, and pass/fail reporting is done five different ways. The
   screenshot tools copy each other's argument check and frame countdown and `quit(0)` after a failed
   `save_png`.
 - **Fix:** Build and import the game project once per test binary (`OnceLock`), copying all of
-  `client/godot_tests/*.gd` into `res://tests/`. Add `test_support.gd` (`RecordingClient`, `click`,
+  `game_tests/*.gd` into `res://tests/`. Add `test_support.gd` (`RecordingClient`, `click`,
   `read_fixture`, `expect`, `finish` printing one `<NAME>_OK`/`_FAILED` line). In Rust, one
   `run_godot_test(project, script, argument)` helper. Tools quit non-zero on save or parse failure.
 
 ### 14. Round trip does not prove every variant is exercised (medium, tests)
-- **Where:** `settler_island_client_generator/tests/godot.rs:177-201`; `client/godot_tests/round_trip.gd:7-27`
+- **Where:** `server/settler_island_client_generator/tests/godot.rs:177-201`; `game_tests/round_trip.gd:7-27`
 - **Why:** The fixture comment claims "all events occur", but which Event, Action, Phase and ErrorCode
   variants appear depends on bot seed 11. A new variant, or a bot change, silently leaves that variant's
   generated `from_dict`/`to_dict` untested. `hud_event_log.gd:35-48` already has the right pattern.
@@ -184,8 +184,8 @@ Ranked by value to the project.
   schema's tags on the Rust side). Share the variant-listing helper with `hud_event_log.gd` via item 13.
 
 ### 15. `ui_game` coverage hangs on seeds and labels split across Rust and GDScript (medium, tests)
-- **Where:** `client/godot_tests/ui_game.gd:11-18,220,248,313-341`; `settler_island_client_generator/tests/godot.rs:24,428`;
-  `client/godot_tests/hud_discard.gd:27`; `godot/scripts/hud/hud.gd:142-145`; `godot/scripts/hud/hud_game_over.gd:27`
+- **Where:** `game_tests/ui_game.gd:11-18,220,248,313-341`; `server/settler_island_client_generator/tests/godot.rs:24,428`;
+  `game_tests/hud_discard.gd:27`; `godot/scripts/hud/hud.gd:142-145`; `godot/scripts/hud/hud_game_over.gd:27`
 - **Why:** The promised discard, knight, steal and trade coverage depends on server seed 4 in Rust and SEED,
   POINTS_TO_WIN in GDScript; `UI_GAME_OK` lists what was used but asserts nothing. Controls are found by
   display label ("End turn", "Offer trade...") and by `get_index() % 7 == 6` for the trade grid; private
@@ -196,7 +196,7 @@ Ranked by value to the project.
   type as `ui_game.gd` already does; public `Board.targets()` (item 3).
 
 ### 16. Hand-written protocol JSON in `.gd` tests can drift (medium, by-design)
-- **Where:** `client/godot_tests/hud_event_log.gd:51-83`; `client/godot_tests/game_state_test.gd:40-42`
+- **Where:** `game_tests/hud_event_log.gd:51-83`; `game_tests/game_state_test.gd:40-42`
 - **Why:** Every SiEvent sample and the `{"type": "RateLimited"}` error are typed by hand. A field rename in
   Rust makes `from_dict` fill a default and the test still passes. The other fixtures are generated from
   Rust types precisely to avoid this.
@@ -204,11 +204,11 @@ Ranked by value to the project.
   `to_json` and pass them as a fixture; keep the variant-coverage check in GDScript.
 
 ### 17. No test for replacing a stale stored token (medium, tests)
-- **Where:** `godot/scripts/net.gd:97-105,143-150`; `client/godot_tests/full_game.gd:119`
+- **Where:** `godot/scripts/net.gd:97-105,143-150`; `game_tests/full_game.gd:119`
 - **Why:** The InvalidToken path (fresh guest session, re-authenticate on the same socket) depends on three
   flags and is what happens after a secret rotation or database reset; only the valid-token reconnect is
   tested.
-- **Fix:** A godot_tests script that writes `session.cfg` with a bogus token, calls `Net.start`, and asserts
+- **Fix:** A game_tests script that writes `session.cfg` with a bogus token, calls `Net.start`, and asserts
   `online` fires, `failed` does not, and the stored token changed.
 
 ### 18. HUD rebuilds every widget on every change (low, calls)
@@ -235,8 +235,8 @@ Ranked by value to the project.
   until an animation exists.
 
 ### 21. Generated-looking hand-written `SiGuestSession.gd`; WebSocket URL built twice (low, structure)
-- **Where:** `godot/SiGuestSession.gd`; `settler_island_client_generator/tests/godot.rs:25-26,62-66`;
-  `godot/scripts/net.gd:10,110`; `client/godot_tests/live_game.gd:47`
+- **Where:** `godot/SiGuestSession.gd`; `server/settler_island_client_generator/tests/godot.rs:25-26,62-66`;
+  `godot/scripts/net.gd:10,110`; `game_tests/live_game.gd:47`
 - **Why:** The file has the generated `Si` prefix but is hand-written and copied into the API test project by
   name. `live_game.gd` builds `ws://.../api/v1/ws` itself, without `wss://` handling, copying `net.gd`.
 - **Fix:** Generate the guest session and a `SiClient.websocket_url(server_http)` into `settler_island_api/`,

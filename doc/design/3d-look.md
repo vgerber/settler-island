@@ -2,7 +2,7 @@
 
 Input for milestone 3 (`doc/plans/godot-3d.md`). Three directions for the table and island, one recommendation.
 All three stay original (genre conventions only: hexes, number chips, a robber, two dice), need no commercial
-assets, and tie into `Palette` (`client/godot/scripts/palette.gd`) so the 2D HUD, cards and dialogs sit on the 3D
+assets, and tie into `Palette` (`game/scripts/palette.gd`) so the 2D HUD, cards and dialogs sit on the 3D
 scene without a style break. Board layout comes from `board_geometry.gd` (2D x/y become table x/z; hex unit = 1.0
 tile radius, corners and edges unchanged, so placement targets and picking colliders reuse the same points).
 

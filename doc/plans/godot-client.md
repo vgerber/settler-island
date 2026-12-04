@@ -1,13 +1,13 @@
 # Godot client, milestone 1: a guest plays a full game against bots
 
 Godot 4.7.2 (`~/Software/godot/godot`, or `$SETTLER_GODOT`), GDScript with static types everywhere. The game project is
-`client/godot/` itself; the generated API in `client/godot/settler_island_api/` is already inside it (never edit it,
+`game/` itself; the generated API in `game/settler_island_api/` is already inside it (never edit it,
 regenerate with `cargo run -p settler_island_client_generator`). 2D, desktop window 1600x900, scales with the window.
-Read `client/README.md` first. The server must be running for live tests:
-`SETTLER_BIND=127.0.0.1:8253 SETTLER_SESSION_SECRET=<any> cargo run -p settler_island_server` (see client/README.md) (in-memory store when no database URL is set;
+Read `game/README.md` first. The server must be running for live tests:
+`SETTLER_BIND=127.0.0.1:8253 SETTLER_SESSION_SECRET=<any> cargo run -p settler_island_server` (see game/README.md) (in-memory store when no database URL is set;
 stop it by exact PID afterwards).
 
-## Layout (client/godot/)
+## Layout (game/)
 - `project.godot`: main scene `scenes/main.tscn`; autoload `Net` = `scripts/net.gd`.
 - `SiGuestSession.gd` stays where it is (hand-written).
 - `scripts/net.gd` (autoload `Net`): owns one `SiClient` and the session. API:
@@ -34,14 +34,14 @@ stop it by exact PID afterwards).
 ## Step 1 (agent `godot-shell`): project, Net, screens up to the game screen
 Project, autoload, the four screens, `GameState`, a placeholder `game` scene that shows phase, current seat and the
 legal action count, and a "End turn"/"Roll" button picked from legal actions. Update
-`settler_island_client_generator/tests/godot.rs` so the test project copies only `SiGuestSession.gd` from
-`client/godot` (not `project.godot` or game scripts), and add `client/godot/` paths to `client/README.md` and
-`client/.gitignore` as needed. Headless test `client/godot_tests/` or a new test in `godot.rs`: `GameState` fed from a
+`server/settler_island_client_generator/tests/godot.rs` so the test project copies only `SiGuestSession.gd` from
+`game` (not `project.godot` or game scripts), and add `game/` paths to `game/README.md` and
+`game/.gitignore` as needed. Headless test `game_tests/` or a new test in `godot.rs`: `GameState` fed from a
 real game reaches a finished game when it always sends the first legal action (proves the wiring).
 
 ## Step 2 (agent `godot-board`): board rendering and picking (parallel with step 3)
 Pointy-top hexes from `SiTile.coordinates` (cube q, r, s; corner `i` of a tile lies between neighbour `i` and `i+1`,
-see `settler_island_game/src/coordinates.rs` for the direction order). Corner and edge positions derive from tile
+see `server/settler_island_game/src/coordinates.rs` for the direction order). Corner and edge positions derive from tile
 corners. Draw terrain colours, number chips (6 and 8 red, pips), ports at their coast corners, the robber, roads,
 settlements and cities in seat colours. Highlight targets of the legal actions (`PlaceSettlement`, `PlaceRoad`,
 `BuildSettlement`, `BuildRoad`, `BuildCity`, `MoveRobber`, `PlayKnight`'s robber move if separate) and send the
@@ -58,9 +58,9 @@ accept/reject for addressed seats, confirm/cancel for the offerer. Game over ove
 lobbies".
 
 ## Verification
-- Headless: `~/Software/godot/godot --headless --path client/godot --import` must report no script errors; tests run
+- Headless: `~/Software/godot/godot --headless --path game --import` must report no script errors; tests run
   through `cargo test -p settler_island_client_generator` like the existing ones.
-- Screenshots: a script run windowed for a moment (`--path client/godot -s tools/screenshot.gd -- <out.png>` style,
+- Screenshots: a script run windowed for a moment (`--path game -s tools/screenshot.gd -- <out.png>` style,
   quitting itself after saving `get_viewport().get_texture().get_image()`), output under `.build/`. The display is
   the user's desktop: keep windows short-lived, never leave Godot running, and always pass `--position 200,200`
   so the window opens on the left monitor (the right one, x 2560-5120, may run a fullscreen game).

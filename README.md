@@ -19,7 +19,7 @@ messages), meet in lobbies and play; the server owns all game state.
   a week are closed.
 - **Operations**: `GET /api/v1/health`, Prometheus metrics at `GET /metrics`, configuration from the environment, JSON
   logs on request.
-- **Generated Godot client**: GDScript types and a `SiClient` node generated from the protocol types (`client/`).
+- **Generated Godot client**: GDScript types and a `SiClient` node generated from the protocol types (`game/settler_island_api/`).
 
 ## Quick start
 
@@ -27,6 +27,7 @@ messages), meet in lobbies and play; the server owns all game state.
 docker compose up -d db                                   # Postgres on 127.0.0.1:6436
 cp .env.example .env                                      # every setting is documented; sets SQLX_OFFLINE=true
 set -a && . ./.env && set +a
+cd server                                                 # the Rust workspace
 cargo run -p settler_island_server                        # listens on 127.0.0.1:8253
 ```
 
@@ -36,10 +37,12 @@ Without `DATABASE_URL` the server keeps games in memory only. For accounts, star
 Endpoints: WebSocket `/api/v1/ws`, `GET /api/v1/health`, `GET /api/v1/config`, `GET /metrics`,
 `POST /api/v1/sessions/guest`, `POST /api/v1/sessions/upgrade`.
 
-Container image: `docker build -t settlers-island-server .` builds the release server; it listens on `0.0.0.0:8253`
+Container image: `docker build -t settlers-island-server server` builds the release server; it listens on `0.0.0.0:8253`
 as a non-root user and reads the same environment.
 
 ## Tests
+
+From `server/`:
 
 ```sh
 cargo test --workspace
@@ -51,22 +54,22 @@ Postgres tests skip unless `SETTLER_TEST_DATABASE_URL` points at a server (each 
 SETTLER_TEST_DATABASE_URL=postgres://settler:settler@127.0.0.1:6436/settler_island cargo test --workspace
 ```
 
-Queries are checked at compile time against `.sqlx`. `.env` (copied from `.env.example`) sets `SQLX_OFFLINE=true`, which
+Queries are checked at compile time against `server/.sqlx`. `.env` (copied from `.env.example`) sets `SQLX_OFFLINE=true`, which
 sqlx reads at compile time, so every `cargo` command builds with the database stopped. Without a `.env`, export
 `SQLX_OFFLINE=true` first. Refresh the data after changing a query with the database running and
 `cargo sqlx prepare --workspace` (install with `cargo install sqlx-cli --version 0.8.6 --locked`). New migrations go in
-`settler_island_server/migrations` (`cargo sqlx migrate add <name> --source settler_island_server/migrations`).
+`server/settler_island_server/migrations` (`cargo sqlx migrate add <name> --source settler_island_server/migrations`).
 CI runs format, clippy, `cargo sqlx prepare --workspace --check` and the tests, with and without Postgres (`.github/workflows/ci.yml`).
 
 ## Client generator
 
 ```sh
-cargo run -p settler_island_client_generator            # rewrite client/ from the protocol types
-cargo run -p settler_island_client_generator -- --check # fail when client/ is stale
+cargo run -p settler_island_client_generator            # rewrite game/schema.json and game/settler_island_api/
+cargo run -p settler_island_client_generator -- --check # fail when they are stale
 ```
 
-Protocol changes land in `settler_island_protocol`; regenerate and commit `client/` together with them. Usage and the
-type mapping are in [client/README.md](client/README.md).
+Protocol changes land in `settler_island_protocol`; regenerate and commit `game/schema.json` and `game/settler_island_api/`
+together with them. Usage and the type mapping are in [game/README.md](game/README.md).
 
 ## Documentation
 
@@ -79,10 +82,12 @@ type mapping are in [client/README.md](client/README.md).
 
 | Path | Role |
 |---|---|
-| `settler_island_game` | Rules engine |
-| `settler_island_bot` | Bot strategies |
-| `settler_island_protocol` | Message and id types shared by server and client generator |
-| `settler_island_server` | WebSocket and HTTP server, lobbies, persistence, metrics |
-| `settler_island_client_generator` | Generates `client/` |
-| `client/` | Generated Godot client and its test project |
+| `server/` | The Rust workspace (`Cargo.toml`, `rust-toolchain.toml`, `deny.toml`, `.sqlx`, `Dockerfile`) |
+| `server/settler_island_game` | Rules engine |
+| `server/settler_island_bot` | Bot strategies |
+| `server/settler_island_protocol` | Message and id types shared by server and client generator |
+| `server/settler_island_server` | WebSocket and HTTP server, lobbies, persistence, metrics |
+| `server/settler_island_client_generator` | Generates `game/schema.json` and `game/settler_island_api/` |
+| `game/` | The Godot game project with the generated client |
+| `game_tests/` | The Godot test project |
 | `keycloak/` | Local realm import |

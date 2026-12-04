@@ -25,7 +25,7 @@ Godot picks the rendering method at start-up, so the switch applies after a rest
 `rendering_method = "forward_plus"` into `override.cfg` (Godot reads it from the project or executable directory at
 start-up) and the row says "applies after restart". W0 checks that this works in an exported desktop build; if the
 directory is not writable, `High` falls back to the `--rendering-method forward_plus` flag, documented in
-`client/README.md`. The Environment turns on SSAO, glow and soft shadows only when
+`game/README.md`. The Environment turns on SSAO, glow and soft shadows only when
 `RenderingServer.get_current_rendering_method()` is `forward_plus`.
 
 ## Waves (each part a worktree agent, Sonnet; at most two heavy 3D agents at once)
@@ -38,7 +38,7 @@ directory is not writable, `High` falls back to the `--rendering-method forward_
 - `Settings.board_view`, `Settings.graphics_quality` with settings popup rows; project renderer settings above.
 Files: scripts/board/board.gd (+ new board_view.gd), scripts/feedback/event_player.gd, event_cues.gd,
 scripts/settings.gd, scripts/hud/hud_settings_popup.gd, scripts/screens/game_screen.gd, project.godot,
-client/godot_tests/, settler_island_client_generator/tests/godot.rs.
+game_tests/, server/settler_island_client_generator/tests/godot.rs.
 
 ### W1 (two agents in parallel, disjoint files)
 - 3A `board3d-core`: `scripts/board3d/board_3d.gd` (SubViewport in the slot), `camera_rig.gd` (fit by projected

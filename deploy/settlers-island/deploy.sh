@@ -40,7 +40,7 @@ run() {
 }
 
 echo "Building the server image"
-run docker build -t settlers-island-server "$root"
+run docker build -t settlers-island-server "$root/server"
 
 echo "Building the web export"
 run "$root/tools/web_build.sh" --no-serve

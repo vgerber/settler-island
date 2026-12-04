@@ -6,12 +6,12 @@ Original design; genre conventions (dice, flying cards, a highlighted active sea
 
 ## Facts the design rests on
 - One `GameUpdate` per applied action: `events` (in rule order) then the new `view` and `legal_actions`
-  (`client/godot/scripts/game_state.gd`). There is no intermediate view: what the board looked like *between* two
+  (`game/scripts/game_state.gd`). There is no intermediate view: what the board looked like *between* two
   events of one update is never sent, so the client animates on top of the previous view and commits the new one.
-- Bots act on a timer, default 600 ms after the previous action (`settler_island_server/src/config.rs`,
+- Bots act on a timer, default 600 ms after the previous action (`server/settler_island_server/src/config.rs`,
   `SETTLER_BOT_DELAY_MILLISECONDS`; tests use 50 ms). A bot turn is typically 3 to 6 updates within 2 to 4 s, so
   animations for one update must normally finish inside ~600 ms or the queue grows.
-- Redaction (`settler_island_game/src/event.rs`, `Event::visible_to`): `ResourceStolen.resource` is null unless the
+- Redaction (`server/settler_island_game/src/event.rs`, `Event::visible_to`): `ResourceStolen.resource` is null unless the
   viewer is thief or victim; `DevelopmentCardBought.card` is null unless the viewer is the buyer. Everything else is
   public, including discards, trades and monopoly amounts.
 - `ResourcesProduced` carries seat and counts, not the source tile. Sources are derived for display only (see

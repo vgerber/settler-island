@@ -3,7 +3,7 @@
 #
 # Modes:
 #   (none) = full  cargo fmt --check, clippy on all targets with -D warnings, cargo deny check (advisories, licences,
-#                  sources; deny.toml), cargo test --workspace (doc tests included).
+#                  sources; server/deny.toml), cargo test --workspace (doc tests included).
 #   quick          clippy and the tests of the crates whose files changed against main (falls back to full when none).
 #   fmt            cargo fmt --check only.
 #   db             the full gate plus the Postgres-backed server tests: starts this project's own container
@@ -13,7 +13,8 @@
 # Full mode exports SETTLER_REQUIRE_GODOT=1: the Godot tests must run, a missing Godot is a failure, not a skip.
 # The repository is the git top level of the current directory, so running this inside an agent worktree gates (and
 # stamps) that worktree, not the checkout the script file lives in.
-# Tests run under tools/run_limited.sh (memory ceiling, .cargo/config.toml). Output is filtered to failures and totals;
+# Cargo runs in server/ (the Rust workspace); stamps and logs stay in .build/ at the repository root.
+# Tests run under tools/run_limited.sh (memory ceiling, server/.cargo/config.toml). Output is filtered to failures and totals;
 # a failing step prints its last 60 lines, saves its full log as .build/logs/<step>-<time>.log (path printed), and the
 # script exits nonzero.
 # Stamps: a green full run is recorded in .build/gate-stamps with the hash of the exact tree (tracked and untracked
@@ -51,6 +52,11 @@ for argument in "$@"; do
 done
 
 if command -v sccache >/dev/null 2>&1; then export RUSTC_WRAPPER="${RUSTC_WRAPPER:-sccache}"; fi
+
+# cargo in the Rust workspace; a subshell, so the gate itself stays at the repository root.
+server_cargo() {
+  (cd server && cargo "$@")
+}
 
 tree_hash() {
   local index
@@ -103,12 +109,12 @@ postgres_note() {
 
 changed_packages() {
   { git diff --name-only "$main_branch"...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } \
-    | { grep -oE '^settler_island_[a-z_]+' || true; } | sort -u
+    | { grep -oE '^server/settler_island_[a-z_]+' || true; } | sed 's#^server/##' | sort -u
 }
 
 case "$mode" in
   fmt)
-    run_step "fmt" cargo fmt --all -- --check
+    run_step "fmt" server_cargo fmt --all -- --check
     ;;
   quick)
     packages="$(changed_packages)"
@@ -118,8 +124,8 @@ case "$mode" in
     fi
     package_arguments=()
     for package in $packages; do package_arguments+=(-p "$package"); done
-    run_step "clippy (${packages//$'\n'/ })" cargo clippy "${package_arguments[@]}" --all-targets -- -D warnings
-    run_step "tests" cargo test "${package_arguments[@]}"
+    run_step "clippy (${packages//$'\n'/ })" server_cargo clippy "${package_arguments[@]}" --all-targets -- -D warnings
+    run_step "tests" server_cargo test "${package_arguments[@]}"
     test_totals
     ;;
   db)
@@ -157,14 +163,14 @@ case "$mode" in
     ;;
   full)
     export SETTLER_REQUIRE_GODOT=1
-    run_step "fmt" cargo fmt --all -- --check
-    run_step "clippy" cargo clippy --workspace --all-targets -- -D warnings
+    run_step "fmt" server_cargo fmt --all -- --check
+    run_step "clippy" server_cargo clippy --workspace --all-targets -- -D warnings
     if ! command -v cargo-deny >/dev/null 2>&1; then
       echo "deny FAILED: cargo-deny is missing; install it with: cargo +stable install cargo-deny --locked" >&2
       exit 1
     fi
-    run_step "deny" cargo deny check
-    run_step "tests" cargo test --workspace
+    run_step "deny" server_cargo deny check
+    run_step "tests" server_cargo test --workspace
     test_totals
     postgres_note
     echo "full $hash" >> "$stamps"
