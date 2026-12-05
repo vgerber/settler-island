@@ -505,6 +505,51 @@ fn a_game_survives_a_server_restart_and_finishes_like_an_uninterrupted_replay() 
 }
 
 #[test]
+fn a_game_its_last_human_left_is_not_restored_after_a_restart() {
+    let client_runtime = server_runtime();
+    let Some(database) = client_runtime.block_on(test_database()) else {
+        return;
+    };
+    let options = database.options();
+    let start_server = |runtime: &tokio::runtime::Runtime| {
+        runtime.block_on(async {
+            let store = PostgresStore::connect(options.clone(), pool_settings())
+                .await
+                .unwrap();
+            start_with(test_config(), store.clone(), store).await
+        })
+    };
+    let server_a = server_runtime();
+    let address_a = start_server(&server_a);
+    let (token, lobby) = client_runtime.block_on(async {
+        let session = guest_session(address_a, "Ada").await;
+        let (mut client, _) = Client::authenticated(address_a, &session.token).await;
+        let (lobby, _) = client
+            .start_with_bots("Left", 3, None, Difficulty::Random)
+            .await;
+        let reply = client
+            .request(|request_id| ClientMessage::LeaveLobby { request_id })
+            .await;
+        assert!(
+            matches!(reply, ServerMessage::LobbyLeft { .. }),
+            "{reply:?}"
+        );
+        (session.token, lobby)
+    });
+    drop(server_a);
+
+    let server_b = server_runtime();
+    let address_b = start_server(&server_b);
+    client_runtime.block_on(async {
+        let (mut client, _) = Client::authenticated(address_b, &token).await;
+        assert_eq!(
+            client.try_join(lobby, None).await,
+            Err(ErrorCode::LobbyNotFound)
+        );
+    });
+}
+
+#[test]
 fn rule_options_survive_a_server_restart() {
     let client_runtime = server_runtime();
     let Some(database) = client_runtime.block_on(test_database()) else {

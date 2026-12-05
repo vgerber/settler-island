@@ -212,6 +212,8 @@ struct RunningGame {
     bots: Vec<Option<Box<dyn Bot>>>,
     /// The seats humans were dealt, whoever plays them now.
     human_seats: Vec<Seat>,
+    /// Human seats whose player left the game on purpose rather than losing the connection; cleared on a rejoin.
+    left_for_good: Vec<Seat>,
     /// Set when neither a bot's move nor its fallback was accepted; bots stop instead of retrying forever.
     stalled: bool,
     seed: u64,
@@ -286,6 +288,13 @@ enum GameEnd {
 
 impl RunningGame {
     /// A human seat has moved, by its player or by the bot standing in while another human was connected.
+    /// Every human seat was left on purpose, so only bots would play on.
+    fn only_bots_remain(&self) -> bool {
+        self.human_seats
+            .iter()
+            .all(|seat| self.left_for_good.contains(seat))
+    }
+
     fn humans_played(&self) -> bool {
         self.record
             .entries
@@ -312,6 +321,8 @@ struct Lobby<S> {
     /// When a running game with no connected human is closed; `None` while a human is connected, or when the grace
     /// is too long for an `Instant`, which means never.
     abandon_at: Option<Instant>,
+    /// Set once the game is abandoned in the store; the lobby task then ends.
+    abandoned: bool,
     /// Seconds each human turn may take; 0 means no limit.
     turn_seconds: u16,
     rules: RuleOptions,
@@ -367,6 +378,7 @@ fn open<S: GameStore>(
         bot_deadline: Instant::now(),
         answers_due: None,
         abandon_at: None,
+        abandoned: false,
         turn_seconds: setup.turn_seconds,
         rules: setup.rules,
         clocks: Vec::new(),
@@ -428,6 +440,7 @@ pub(crate) fn restore<S: GameStore>(
             record,
             bots,
             human_seats,
+            left_for_good: Vec::new(),
             stalled: false,
             seed,
             in_progress: metrics.game_started(),
@@ -435,6 +448,7 @@ pub(crate) fn restore<S: GameStore>(
         bot_deadline: Instant::now(),
         answers_due: None,
         abandon_at: None,
+        abandoned: false,
         turn_seconds: stored.game.turn_seconds,
         rules: stored.game.settings.rules,
         clocks: vec![Clock::Idle; stored.game.seats.len()],
@@ -474,7 +488,7 @@ impl<S: GameStore> Lobby<S> {
             self.save_attendance().await;
         }
         // A running game keeps its lobby open for its players to come back.
-        while !self.members.is_empty() || self.game_running() {
+        while !self.abandoned && (!self.members.is_empty() || self.game_running()) {
             let bot_move_at = self.bot_move().map(|(_, at)| at);
             let abandon_at = self.abandon_at.filter(|_| self.game_running());
             let clock_due = self.next_clock_due();
@@ -494,9 +508,7 @@ impl<S: GameStore> Lobby<S> {
                     self.end_opening();
                 }
                 () = sleep_until(abandon_at.unwrap_or_else(Instant::now)), if abandon_at.is_some() => {
-                    if self.abandon().await {
-                        break;
-                    }
+                    self.abandon().await;
                 }
             }
         }
@@ -539,7 +551,11 @@ impl<S: GameStore> Lobby<S> {
                 outbox,
                 reply,
             } => {
-                self.leave(&user, &outbox);
+                // Only an explicit leave waits for a reply; a closed connection may come back.
+                let for_good = reply.is_some();
+                if self.leave(&user, &outbox, for_good) {
+                    self.abandon().await;
+                }
                 if let Some(reply) = reply {
                     // The connection may have closed while waiting.
                     let _ = reply.send(Ok(()));
@@ -591,6 +607,7 @@ impl<S: GameStore> Lobby<S> {
         };
         if let Some(running) = &mut self.game {
             running.bots[usize::from(seat)] = None;
+            running.left_for_good.retain(|left| *left != seat);
         }
         let user_id = user.id.clone();
         self.members.push(Member {
@@ -612,13 +629,14 @@ impl<S: GameStore> Lobby<S> {
         Ok(())
     }
 
-    fn leave(&mut self, user: &UserId, outbox: &Outbox) {
+    /// `true` when the leave was the last human's on purpose, so the game ends rather than going on with only bots.
+    fn leave(&mut self, user: &UserId, outbox: &Outbox, for_good: bool) -> bool {
         let Some(index) = self
             .members
             .iter()
             .position(|member| member.player.id == *user && member.outbox.same_connection(outbox))
         else {
-            return;
+            return false;
         };
         let member = self.members.remove(index);
         if self.members.is_empty() {
@@ -629,11 +647,14 @@ impl<S: GameStore> Lobby<S> {
             user: user.clone(),
         });
         let Some(seat) = self.seat_of(user) else {
-            return;
+            return false;
         };
         let index = usize::from(seat);
         self.seats[index] = match &mut self.game {
             Some(running) => {
+                if for_good {
+                    running.left_for_good.push(seat);
+                }
                 let occupant = away_occupant(self.away_policy, self.bot_difficulty, member.player);
                 running.bots[index] = stand_in(&occupant, bot_seed(running.seed, index));
                 self.bot_deadline = Instant::now() + self.config.bot_delay;
@@ -653,6 +674,11 @@ impl<S: GameStore> Lobby<S> {
         if !self.members.is_empty() {
             self.broadcast_state(None);
         }
+        self.game_running()
+            && self
+                .game
+                .as_ref()
+                .is_some_and(RunningGame::only_bots_remain)
     }
 
     async fn request(
@@ -778,6 +804,7 @@ impl<S: GameStore> Lobby<S> {
             game,
             bots,
             human_seats,
+            left_for_good: Vec::new(),
             stalled: false,
             seed: settings.seed,
             in_progress: self.metrics.game_started(),
@@ -1083,6 +1110,7 @@ impl<S: GameStore> Lobby<S> {
             return false;
         }
         info!(lobby = self.id.0, game = game.0, "game abandoned");
+        self.abandoned = true;
         true
     }
 
@@ -1572,7 +1600,7 @@ mod tests {
         let member = &lobby.members[0];
         let (owner, outbox) = (member.player.id.clone(), member.outbox.clone());
 
-        lobby.leave(&owner, &outbox);
+        lobby.leave(&owner, &outbox, false);
 
         assert!(lobby.members.is_empty());
         assert_eq!(lobby.abandon_at, None);
@@ -1609,7 +1637,7 @@ mod tests {
     fn ada_leaves_while_bob_stays(lobby: &mut Lobby<MemoryStore>) {
         let member = &lobby.members[0];
         let (owner, outbox) = (member.player.id.clone(), member.outbox.clone());
-        lobby.leave(&owner, &outbox);
+        lobby.leave(&owner, &outbox, false);
         assert!(matches!(lobby.seats[0], Occupant::Away { .. }));
         let (bob_outbox, _) = Outbox::channel(Arc::new(Notify::new()));
         let bob = Player {

@@ -1,27 +1,37 @@
 mod common;
 
-use common::{start, test_config, Client};
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use common::{guest_session, start, test_config, Client, RECEIVE_TIMEOUT};
 use settler_island_protocol::{
     ClientMessage, Difficulty, ErrorCode, LobbyId, ServerLimit, ServerMessage,
 };
 use settler_island_server::Config;
 
-/// The attack loop of the review: one lobby after another, started with bots and left to them.
-async fn start_and_leave(client: &mut Client, name: &str) -> LobbyId {
+/// The attack loop of the review: one lobby after another, started with bots and left to them by closing the
+/// connection, which keeps the game for a rejoin (leaving on purpose would end it). Returns the reconnected client.
+async fn start_and_disconnect(address: SocketAddr, token: &str, name: &str) -> (Client, LobbyId) {
+    let (mut client, _) = Client::authenticated(address, token).await;
     let (lobby, _) = client
         .start_with_bots(name, 3, None, Difficulty::Random)
         .await;
-    leave(client).await;
-    lobby
+    drop(client);
+    let (mut client, _) = Client::authenticated(address, token).await;
+    wait_until_out_of_lobbies(&mut client).await;
+    (client, lobby)
 }
 
-async fn leave(client: &mut Client) {
-    let reply = client
-        .request(|request_id| ClientMessage::LeaveLobby { request_id })
-        .await;
-    let ServerMessage::LobbyLeft { .. } = reply else {
-        panic!("expected LobbyLeft, got {reply:?}");
-    };
+/// A closed connection leaves its lobby without an answer; a join of a missing lobby says when that has landed.
+async fn wait_until_out_of_lobbies(client: &mut Client) {
+    let deadline = tokio::time::Instant::now() + RECEIVE_TIMEOUT;
+    while client.try_join(LobbyId(u32::MAX), None).await == Err(ErrorCode::AlreadyInLobby) {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the closed connection never left its lobby"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
 }
 
 /// A full lobby whose start the server refuses.
@@ -62,10 +72,11 @@ async fn starting_and_leaving_games_in_a_loop_stops_at_the_per_user_cap() {
         ..test_config()
     };
     let address = start(config).await;
-    let (mut attacker, _) = Client::welcomed(address, "Mallory").await;
+    let session = guest_session(address, "Mallory").await;
     for round in 0..2 {
-        start_and_leave(&mut attacker, &format!("Round {round}")).await;
+        start_and_disconnect(address, &session.token, &format!("Round {round}")).await;
     }
+    let (mut attacker, _) = Client::authenticated(address, &session.token).await;
 
     let refusal = refused_start(&mut attacker, "One too many").await;
 
@@ -83,8 +94,8 @@ async fn a_start_beyond_the_server_wide_cap_is_refused() {
     };
     let address = start(config).await;
     for player in ["Ada", "Grace"] {
-        let (mut client, _) = Client::welcomed(address, player).await;
-        start_and_leave(&mut client, player).await;
+        let session = guest_session(address, player).await;
+        start_and_disconnect(address, &session.token, player).await;
     }
     let (mut late, _) = Client::welcomed(address, "Late").await;
 
@@ -100,8 +111,9 @@ async fn a_start_beyond_the_server_wide_cap_is_refused() {
 async fn a_started_lobby_without_members_is_listed_only_to_its_seated_players() {
     let address = start(test_config()).await;
     let (mut watcher, _) = Client::welcomed(address, "Watcher").await;
-    let (mut leaver, _) = Client::welcomed(address, "Leaver").await;
-    let lobby = start_and_leave(&mut leaver, "Left to the bots").await;
+    let session = guest_session(address, "Leaver").await;
+    let (mut leaver, lobby) =
+        start_and_disconnect(address, &session.token, "Left to the bots").await;
 
     assert_eq!(listed(&mut watcher).await, Vec::<LobbyId>::new());
     assert_eq!(listed(&mut leaver).await, vec![lobby]);

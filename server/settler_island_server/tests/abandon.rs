@@ -303,6 +303,94 @@ async fn a_restored_game_waits_for_a_human_before_any_seat_moves() {
     assert!(stored_actions(&store).await.is_empty());
 }
 
+async fn leave(client: &mut Client) {
+    let reply = client
+        .request(|request_id| ClientMessage::LeaveLobby { request_id })
+        .await;
+    assert!(
+        matches!(reply, ServerMessage::LobbyLeft { .. }),
+        "{reply:?}"
+    );
+}
+
+/// Owner and guest share a started game with one bot; returns the lobby.
+async fn started_for_two(owner: &mut Client, guest: &mut Client) -> LobbyId {
+    let lobby = owner.create_lobby("Shared", 3, None).await;
+    guest.try_join(lobby, None).await.unwrap();
+    owner
+        .expect_lobby(|request_id| ClientMessage::AddBot {
+            request_id,
+            difficulty: Difficulty::Random,
+        })
+        .await;
+    owner
+        .expect_lobby(|request_id| ClientMessage::StartGame { request_id })
+        .await;
+    guest.next_game_started().await;
+    lobby
+}
+
+#[tokio::test]
+async fn the_last_human_leaving_a_bot_game_ends_it_at_once() {
+    let store = SharedStore::default();
+    let address = start_with(test_config(), store.clone(), MemoryIdentityStore::default()).await;
+    let (watcher, _) = Client::welcomed(address, "Watcher").await;
+    let (mut leaver, _) = Client::welcomed(address, "Leaver").await;
+    let (_, dealt) = leaver
+        .start_with_bots("Left to the bots", 3, None, Difficulty::Random)
+        .await;
+    move_once(&mut leaver, dealt).await;
+
+    leave(&mut leaver).await;
+
+    // Abandoned before the leave is answered, long before any grace.
+    assert!(store.load_running().await.unwrap().is_empty());
+    let watcher = &tokio::sync::Mutex::new(watcher);
+    eventually("the lobby to close", || async move {
+        (lobby_count(&mut *watcher.lock().await).await == 0).then_some(())
+    })
+    .await;
+    assert_eq!(lobby_count(&mut leaver).await, 0);
+    assert_eq!(running_games(address).await, 0);
+}
+
+#[tokio::test]
+async fn a_game_ends_only_once_every_human_has_left_it() {
+    let store = SharedStore::default();
+    let address = start_with(test_config(), store.clone(), MemoryIdentityStore::default()).await;
+    let (mut owner, _) = Client::welcomed(address, "Owner").await;
+    let (mut guest, _) = Client::welcomed(address, "Guest").await;
+    started_for_two(&mut owner, &mut guest).await;
+
+    leave(&mut owner).await;
+    assert_eq!(store.load_running().await.unwrap().len(), 1);
+    // The game goes on for the guest.
+    guest.next_game_update().await;
+
+    leave(&mut guest).await;
+    assert!(store.load_running().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_leaver_who_came_back_and_then_lost_the_connection_keeps_the_game() {
+    let store = SharedStore::default();
+    let address = start_with(test_config(), store.clone(), MemoryIdentityStore::default()).await;
+    let session = common::guest_session(address, "Ada").await;
+    let (mut owner, _) = Client::authenticated(address, &session.token).await;
+    let (mut guest, _) = Client::welcomed(address, "Guest").await;
+    let lobby = started_for_two(&mut owner, &mut guest).await;
+    leave(&mut owner).await;
+    owner.try_join(lobby, None).await.unwrap();
+    drop(owner);
+    guest.next_lobby_state().await;
+
+    leave(&mut guest).await;
+
+    assert_eq!(store.load_running().await.unwrap().len(), 1);
+    let (mut returning, _) = Client::authenticated(address, &session.token).await;
+    returning.try_join(lobby, None).await.unwrap();
+}
+
 /// A game with one human seat and no moves yet.
 fn stored_game(name: &str) -> NewGame {
     let human = Player {
