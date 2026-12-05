@@ -208,6 +208,56 @@ mod tests {
         assert_eq!(replay(fresh, &record.entries), Ok(live));
     }
 
+    /// Version 2 with every rule option on: seed 2026, three seats, recorded before board layouts existed.
+    #[test]
+    fn a_record_from_rules_version_2_replays_to_the_recorded_final_state() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../fixtures/record_rules_version_2.json")).unwrap();
+        let record: GameRecord = serde_json::from_value(fixture["record"].clone()).unwrap();
+        let final_game: Game = serde_json::from_value(fixture["final_game"].clone()).unwrap();
+        assert_eq!(record.header.rules_version, 2);
+        let header_settings = &record.header.settings_without_seed;
+
+        let fresh = Game::new(GameSettings {
+            seats: header_settings.seats,
+            points_to_win: header_settings.points_to_win,
+            seed: fixture["seed"].as_u64().unwrap(),
+            rules: header_settings.rules,
+        })
+        .unwrap();
+        assert_eq!(record.header.board, fresh.board);
+        assert_eq!(replay(fresh, &record.entries), Ok(final_game));
+    }
+
+    /// FNV-1a, so the golden digests never depend on the standard library's hasher.
+    fn digest(text: &str) -> u64 {
+        text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        })
+    }
+
+    /// Digests of `Game::new` for 3 and 4 seats, seeds 0 to 499, taken before board layouts existed: board, deck,
+    /// bank and RNG state of every small game stay bit for bit the same.
+    #[test]
+    fn small_games_start_exactly_as_before_board_layouts() {
+        let golden = include_str!("../fixtures/small_games_golden.txt");
+        let mut checked = 0;
+        for line in golden.lines() {
+            let fields: Vec<&str> = line.split(' ').collect();
+            let game = Game::new(GameSettings {
+                seats: fields[0].parse().unwrap(),
+                points_to_win: 10,
+                seed: fields[1].parse().unwrap(),
+                rules: RuleOptions::default(),
+            })
+            .unwrap();
+            let json = serde_json::to_string(&game).unwrap();
+            assert_eq!(format!("{:016x}", digest(&json)), fields[2], "{line}");
+            checked += 1;
+        }
+        assert_eq!(checked, 1000);
+    }
+
     #[test]
     fn settings_and_snapshots_stored_before_rule_options_load_with_every_option_off() {
         let (game, _) = play(40);
