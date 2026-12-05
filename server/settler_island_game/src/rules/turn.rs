@@ -1,3 +1,4 @@
+use rand::seq::SliceRandom;
 use rand::Rng;
 
 use crate::error::GameError;
@@ -7,6 +8,21 @@ use crate::phase::Phase;
 use crate::rules::{development, production, robber};
 
 const ROBBER_NUMBER: u8 = 7;
+/// The deck is reshuffled when this many cards are left, so the last ones are never dealt.
+const RESHUFFLE_AT: usize = 5;
+
+fn next_dice(game: &mut Game) -> (u8, u8) {
+    if !game.settings.rules.even_dice {
+        return (game.rng.random_range(1..=6), game.rng.random_range(1..=6));
+    }
+    if game.dice_deck.len() <= RESHUFFLE_AT {
+        game.dice_deck = (1..=6)
+            .flat_map(|first| (1..=6).map(move |second| (first, second)))
+            .collect();
+        game.dice_deck.shuffle(&mut game.rng);
+    }
+    game.dice_deck.pop().unwrap_or((1, 1))
+}
 
 pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameError> {
     game.require_turn(seat)?;
@@ -14,8 +30,7 @@ pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameE
         return Err(GameError::WrongPhase);
     }
 
-    let first: u8 = game.rng.random_range(1..=6);
-    let second: u8 = game.rng.random_range(1..=6);
+    let (first, second) = next_dice(game);
     if let Some(player) = game.players.get_mut(usize::from(seat)) {
         player.dice_totals[usize::from(first + second - 2)] += 1;
     }
@@ -101,6 +116,72 @@ mod tests {
             ]
         );
         assert_eq!(game.current, 1);
+    }
+
+    fn even_dice_game(seed: u64) -> Game {
+        let mut game = after_setup(3, seed);
+        game.settings.rules.even_dice = true;
+        game
+    }
+
+    fn roll_pairs(game: &mut Game, count: usize) -> Vec<(u8, u8)> {
+        (0..count)
+            .map(|_| {
+                let seat = game.current;
+                let events = game.apply(seat, Action::RollDice).unwrap();
+                game.phase = Phase::Roll;
+                match events[0] {
+                    Event::DiceRolled { first, second, .. } => (first, second),
+                    _ => panic!("a roll starts with DiceRolled"),
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn even_dice_deal_each_combination_at_most_once_per_deck() {
+        let mut game = even_dice_game(3);
+        let rolls = roll_pairs(&mut game, 31);
+
+        let distinct: std::collections::BTreeSet<_> = rolls.iter().collect();
+        assert_eq!(distinct.len(), 31);
+        let mut totals = [0usize; 13];
+        for (first, second) in &rolls {
+            totals[usize::from(first + second)] += 1;
+        }
+        for (total, &count) in totals.iter().enumerate().skip(2) {
+            let combinations = 6 - total.abs_diff(7);
+            assert!(count <= combinations);
+            assert!(count + 5 >= combinations);
+        }
+        assert_eq!(game.dice_deck.len(), 5);
+        roll_pairs(&mut game, 1);
+        assert_eq!(game.dice_deck.len(), 35);
+    }
+
+    #[test]
+    fn even_dice_are_reproducible_and_leave_option_off_rolls_alone() {
+        assert_eq!(
+            roll_pairs(&mut even_dice_game(8), 40),
+            roll_pairs(&mut even_dice_game(8), 40)
+        );
+        let mut off = after_setup(3, 8);
+        assert_eq!(roll_pairs(&mut off, 5).len(), 5);
+        assert!(off.dice_deck.is_empty());
+        assert_eq!(off.view(None).dice_deck_left, None);
+    }
+
+    #[test]
+    fn even_dice_show_only_the_cards_left() {
+        let mut game = even_dice_game(4);
+        roll_pairs(&mut game, 2);
+
+        let view = serde_json::to_value(game.view(None)).unwrap();
+        assert_eq!(view["dice_deck_left"], 34);
+        assert!(view.get("dice_deck").is_none());
+        let events = game.apply(game.current, Action::RollDice).unwrap();
+        assert!(!events.is_empty());
+        assert!(!format!("{events:?}").contains("dice_deck"));
     }
 
     #[test]

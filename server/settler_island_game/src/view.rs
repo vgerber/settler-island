@@ -101,7 +101,11 @@ impl PlayerView {
             rules: game.settings.rules,
             bank: game.bank,
             development_cards_left: game.deck.len() as u8,
-            dice_deck_left: None,
+            dice_deck_left: game
+                .settings
+                .rules
+                .even_dice
+                .then_some(game.dice_deck.len() as u8),
             longest_road: game.longest_road,
             largest_army: game.largest_army,
             players,

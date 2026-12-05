@@ -137,6 +137,9 @@ pub struct Game {
     pub(crate) turn_number: u32,
     pub(crate) longest_road: Option<Seat>,
     pub(crate) largest_army: Option<Seat>,
+    /// Remaining two-dice results of the even dice option; hidden from every view and event.
+    #[serde(default)]
+    pub(crate) dice_deck: Vec<(u8, u8)>,
 }
 
 impl Game {
@@ -181,6 +184,7 @@ impl Game {
             turn_number: 0,
             longest_road: None,
             largest_army: None,
+            dice_deck: Vec::new(),
         })
     }
 
