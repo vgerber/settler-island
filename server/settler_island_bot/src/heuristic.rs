@@ -599,6 +599,34 @@ mod tests {
     }
 
     #[test]
+    fn build_turn_builds_the_affordable_city() {
+        let game = after_setup(4);
+        let mut view = view_with(&game, Phase::Main, ResourceCounts::new([1, 1, 1, 3, 3]));
+        view.partner_turn = true;
+        let corner = settlements_of(&view, 0)[0];
+        let legal = vec![
+            Action::BuyDevelopmentCard,
+            Action::BuildCity { corner },
+            Action::EndTurn,
+        ];
+
+        assert_eq!(
+            HeuristicBot::new().choose(&view, &legal),
+            Action::BuildCity { corner }
+        );
+    }
+
+    #[test]
+    fn build_turn_ends_when_nothing_useful_is_affordable() {
+        let game = after_setup(4);
+        let mut view = view_with(&game, Phase::Main, ResourceCounts::new([1, 0, 0, 0, 0]));
+        view.partner_turn = true;
+        let legal = vec![Action::EndTurn];
+
+        assert_eq!(HeuristicBot::new().choose(&view, &legal), Action::EndTurn);
+    }
+
+    #[test]
     fn offers_a_held_card_once_per_turn() {
         let game = after_setup(5);
         let view = view_with(&game, Phase::Main, ResourceCounts::new([1, 0, 0, 2, 2]));

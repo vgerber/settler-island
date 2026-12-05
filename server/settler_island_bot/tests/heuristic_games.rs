@@ -164,3 +164,32 @@ fn benchmark_heuristic_against_random() {
     );
     assert!(won >= 180, "won {won} of 200");
 }
+
+/// Run with `cargo test --release -p settler_island_bot -- --ignored --nocapture benchmark_seat_counts`.
+#[test]
+#[ignore = "benchmark, reports win rate by seat and game length at five and six seats"]
+fn benchmark_seat_counts() {
+    let games = 2000;
+    let mut stalls = 0;
+    for seats in [5u8, 6] {
+        let mut wins = vec![0u32; usize::from(seats)];
+        let mut turns = 0u32;
+        for seed in 0..games {
+            let outcome = play_heuristics(seats, seed, RuleOptions::default(), 2 * MAX_ACTIONS);
+            match outcome.winner {
+                Some(seat) => wins[usize::from(seat)] += 1,
+                None => stalls += 1,
+            }
+            turns += outcome.final_view.turn_number;
+        }
+        let percent: Vec<f64> = wins
+            .iter()
+            .map(|won| 100.0 * f64::from(*won) / games as f64)
+            .collect();
+        println!(
+            "{seats} seats win % {percent:.1?}, mean {:.1} turns, stalls so far {stalls}",
+            f64::from(turns) / games as f64
+        );
+    }
+    assert_eq!(stalls, 0, "games reached the action limit without a winner");
+}
