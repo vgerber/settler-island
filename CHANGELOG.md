@@ -1,0 +1,72 @@
+# Changelog
+
+## 0.1.0 (2026-12-05)
+
+
+### Features
+
+* Add Jade and Glacier as the seat colours for seats five and six ([4a2c957](https://github.com/vgerber/settler-island/commit/4a2c957cfe0cc7f0102fafc27585d337f87e06c5))
+* Add lobby rule options to game settings, records, views, the protocol and both stores ([da6cee7](https://github.com/vgerber/settler-island/commit/da6cee7951637496317561d0d1a0526b5526e145))
+* Add lobby table row, status and scroll bar styles to the theme ([bbd0d3c](https://github.com/vgerber/settler-island/commit/bbd0d3cb6f67c8a088e4881de08b5cc5ee2fef5d))
+* Add rule option switches, lobby rule lines, deck count and harbour master award to the client ([e8f7945](https://github.com/vgerber/settler-island/commit/e8f7945ec3230d6a580f48eeb3348417502038a1))
+* Add the harbour master award for three port points ([6607fde](https://github.com/vgerber/settler-island/commit/6607fde3c44874abae3f408fc82a6b09874efd95))
+* Add the newcomer shelter rule to robber moves and steals ([d5955b5](https://github.com/vgerber/settler-island/commit/d5955b51374050565f1114da206691ca5e49e271))
+* Allow five and six seats on the large island behind the server's max_seats limit ([01227d8](https://github.com/vgerber/settler-island/commit/01227d8652da2a1300dd5e95ff2a746b736bf015))
+* Count the bots of each lobby in the lobby list ([8795346](https://github.com/vgerber/settler-island/commit/8795346f8ca777121faf02bc716673c2d4d1783b))
+* Deal dice from a shuffled deck of the 36 results when even dice is on ([f2ebd32](https://github.com/vgerber/settler-island/commit/f2ebd32403a601d1d1f8a81ec92ad56c1cfe7905))
+* Default release desktop builds to the public server ([071cb72](https://github.com/vgerber/settler-island/commit/071cb72269dbc980ae8dfe055fce7f0459bb0315))
+* Describe each board size as a layout and generate a large island for five and six seats ([0f76436](https://github.com/vgerber/settler-island/commit/0f76436f30fe7f2a125c4bf35b02a89e97124ed6))
+* Draw lock, bot and chevron icons in the HUD icon style ([9399048](https://github.com/vgerber/settler-island/commit/93990487d5afce48cad19375818d21d49e056d2b))
+* Let the heuristic bot value port corners while the harbour master is open ([6d83707](https://github.com/vgerber/settler-island/commit/6d83707bee8e977ee19cae5f122847f2c8a73ea8))
+* Pair turns for five and six seats with the partner's build turn ([46295a2](https://github.com/vgerber/settler-island/commit/46295a283db39b48f7e2b1f71b33d69013255728))
+* Put the rule switches behind a collapsed More rules row in the create form ([e382902](https://github.com/vgerber/settler-island/commit/e382902c7e36397fed10907098da39ddb2bb7863))
+* Show errors as inline join messages and an app-themed notice with plain wording ([2624842](https://github.com/vgerber/settler-island/commit/2624842dab0adccf4d54059321af747ad7aa7fc9))
+* Show lobbies in an expandable table with the create form behind a New lobby button ([a8d3593](https://github.com/vgerber/settler-island/commit/a8d35937f648f6b69cb05b65775dc5437a568453))
+* Sign in on the desktop builds through the system browser and a loopback redirect ([d327090](https://github.com/vgerber/settler-island/commit/d3270907efa1779bf98a5ee5183a91362a94a198))
+* Time the partner's build turn, skip an away partner's and restore it after a restart ([16a9722](https://github.com/vgerber/settler-island/commit/16a97222463effc97a47543d441cd21e5aadab0d))
+* Warn the last human that leaving ends the game for everyone ([ce69b5c](https://github.com/vgerber/settler-island/commit/ce69b5c930221e10cd011ce7f3464d94e831b8cf))
+
+
+### Bug Fixes
+
+* Draw the lobby lock and bot icons in the text colour only ([67f0fb8](https://github.com/vgerber/settler-island/commit/67f0fb8daaa031bece9b87a267a8d4b636aa880e))
+* End a game at once when its last human leaves on purpose ([c27bfd9](https://github.com/vgerber/settler-island/commit/c27bfd9a16ac31a0fea159ff1158bb5a2d6f1a3d))
+* Keep the seeded lobby guests alive past the server's idle timeout ([51c2a5e](https://github.com/vgerber/settler-island/commit/51c2a5e7ca4150d26b015c39226689ad4c76fe05))
+* Name the offered seat limit in the Godot tests that cannot load the lobby screen class ([ebea979](https://github.com/vgerber/settler-island/commit/ebea979dda35f9726cc65de5be1a20c8f6f9d181))
+* Restore sabotaged files with a fresh mtime so cargo rebuilds them ([2ff99ef](https://github.com/vgerber/settler-island/commit/2ff99efaf602d8c0f3f6ac0e27d3378789995d92))
+* Save each sabotaged file once so several patches on one file restore cleanly ([69de4c2](https://github.com/vgerber/settler-island/commit/69de4c2a912d32a79c33d609d145754009a5ff4d))
+
+
+### Refactoring
+
+* Build the board topology from row lengths instead of a radius ([970f07b](https://github.com/vgerber/settler-island/commit/970f07b3b5070070ef1267d9816c5ca102dca914))
+* Widen board ids to u16 and track longest-road edges in a board-sized EdgeSet ([bfbc190](https://github.com/vgerber/settler-island/commit/bfbc190d0e2fbf831186d1296bede91fe6a7e2f6))
+
+
+### Documentation
+
+* Align the expansion plans with the published rules and keep only open naming and colour decisions ([24a82fe](https://github.com/vgerber/settler-island/commit/24a82fee8b99f80e840a552384fb360d72c4d182))
+* Correct the large island's edge count in the expansion plans ([9f33ac3](https://github.com/vgerber/settler-island/commit/9f33ac35ee79a6a5385b98d07745413c3afe0271))
+* Name the seafaring rules generically in the ships plan ([7e3381c](https://github.com/vgerber/settler-island/commit/7e3381c0f2614b57e82a40b1b030d828fced0d61))
+* Plan five and six player games with a larger island and a build window ([0c781c2](https://github.com/vgerber/settler-island/commit/0c781c23147dbbcf02be859ead45b21b0214fd36))
+* Plan ships and islands, tide and watchfires, and a roadmap for the three expansions ([4995891](https://github.com/vgerber/settler-island/commit/4995891a572aa50cfe49dd08bd60b0cf297623f6))
+* Record the default decisions for the expansions ([81667d7](https://github.com/vgerber/settler-island/commit/81667d7bea62a1188591763c57879dccd81b24cf))
+
+
+### Tests
+
+* Benchmark rule options over 2000 bot games so noise stays under the threshold ([ce6f34a](https://github.com/vgerber/settler-island/commit/ce6f34a3354cc68d039385c22d93f2b1017c1c25))
+* Cover the build turn and benchmark heuristic games at five and six seats ([a02c25a](https://github.com/vgerber/settler-island/commit/a02c25ab97f4169a9efb0989633ee20985f713af))
+* Digest only board, deck, bank and RNG in the small-board golden test ([f4e5f28](https://github.com/vgerber/settler-island/commit/f4e5f2820f2ebf2a1964d5fa5428f581a46fee77))
+* Pin today's small boards with golden digests and a rules-version-2 record fixture ([08ccedb](https://github.com/vgerber/settler-island/commit/08ccedb2abda4542ecbaaa115e6cd379bd181544))
+
+
+### CI
+
+* Cut releases with release-please and attach versioned builds, image tarballs and checksums ([bbeb412](https://github.com/vgerber/settler-island/commit/bbeb4128e741829b5bc553977275ba316389f031))
+
+
+### Miscellaneous
+
+* Add a tool that seeds a local server with varied lobbies ([56e717f](https://github.com/vgerber/settler-island/commit/56e717fa7656f166ce96e36e143f31c4dcda16a0))
+* Allow the loopback redirect of desktop sign-in in the Keycloak clients ([a747608](https://github.com/vgerber/settler-island/commit/a747608fb9cfe129a7723e4ddad99e573926eb89))
