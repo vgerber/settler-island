@@ -22,8 +22,11 @@ const DESERT := Color("#EADDB6")
 const DESERT_PATTERN := Color("#D3C291")
 const FLEECE := Color("#F6F1E4")
 
-## Crimson, Cobalt, Rose, Plum: hues the terrain does not use, with a light (Rose) and a dark (Plum) seat for the lightness spread.
-const SEAT_COLORS: Array[Color] = [Color("#D41F3A"), Color("#2F4FE0"), Color("#FF8AC0"), Color("#4A2680")]
+## Crimson, Cobalt, Rose, Plum, Jade, Glacier: hues the terrain does not use, with light (Rose, Glacier) and dark (Plum)
+## seats for the lightness spread; Jade and Glacier were picked by colour difference in every colour-vision mode.
+const SEAT_COLORS: Array[Color] = [
+	Color("#D41F3A"), Color("#2F4FE0"), Color("#FF8AC0"), Color("#4A2680"), Color("#2D9678"), Color("#60E4FC"),
+]
 const OUTLINE := Color("#231C17")
 const KEYLINE := Color("#F4EFE3")
 const LIGHT_SEAT := 2

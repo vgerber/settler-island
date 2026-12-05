@@ -39,6 +39,14 @@ players until the 3D table can show six seats.
 - **Seat colours** 5 and 6: two new clay colours chosen in the design wave (readable next to Crimson, Cobalt, Rose,
   Plum and every terrain, distinguishable for the common colour-vision deficiencies, with a keyline rule like Plum).
 
+- **Design (wave 5, approved by the user 2026-12-05;** drafts in `~/table-ui-drafts/six-seats/`): layout A, two
+  stations on each long side and one at the far end (5 seats drop the far one), side stations 1.25 outside the coast
+  at the island centre ±2.6 in depth, turned 15° more toward the camera and scaled 1.15; table mesh scaled 1.25 for
+  the large island. Seat colours Jade `#2D9678` and Glacier `#60E4FC` (dark outline), seat shapes star and crescent.
+  HUD: compact 62 px status cards at 5–6 seats, the build-turn prompt with a half-length clock bar and
+  "End build turn", a brass "builds next" tag on the partner's card during A's turn, trade panel with five partner
+  chips and a reason line instead of the partner row on a build turn.
+
 ## Interfaces (waves 1 and 2 fix them)
 - `settler_island_game`: `MAX_SEATS = 6`. `pub enum BoardSize { Small, Large }` derived from seats
   (`BoardSize::for_seats`), not a separate setting. Board shapes, terrain counts, chips, ports, bank and deck move from
