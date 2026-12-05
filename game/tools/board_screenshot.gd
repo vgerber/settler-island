@@ -1,14 +1,16 @@
 extends SceneTree
 ## Renders the game screen for each `GameStarted` message of a fixture file (the board fixtures that
 ## settler_island_client_generator/tests/godot.rs writes to server/target/tmp/godot-board-fixtures.json) and
-## saves `board_<key>.png`, with the mouse over one legal target. Needs a window; quits by itself.
-## Usage: godot --path game --position 200,200 -s tools/board_screenshot.gd -- <fixtures.json> <output directory>
+## saves `board_<key>.png`, with the mouse over one legal target. An optional camera pitch in degrees (the rig
+## clamps it) shows the board from another angle. Needs a window; quits by itself.
+## Usage: godot --path game --position 200,200 -s tools/board_screenshot.gd -- <fixtures.json> <output directory> [pitch]
 
 const SETTLE_FRAMES := 10
 
 var _fixtures: Dictionary = {}
 var _keys: Array = []
 var _output_directory := ""
+var _pitch := CameraRig.DEFAULT_PITCH
 ## The game screen, untyped: `GameScreen` uses the `Net` autoload, which a -s script cannot name.
 var _screen: Control = null
 var _frames_left := -1
@@ -31,6 +33,8 @@ func _init() -> void:
 	_fixtures = parsed
 	_keys = _fixtures.keys()
 	_output_directory = arguments[1]
+	if arguments.size() > 2:
+		_pitch = arguments[2].to_float()
 
 
 func _process(_delta: float) -> bool:
@@ -62,6 +66,7 @@ func _hover_first_target() -> void:
 	# The board is only sized after the first layout pass.
 	await process_frame
 	await process_frame
+	board.camera_rig.tilt_by(_pitch - board.camera_rig.pitch)
 	var targets := board.targets()
 	if targets.is_empty():
 		return
