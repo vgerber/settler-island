@@ -94,28 +94,29 @@ func _draw_harbour(center: Vector2) -> void:
 
 
 
-## A brass padlock: an ink shackle over a body with a keyhole.
+## A padlock in the text colour: shackle, outlined body and a keyhole.
 func _draw_lock(center: Vector2) -> void:
-	_face.draw_arc(center + Vector2(0.0, -2.5), 3.6, PI, TAU, 12, _grade(Palette.INK), 2.0, true)
+	var ink := _grade(Palette.INK)
+	_face.draw_arc(center + Vector2(0.0, -2.5), 3.6, PI, TAU, 12, ink, 2.0, true)
 	for side in [-3.6, 3.6]:
-		_face.draw_line(center + Vector2(side, -2.5), center + Vector2(side, 0.5), _grade(Palette.INK), 2.0, true)
-	var body := Rect2(center + Vector2(-6.0, -0.5), Vector2(12.0, 8.5))
-	_face.draw_rect(body, _grade(Palette.BRASS))
-	_face.draw_rect(body, _grade(Palette.INK), false, 1.0)
-	_face.draw_circle(center + Vector2(0.0, 2.8), 1.4, _grade(Palette.INK))
-	_face.draw_line(center + Vector2(0.0, 3.5), center + Vector2(0.0, 5.8), _grade(Palette.INK), 1.5)
+		_face.draw_line(center + Vector2(side, -2.5), center + Vector2(side, 0.5), ink, 2.0, true)
+	_face.draw_rect(Rect2(center + Vector2(-6.0, -0.5), Vector2(12.0, 8.5)), ink, false, 1.5)
+	_face.draw_circle(center + Vector2(0.0, 2.8), 1.4, ink)
+	_face.draw_line(center + Vector2(0.0, 3.5), center + Vector2(0.0, 5.8), ink, 1.5)
 
 
-## A steel bot head: antenna, square face, two ink eyes.
+## A bot head in the text colour: antenna, outlined face, two eyes and a mouth.
 func _draw_bot(center: Vector2) -> void:
-	_face.draw_line(center + Vector2(0.0, -8.0), center + Vector2(0.0, -4.5), _grade(Palette.INK), 1.5)
-	_face.draw_circle(center + Vector2(0.0, -7.8), 1.6, _grade(Palette.BRASS))
+	var ink := _grade(Palette.INK)
+	_face.draw_line(center + Vector2(0.0, -8.0), center + Vector2(0.0, -4.5), ink, 1.5)
+	_face.draw_circle(center + Vector2(0.0, -7.8), 1.6, ink)
 	var head := PackedVector2Array([center + Vector2(-6.5, -4.5), center + Vector2(6.5, -4.5), center + Vector2(6.5, 5.5), center + Vector2(-6.5, 5.5)])
-	_face.draw_colored_polygon(head, _grade(IconShapes.STEEL))
-	_outline(head, _grade(Palette.INK))
+	var closed := head.duplicate()
+	closed.append(head[0])
+	_face.draw_polyline(closed, ink, 1.5, true)
 	for eye in [-2.8, 2.8]:
-		_face.draw_rect(Rect2(center + Vector2(eye - 1.3, -1.5), Vector2(2.6, 2.6)), _grade(Palette.INK))
-	_face.draw_line(center + Vector2(-2.5, 3.2), center + Vector2(2.5, 3.2), _grade(Palette.INK), 1.0)
+		_face.draw_rect(Rect2(center + Vector2(eye - 1.3, -1.5), Vector2(2.6, 2.6)), ink)
+	_face.draw_line(center + Vector2(-2.5, 3.2), center + Vector2(2.5, 3.2), ink, 1.0)
 
 
 func _draw_shape(center: Vector2) -> void:
