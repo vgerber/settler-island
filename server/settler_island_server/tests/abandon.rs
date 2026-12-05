@@ -3,7 +3,8 @@ mod common;
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use common::{eventually, start_with, test_config, Client, Dealt, SharedStore};
+use common::{eventually, play_as, start_with, test_config, Client, Dealt, Play, SharedStore};
+use settler_island_bot::create_bot;
 use settler_island_game::GameSettings;
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, PublicId, ServerMessage, User,
@@ -14,6 +15,8 @@ use settler_island_server::{
 };
 
 const ABANDON_AFTER: Duration = Duration::from_millis(400);
+/// Long enough for bots with no delay to have moved many times.
+const QUIET: Duration = Duration::from_millis(300);
 
 async fn started_game(client: &mut Client, name: &str) -> LobbyId {
     client
@@ -39,6 +42,14 @@ async fn lobby_count(client: &mut Client) -> u32 {
         panic!("expected Lobbies, got {reply:?}");
     };
     total
+}
+
+async fn stored_actions(store: &SharedStore) -> Vec<u8> {
+    store.load_running().await.unwrap()[0]
+        .actions
+        .iter()
+        .map(|entry| entry.seat)
+        .collect()
 }
 
 async fn running_games(address: SocketAddr) -> u64 {
@@ -238,6 +249,58 @@ async fn time_unattended_before_a_restart_counts_toward_the_deadline() {
     elapse(abandon_after / 3).await;
 
     assert!(store.load_running().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn bots_stand_still_while_no_human_is_connected_and_go_on_when_one_returns() {
+    let store = SharedStore::default();
+    let address = start_with(test_config(), store.clone(), MemoryIdentityStore::default()).await;
+    let session = common::guest_session(address, "Ada").await;
+    let (mut client, _) = Client::authenticated(address, &session.token).await;
+    let (lobby, dealt) = client
+        .start_with_bots("Paused", 3, None, Difficulty::Random)
+        .await;
+    move_once(&mut client, dealt).await;
+
+    // The stand-in now holds seat 0, whose road is due, so only the pause keeps the bots still.
+    drop(client);
+    eventually("the game to be marked unattended", || async {
+        store.load_running().await.unwrap()[0]
+            .unattended_for
+            .is_some()
+            .then_some(())
+    })
+    .await;
+    elapse(QUIET).await;
+    assert_eq!(stored_actions(&store).await, vec![0]);
+
+    let (mut returning, _) = Client::authenticated(address, &session.token).await;
+    returning.try_join(lobby, None).await.unwrap();
+    let dealt = returning.next_game_started().await;
+    assert_eq!(dealt.seat, 0);
+    let mut play = Play::new(dealt.view, dealt.legal_actions);
+    let mut bot = create_bot(Difficulty::Random, 1);
+    // The returning player places the road, then the bots on seats 1 and 2 take their turns.
+    play_as(&mut returning, bot.as_mut(), &mut play, |play| {
+        play.updates >= 1
+    })
+    .await;
+    eventually("the bots to move again", || async {
+        let seats = stored_actions(&store).await;
+        seats.iter().any(|seat| *seat != 0).then_some(seats)
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_restored_game_waits_for_a_human_before_any_seat_moves() {
+    let store = SharedStore::default();
+    store.create_game(stored_game("Restored")).await.unwrap();
+
+    start_with(test_config(), store.clone(), MemoryIdentityStore::default()).await;
+    elapse(QUIET).await;
+
+    assert!(stored_actions(&store).await.is_empty());
 }
 
 /// A game with one human seat and no moves yet.
