@@ -1,7 +1,7 @@
 # Rebuilds the mine of props_ore.blend from parameters and closes the bottom of every other prop, so no open underside
 # shows where a prop stands at a terrace edge:
-#   blender -b client/godot/tools/blender/props_ore.blend --python client/godot/tools/blender/build_ore_props.py
-#   blender -b -P client/godot/tools/blender/export_models.py -- props_ore
+#   blender -b game/tools/blender/props_ore.blend --python game/tools/blender/build_ore_props.py
+#   blender -b -P game/tools/blender/export_models.py -- props_ore
 # The mine is a timbered tunnel mouth set into a rock outcrop, small enough to stand on the mountain's mine shelf with
 # its rail, cart, heaps, crate and lantern (OrePropsArt places them). Blender +X is the tunnel's heading.
 import math

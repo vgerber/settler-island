@@ -1,6 +1,6 @@
 # Builds the ore tile's mountain into ore_mountain.blend as one closed mesh with outward normals, painted and bevelled:
-#   blender -b client/godot/tools/blender/ore_mountain.blend --python client/godot/tools/blender/build_ore_mountain.py
-#   blender -b -P client/godot/tools/blender/export_models.py -- ore_mountain
+#   blender -b game/tools/blender/ore_mountain.blend --python game/tools/blender/build_ore_mountain.py
+#   blender -b -P game/tools/blender/export_models.py -- ore_mountain
 # Parts (terrace prisms, the mine shelf, convex summits) are joined with an exact boolean union, so the result is closed.
 # Blender +Z is up and -Y is the game's +Z (toward the camera); a game spot (x, z) is Blender (x, -z).
 # The heights match OreMountainArt (STRATUM, PLATEAU, LEDGE_HEIGHT, SNOW_HEIGHT); the shelf holds the mine that

@@ -1,7 +1,7 @@
 # Blender sources of the board kit
 
 One `.blend` per library (`pieces`, `robber`, `dice`, `ports`, `props_<terrain>`, `ore_mountain`, `table`). The game loads the
-exported `client/godot/assets/models/<library>.glb` through `ModelLibrary`; Godot, tests and CI never need Blender.
+exported `game/assets/models/<library>.glb` through `ModelLibrary`; Godot, tests and CI never need Blender.
 The plan and the style rules are in `doc/plans/blender-board-kit.md` and `doc/design/table-ui-style.md`.
 
 ## Conventions
@@ -20,8 +20,8 @@ The plan and the style rules are in `doc/plans/blender-board-kit.md` and `doc/de
 parts with an exact boolean union into one closed shell, paints it, applies the bevel and fails on open edges, inward
 normals or faces turned down; edit the script, not the mesh:
 ```
-blender -b client/godot/tools/blender/ore_mountain.blend --python client/godot/tools/blender/build_ore_mountain.py
-blender -b -P client/godot/tools/blender/export_models.py -- ore_mountain
+blender -b game/tools/blender/ore_mountain.blend --python game/tools/blender/build_ore_mountain.py
+blender -b -P game/tools/blender/export_models.py -- ore_mountain
 ```
 Pieces on the far corners and edges of an ore tile must stay visible from the game camera, so the summits stand
 between the sight lines to them: the main one (0.68 high) between the back left road and the back corner, a saddle no
@@ -36,18 +36,18 @@ the mine's props stand on the shelf top.
 `build_ore_props.py` rebuilds `mine_entrance` in `props_ore.blend` (a timbered tunnel mouth in a rock outcrop, sized for
 the shelf) and closes the open bottom of every other prop, since props at terrace edges show their undersides:
 ```
-blender -b client/godot/tools/blender/props_ore.blend --python client/godot/tools/blender/build_ore_props.py
-blender -b -P client/godot/tools/blender/export_models.py -- props_ore
+blender -b game/tools/blender/props_ore.blend --python game/tools/blender/build_ore_props.py
+blender -b -P game/tools/blender/export_models.py -- props_ore
 ```
 Where the mine and its rail, cart, heaps, crate and lantern stand is `OrePropsArt` (shelf frame, `MINE_TURN`, `*_AT`).
 
 ## Paint
 `palette.json` holds the game's muted colours; the Godot test fails when it is stale, so after changing a colour run
-`godot --headless --path client/godot -s tools/export_palette.gd` and commit the file.
+`godot --headless --path game -s tools/export_palette.gd` and commit the file.
 
 ```python
 import sys
-sys.path.insert(0, "client/godot/tools/blender")
+sys.path.insert(0, "game/tools/blender")
 import clay_style as clay
 
 wood = clay.color("clay.WOOD_BROWN")
@@ -61,9 +61,9 @@ modifier (applied on export).
 
 ## Export
 ```
-blender -b -P client/godot/tools/blender/export_models.py              # every .blend
-blender -b -P client/godot/tools/blender/export_models.py -- pieces    # one library
+blender -b -P game/tools/blender/export_models.py              # every .blend
+blender -b -P game/tools/blender/export_models.py -- pieces    # one library
 ```
-Then run `godot --headless --path client/godot --import`, check budgets (clay kit test:
+Then run `godot --headless --path game --import`, check budgets (clay kit test:
 `cargo test -p settler_island_client_generator clay_kit`) and commit the `.blend` and its `.glb` together.
 Blender's `*.blend1` backups are ignored.

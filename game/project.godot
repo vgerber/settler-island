@@ -1,5 +1,5 @@
 ; Settler Island desktop client. The generated API lives in settler_island_api/ (never edit it);
-; see client/README.md and doc/plans/godot-client.md.
+; see game/README.md and doc/plans/godot-client.md.
 
 config_version=5
 

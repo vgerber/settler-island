@@ -1,7 +1,7 @@
-# Exports the .blend libraries in this folder to client/godot/assets/models/<name>.glb with their facet colours.
+# Exports the .blend libraries in this folder to game/assets/models/<name>.glb with their facet colours.
 # The .blend files are the sources (model and paint them in Blender, see README.md); the .glb files are what the game
 # loads, so Godot, the tests and CI never need Blender. Run after saving a .blend:
-#   blender -b -P client/godot/tools/blender/export_models.py [-- name ...]
+#   blender -b -P game/tools/blender/export_models.py [-- name ...]
 # Names are .blend file names with or without the extension; none means every .blend. Every top-level mesh object
 # becomes a node named like the object, except what lives in the collection `_scratch`. Colours come from the
 # face-corner colour attribute `Col`; modifiers are applied. Blender z up is exported as y up.

@@ -4,7 +4,7 @@ extends SceneTree
 ## dice face table turns every value to the top with exactly that many pips on that face, and the Blender-modelled ore
 ## mountain has the plateau, robber ledge and mine shelf where the game puts the chip, robber and mine, and its
 ## colours, the model library paints every face of its models, and the committed palette.json for Blender is fresh.
-## Usage: godot --headless --path <copy of client/godot> -s clay_kit_test.gd
+## Usage: godot --headless --path <copy of game> -s clay_kit_test.gd
 
 const PROP_RING_LIMIT := 0.86
 ## Clay the mountain and the mine keep inside the slab top's edge.
@@ -479,4 +479,4 @@ func _check_model(library: String, model: String) -> void:
 ## `tools/export_palette.gd` rewrites the file after a colour changed.
 func _check_palette_file_is_fresh() -> void:
 	var committed := FileAccess.get_file_as_string(PaletteExport.PATH)
-	_expect(committed == PaletteExport.json(), "tools/blender/palette.json is stale: run `godot --headless --path client/godot -s tools/export_palette.gd`")
+	_expect(committed == PaletteExport.json(), "tools/blender/palette.json is stale: run `godot --headless --path game -s tools/export_palette.gd`")

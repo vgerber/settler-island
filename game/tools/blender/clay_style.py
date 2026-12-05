@@ -1,5 +1,5 @@
 # Helpers every Blender author of the board kit imports, so all libraries share one clay style:
-#   import sys; sys.path.insert(0, "<repo>/client/godot/tools/blender"); import clay_style as clay
+#   import sys; sys.path.insert(0, "<repo>/game/tools/blender"); import clay_style as clay
 # Colours are sRGB triples (r, g, b) in 0..1, like the game's palette. The colour attribute `Col` is a BYTE_COLOR
 # attribute on the face corners and is written through `color_srgb`; Blender hands it to glTF as linear colour and the
 # game converts it back with `linear_to_srgb` (ModelLibrary), so what you paint is what the game shows.

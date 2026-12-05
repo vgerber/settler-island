@@ -1,7 +1,7 @@
 # Rebuilds the `table` object of table.blend: a walnut top of 2 * HALF_WIDTH x 2 * HALF_DEPTH with a low lip, a dark
 # floor and planks of the original width and seam depth. The seat stands in the same file are left alone.
-#   blender -b client/godot/tools/blender/table.blend -P client/godot/tools/blender/build_table.py
-# then export: blender -b -P client/godot/tools/blender/export_models.py -- table
+#   blender -b game/tools/blender/table.blend -P game/tools/blender/build_table.py
+# then export: blender -b -P game/tools/blender/export_models.py -- table
 # HALF_WIDTH and HALF_DEPTH must match TableArt.TABLE_HALF_WIDTH and TABLE_HALF_DEPTH.
 import math
 import os
