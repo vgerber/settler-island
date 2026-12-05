@@ -50,7 +50,7 @@ Names and texts are our own; the variants are generic mechanics, not copies of a
 3. **Client** (one agent, Sonnet): three switches in the create-lobby form, the active options in the lobby list and
    room, cards-left next to the dice when even dice is on, the harbour master award badge next to the other awards.
    Screenshots to the user before merge.
-4. **Bots** (one agent): heuristic values harbour master; benchmark 200 bot games per option against all-off and
+4. **Bots** (one agent): heuristic values harbour master; benchmark 2000 bot games per option against all-off and
    report win-rate by seat and game length.
 
 ## Acceptance

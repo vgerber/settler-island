@@ -100,7 +100,8 @@ fn benchmark_rule_options() {
             },
         ),
     ];
-    let games = 200;
+    // 2000 games: at 200 a seat's win rate swings by about the 5-point threshold from noise alone.
+    let games = 2000;
     let mut stalls = 0;
     for (name, rules) in options {
         let mut wins = [0u32; 4];
