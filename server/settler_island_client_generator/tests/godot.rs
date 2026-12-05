@@ -856,6 +856,21 @@ fn has_adjacent_generic_ports(game: &Game) -> bool {
     generic_edges > 4
 }
 
+/// Fresh five- and six-seat games on the large island, as the seat that acts first sees them.
+fn large_board_fixtures() -> Value {
+    let started = |seats: u8| {
+        let game = Game::new(GameSettings {
+            seats,
+            points_to_win: 10,
+            seed: 23,
+            rules: RuleOptions::default(),
+        })
+        .unwrap();
+        game_started(&game, game.pending_seats()[0])
+    };
+    json!({"five": started(5), "six": started(6)})
+}
+
 /// A fresh game in its setup phase on a board with adjacent generic ports, and a late bot game where
 /// the robber is about to move, so the board shows roads, settlements, cities and robber targets.
 fn board_fixtures() -> Value {
@@ -1004,6 +1019,23 @@ fn seat_stations_show_every_opponent_hand_and_supply_at_the_anchors_the_motion_f
         "seat_stations_test.gd",
         fixtures_path.to_str().unwrap(),
         "SEATS_OK",
+    );
+}
+
+#[test]
+fn large_table_keeps_five_and_six_stations_apart_and_in_view() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-large-fixtures.json");
+    fs::write(&fixtures_path, large_board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "large_table_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "LARGE_TABLE_OK",
     );
 }
 

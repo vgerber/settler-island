@@ -56,8 +56,9 @@ func build(board: SiBoard, geometry: BoardGeometry, flat := false) -> bool:
 	_ports.clear()
 	_terrains.clear()
 	_dimmed_tile = -1
-	_island.add_child(BoardArt.table())
-	_island.add_child(BoardArt.water(WaterArt.cells(geometry.tile_centers)))
+	var large := board.tiles.size() > WaterArt.SMALL_TILES
+	_island.add_child(BoardArt.table(BoardArt.LARGE_TABLE_SCALE if large else 1.0))
+	_island.add_child(BoardArt.water(WaterArt.cells(geometry.tile_centers), WaterArt.half_extent(board.tiles.size())))
 	for index in board.tiles.size():
 		var tile := board.tiles[index]
 		var node := BoardArt.tile(tile.coordinates, geometry.tile_centers[index], tile.resource, tile.number, flat)
@@ -103,7 +104,7 @@ func sync_stands(view: SiPlayerView, geometry: BoardGeometry) -> void:
 	for seat in view.players.size():
 		var placement := stand_placement(seat, geometry)
 		var lit := pending.has(seat) or seat == view.current
-		var node := BoardArt.stand(seat, placement["position"], placement["yaw"], lit)
+		var node := BoardArt.stand(seat, placement["position"], placement["yaw"], lit, placement["scale"])
 		if seat == winner:
 			node.position.y = WIN_RAISE
 		elif seat == view.current:
@@ -117,7 +118,7 @@ func sync_stands(view: SiPlayerView, geometry: BoardGeometry) -> void:
 
 ## Where the stand of `seat` is and how it is turned; the own seat is in front.
 func stand_placement(seat: int, geometry: BoardGeometry) -> Dictionary:
-	return BoardArt.stand_placement(seat, geometry.bounds, own_seat, seat_count)
+	return BoardArt.stand_placement(seat, geometry.bounds, own_seat, seat_count, geometry)
 
 
 ## Pending stands that are not the current one breathe with the marker pulse (0.55 to 1).

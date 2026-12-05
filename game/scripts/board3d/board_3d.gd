@@ -273,6 +273,7 @@ func tray_front_pixel() -> Vector2:
 
 func _place_fixtures() -> void:
 	seat_anchors.geometry = geometry
+	_anchors.large = geometry != null and geometry.tile_centers.size() > WaterArt.SMALL_TILES
 	table_hud.place(_anchors, geometry.bounds if geometry != null else Rect2())
 	motion.keep_tray_clear(_anchors.footprints(), _anchors.tray_ground())
 

@@ -9,6 +9,8 @@ const DIE_SPACING := 0.5
 ## Free space the tray keeps around its footprint from piers (with their flags), land tiles and stands.
 const PIER_CLEARANCE := 0.4
 const STAND_CLEARANCE := 0.2
+## The stations of five and six seats keep their rack and token beside the stand, so the tray stays this far from it.
+const LARGE_STAND_CLEARANCE := 1.9
 ## The Roll dice button hangs below the tray; fixtures stay clear of it too, in hex units.
 const BUTTON_DEPTH := 1.0
 const TRAY_SEARCH_STEP := 0.25
@@ -80,7 +82,7 @@ func set_keep_clear(rects: Array[Rect2], inside: Rect2) -> void:
 
 func _find_tray() -> Vector3:
 	var crowded := _obstacles(keep_clear)
-	var water := Vector2(WaterArt.HALF_WIDTH, WaterArt.HALF_DEPTH)
+	var water := WaterArt.half_extent(geometry.tile_centers.size())
 	var spot := _search_tray(crowded, keep_inside, water)
 	if spot.is_finite() or not keep_inside.has_area():
 		return spot if spot.is_finite() else _search_tray(_obstacles([]), Rect2(), water)
@@ -120,14 +122,22 @@ func _obstacles(fixtures: Array[Rect2]) -> Dictionary:
 	var blocked: Array[Rect2] = []
 	for center in geometry.tile_centers:
 		blocked.append(Rect2(center - HEX_HALF, HEX_HALF * 2.0))
-	for seat in 4:
-		var placement := BoardArt.stand_placement(seat, geometry.bounds)
+	for seat in maxi(4, _scene.seat_count):
+		var placement := _scene.stand_placement(seat, geometry) if _scene.seat_count > 4 else BoardArt.stand_placement(seat, geometry.bounds)
 		var position: Vector3 = placement["position"]
-		var half := Vector2(TableArt.STAND_HALF_WIDTH, TableArt.STAND_HALF_DEPTH)
-		if not is_zero_approx(placement["yaw"]):
-			half = Vector2(half.y, half.x)
-		blocked.append(Rect2(Vector2(position.x, position.z) - half, half * 2.0).grow(STAND_CLEARANCE))
+		var half := _stand_reach(float(placement["yaw"]), float(placement["scale"]))
+		var clearance := LARGE_STAND_CLEARANCE if _scene.seat_count > 4 else STAND_CLEARANCE
+		blocked.append(Rect2(Vector2(position.x, position.z) - half, half * 2.0).grow(clearance))
 	return {"piers": pier_points, "rects": blocked, "fixtures": fixtures}
+
+
+## Half size of the box around a stand turned by `yaw`.
+static func _stand_reach(yaw: float, scale: float) -> Vector2:
+	var along := absf(cos(yaw))
+	var across := absf(sin(yaw))
+	var width := TableArt.STAND_HALF_WIDTH
+	var depth := TableArt.STAND_HALF_DEPTH
+	return Vector2(width * along + depth * across, width * across + depth * along) * scale
 
 
 static func _is_free(footprint: Rect2, obstacles: Dictionary) -> bool:

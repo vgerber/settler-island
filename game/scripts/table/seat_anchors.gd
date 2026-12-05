@@ -19,13 +19,14 @@ const LAYER_DEPTH := 0.012
 const CARD_LEAN := deg_to_rad(80.0)
 ## The side seats turn their cards this far toward the camera, which would otherwise see them edge on.
 const SIDE_CARD_TURN := deg_to_rad(40.0)
+## The stations of five and six seats already stand turned toward the camera, so their cards turn this much less.
+const LARGE_SIDE_CARD_TURN := SIDE_CARD_TURN - BoardArt.SIDE_TURN
 const CARD_BASE_HEIGHT := 0.3
 const CARD_Z := -0.05
 const DEV_X := OwnSideArt.HAND_DEV_SLOT - 0.15
 ## The back rack stands beside its stand (the table edge leaves room there), the side racks outside of theirs.
 const BACK_RACK_OFFSET := Vector3(-2.2, 0.0, 0.0)
 const SIDE_RACK_OFFSET := Vector3(0.0, 0.0, -0.62)
-const BACK_SLOT := 2
 ## The back plate stands beside its tray, on the side the rack does not use.
 const BACK_PLATE_OFFSET := Vector3(1.9, 0.0, 0.35)
 ## Where an award that nobody holds waits (a plaque flies from here), as a share of the fit area of the default camera.
@@ -63,10 +64,15 @@ func frame(seat: int) -> Transform3D:
 	return lifted
 
 
-## The stand's frame on the table top.
+## The side of the table of `seat`: "front", "left", "back" or "right".
+func side_of(seat: int) -> String:
+	return BoardArt.side_of(slot_of(seat), _scene.seat_count)
+
+
+## The stand's frame on the table top; the stations of five and six seats are scaled up.
 func ground_frame(seat: int) -> Transform3D:
 	var placement := _scene.stand_placement(seat, geometry)
-	var basis := Basis(Vector3.UP, _station_yaw(slot_of(seat)))
+	var basis := Basis(Vector3.UP, placement["facing"]).scaled(Vector3.ONE * placement["scale"])
 	return Transform3D(basis, placement["position"])
 
 
@@ -105,7 +111,7 @@ func seat_dev(seat: int, index := 0) -> Vector3:
 
 ## The rack of an opponent on the table top, at the opponent scale.
 func rack(seat: int) -> Transform3D:
-	var offset := BACK_RACK_OFFSET if slot_of(seat) == BACK_SLOT else SIDE_RACK_OFFSET
+	var offset := BACK_RACK_OFFSET if side_of(seat) == "back" else SIDE_RACK_OFFSET
 	var local := Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * OPPONENT_RACK_SCALE), offset + Vector3(0.0, WaterArt.HEIGHT + SEA_LIFT, 0.0))
 	return ground_frame(seat) * local
 
@@ -117,10 +123,13 @@ func seat_supply(seat: int, kind: String, index: int) -> Vector3:
 
 ## Where the answer token of `seat` stands (the origin of its frame at `PLATE_SCALE`); the own seat has none.
 func plate_origin(seat: int) -> Vector3:
-	var position: Vector3 = _scene.stand_placement(seat, geometry)["position"]
+	var placement := _scene.stand_placement(seat, geometry)
+	var position: Vector3 = placement["position"]
 	var plate_offset := SeatStationArt.PLATE_OFFSET * PLATE_SCALE
 	var origin := position + Vector3(signf(position.x - geometry.bounds.get_center().x) * SIDE_PLATE_OUTWARD, 0.0, -SIDE_PLATE_GAP) - plate_offset
-	if slot_of(seat) == BACK_SLOT:
+	if _scene.seat_count >= BoardArt.LARGE_SEATS:
+		origin = position + _large_plate_offset(seat, placement) - plate_offset
+	if side_of(seat) == "back":
 		origin = position + BACK_PLATE_OFFSET - plate_offset
 	# The token lies on the sea, not under it.
 	origin.y = WaterArt.HEIGHT + SEA_LIFT
@@ -136,7 +145,7 @@ func seat_award(seat: int, kind: String) -> Vector3:
 	var token := plate_origin(seat) + SeatStationArt.PLATE_OFFSET * PLATE_SCALE
 	var point := Vector3(token.x + AWARD_PLATE_GAP, WaterArt.HEIGHT + SEA_LIFT, token.z)
 	# The back plate has room to its right; side plates stack their plaques toward the table edge.
-	if slot_of(seat) == BACK_SLOT:
+	if side_of(seat) == "back":
 		point.x += AWARD_PITCH * order
 	else:
 		point.z -= AWARD_PITCH * order
@@ -164,9 +173,16 @@ static func _held_card(slot_x: float, layer: int, turn: float) -> Transform3D:
 
 ## Left cards turn toward +z and right cards the other way, seen from the camera.
 func _card_turn(seat: int) -> float:
-	return {1: -SIDE_CARD_TURN, 3: SIDE_CARD_TURN}.get(slot_of(seat), 0.0)
+	var turn := LARGE_SIDE_CARD_TURN if _scene.seat_count >= BoardArt.LARGE_SEATS else SIDE_CARD_TURN
+	return {"left": -turn, "right": turn}.get(side_of(seat), 0.0)
 
 
-## The stations face the island: left toward +x, right toward -x, back and front toward +z.
-static func _station_yaw(slot: int) -> float:
-	return [0.0, PI / 2.0, 0.0, -PI / 2.0][slot]
+## A side plate of a turned station stands outside it and toward the far end: the offsets of the four-seat table
+## carried into the station's own frame.
+func _large_plate_offset(seat: int, placement: Dictionary) -> Vector3:
+	var side := side_of(seat)
+	if side == "back" or side == "front":
+		return Vector3.ZERO
+	var along := SIDE_PLATE_GAP if side == "left" else -SIDE_PLATE_GAP
+	var local := Vector3(along, 0.0, -SIDE_PLATE_OUTWARD) * float(placement["scale"])
+	return Basis(Vector3.UP, placement["facing"]) * local

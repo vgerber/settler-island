@@ -14,6 +14,10 @@ const COLUMNS := 12
 const HALF_WIDTH := 8.0
 const HALF_DEPTH := 5.0
 const CELL_EPSILON := 0.05
+## The sea around the large island (more than `SMALL_TILES` tiles): rectangle half sizes, in hex units.
+const SMALL_TILES := 19
+const LARGE_HALF_WIDTH := 9.6
+const LARGE_HALF_DEPTH := 7.5
 ## Steps along a hex edge of the triangular grid that tiles the top (6 sectors of GRID_STEPS squared triangles each).
 const GRID_STEPS := 4
 ## Peak of the travelling wave on the water top and the lift of the shoal beside land (`water.gdshader` uniforms).
@@ -86,15 +90,23 @@ static func outline(angle: float, inset: float) -> float:
 	return HexSlabArt.hex_outline(angle, inset - (APOTHEM - HexSlabArt.APOTHEM))
 
 
+## Half width and depth of the sea around an island of `tile_count` tiles.
+static func half_extent(tile_count: int) -> Vector2:
+	if tile_count > SMALL_TILES:
+		return Vector2(LARGE_HALF_WIDTH, LARGE_HALF_DEPTH)
+	return Vector2(HALF_WIDTH, HALF_DEPTH)
+
+
 ## Centres of the water hexes: every lattice cell in the rectangle that is not the centre of a land tile.
 static func cells(land_centres: Array[Vector2]) -> Array[Vector2]:
+	var half := half_extent(land_centres.size())
 	var result: Array[Vector2] = []
-	var rows := int(HALF_DEPTH / 1.5)
+	var rows := int(half.y / 1.5)
 	for row in range(-rows, rows + 1):
-		var columns := int(HALF_WIDTH / BoardGeometry.SQUARE_ROOT_OF_THREE) + 1
+		var columns := int(half.x / BoardGeometry.SQUARE_ROOT_OF_THREE) + 1
 		for column in range(-columns - rows, columns + rows + 1):
 			var centre := Vector2(BoardGeometry.SQUARE_ROOT_OF_THREE * (column + row / 2.0), 1.5 * row)
-			if absf(centre.x) > HALF_WIDTH or not _is_free(centre, land_centres):
+			if absf(centre.x) > half.x or not _is_free(centre, land_centres):
 				continue
 			result.append(centre)
 	return result
@@ -110,13 +122,13 @@ static func _is_free(centre: Vector2, land_centres: Array[Vector2]) -> bool:
 ## Per water cell, parallel to `cells`: x is a bitmask of the hex edges that touch land (bit k is the edge
 ## toward angle 60 k degrees, the way `HexSlabArt` faces), y the shoal level (`SHOAL_NEAR` beside land,
 ## `SHOAL_FAR` one hex further out, 0 in open sea). Lattice cells inside the rectangle that are not water are land.
-static func coast(cells: Array[Vector2]) -> Array[Vector2]:
+static func coast(cells: Array[Vector2], half := Vector2(HALF_WIDTH, HALF_DEPTH)) -> Array[Vector2]:
 	var index_of := {}
 	for index in cells.size():
 		index_of[_key(cells[index])] = index
 	var masks: Array[int] = []
 	for cell in cells:
-		masks.append(_land_mask(cell, index_of))
+		masks.append(_land_mask(cell, index_of, half))
 	var result: Array[Vector2] = []
 	for index in cells.size():
 		var shoal := SHOAL_NEAR if masks[index] != 0 else 0.0
@@ -126,11 +138,11 @@ static func coast(cells: Array[Vector2]) -> Array[Vector2]:
 	return result
 
 
-static func _land_mask(cell: Vector2, index_of: Dictionary) -> int:
+static func _land_mask(cell: Vector2, index_of: Dictionary, half: Vector2) -> int:
 	var mask := 0
 	for direction in 6:
 		var neighbour := cell + _step(direction)
-		var inside := absf(neighbour.x) <= HALF_WIDTH and absf(neighbour.y) <= HALF_DEPTH
+		var inside := absf(neighbour.x) <= half.x and absf(neighbour.y) <= half.y
 		if inside and not index_of.has(_key(neighbour)):
 			mask |= 1 << direction
 	return mask

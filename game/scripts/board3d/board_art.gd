@@ -15,14 +15,29 @@ const SHADOW_STRENGTH := 0.4
 ## Piers and flags stand this far above the table so the planks clear the highest wave (`WaterArt.max_surface`).
 const PIER_LIFT := 0.03
 const STAND_GAP := 0.5
+## From five seats the stations follow layout A: two on each long side, one at the far end at six seats. A side
+## station stands this far outside the coast, this far from the island centre in depth, turned more toward the camera
+## than straight at the island, and bigger so it reads from the farther camera.
+const LARGE_SEATS := 5
+const SIDE_CLEARANCE := 1.25
+const SIDE_SPREAD := 2.6
+const SIDE_TURN := deg_to_rad(15.0)
+const SIDE_SCALE := 1.15
+## The table top grows with the large island, which needs a wider sea and more table around it.
+const LARGE_TABLE_SCALE := 1.25
+## The corners and port markers within this depth of a side station decide how far out the coast is there.
+const COAST_DEPTH := 1.2
+const PORT_COAST_DEPTH := 1.0
 
 
-static func table() -> Node3D:
-	return _mesh(TableArt.table(), ClayMaterials.table(), Vector3.ZERO)
+static func table(scale := 1.0) -> Node3D:
+	var node := _mesh(TableArt.table(), ClayMaterials.table(), Vector3.ZERO)
+	node.scale = Vector3(scale, 1.0, scale)
+	return node
 
 
-## One MultiMesh of water hexes at `cells`.
-static func water(cells: Array[Vector2]) -> MultiMeshInstance3D:
+## One MultiMesh of water hexes at `cells`, the sea of rectangle `half` (see `WaterArt.half_extent`).
+static func water(cells: Array[Vector2], half := Vector2(WaterArt.HALF_WIDTH, WaterArt.HALF_DEPTH)) -> MultiMeshInstance3D:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	# Colours are on too (all white): without them Compatibility feeds the custom data in place of the vertex colour.
@@ -30,7 +45,7 @@ static func water(cells: Array[Vector2]) -> MultiMeshInstance3D:
 	multi.use_custom_data = true
 	multi.mesh = WaterArt.hex()
 	multi.instance_count = cells.size()
-	var coast := WaterArt.coast(cells)
+	var coast := WaterArt.coast(cells, half)
 	for index in cells.size():
 		multi.set_instance_transform(index, Transform3D(Basis.IDENTITY, _world(cells[index], 0.0)))
 		# Custom data: land-edge bitmask and shoal level, read by water.gdshader.
@@ -107,9 +122,10 @@ static func robber(tile_center: Vector2, terrain: String, grounded := true, flat
 
 ## A seat stand at `position` (turned by `yaw`): wooden tray with the seat colour inlaid, lit or dimmed; the plum
 ## seat gets an ivory rim.
-static func stand(seat: int, position: Vector3, yaw: float, lit: bool) -> Node3D:
+static func stand(seat: int, position: Vector3, yaw: float, lit: bool, scale := 1.0) -> Node3D:
 	var node := _mesh(TableArt.seat_stand_base(), ClayMaterials.table(), position)
 	node.rotation.y = yaw
+	node.scale = Vector3.ONE * scale
 	if seat % Palette.SEAT_COLORS.size() == Palette.DARK_SEAT:
 		node.add_child(_mesh(TableArt.seat_stand_rim(), ClayMaterials.table(), Vector3.ZERO))
 	node.add_child(_mesh(TableArt.seat_stand_inlay(), ClayMaterials.stand(seat, lit), Vector3.ZERO))
@@ -117,16 +133,59 @@ static func stand(seat: int, position: Vector3, yaw: float, lit: bool) -> Node3D
 
 
 ## Where the stand of `seat` sits around the island `bounds`: the own seat in front, the next seats clockwise at the
-## left, back and right; the yaw turns the long side.
-static func stand_placement(seat: int, bounds: Rect2, own_seat := 0, seat_count := 4) -> Dictionary:
+## left, back and right; the yaw turns the stand's long side. From five seats `geometry` places the stations of layout
+## A. `facing` is the yaw of the station's own z axis (toward the island, on the sides a little more toward the
+## camera); `scale` sizes the whole station.
+static func stand_placement(seat: int, bounds: Rect2, own_seat := 0, seat_count := 4, geometry: BoardGeometry = null) -> Dictionary:
+	var slot := stand_slot(seat, own_seat, seat_count)
+	if seat_count >= LARGE_SEATS and geometry != null:
+		return _large_placement(slot, seat_count, geometry)
 	var center := bounds.get_center()
 	var front := Vector3(center.x, 0.0, bounds.end.y + STAND_GAP)
 	var back := Vector3(center.x, 0.0, bounds.position.y - STAND_GAP)
 	var left := Vector3(bounds.position.x - STAND_GAP - 0.4, 0.0, center.y)
 	var right := Vector3(bounds.end.x + STAND_GAP + 0.4, 0.0, center.y)
 	var placements := [[front, 0.0], [left, PI / 2.0], [back, 0.0], [right, PI / 2.0]]
-	var placement: Array = placements[stand_slot(seat, own_seat, seat_count)]
-	return {"position": placement[0], "yaw": placement[1]}
+	var placement: Array = placements[slot]
+	return {"position": placement[0], "yaw": placement[1], "facing": [0.0, PI / 2.0, 0.0, -PI / 2.0][slot], "scale": 1.0}
+
+
+## The side of the table of a slot: "front", "left", "back" or "right". Four seats have one station on each side; five
+## and six have two on each long side and, at six, one at the far end.
+static func side_of(slot: int, seat_count: int) -> String:
+	if seat_count < LARGE_SEATS:
+		return ["front", "left", "back", "right"][slot]
+	var sides := ["front", "left", "left", "back", "right", "right"] if seat_count > LARGE_SEATS else ["front", "left", "left", "right", "right"]
+	return sides[slot]
+
+
+static func _large_placement(slot: int, seat_count: int, geometry: BoardGeometry) -> Dictionary:
+	var bounds := geometry.bounds
+	var center := bounds.get_center()
+	var side := side_of(slot, seat_count)
+	if side == "front" or side == "back":
+		var depth := bounds.end.y + STAND_GAP if side == "front" else bounds.position.y - STAND_GAP
+		return {"position": Vector3(center.x, 0.0, depth), "yaw": 0.0, "facing": 0.0, "scale": 1.0}
+	var sign := -1.0 if side == "left" else 1.0
+	# Slots run clockwise from the front: the left pair goes near then far, the right pair far then near.
+	var near := slot == 1 or slot == seat_count - 1
+	var depth := center.y + (SIDE_SPREAD if near else -SIDE_SPREAD)
+	var position := Vector3(_coast_x(geometry, depth, sign) + sign * SIDE_CLEARANCE, 0.0, depth)
+	var facing := atan2(center.x - position.x, center.y - position.z) + sign * SIDE_TURN
+	return {"position": position, "yaw": facing, "facing": facing, "scale": SIDE_SCALE}
+
+
+## The x of the coast (port markers included) at `depth`, on the side `sign` (-1 left, 1 right).
+static func _coast_x(geometry: BoardGeometry, depth: float, sign: float) -> float:
+	var edge := -INF
+	for point in geometry.corner_points:
+		if absf(point.y - depth) < COAST_DEPTH:
+			edge = maxf(edge, point.x * sign)
+	for port in geometry.ports:
+		var marker: Vector2 = port["marker"]
+		if absf(marker.y - depth) < PORT_COAST_DEPTH:
+			edge = maxf(edge, marker.x * sign)
+	return edge * sign
 
 
 ## The side of the table of `seat`: 0 front (the own seat), then left, back, right in seat order.
