@@ -4,7 +4,9 @@ extends Control
 ## creates a new one. The server's `LobbyState` reply moves on to the lobby room.
 
 
-const LIST_HEIGHT := 64.0
+## The list gives up height: closed, the column with Quit fits 720 px; open, Create still does.
+const LIST_HEIGHT := 150.0
+const LIST_HEIGHT_RULES_OPEN := 24.0
 
 var _lobby_list := ItemList.new()
 var _refresh_button := HudUi.button("Refresh", _refresh, &"SecondaryButton")
@@ -18,6 +20,8 @@ var _away_option := OptionButton.new()
 var _turn_time_option := OptionButton.new()
 var _create_password_edit := LineEdit.new()
 var _rule_switches: Dictionary = {}
+var _rules_toggle := HudUi.button("", _toggle_rules, &"SecondaryButton")
+var _rules_box := HudUi.vbox(6)
 var _create_button := HudUi.button("Create", _on_create, &"PrimaryButton")
 var _refresh_timer := Timer.new()
 var _menu := MenuColumn.new()
@@ -111,8 +115,14 @@ func _build_create() -> void:
 	_create_frame.body.add_child(_create_button)
 
 
-## One switch per rule option, each with its hint below.
+## A "More rules" row that opens the switches, one per rule option with its hint below; closed by default.
 func _build_rule_switches() -> void:
+	_rules_toggle.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_rules_toggle.name = "MoreRulesButton"
+	_rules_box.name = "RuleSwitches"
+	_rules_box.visible = false
+	_create_frame.body.add_child(_rules_toggle)
+	_create_frame.body.add_child(_rules_box)
 	for key: String in RuleOptionsText.NAMES:
 		var row := HudUi.hbox(12)
 		var title := HudUi.label(RuleOptionsText.NAMES[key])
@@ -123,6 +133,7 @@ func _build_rule_switches() -> void:
 		toggle.focus_mode = Control.FOCUS_NONE
 		toggle.tooltip_text = RuleOptionsText.DETAILS[key]
 		UiSounds.attach(toggle)
+		toggle.toggled.connect(func(_pressed: bool) -> void: _update_rules_toggle())
 		row.add_child(toggle)
 		_rule_switches[key] = toggle
 		var hint := HudUi.label(RuleOptionsText.HINTS[key], &"MutedLabel")
@@ -130,7 +141,22 @@ func _build_rule_switches() -> void:
 		var column := HudUi.vbox(0)
 		column.add_child(row)
 		column.add_child(hint)
-		_create_frame.body.add_child(column)
+		_rules_box.add_child(column)
+	_update_rules_toggle()
+
+
+func _toggle_rules() -> void:
+	_rules_box.visible = not _rules_box.visible
+	_update_rules_toggle()
+
+
+func _update_rules_toggle() -> void:
+	var summary := RuleOptionsText.summary(_chosen_rules()).trim_prefix("Rules: ")
+	var open := _rules_box.visible
+	_lobby_list.custom_minimum_size.y = LIST_HEIGHT_RULES_OPEN if open else LIST_HEIGHT
+	_rules_toggle.text = "More rules \u25be" if open else "More rules \u25b8"
+	if not open and not summary.is_empty():
+		_rules_toggle.text += "  \u00b7  " + summary
 
 
 func _chosen_rules() -> SiRuleOptions:

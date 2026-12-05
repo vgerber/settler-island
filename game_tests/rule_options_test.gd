@@ -46,8 +46,18 @@ func _form_failure() -> String:
 	var rules := _last_created().rules
 	if rules == null or rules.even_dice or rules.harbour_master or rules.newcomer_shelter:
 		return "a form left alone does not send every option off"
+	var box := screen.find_child("RuleSwitches", true, false) as Control
+	var more := screen.find_child("MoreRulesButton", true, false) as Button
+	if box.visible or more.text != "More rules \u25b8":
+		return "the rules start open or the row says '%s'" % more.text
+	more.pressed.emit()
+	if not box.visible or more.text != "More rules \u25be":
+		return "the row does not open the switches"
 	(screen.find_child("EvenDiceSwitch", true, false) as CheckButton).button_pressed = true
 	(screen.find_child("HarbourMasterSwitch", true, false) as CheckButton).button_pressed = true
+	more.pressed.emit()
+	if more.text != "More rules \u25b8  \u00b7  Even dice, Harbour master":
+		return "the closed row says '%s' with two options on" % more.text
 	created.pressed.emit()
 	rules = _last_created().rules
 	if not rules.even_dice or not rules.harbour_master or rules.newcomer_shelter:
