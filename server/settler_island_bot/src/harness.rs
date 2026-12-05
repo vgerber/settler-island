@@ -86,7 +86,7 @@ pub fn play_game(
 mod tests {
     use super::*;
     use crate::{create_bot, Difficulty};
-    use settler_island_game::replay;
+    use settler_island_game::{replay, RuleOptions};
 
     struct Fixed(Action);
 
@@ -101,6 +101,7 @@ mod tests {
             seats,
             points_to_win: 10,
             seed,
+            rules: RuleOptions::default(),
         }
     }
 

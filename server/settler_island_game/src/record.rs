@@ -5,14 +5,15 @@ use crate::action::Action;
 use crate::board::Board;
 use crate::error::GameError;
 use crate::event::Event;
-use crate::game::{Game, Seat};
+use crate::game::{Game, RuleOptions, Seat};
 
 // 2: the open trade moved into `Phase::TradeOffered { offer }`, so phase events carry the offer.
 // 3: setup rounds are `First`/`Second`, discard entries are `{ seat, cards }`, and the first turn starts with
 // `TurnEnded` like every other.
 // 4: `MoveRobber`, `Steal` and `RoadBuilding` carry the phase they resume (`Roll` or `Main`).
 const FORMAT_VERSION: u16 = 4;
-const RULES_VERSION: u16 = 1;
+// Rules 2: rule options exist; a version-1 record replays unchanged, since all options off is the version-1 game.
+const RULES_VERSION: u16 = 2;
 
 /// A game as header plus ordered entries; random outcomes are in the events, the seed is never stored.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -34,6 +35,9 @@ pub struct RecordHeader {
 pub struct RecordSettings {
     pub seats: u8,
     pub points_to_win: u8,
+    /// Absent in records and rows from before rule options, which were all off.
+    #[serde(default)]
+    pub rules: RuleOptions,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -54,6 +58,7 @@ impl GameRecord {
                 settings_without_seed: RecordSettings {
                     seats: game.settings.seats,
                     points_to_win: game.settings.points_to_win,
+                    rules: game.settings.rules,
                 },
                 board: game.board.clone(),
             },
@@ -95,6 +100,7 @@ mod tests {
             seats: 4,
             points_to_win: 10,
             seed: 99,
+            rules: RuleOptions::default(),
         }
     }
 
@@ -179,5 +185,57 @@ mod tests {
         let json = serde_json::to_string(&record).unwrap();
 
         assert_eq!(serde_json::from_str::<GameRecord>(&json).unwrap(), record);
+    }
+
+    #[test]
+    fn a_record_from_rules_version_1_replays_with_every_option_off() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../fixtures/record_rules_version_1.json")).unwrap();
+        let record: GameRecord = serde_json::from_value(fixture["record"].clone()).unwrap();
+        assert_eq!(record.header.rules_version, 1);
+        let header_settings = &record.header.settings_without_seed;
+        assert_eq!(header_settings.rules, RuleOptions::default());
+
+        let fresh = Game::new(GameSettings {
+            seats: header_settings.seats,
+            points_to_win: header_settings.points_to_win,
+            seed: fixture["seed"].as_u64().unwrap(),
+            rules: header_settings.rules,
+        })
+        .unwrap();
+        assert_eq!(record.header.board, fresh.board);
+        let (live, _) = play(record.entries.len());
+        assert_eq!(replay(fresh, &record.entries), Ok(live));
+    }
+
+    #[test]
+    fn settings_and_snapshots_stored_before_rule_options_load_with_every_option_off() {
+        let (game, _) = play(40);
+        let mut value = serde_json::to_value(&game).unwrap();
+        value["settings"].as_object_mut().unwrap().remove("rules");
+
+        let restored: Game = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.settings.rules, RuleOptions::default());
+        assert_eq!(restored, game);
+    }
+
+    #[test]
+    fn a_record_carries_the_rule_options_of_its_game() {
+        let rules = RuleOptions {
+            newcomer_shelter: true,
+            even_dice: false,
+            harbour_master: true,
+        };
+        let game = Game::new(GameSettings {
+            rules,
+            ..settings()
+        })
+        .unwrap();
+
+        let header = GameRecord::new(&game).header;
+        assert_eq!(header.settings_without_seed.rules, rules);
+        assert_eq!(header.rules_version, RULES_VERSION);
+        assert_eq!(game.view(Some(0)).rules, rules);
+        assert_eq!(game.view(None).dice_deck_left, None);
     }
 }

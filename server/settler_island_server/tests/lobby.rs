@@ -2,8 +2,8 @@ mod common;
 
 use common::{guest_session, start, test_config, Client};
 use settler_island_protocol::{
-    AwayPolicy, ClientMessage, Difficulty, ErrorCode, Event, SeatOccupant, ServerLimit,
-    ServerMessage,
+    AwayPolicy, ClientMessage, Difficulty, ErrorCode, Event, RuleOptions, SeatOccupant,
+    ServerLimit, ServerMessage,
 };
 
 fn create_with(
@@ -19,6 +19,7 @@ fn create_with(
         bot_difficulty,
         away_policy: None,
         turn_seconds: None,
+        rules: None,
     }
 }
 
@@ -316,6 +317,7 @@ async fn a_user_is_in_at_most_one_lobby() {
         bot_difficulty: None,
         away_policy: None,
         turn_seconds: None,
+        rules: None,
     };
     assert_eq!(first.expect_error(create).await, ErrorCode::AlreadyInLobby);
     assert_eq!(
@@ -432,6 +434,7 @@ async fn requests_need_authenticate_first_and_valid_names() {
         bot_difficulty: None,
         away_policy: None,
         turn_seconds: None,
+        rules: None,
     };
     assert_eq!(
         client.expect_error(long_lobby).await,
@@ -446,6 +449,7 @@ async fn requests_need_authenticate_first_and_valid_names() {
         bot_difficulty: None,
         away_policy: None,
         turn_seconds: None,
+        rules: None,
     };
     assert_eq!(
         client.expect_error(five_seats).await,
@@ -475,6 +479,50 @@ async fn lobby_settings_default_and_reach_the_game() {
         .send(|request_id| ClientMessage::GetState { request_id })
         .await;
     assert_eq!(client.next_game_started().await.view.points_to_win, 4);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn rule_options_show_in_the_lobby_list_the_room_and_the_game() {
+    let address = start(test_config()).await;
+    let (mut owner, _) = Client::welcomed(address, "Ada").await;
+    let (mut viewer, _) = Client::welcomed(address, "Bo").await;
+    let defaults = owner.expect_lobby(create_with(None, None)).await;
+    assert_eq!(defaults.info.rules, RuleOptions::default());
+    owner.request(leave).await;
+
+    let rules = RuleOptions {
+        newcomer_shelter: true,
+        even_dice: false,
+        harbour_master: true,
+    };
+    let create = move |request_id| ClientMessage::CreateLobby {
+        request_id,
+        name: "Variants".to_string(),
+        password: None,
+        seats: 3,
+        points_to_win: None,
+        bot_difficulty: None,
+        away_policy: None,
+        turn_seconds: None,
+        rules: Some(rules),
+    };
+    let room = owner.expect_lobby(create).await;
+    assert_eq!(room.info.rules, rules);
+    let list = |request_id| ClientMessage::ListLobbies {
+        request_id,
+        page: 0,
+        per_page: 10,
+    };
+    let ServerMessage::Lobbies { lobbies, .. } = viewer.request(list).await else {
+        panic!("expected Lobbies");
+    };
+    let listed: Vec<RuleOptions> = lobbies.iter().map(|lobby| lobby.info.rules).collect();
+    assert_eq!(listed, vec![rules]);
+
+    owner.expect_lobby(add_bot).await;
+    owner.expect_lobby(add_bot).await;
+    owner.expect_lobby(start_game).await;
+    assert_eq!(owner.next_game_started().await.view.rules, rules);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

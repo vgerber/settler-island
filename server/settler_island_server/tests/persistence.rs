@@ -8,7 +8,7 @@ use common::{
 use settler_island_bot::create_bot;
 use settler_island_game::{
     replay, Action, Game, GameRecord, GameSettings, Phase, RecordEntry, Resource, ResourceCounts,
-    Seat,
+    RuleOptions, Seat,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, PublicId, SeatOccupant,
@@ -26,6 +26,11 @@ const POINTS_TO_WIN: u8 = 6;
 /// Past the first snapshot, so the restart replays snapshot plus tail.
 const ACTIONS_BEFORE_CRASH: usize = SNAPSHOT_INTERVAL as usize + 15;
 const MAX_UPDATES: usize = 5000;
+const STORED_RULES: RuleOptions = RuleOptions {
+    newcomer_shelter: true,
+    even_dice: true,
+    harbour_master: false,
+};
 
 fn pool_settings() -> PoolSettings {
     PoolSettings {
@@ -40,6 +45,8 @@ fn new_game() -> NewGame {
             seats: 3,
             points_to_win: 10,
             seed: 5,
+            // Not all off, so a reload proves the options are stored.
+            rules: STORED_RULES,
         },
         seats: vec![
             SeatPlayer::Bot(Difficulty::Random),
@@ -209,6 +216,32 @@ async fn postgres_games_from_before_the_turn_limit_load_with_it_off() {
         .unwrap();
 
     assert_eq!(store.load_running().await.unwrap()[0].game.turn_seconds, 0);
+}
+
+#[tokio::test]
+async fn postgres_games_from_before_rule_options_load_with_every_option_off() {
+    let Some(database) = test_database().await else {
+        return;
+    };
+    let options = database.options();
+    let store = PostgresStore::connect(options.clone(), pool_settings())
+        .await
+        .unwrap();
+    let id = store.create_game(new_game()).await.unwrap();
+    let mut connection = options.connect().await.unwrap();
+    // The settings JSON as rows from before rule options hold it.
+    sqlx::query("UPDATE games SET settings = settings - 'rules' WHERE id = $1")
+        .bind(i64::try_from(id.0).unwrap())
+        .execute(&mut connection)
+        .await
+        .unwrap();
+
+    let stored = store.load_running().await.unwrap().remove(0);
+    assert_eq!(stored.game.settings.rules, RuleOptions::default());
+    assert_eq!(
+        stored.game.settings.points_to_win,
+        new_game().settings.points_to_win
+    );
 }
 
 /// The one resource of a single-resource bank trade side, as the old action named it.
@@ -465,9 +498,68 @@ fn a_game_survives_a_server_restart_and_finishes_like_an_uninterrupted_replay() 
         seats: 4,
         points_to_win: POINTS_TO_WIN,
         seed: SEED,
+        rules: RuleOptions::default(),
     };
     let replayed = replay(Game::new(settings).unwrap(), &record.entries).unwrap();
     assert!(matches!(replayed.phase(), Phase::Finished { .. }));
+}
+
+#[test]
+fn rule_options_survive_a_server_restart() {
+    let client_runtime = server_runtime();
+    let Some(database) = client_runtime.block_on(test_database()) else {
+        return;
+    };
+    let options = database.options();
+    let start_server = |runtime: &tokio::runtime::Runtime| {
+        runtime.block_on(async {
+            let store = PostgresStore::connect(options.clone(), pool_settings())
+                .await
+                .unwrap();
+            start_with(test_config(), store.clone(), store).await
+        })
+    };
+    let server_a = server_runtime();
+    let address_a = start_server(&server_a);
+    let (token, lobby) = client_runtime.block_on(async {
+        let session = guest_session(address_a, "Ada").await;
+        let (mut client, _) = Client::authenticated(address_a, &session.token).await;
+        let create = |request_id| ClientMessage::CreateLobby {
+            request_id,
+            name: "Variants".to_string(),
+            password: None,
+            seats: 3,
+            points_to_win: None,
+            bot_difficulty: None,
+            away_policy: None,
+            turn_seconds: None,
+            rules: Some(STORED_RULES),
+        };
+        let lobby = client.expect_lobby(create).await.info.id;
+        for _ in 0..2 {
+            client
+                .expect_lobby(|request_id| ClientMessage::AddBot {
+                    request_id,
+                    difficulty: Difficulty::Random,
+                })
+                .await;
+        }
+        client
+            .expect_lobby(|request_id| ClientMessage::StartGame { request_id })
+            .await;
+        client.next_game_started().await;
+        (session.token, lobby)
+    });
+    drop(server_a);
+
+    let server_b = server_runtime();
+    let address_b = start_server(&server_b);
+    client_runtime.block_on(async {
+        let (mut client, _) = Client::authenticated(address_b, &token).await;
+        let details = client.try_join(lobby, None).await.unwrap();
+        assert_eq!(details.info.rules, STORED_RULES);
+        assert_eq!(client.next_game_started().await.view.rules, STORED_RULES);
+    });
 }
 
 #[tokio::test]

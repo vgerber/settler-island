@@ -19,7 +19,7 @@ use settler_island_bot::{create_bot, play_game, Difficulty};
 use settler_island_client_generator::{default_client_directory, API_DIRECTORY};
 use settler_island_game::{
     replay, Action, CornerId, DevelopmentCard, EdgeId, Event, Game, GameError, GameSettings, Phase,
-    Port, Resource, ResourceCounts, Resume, TileId,
+    Port, Resource, ResourceCounts, Resume, RuleOptions, TileId,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo,
@@ -462,6 +462,7 @@ fn fixtures() -> Value {
         seats: 4,
         points_to_win: 10,
         seed: 11,
+        rules: RuleOptions::default(),
     };
     let bots = (0..4)
         .map(|seat| {
@@ -507,6 +508,11 @@ fn fixtures() -> Value {
             bot_difficulty: Some(Difficulty::Random),
             away_policy: Some(AwayPolicy::WaitForPlayer),
             turn_seconds: None,
+            rules: Some(RuleOptions {
+                newcomer_shelter: true,
+                even_dice: false,
+                harbour_master: true,
+            }),
         },
         ClientMessage::CreateLobby {
             request_id: 4,
@@ -517,6 +523,7 @@ fn fixtures() -> Value {
             bot_difficulty: None,
             away_policy: None,
             turn_seconds: None,
+            rules: None,
         },
         ClientMessage::JoinLobby {
             request_id: 5,
@@ -557,6 +564,11 @@ fn fixtures() -> Value {
         bot_difficulty: Difficulty::Heuristic,
         away_policy: AwayPolicy::BotTakesOver,
         turn_seconds: 0,
+        rules: RuleOptions {
+            newcomer_shelter: false,
+            even_dice: true,
+            harbour_master: true,
+        },
     };
     let lobby = LobbyDetails {
         info: info.clone(),
@@ -847,11 +859,13 @@ fn board_fixtures() -> Value {
         seats: 4,
         points_to_win: 10,
         seed: 23,
+        rules: RuleOptions::default(),
     };
     let setup = (0..)
         .map(|seed| {
             Game::new(GameSettings {
                 seed,
+                rules: RuleOptions::default(),
                 ..settings.clone()
             })
             .unwrap()
@@ -1296,6 +1310,7 @@ fn game_state_offers_a_rate_limited_act_again() {
         seats: 4,
         points_to_win: 10,
         seed: 5,
+        rules: RuleOptions::default(),
     })
     .unwrap();
     let fixture_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-game-state.json");
@@ -1325,6 +1340,7 @@ fn turn_clocks_count_down_locally_and_end_when_the_human_leaves_the_seat() {
         seats: 4,
         points_to_win: 10,
         seed: 5,
+        rules: RuleOptions::default(),
     })
     .unwrap();
     let fixture_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-turn-clocks.json");
@@ -1348,6 +1364,7 @@ fn event_player_shows_a_view_only_after_its_events() {
         seats: 4,
         points_to_win: 10,
         seed: 5,
+        rules: RuleOptions::default(),
     })
     .unwrap();
     let fixture_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-event-player.json");

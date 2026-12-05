@@ -162,5 +162,6 @@ func _on_create() -> void:
 		SiDifficulty.VALUES[_difficulty_option.selected],
 		null if password.is_empty() else password,
 		int(_points_spin.value),
+		null,
 		SiLimits.TURN_SECONDS_CHOICES[_turn_time_option.selected],
 	)

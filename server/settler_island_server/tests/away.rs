@@ -26,6 +26,7 @@ fn create_waiting(request_id: u32) -> ClientMessage {
         bot_difficulty: None,
         away_policy: Some(AwayPolicy::WaitForPlayer),
         turn_seconds: None,
+        rules: None,
     }
 }
 

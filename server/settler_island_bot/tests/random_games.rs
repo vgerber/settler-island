@@ -1,6 +1,6 @@
 use proptest::prelude::*;
 use settler_island_bot::{bot_seed, create_bot, play_game, Bot, Difficulty};
-use settler_island_game::{GameSettings, Resource};
+use settler_island_game::{GameSettings, Resource, RuleOptions};
 
 const CARDS_IN_PLAY: u32 = 95;
 
@@ -15,6 +15,7 @@ fn settings(seats: u8, seed: u64) -> GameSettings {
         seats,
         points_to_win: 10,
         seed,
+        rules: RuleOptions::default(),
     }
 }
 

@@ -8,9 +8,13 @@ var phase: SiPhase = null
 var current: int = 0
 var turn_number: int = 0
 var points_to_win: int = 0
+## The variants this game plays with.
+var rules: SiRuleOptions = null
 var bank: Array[int] = []
 var development_cards_left: int = 0
 var players: Array[SiPublicPlayerView] = []
+## Cards left in the dice deck under `RuleOptions::even_dice`, `None` without it; the order stays hidden.
+var dice_deck_left: Variant = null
 var largest_army: Variant = null
 var longest_road: Variant = null
 ## `None` for spectators.
@@ -23,9 +27,11 @@ static func from_dict(data: Dictionary) -> SiPlayerView:
 	decoded.current = int(data.get("current"))
 	decoded.turn_number = int(data.get("turn_number"))
 	decoded.points_to_win = int(data.get("points_to_win"))
+	decoded.rules = SiRuleOptions.from_dict(data.get("rules"))
 	decoded.bank.assign((data.get("bank") as Array).map(func(item0): return int(item0)))
 	decoded.development_cards_left = int(data.get("development_cards_left"))
 	decoded.players.assign((data.get("players") as Array).map(func(item0): return SiPublicPlayerView.from_dict(item0)))
+	decoded.dice_deck_left = (null if data.get("dice_deck_left") == null else int(data.get("dice_deck_left")))
 	decoded.largest_army = (null if data.get("largest_army") == null else int(data.get("largest_army")))
 	decoded.longest_road = (null if data.get("longest_road") == null else int(data.get("longest_road")))
 	decoded.own = (null if data.get("own") == null else SiOwnView.from_dict(data.get("own")))
@@ -38,10 +44,13 @@ func to_dict() -> Dictionary:
 		"current": current,
 		"turn_number": turn_number,
 		"points_to_win": points_to_win,
+		"rules": rules.to_dict(),
 		"bank": bank.duplicate(),
 		"development_cards_left": development_cards_left,
 		"players": players.map(func(item0): return item0.to_dict()),
 	}
+	if dice_deck_left != null:
+		encoded["dice_deck_left"] = int(dice_deck_left)
 	if largest_army != null:
 		encoded["largest_army"] = int(largest_army)
 	if longest_road != null:

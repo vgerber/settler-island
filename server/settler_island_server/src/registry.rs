@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use settler_island_protocol::{
-    AwayPolicy, Difficulty, ErrorCode, LobbyId, LobbySummary, ServerLimit,
+    AwayPolicy, Difficulty, ErrorCode, LobbyId, LobbySummary, RuleOptions, ServerLimit,
 };
 use tokio::sync::{mpsc, oneshot};
 use tracing::error;
@@ -27,6 +27,7 @@ pub(crate) struct NewLobby {
     pub bot_difficulty: Difficulty,
     pub away_policy: AwayPolicy,
     pub turn_seconds: u16,
+    pub rules: RuleOptions,
 }
 
 #[derive(Debug, Clone)]
@@ -363,6 +364,7 @@ impl<S: GameStore> Registry<S> {
             bot_difficulty: lobby.bot_difficulty,
             away_policy: lobby.away_policy,
             turn_seconds: lobby.turn_seconds,
+            rules: lobby.rules,
         };
         let (handle, summary) = lobby::spawn(
             setup,

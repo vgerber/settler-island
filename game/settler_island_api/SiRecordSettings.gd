@@ -5,16 +5,21 @@ extends RefCounted
 
 var seats: int = 0
 var points_to_win: int = 0
+## Absent in records and rows from before rule options, which were all off.
+var rules: SiRuleOptions = null
 
 static func from_dict(data: Dictionary) -> SiRecordSettings:
 	var decoded := SiRecordSettings.new()
 	decoded.seats = int(data.get("seats"))
 	decoded.points_to_win = int(data.get("points_to_win"))
+	if data.has("rules"):
+		decoded.rules = SiRuleOptions.from_dict(data.get("rules"))
 	return decoded
 
 func to_dict() -> Dictionary:
 	var encoded := {
 		"seats": seats,
 		"points_to_win": points_to_win,
+		"rules": rules.to_dict(),
 	}
 	return encoded

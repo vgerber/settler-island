@@ -13,6 +13,7 @@ var bot_difficulty: String = ""
 var away_policy: String = ""
 ## Seconds each human turn may take; 0 means no limit.
 var turn_seconds: int = 0
+var rules: SiRuleOptions = null
 
 static func from_dict(data: Dictionary) -> SiLobbyInfo:
 	var decoded := SiLobbyInfo.new()
@@ -25,6 +26,7 @@ static func from_dict(data: Dictionary) -> SiLobbyInfo:
 	decoded.bot_difficulty = str(data.get("bot_difficulty"))
 	decoded.away_policy = str(data.get("away_policy"))
 	decoded.turn_seconds = int(data.get("turn_seconds"))
+	decoded.rules = SiRuleOptions.from_dict(data.get("rules"))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -38,5 +40,6 @@ func to_dict() -> Dictionary:
 		"bot_difficulty": bot_difficulty,
 		"away_policy": away_policy,
 		"turn_seconds": turn_seconds,
+		"rules": rules.to_dict(),
 	}
 	return encoded

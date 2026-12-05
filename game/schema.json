@@ -546,6 +546,18 @@
               "minimum": 0,
               "type": "integer"
             },
+            "rules": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RuleOptions"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Fixed for the lobby's games; `None` means every option off."
+            },
             "seats": {
               "format": "uint8",
               "maximum": 255,
@@ -2217,6 +2229,9 @@
           "minimum": 0,
           "type": "integer"
         },
+        "rules": {
+          "$ref": "#/$defs/RuleOptions"
+        },
         "started": {
           "type": "boolean"
         },
@@ -2237,7 +2252,8 @@
         "points_to_win",
         "bot_difficulty",
         "away_policy",
-        "turn_seconds"
+        "turn_seconds",
+        "rules"
       ],
       "type": "object"
     },
@@ -2533,6 +2549,16 @@
           "minimum": 0,
           "type": "integer"
         },
+        "dice_deck_left": {
+          "description": "Cards left in the dice deck under `RuleOptions::even_dice`, `None` without it; the order stays hidden.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "largest_army": {
           "format": "uint8",
           "maximum": 255,
@@ -2577,6 +2603,10 @@
           "minimum": 0,
           "type": "integer"
         },
+        "rules": {
+          "$ref": "#/$defs/RuleOptions",
+          "description": "The variants this game plays with."
+        },
         "turn_number": {
           "format": "uint32",
           "minimum": 0,
@@ -2589,6 +2619,7 @@
         "current",
         "turn_number",
         "points_to_win",
+        "rules",
         "bank",
         "development_cards_left",
         "players"
@@ -2766,6 +2797,15 @@
           "minimum": 0,
           "type": "integer"
         },
+        "rules": {
+          "$ref": "#/$defs/RuleOptions",
+          "default": {
+            "even_dice": false,
+            "harbour_master": false,
+            "newcomer_shelter": false
+          },
+          "description": "Absent in records and rows from before rule options, which were all off."
+        },
         "seats": {
           "format": "uint8",
           "maximum": 255,
@@ -2808,6 +2848,27 @@
         "Main"
       ],
       "type": "string"
+    },
+    "RuleOptions": {
+      "description": "Variants a lobby switches on when it is created; all off is the standard game.",
+      "properties": {
+        "even_dice": {
+          "default": false,
+          "description": "Rolls come from a shuffled deck of the 36 two-dice results.",
+          "type": "boolean"
+        },
+        "harbour_master": {
+          "default": false,
+          "description": "An award for the first seat with 3 port points (settlement 1, city 2).",
+          "type": "boolean"
+        },
+        "newcomer_shelter": {
+          "default": false,
+          "description": "The robber spares, and nobody steals from, seats with 2 or fewer public points before round 30.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
     },
     "SeatClock": {
       "description": "Time left on a seat's clock when the message was sent, so clients need not share the server's clock. Only seats a\nconnected human holds (`SeatOccupant::Human`) are timed; a later `LobbyState` that shows the seat otherwise ends it.",

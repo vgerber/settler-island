@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::Board;
-use crate::game::{DevelopmentCard, Game, Seat};
+use crate::game::{DevelopmentCard, Game, RuleOptions, Seat};
 use crate::phase::Phase;
 use crate::resource::ResourceCounts;
 use crate::rules::{scoring, trade};
@@ -15,8 +15,12 @@ pub struct PlayerView {
     pub current: Seat,
     pub turn_number: u32,
     pub points_to_win: u8,
+    /// The variants this game plays with.
+    pub rules: RuleOptions,
     pub bank: ResourceCounts,
     pub development_cards_left: u8,
+    /// Cards left in the dice deck under `RuleOptions::even_dice`, `None` without it; the order stays hidden.
+    pub dice_deck_left: Option<u8>,
     pub longest_road: Option<Seat>,
     pub largest_army: Option<Seat>,
     pub players: Vec<PublicPlayerView>,
@@ -94,8 +98,10 @@ impl PlayerView {
             current: game.current,
             turn_number: game.turn_number,
             points_to_win: game.settings.points_to_win,
+            rules: game.settings.rules,
             bank: game.bank,
             development_cards_left: game.deck.len() as u8,
+            dice_deck_left: None,
             longest_road: game.longest_road,
             largest_army: game.largest_army,
             players,

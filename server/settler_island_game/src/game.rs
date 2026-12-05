@@ -43,11 +43,28 @@ pub enum DevelopmentCard {
     VictoryPoint,
 }
 
+/// Variants a lobby switches on when it is created; all off is the standard game.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub struct RuleOptions {
+    /// The robber spares, and nobody steals from, seats with 2 or fewer public points before round 30.
+    #[serde(default)]
+    pub newcomer_shelter: bool,
+    /// Rolls come from a shuffled deck of the 36 two-dice results.
+    #[serde(default)]
+    pub even_dice: bool,
+    /// An award for the first seat with 3 port points (settlement 1, city 2).
+    #[serde(default)]
+    pub harbour_master: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GameSettings {
     pub seats: u8,
     pub points_to_win: u8,
     pub seed: u64,
+    /// Absent in snapshots and rows from before rule options, which were all off.
+    #[serde(default)]
+    pub rules: RuleOptions,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -440,6 +457,7 @@ mod tests {
                 seats,
                 points_to_win,
                 seed: 1,
+                rules: RuleOptions::default(),
             };
             assert_eq!(Game::new(settings), Err(GameError::InvalidSettings));
         }
@@ -560,6 +578,7 @@ mod tests {
                 seats: 4,
                 points_to_win: 10,
                 seed: 2024,
+                rules: RuleOptions::default(),
             })
             .unwrap();
             let mut log = Vec::new();
@@ -587,7 +606,12 @@ mod tests {
             seats in 3u8..=4,
             choices in proptest::collection::vec(any::<usize>(), ACTION_LIMIT),
         ) {
-            let mut game = Game::new(GameSettings { seats, points_to_win: 10, seed }).unwrap();
+            let mut game = Game::new(GameSettings {
+                seats,
+                points_to_win: 10,
+                seed,
+                rules: RuleOptions::default(),
+            }).unwrap();
             for choice in choices {
                 let pending = game.pending_seats();
                 if pending.is_empty() {

@@ -441,6 +441,7 @@ impl Client {
                 bot_difficulty: None,
                 away_policy: None,
                 turn_seconds: None,
+                rules: None,
             })
             .await;
         lobby.info.id

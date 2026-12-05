@@ -8,10 +8,10 @@ use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use settler_island_protocol::{
-    AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, ServerLimit, ServerMessage,
-    DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY, DEFAULT_POINTS_TO_WIN, DEFAULT_TURN_SECONDS,
-    MAX_LOBBIES_PER_PAGE, MAX_LOBBY_NAME_CHARS, MAX_MESSAGE_BYTES, MAX_POINTS_TO_WIN,
-    MIN_POINTS_TO_WIN, TURN_SECONDS_CHOICES,
+    AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, RuleOptions, ServerLimit,
+    ServerMessage, DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY, DEFAULT_POINTS_TO_WIN,
+    DEFAULT_TURN_SECONDS, MAX_LOBBIES_PER_PAGE, MAX_LOBBY_NAME_CHARS, MAX_MESSAGE_BYTES,
+    MAX_POINTS_TO_WIN, MIN_POINTS_TO_WIN, TURN_SECONDS_CHOICES,
 };
 use tokio::sync::Notify;
 use tracing::{debug, error};
@@ -36,6 +36,7 @@ struct LobbyOptions {
     bot_difficulty: Option<Difficulty>,
     away_policy: Option<AwayPolicy>,
     turn_seconds: Option<u16>,
+    rules: Option<RuleOptions>,
 }
 
 /// The one field `probe_request_id` reads.
@@ -230,6 +231,7 @@ impl<I: IdentityStore> Connection<I> {
                 bot_difficulty,
                 away_policy,
                 turn_seconds,
+                rules,
             } => {
                 let options = LobbyOptions {
                     seats,
@@ -237,6 +239,7 @@ impl<I: IdentityStore> Connection<I> {
                     bot_difficulty,
                     away_policy,
                     turn_seconds,
+                    rules,
                 };
                 self.create(user, request_id, &name, password, options)
                     .await
@@ -356,6 +359,7 @@ impl<I: IdentityStore> Connection<I> {
             bot_difficulty: options.bot_difficulty.unwrap_or(DEFAULT_BOT_DIFFICULTY),
             away_policy: options.away_policy.unwrap_or(DEFAULT_AWAY_POLICY),
             turn_seconds,
+            rules: options.rules.unwrap_or_default(),
         };
         self.lobby = Some(self.registry.create(lobby).await?);
         Ok(())

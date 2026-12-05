@@ -1,5 +1,5 @@
 use settler_island_bot::{bot_seed, create_bot, play_game, Bot, Difficulty, GameOutcome};
-use settler_island_game::{GameSettings, Seat};
+use settler_island_game::{GameSettings, RuleOptions, Seat};
 
 const MAX_ACTIONS: u32 = 3000;
 
@@ -13,6 +13,7 @@ fn play(seed: u64) -> GameOutcome {
         seats: 4,
         points_to_win: 10,
         seed,
+        rules: RuleOptions::default(),
     };
     let bots: Vec<Box<dyn Bot>> = (0..4u8)
         .map(|seat| {
@@ -57,6 +58,7 @@ fn four_heuristic_bots_finish_their_games() {
             seats: 4,
             points_to_win: 10,
             seed,
+            rules: RuleOptions::default(),
         };
         let bots = (0..4)
             .map(|seat| create_bot(Difficulty::Heuristic, seat))

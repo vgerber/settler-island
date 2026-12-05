@@ -1,5 +1,5 @@
 use crate::board::{Building, BuildingKind, CornerId, EdgeId, TileId};
-use crate::game::{Game, GameSettings, Seat};
+use crate::game::{Game, GameSettings, RuleOptions, Seat};
 use crate::phase::Phase;
 use crate::resource::{Resource, ResourceCounts};
 
@@ -8,6 +8,7 @@ pub(crate) fn new_game(seats: u8, seed: u64) -> Game {
         seats,
         points_to_win: 10,
         seed,
+        rules: RuleOptions::default(),
     })
     .unwrap()
 }

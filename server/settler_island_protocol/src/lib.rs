@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 pub use settler_island_bot::Difficulty;
 pub use settler_island_game::{
-    Action, Event, GameError, GameRecord, PlayerView, Purchase, Resource, Seat,
+    Action, Event, GameError, GameRecord, PlayerView, Purchase, Resource, RuleOptions, Seat,
     DEFAULT_POINTS_TO_WIN, MAX_POINTS_TO_WIN, MAX_SEATS, MIN_POINTS_TO_WIN, MIN_SEATS,
 };
 
@@ -154,6 +154,9 @@ pub enum ClientMessage {
         /// One of `TURN_SECONDS_CHOICES`, 0 for no limit; `None` means `DEFAULT_TURN_SECONDS`.
         #[serde(default)]
         turn_seconds: Option<u16>,
+        /// Fixed for the lobby's games; `None` means every option off.
+        #[serde(default)]
+        rules: Option<RuleOptions>,
     },
     JoinLobby {
         request_id: u32,
@@ -287,6 +290,7 @@ pub struct LobbyInfo {
     pub away_policy: AwayPolicy,
     /// Seconds each human turn may take; 0 means no limit.
     pub turn_seconds: u16,
+    pub rules: RuleOptions,
 }
 
 /// Which obligation a seat's clock times.
@@ -591,6 +595,7 @@ mod tests {
                 bot_difficulty: None,
                 away_policy: None,
                 turn_seconds: None,
+                rules: None,
             }
         );
     }
@@ -601,6 +606,7 @@ mod tests {
             seats: 3,
             points_to_win: 10,
             seed: 4,
+            rules: RuleOptions::default(),
         })
         .unwrap();
         let rolls = |game: &settler_island_game::Game| -> u32 {

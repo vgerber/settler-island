@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use common::{eventually, play_as, start_with, test_config, Client, Dealt, Play, SharedStore};
 use settler_island_bot::create_bot;
-use settler_island_game::GameSettings;
+use settler_island_game::{GameSettings, RuleOptions};
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, PublicId, ServerMessage, User,
     UserKind,
@@ -318,6 +318,7 @@ fn stored_game(name: &str) -> NewGame {
             seats: 3,
             points_to_win: 10,
             seed: 7,
+            rules: RuleOptions::default(),
         },
         seats: vec![
             SeatPlayer::Human(human),

@@ -356,7 +356,7 @@ fn helps_goal(view: &PlayerView, own: &OwnView, offer: &TradeOffer) -> bool {
 mod tests {
     use super::*;
     use settler_island_game::{
-        BuildingKind, CornerId, Game, GameSettings, OwedDiscard, Resume, TileId,
+        BuildingKind, CornerId, Game, GameSettings, OwedDiscard, Resume, RuleOptions, TileId,
     };
 
     /// A real board after four heuristic bots placed their setup pieces.
@@ -365,6 +365,7 @@ mod tests {
             seats: 4,
             points_to_win: 10,
             seed,
+            rules: RuleOptions::default(),
         };
         let mut game = Game::new(settings).unwrap();
         let mut bots: Vec<HeuristicBot> = (0..4).map(|_| HeuristicBot::new()).collect();
@@ -418,6 +419,7 @@ mod tests {
                 seats: 4,
                 points_to_win: 10,
                 seed,
+                rules: RuleOptions::default(),
             })
             .unwrap();
             let view = game.view(Some(0));
