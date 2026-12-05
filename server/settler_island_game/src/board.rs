@@ -1,3 +1,4 @@
+mod edge_set;
 mod generator;
 mod layout;
 mod topology;
@@ -9,23 +10,25 @@ use crate::coordinates::CubeCoordinates;
 use crate::game::Seat;
 use crate::resource::Resource;
 
+pub(crate) use edge_set::EdgeSet;
 pub(crate) use generator::generate;
+pub(crate) use layout::BoardLayout;
 pub use layout::BoardSize;
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
-pub struct TileId(pub u8);
+pub struct TileId(pub u16);
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
-pub struct CornerId(pub u8);
+pub struct CornerId(pub u16);
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
 )]
-pub struct EdgeId(pub u8);
+pub struct EdgeId(pub u16);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum Port {
@@ -164,15 +167,15 @@ impl Board {
     }
 
     pub fn tile_ids(&self) -> impl Iterator<Item = TileId> + '_ {
-        (0..self.tiles.len()).map(|index| TileId(index as u8))
+        (0..self.tiles.len()).map(|index| TileId(index as u16))
     }
 
     pub fn corner_ids(&self) -> impl Iterator<Item = CornerId> + '_ {
-        (0..self.corners.len()).map(|index| CornerId(index as u8))
+        (0..self.corners.len()).map(|index| CornerId(index as u16))
     }
 
     pub fn edge_ids(&self) -> impl Iterator<Item = EdgeId> + '_ {
-        (0..self.edges.len()).map(|index| EdgeId(index as u8))
+        (0..self.edges.len()).map(|index| EdgeId(index as u16))
     }
 
     /// Callers validate `id` first; an unknown id changes nothing.

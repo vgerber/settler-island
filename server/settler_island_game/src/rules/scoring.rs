@@ -1,4 +1,4 @@
-use crate::board::{Board, BuildingKind, CornerId, EdgeId};
+use crate::board::{Board, BuildingKind, CornerId, EdgeId, EdgeSet};
 use crate::event::Event;
 use crate::game::{DevelopmentCard, Game, PlayerState, Seat};
 use crate::phase::Phase;
@@ -147,34 +147,50 @@ fn port_points(board: &Board, seat: Seat) -> u8 {
 /// Longest trail in the seat's road network: each road used once, corners may repeat, never passing a corner that
 /// holds an opponent's building.
 pub(crate) fn road_length(board: &Board, seat: Seat) -> u8 {
+    // Every search removes the roads it added, so one set serves all start corners.
+    let mut used = EdgeSet::for_edges(board.edges().len());
     board
         .corner_ids()
-        .map(|corner| longest_trail_from(board, seat, corner, 0))
+        .map(|corner| longest_trail_from(board, seat, corner, &mut used))
         .max()
         .unwrap_or(0)
 }
 
-/// `used` has one bit per edge id; the board has 72 edges.
-fn longest_trail_from(board: &Board, seat: Seat, corner: CornerId, used: u128) -> u8 {
+/// `used` holds the roads already on the trail; it is the same set again on return.
+fn longest_trail_from(board: &Board, seat: Seat, corner: CornerId, used: &mut EdgeSet) -> u8 {
     let Some(data) = board.corner(corner) else {
         return 0;
     };
-    data.edges
-        .iter()
-        .filter(|edge| board.road(**edge) == Some(seat) && used & edge_bit(**edge) == 0)
-        .filter_map(|edge| Some((*edge, board.edge(*edge)?.other_end(corner)?)))
-        .map(|(edge, next)| {
-            if blocks(board, seat, next) {
-                return 1;
-            }
-            1 + longest_trail_from(board, seat, next, used | edge_bit(edge))
-        })
-        .max()
-        .unwrap_or(0)
+    let mut longest = 0;
+    for edge in &data.edges {
+        let Some(next) = next_corner(board, seat, corner, *edge, used) else {
+            continue;
+        };
+        let length = if blocks(board, seat, next) {
+            1
+        } else {
+            used.insert(*edge);
+            let rest = longest_trail_from(board, seat, next, used);
+            used.remove(*edge);
+            1 + rest
+        };
+        longest = longest.max(length);
+    }
+    longest
 }
 
-fn edge_bit(edge: EdgeId) -> u128 {
-    1 << edge.0
+/// The far end of `edge` when it is an unused road of `seat`.
+fn next_corner(
+    board: &Board,
+    seat: Seat,
+    corner: CornerId,
+    edge: EdgeId,
+    used: &EdgeSet,
+) -> Option<CornerId> {
+    if board.road(edge) != Some(seat) || used.contains(edge) {
+        return None;
+    }
+    board.edge(edge)?.other_end(corner)
 }
 
 fn blocks(board: &Board, seat: Seat, corner: CornerId) -> bool {
@@ -202,7 +218,7 @@ mod tests {
     use super::*;
     use crate::board::Building;
     use crate::coordinates::CubeCoordinates;
-    use crate::rules::test_support::{new_game, put_road, put_settlement};
+    use crate::rules::test_support::{new_game, put_road, put_settlement, wide_board};
 
     /// A clean board (no pieces) in `Main` for seat 0.
     fn scoring_game() -> Game {
@@ -565,23 +581,55 @@ mod tests {
             blockers in proptest::collection::vec(any::<usize>(), 0..3),
         ) {
             let mut game = scoring_game();
-            let mut touched = vec![CornerId(start as u8)];
-            for (corner_choice, edge_choice) in steps {
-                let corner = touched[corner_choice % touched.len()];
-                let edges = &game.board.corner(corner).unwrap().edges;
-                let edge = edges[edge_choice % edges.len()];
-                game.board.set_road(edge, 0);
-                for next in game.board.edge(edge).unwrap().corners {
-                    if !touched.contains(&next) {
-                        touched.push(next);
-                    }
-                }
-            }
-            for choice in blockers {
-                put_settlement(&mut game, 1, touched[choice % touched.len()]);
-            }
+            random_network(&mut game.board, CornerId(start as u16), &steps, &blockers);
 
             prop_assert_eq!(road_length(&game.board, 0), brute_force_length(&game.board, 0));
+        }
+
+        /// Roads beyond edge id 127, which no 128-bit mask can hold.
+        #[test]
+        fn road_length_matches_brute_force_on_edge_ids_past_127(
+            start in 128usize..155,
+            steps in proptest::collection::vec((any::<usize>(), any::<usize>()), 1..11),
+            blockers in proptest::collection::vec(any::<usize>(), 0..3),
+        ) {
+            let mut board = wide_board(3);
+            prop_assert_eq!(board.edges().len(), 155);
+            let first_road = EdgeId(start as u16);
+            board.set_road(first_road, 0);
+            let start = board.edges()[start].corners[0];
+            random_network(&mut board, start, &steps, &blockers);
+
+
+            prop_assert_eq!(road_length(&board, 0), brute_force_length(&board, 0));
+        }
+    }
+
+    /// Seat 0 roads grown from `start` along chosen edges, then seat 1 settlements on chosen corners of the network.
+    fn random_network(
+        board: &mut Board,
+        start: CornerId,
+        steps: &[(usize, usize)],
+        blockers: &[usize],
+    ) {
+        let mut touched = vec![start];
+        for (corner_choice, edge_choice) in steps {
+            let corner = touched[corner_choice % touched.len()];
+            let edges = &board.corner(corner).unwrap().edges;
+            let edge = edges[edge_choice % edges.len()];
+            board.set_road(edge, 0);
+            for next in board.edge(edge).unwrap().corners {
+                if !touched.contains(&next) {
+                    touched.push(next);
+                }
+            }
+        }
+        for choice in blockers {
+            let building = Building {
+                seat: 1,
+                kind: BuildingKind::Settlement,
+            };
+            board.set_building(touched[choice % touched.len()], building);
         }
     }
     fn port_corners(game: &Game) -> Vec<CornerId> {

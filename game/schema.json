@@ -836,8 +836,8 @@
       "type": "object"
     },
     "CornerId": {
-      "format": "uint8",
-      "maximum": 255,
+      "format": "uint16",
+      "maximum": 65535,
       "minimum": 0,
       "type": "integer"
     },
@@ -910,8 +910,8 @@
       "type": "object"
     },
     "EdgeId": {
-      "format": "uint8",
-      "maximum": 255,
+      "format": "uint16",
+      "maximum": 65535,
       "minimum": 0,
       "type": "integer"
     },
@@ -3381,8 +3381,8 @@
       "type": "object"
     },
     "TileId": {
-      "format": "uint8",
-      "maximum": 255,
+      "format": "uint16",
+      "maximum": 65535,
       "minimum": 0,
       "type": "integer"
     },

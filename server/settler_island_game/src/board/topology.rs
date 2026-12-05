@@ -32,7 +32,7 @@ pub(crate) fn build(rows: &[u8]) -> Topology {
         })
         .collect();
     for (index, [first, second]) in edge_pairs.iter().enumerate() {
-        let edge = EdgeId(index as u8);
+        let edge = EdgeId(index as u16);
         corners[usize::from(first.0)].edges.push(edge);
         corners[usize::from(first.0)].neighbors.push(*second);
         corners[usize::from(second.0)].edges.push(edge);
@@ -90,7 +90,7 @@ fn corner_keys(tiles: &[CubeCoordinates]) -> Vec<CornerKey> {
 
 /// Index of `key` in the sorted `keys`; `key` is always present because both come from the same tiles.
 fn position_of(keys: &[CornerKey], key: &CornerKey) -> CornerId {
-    CornerId(keys.partition_point(|candidate| candidate < key) as u8)
+    CornerId(keys.partition_point(|candidate| candidate < key) as u16)
 }
 
 fn edge_pairs(tile_corners: &[[CornerId; 6]]) -> Vec<[CornerId; 2]> {
@@ -112,7 +112,7 @@ fn edge_pairs(tile_corners: &[[CornerId; 6]]) -> Vec<[CornerId; 2]> {
 fn land_tiles(tiles: &[CubeCoordinates], key: &CornerKey) -> Vec<TileId> {
     key.iter()
         .filter_map(|coordinates| tiles.binary_search(coordinates).ok())
-        .map(|index| TileId(index as u8))
+        .map(|index| TileId(index as u16))
         .collect()
 }
 
@@ -207,7 +207,7 @@ mod tests {
             assert_eq!(sorted.len(), 6);
             for corner in corners {
                 let tiles = &topology.corners[usize::from(corner.0)].tiles;
-                assert!(tiles.contains(&TileId(tile_index as u8)));
+                assert!(tiles.contains(&TileId(tile_index as u16)));
             }
         }
     }
@@ -220,7 +220,7 @@ mod tests {
             let [first, second] = edge.corners;
             let first_corner = &topology.corners[usize::from(first.0)];
             assert!(first_corner.neighbors.contains(&second));
-            assert!(first_corner.edges.contains(&EdgeId(index as u8)));
+            assert!(first_corner.edges.contains(&EdgeId(index as u16)));
         }
     }
 }

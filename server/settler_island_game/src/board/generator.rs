@@ -2,8 +2,7 @@ use rand::seq::SliceRandom;
 use rand::Rng;
 use rand_chacha::ChaCha8Rng;
 
-use crate::board::layout::BoardLayout;
-use crate::board::{topology, Board, Corner, Edge, Port, Tile, TileId};
+use crate::board::{topology, Board, BoardLayout, Corner, Edge, Port, Tile, TileId};
 use crate::resource::Resource;
 
 /// A board of `layout`: shuffled terrain (deserts anywhere), shuffled chips with no 6 or 8 touching, ports on the
@@ -28,7 +27,7 @@ pub(crate) fn generate(layout: &BoardLayout, rng: &mut ChaCha8Rng) -> Board {
     {
         let resource = terrains.get(index).copied().flatten();
         if resource.is_none() {
-            robber = TileId(index as u8);
+            robber = TileId(index as u16);
         }
         tiles.push(Tile {
             coordinates: *coordinates,
@@ -375,8 +374,11 @@ mod tests {
                 (None, None),
                 "seed {seed}"
             );
-            assert!(board.corners().len() <= usize::from(u8::MAX), "seed {seed}");
-            assert!(board.edges().len() <= usize::from(u8::MAX), "seed {seed}");
+            assert!(
+                board.corners().len() <= usize::from(u16::MAX),
+                "seed {seed}"
+            );
+            assert!(board.edges().len() <= usize::from(u16::MAX), "seed {seed}");
         }
         extra_resources.sort();
         extra_resources.dedup();
