@@ -5,9 +5,9 @@ the shared foundations once, and lists the decisions the user still owns. Detail
 
 | Plan | What it adds | Size |
 |---|---|---|
-| `five-six-players.md` | 5–6 seats, a larger island, "harbour hour" build window | L |
-| `ships-and-islands.md` | Sea in the rules model, ships, islands, hand-made scenario maps, squall, hidden sea | L+ |
-| `tide-and-watchfires.md` | Commodities, city tracks, event die, storm tide, watchfires, 36 progress cards | XL |
+| `five-six-players.md` | 5–6 seats, a larger island, paired players' turns | L |
+| `ships-and-islands.md` | Sea in the rules model, ships, islands, hand-made scenario maps, corsair, hidden sea | L+ |
+| `tide-and-watchfires.md` | Commodities, city tracks, event die, storm tide, watchfires, 54 progress cards | XL |
 
 The small rule options (`rule-options.md`) are done and live.
 
@@ -33,11 +33,11 @@ The small rule options (`rule-options.md`) are done and live.
   parallel with a rules wave of another plan.
 
 ## Order
-1. **Five-six waves 1–4** (layouts, ids, `EdgeSet`, build window, server, bots). Foundation for everything else.
+1. **Five-six waves 1–4** (layouts, ids, `EdgeSet`, paired turn, server, bots). Foundation for everything else.
 2. In parallel with five-six waves 2–4: **design passes** for all three (6-seat table and colours; ship, sea and
-   squall look; watchfires, tide track and progress-card faces). Drafts go to the user before any client work.
+   corsair look; watchfires, tide track and progress-card faces). Drafts go to the user before any client work.
 3. **Five-six waves 6–7** (3D client, verifier) → release with 5–6 seats.
-4. **Ships waves 1–4** (terrain kinds and sea, ships and longest trade route, scenario setting and maps, squall and
+4. **Ships waves 1–4** (terrain kinds and sea, ships and longest trade route, scenario setting and maps, corsair and
    lode tiles), then hidden sea last, bots, 3D client, verifier → release with scenarios.
 5. **Tide and watchfires** waves in order (mode and commodities, event die and tide and watchfires, progress cards,
    bots, client, verifier) → release with the new ruleset. It can start its rules wave 1 once ships has no rules wave
@@ -46,24 +46,18 @@ The small rule options (`rule-options.md`) are done and live.
 Rough size: five-six about 7 waves, ships about 8, tide about 9, so roughly 25 agent waves, each about half an hour of
 agent time plus review and screenshots.
 
-## Decisions for the user
-Five and six players:
-1. Two new seat colours (picked in the design pass).
-2. The build window as one shared window for all other seats (our "harbour hour") rather than one seat after another.
+## Decisions
+Settled by the published rules and adopted (no question left): paired players' turns for 5–6 seats (partner is the third
+seat to the left, bank and port trades only, win on the own turn); ships, ship moves, landfall 2 points, gold-field
+lode, the corsair as a placed sea piece, charting with a free card, longest trade route (minimum 5, 2 points);
+the 7-step tide with an event die of 3 hazard and 3 track faces, strength = all cities, defenders as watchfires,
+improvement costs 1 to 5, 3 decks of 18, hand limit 4, walls, the Pedlar, 13 points to win. Points per scenario map
+are set in the ships plan (13 / 13 / 14).
 
-Ships and islands:
-3. Hand-made scenario maps (three to start) instead of generated archipelagos; names Outer Reefs, Misty Reach,
-   Scattered Isles.
-4. Scenarios for 3–4 seats first; 5–6 seat maps later.
-5. Landfall bonus of 1 point; hidden sea tiles never hold a lode (choice) tile.
-6. The squall moves one step per round, only blocks ships and never steals; it belongs to the scenario, not a toggle.
-7. Points to win per scenario 13 / 13 / 14.
-
-Tide and watchfires:
-8. Default target 14 points (the maximum stays 15).
-9. A tide test floods only coastal cities, and the robber stays on the desert until the first test.
-10. "Last light": every seat may light watchfires once before a test (longer games, fairer tests).
-11. Watchfires that act go dark; pushing other players' watchfires away is left out.
-12. The coastal trade lane: a lit rank 2–3 watchfire on a coastal corner without a port gives its owner 3:1.
-13. The card list (36 cards, our names) and numbers: event die faces, tide peak at 9, track costs 1-2-3-3-4, a hand
-    limit of 4 progress cards, at most 2 played per turn.
+Still open for the user (ours, not settled by any rule sheet):
+1. Names and theme: scenario names (Outer Reefs, Misty Reach, Scattered Isles), piece names (corsair, pedlar,
+   watchfire ranks, landmarks) and the tide and watchfire theme.
+2. The two new seat colours for 5–6 (picked in the design pass).
+3. Scenarios for 3–4 seats first, 5–6 seat maps later (the published rules ship those separately).
+4. Gaps in the published rules that we filled: the commodity bank size at 5–6 seats (18), the red-die threshold
+   table check in wave 3, and "no ship moved in the turn it was built".
