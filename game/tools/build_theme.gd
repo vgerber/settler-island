@@ -281,6 +281,7 @@ func _workshop() -> void:
 	_switch()
 	_choice_tiles()
 	_badges()
+	_lobby_table()
 
 
 func _saved_texture(texture: Texture2D, file_name: String) -> Texture2D:
@@ -451,3 +452,21 @@ func _badges() -> void:
 	for badge in [["RateBadge", Palette.RATE_GREY, Palette.WALNUT], ["PortBadge", Palette.PORT_TEAL, Color.WHITE]]:
 		_label_variation(badge[0], bold, 12, badge[2])
 		theme.set_stylebox("normal", badge[0], _style_box(badge[1], badge[1], 0, 9, [7, 1, 7, 1]))
+
+
+## The lobby browser table: zebra rows, a hover and an open row with a brass edge, status words and a slim scroll bar.
+func _lobby_table() -> void:
+	var rows := {"LobbyRow": [Palette.PAPER_LIGHT, Palette.PAPER_LIGHT], "LobbyRowAlt": [Palette.WELL_FAINT, Palette.WELL_FAINT],
+		"LobbyRowHover": [Palette.CARD_STOCK, Palette.BRASS], "LobbyRowOpen": [Palette.PAPER_LIGHT, Palette.BRASS_DARK]}
+	for row: String in rows:
+		_variation(row, "PanelContainer")
+		theme.set_stylebox("panel", row, _style_box(rows[row][0], rows[row][1], 2, 8, [10, 6, 10, 6]))
+	_label_variation("RowStatusOpen", bold, 16, Palette.ANSWER_YES_TEXT)
+	_label_variation("RowStatusBusy", regular, 16, Palette.WELL_MUTED)
+	# Bitter for the counts: the Atkinson zero is slashed and reads as a letter in a short number.
+	_label_variation("RowNumber", bitter_semibold, 16, Palette.INK)
+	_variation("WellScrollBar", "VScrollBar")
+	theme.set_stylebox("scroll", "WellScrollBar", _style_box(Palette.WELL_FAINT, Palette.WELL_FAINT, 0, 4, [4, 0, 4, 0]))
+	for state in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		var grabber := Palette.BRASS_DARK if state == "grabber_pressed" else (Palette.BRASS if state == "grabber_highlight" else Palette.BRASS_LOW)
+		theme.set_stylebox(state, "WellScrollBar", _style_box(grabber, grabber, 0, 4, [4, 0, 4, 0]))
