@@ -46,7 +46,7 @@ func _init() -> void:
 	if arguments.size() > 3 and arguments[3] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _discard, _discard_chosen, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _clock_own, _clock_urgent, _clock_other, _clock_discard, _trade_answers, _trade_declined, _trade_edit, _trade_incoming]
+	_steps = [_setup, _build, _discard, _discard_chosen, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _clock_own, _clock_urgent, _clock_other, _clock_discard, _trade_answers, _trade_declined, _trade_edit, _trade_incoming, _rule_options]
 	var only := OS.get_environment("SHOT_ONLY")
 	if not only.is_empty():
 		_steps = _steps.filter(func(step: Callable) -> bool: return only.split(",").has(str(step.get_method()).trim_prefix("_")))
@@ -156,6 +156,19 @@ func _turn_start() -> void:
 	await process_frame
 	(_screen.get("player") as EventPlayer).turn_cue.emit(&"turn")
 	_frames_left = 26
+
+
+## Even dice and harbour master on: "N cards left" by the dice tray and the award on the status card of seat 1.
+func _rule_options() -> void:
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	view["phase"] = {"type": "Roll"}
+	view["current"] = message["seat"]
+	view["rules"] = {"even_dice": true, "harbour_master": true, "newcomer_shelter": false}
+	view["dice_deck_left"] = 17
+	view["harbour_master"] = 1
+	message["legal_actions"] = [{"type": "RollDice"}]
+	_show("rule_options", message)
 
 
 func _roll_state(key: String, other_turn: bool, legal: Array, clocks: Array = []) -> void:
@@ -545,7 +558,7 @@ func _lobby(own_seat: int, seat_count: int) -> SiLobbyDetails:
 		else:
 			seats.append({"type": "Bot", "difficulty": "Heuristic"})
 	var owner := {"id": "me", "name": OWN_SEAT_NAMES[own_seat], "kind": "Guest"}
-	var info := {"id": 1, "name": "Screenshots", "owner": owner, "has_password": false, "started": true, "points_to_win": 10, "bot_difficulty": "Heuristic", "away_policy": "BotTakesOver", "turn_seconds": 90}
+	var info := {"id": 1, "name": "Screenshots", "owner": owner, "has_password": false, "started": true, "points_to_win": 10, "bot_difficulty": "Heuristic", "away_policy": "BotTakesOver", "turn_seconds": 90, "rules": {}}
 	return SiLobbyDetails.from_dict({"info": info, "seats": seats})
 
 

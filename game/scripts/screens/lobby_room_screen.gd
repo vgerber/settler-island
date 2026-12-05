@@ -6,6 +6,7 @@ extends Control
 var _frame := UiFrame.create("Lobby")
 var _menu := MenuColumn.new()
 var _seat_rows := HudUi.vbox(8)
+var _rules_label := HudUi.label("", &"MutedLabel")
 var _bot_difficulty_option := OptionButton.new()
 var _add_bot_button := HudUi.button("Add bot", _on_add_bot, &"SecondaryButton")
 var _leave_button := HudUi.button("Leave", func() -> void: Net.client.send_leave_lobby(), &"DangerButton")
@@ -21,6 +22,7 @@ func _ready() -> void:
 
 func _build_frame() -> void:
 	_menu.column.add_child(_frame)
+	_frame.body.add_child(_rules_label)
 	_frame.body.add_child(_seat_rows)
 	var bots := HudUi.hbox(12)
 	_bot_difficulty_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -35,7 +37,7 @@ func _build_frame() -> void:
 	_frame.body.add_child(buttons)
 	_menu.add_quit_button()
 	ScreenNodes.name_all(self, {
-		"SeatRows": _seat_rows, "BotDifficultyOption": _bot_difficulty_option, "AddBotButton": _add_bot_button,
+		"SeatRows": _seat_rows, "RulesLabel": _rules_label, "BotDifficultyOption": _bot_difficulty_option, "AddBotButton": _add_bot_button,
 		"LeaveButton": _leave_button, "StartButton": _start_button,
 	})
 
@@ -49,6 +51,8 @@ func show_lobby(lobby: SiLobbyDetails) -> void:
 		info.points_to_win, TurnTimeText.summary(info.turn_seconds), AwayPolicyText.summary(info.away_policy),
 		"  -  password protected" if info.has_password else "",
 	])
+	_rules_label.text = RuleOptionsText.summary(info.rules)
+	_rules_label.visible = not _rules_label.text.is_empty()
 	if _seat_rows.get_child_count() == 0:
 		_bot_difficulty_option.select(SiDifficulty.VALUES.find(info.bot_difficulty))
 	for row in _seat_rows.get_children():

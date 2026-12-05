@@ -4,7 +4,7 @@ extends Control
 ## creates a new one. The server's `LobbyState` reply moves on to the lobby room.
 
 
-const LIST_HEIGHT := 200.0
+const LIST_HEIGHT := 64.0
 
 var _lobby_list := ItemList.new()
 var _refresh_button := HudUi.button("Refresh", _refresh, &"SecondaryButton")
@@ -17,6 +17,7 @@ var _difficulty_option := OptionButton.new()
 var _away_option := OptionButton.new()
 var _turn_time_option := OptionButton.new()
 var _create_password_edit := LineEdit.new()
+var _rule_switches: Dictionary = {}
 var _create_button := HudUi.button("Create", _on_create, &"PrimaryButton")
 var _refresh_timer := Timer.new()
 var _menu := MenuColumn.new()
@@ -103,10 +104,40 @@ func _build_create() -> void:
 		options.add_child(HudUi.label(entry[0]))
 		entry[1].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		options.add_child(entry[1])
+	_build_rule_switches()
 	_create_password_edit.placeholder_text = "Password (optional)"
 	_create_password_edit.secret = true
 	_create_frame.body.add_child(_create_password_edit)
 	_create_frame.body.add_child(_create_button)
+
+
+## One switch per rule option, each with its hint below.
+func _build_rule_switches() -> void:
+	for key: String in RuleOptionsText.NAMES:
+		var row := HudUi.hbox(12)
+		var title := HudUi.label(RuleOptionsText.NAMES[key])
+		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(title)
+		var toggle := CheckButton.new()
+		toggle.name = key.to_pascal_case() + "Switch"
+		toggle.focus_mode = Control.FOCUS_NONE
+		toggle.tooltip_text = RuleOptionsText.DETAILS[key]
+		UiSounds.attach(toggle)
+		row.add_child(toggle)
+		_rule_switches[key] = toggle
+		var hint := HudUi.label(RuleOptionsText.HINTS[key], &"MutedLabel")
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var column := HudUi.vbox(0)
+		column.add_child(row)
+		column.add_child(hint)
+		_create_frame.body.add_child(column)
+
+
+func _chosen_rules() -> SiRuleOptions:
+	var rules := SiRuleOptions.new()
+	for key: String in _rule_switches:
+		rules.set(key, (_rule_switches[key] as CheckButton).button_pressed)
+	return rules
 
 
 func _refresh() -> void:
@@ -128,9 +159,11 @@ func _describe(lobby: SiLobbySummary) -> String:
 	var info := lobby.info
 	var state := "running" if info.started else "%d of %d seats open" % [lobby.open_seats, lobby.seats]
 	var lock := "  [password]" if info.has_password else ""
-	return "%s  -  %s  -  %s  -  %d points, %s bots, %s, %s%s" % [
+	var rules := RuleOptionsText.summary(info.rules)
+	return "%s  -  %s  -  %s  -  %d points, %s bots, %s, %s%s%s" % [
 		info.name, info.owner.name, state, info.points_to_win, info.bot_difficulty,
-		TurnTimeText.summary(info.turn_seconds), AwayPolicyText.summary(info.away_policy), lock,
+		TurnTimeText.summary(info.turn_seconds), AwayPolicyText.summary(info.away_policy),
+		"" if rules.is_empty() else "  -  " + rules, lock,
 	]
 
 
@@ -162,6 +195,6 @@ func _on_create() -> void:
 		SiDifficulty.VALUES[_difficulty_option.selected],
 		null if password.is_empty() else password,
 		int(_points_spin.value),
-		null,
+		_chosen_rules(),
 		SiLimits.TURN_SECONDS_CHOICES[_turn_time_option.selected],
 	)

@@ -30,7 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _fit_failure, _refresh_failure]:
+	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _rule_options_failure, _fit_failure, _refresh_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -187,6 +187,38 @@ func _turn_button_failure() -> String:
 			button.pressed.emit()
 			if _client.sent.size() != 1 or not _client.sent[0] is SiActionEndTurn:
 				return "pressing End turn sent %s" % [_client.sent]
+	return ""
+
+
+## The harbour master award shows only with the option, and the dice deck chip only with even dice.
+func _rule_options_failure() -> String:
+	var off := await _column(_message(0))
+	for card: PlayerStatusCard in off.get_children():
+		if (card.find_child("AwardHarbour", true, false) as Control).visible:
+			return "seat %d shows the harbour master award without the option" % card.seat
+	var message := _message(0)
+	message["view"]["rules"]["harbour_master"] = true
+	message["view"]["rules"]["even_dice"] = true
+	message["view"]["harbour_master"] = 2
+	message["view"]["dice_deck_left"] = 17
+	var on := await _column(message)
+	for card: PlayerStatusCard in on.get_children():
+		var icon := card.find_child("AwardHarbour", true, false) as HudStatIcon
+		if not icon.visible or icon.held != (card.seat == 2) or not icon.tooltip_text.begins_with("Harbour master: %s" % ("held" if card.seat == 2 else "not held")):
+			return "seat %d harbour award visible=%s held=%s '%s'" % [card.seat, icon.visible, icon.held, icon.tooltip_text]
+	var chip := DiceDeckChip.new()
+	_nodes.append(chip)
+	root.add_child(chip)
+	chip.bind(_player)
+	if not chip.visible or chip.find_children("*", "Label", true, false)[0].text != "17 cards left":
+		return "the deck chip does not say 17 cards left"
+	await _column(_message(0))
+	var hidden := DiceDeckChip.new()
+	_nodes.append(hidden)
+	root.add_child(hidden)
+	hidden.bind(_player)
+	if hidden.visible:
+		return "the deck chip shows without even dice"
 	return ""
 
 

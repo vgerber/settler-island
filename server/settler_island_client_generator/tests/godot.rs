@@ -1023,6 +1023,17 @@ fn table_menus_leave_no_widget_over_the_board_and_keep_every_label_readable_at_1
 }
 
 #[test]
+fn rule_option_switches_send_the_choice_and_the_lobby_room_names_the_active_options() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let root = project_root(&godot, Project::Game);
+    let home = root.join("homes").join("rule_options_test.gd");
+    let output = run_godot(&godot, root, &home, &["-s", "rule_options_test.gd"]);
+    assert!(output.contains("RULE_OPTIONS_OK"), "{output}");
+}
+
+#[test]
 fn player_status_cards_show_every_seat_of_the_view_with_the_own_card_first() {
     let Some(godot) = godot_binary() else {
         return;

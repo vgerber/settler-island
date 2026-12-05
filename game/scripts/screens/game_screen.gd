@@ -20,6 +20,7 @@ var _corner := TableCornerButtons.new()
 var _status_bar := TableStatusBar.new()
 var _status_cards := PlayerStatusCards.new()
 var _turn_button := TableTurnButton.new()
+var _deck_chip := DiceDeckChip.new()
 var _board := Board3D.new()
 
 
@@ -42,7 +43,7 @@ func _ready() -> void:
 	add_child(_ledger_popup)
 	_dice_popup = HudDiceStatsPopup.new()
 	add_child(_dice_popup)
-	for part: Control in [_status_cards, _turn_button, _status_bar, _corner]:
+	for part: Control in [_status_cards, _turn_button, _deck_chip, _status_bar, _corner]:
 		add_child(part)
 	_hud.target_filter_changed.connect(_board.set_target_filter)
 	_hud.armed_changed.connect(_board.table_hud.set_armed)
@@ -65,6 +66,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_turn_button.dock(_board.tray_front_pixel() + _board.position)
+	_deck_chip.dock(_board.tray_front_pixel() + _board.position)
 
 
 func board_3d() -> Board3D:
@@ -90,6 +92,7 @@ func begin(started: SiServerMessageGameStarted) -> void:
 	_board.table_hud.menus.bind(player, seat_names)
 	_status_cards.bind(player, seat_names)
 	_turn_button.bind(player)
+	_deck_chip.bind(player)
 	player.turn_cue.connect(_on_turn_cue)
 	_status_bar.bind(player, seat_names)
 	_dice_popup.bind(player)

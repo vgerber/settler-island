@@ -69,12 +69,23 @@ func _draw_face() -> void:
 			_draw_dev_back(center)
 		"cards":
 			_draw_cards(center)
+		"harbour":
+			_draw_harbour(center)
 		"road":
 			_poly(_slanted_bar(center), _tint)
 		"town":
 			_poly(_house(center, 0.34, 0.2), _tint)
 		"city":
 			_poly(_house(center, 0.42, 0.3), _tint)
+
+
+## A sail over a hull: flat polygons in the style of the other award icons.
+func _draw_harbour(center: Vector2) -> void:
+	var sail := PackedVector2Array([center + Vector2(-0.5, -6.5), center + Vector2(5.0, 1.5), center + Vector2(-0.5, 1.5)])
+	var hull := PackedVector2Array([center + Vector2(-6.0, 3.0), center + Vector2(6.0, 3.0), center + Vector2(3.5, 6.5), center + Vector2(-3.5, 6.5)])
+	for part: Array in [[sail, Palette.CREAM], [hull, Color("#6B3A5E")]]:
+		_face.draw_colored_polygon(part[0], _grade(part[1]))
+		_outline(part[0], _grade(Palette.INK))
 
 
 func _draw_shape(center: Vector2) -> void:

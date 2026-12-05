@@ -24,6 +24,7 @@ var _town_pieces := HudStatIcon.new("town")
 var _city_pieces := HudStatIcon.new("city")
 var _army := HudStatIcon.new("knight", false, true)
 var _road_award := HudStatIcon.new("roads", false, true)
+var _harbour_award := HudStatIcon.new("harbour", false, true)
 var _status_label := HudUi.label("", &"MutedLabel")
 var _hourglass := HudHourglass.new()
 var _clock_label := HudUi.label("", &"SmallLabel")
@@ -55,7 +56,7 @@ func _init(card_seat: int) -> void:
 	_status_label.name = &"Status"
 	_clock_label.name = &"Clock"
 	_clock_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	for named: Array in [["Hand", _hand], ["Dev", _dev], ["Knights", _knights], ["Roads", _road_pieces], ["Towns", _town_pieces], ["Cities", _city_pieces], ["AwardArmy", _army], ["AwardRoad", _road_award]]:
+	for named: Array in [["Hand", _hand], ["Dev", _dev], ["Knights", _knights], ["Roads", _road_pieces], ["Towns", _town_pieces], ["Cities", _city_pieces], ["AwardArmy", _army], ["AwardRoad", _road_award], ["AwardHarbour", _harbour_award]]:
 		(named[1] as Node).name = named[0]
 	for piece: HudStatIcon in [_road_pieces, _town_pieces, _city_pieces]:
 		piece.set_tint(Palette.seat_color(seat))
@@ -96,6 +97,8 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 	_city_pieces.show_count(player.cities_left, "Cities left: %d" % player.cities_left)
 	_show_award(_army, "Largest army", "3+ knights", view.largest_army)
 	_show_award(_road_award, "Longest road", "5+ roads in a row", view.longest_road)
+	_harbour_award.visible = view.rules.harbour_master
+	_show_award(_harbour_award, "Harbour master", "3+ port points, +2 points", view.harbour_master)
 	var answer := HudText.answer_of(view, seat)
 	# The badge already says what the seat is doing, and both together do not fit the card.
 	_status_label.text = "" if not answer.is_empty() else _status_text(status, names)
@@ -182,6 +185,7 @@ func _counts_row() -> HBoxContainer:
 	row.add_child(spacer)
 	row.add_child(_army)
 	row.add_child(_road_award)
+	row.add_child(_harbour_award)
 	return row
 
 
