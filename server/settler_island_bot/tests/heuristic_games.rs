@@ -8,13 +8,17 @@ fn heuristic_seat(seed: u64) -> Seat {
     (seed % 4) as Seat
 }
 
-fn play(seed: u64) -> GameOutcome {
-    let settings = GameSettings {
+fn settings(seed: u64, rules: RuleOptions) -> GameSettings {
+    GameSettings {
         seats: 4,
         points_to_win: 10,
         seed,
-        rules: RuleOptions::default(),
-    };
+        rules,
+    }
+}
+
+fn play(seed: u64) -> GameOutcome {
+    let settings = settings(seed, RuleOptions::default());
     let bots: Vec<Box<dyn Bot>> = (0..4u8)
         .map(|seat| {
             let difficulty = if seat == heuristic_seat(seed) {
@@ -54,20 +58,71 @@ fn heuristic_bot_beats_three_random_bots() {
 #[test]
 fn four_heuristic_bots_finish_their_games() {
     for seed in 0..10 {
-        let settings = GameSettings {
-            seats: 4,
-            points_to_win: 10,
-            seed,
-            rules: RuleOptions::default(),
-        };
-        let bots = (0..4)
-            .map(|seat| create_bot(Difficulty::Heuristic, seat))
-            .collect();
-
-        let outcome = play_game(settings, bots, MAX_ACTIONS).unwrap();
+        let outcome = play_heuristics(seed, RuleOptions::default());
 
         assert!(outcome.winner.is_some(), "seed {seed} did not finish");
     }
+}
+
+fn play_heuristics(seed: u64, rules: RuleOptions) -> GameOutcome {
+    let bots = (0..4)
+        .map(|seat| create_bot(Difficulty::Heuristic, seat))
+        .collect();
+    play_game(settings(seed, rules), bots, MAX_ACTIONS).unwrap()
+}
+
+/// Run with `cargo test --release -p settler_island_bot -- --ignored --nocapture benchmark_rule_options`.
+#[test]
+#[ignore = "benchmark, reports win rate by seat and game length per rule option"]
+fn benchmark_rule_options() {
+    let off = RuleOptions::default();
+    let options = [
+        ("all off", off),
+        (
+            "newcomer shelter",
+            RuleOptions {
+                newcomer_shelter: true,
+                ..off
+            },
+        ),
+        (
+            "even dice",
+            RuleOptions {
+                even_dice: true,
+                ..off
+            },
+        ),
+        (
+            "harbour master",
+            RuleOptions {
+                harbour_master: true,
+                ..off
+            },
+        ),
+    ];
+    let games = 200;
+    let mut stalls = 0;
+    for (name, rules) in options {
+        let mut wins = [0u32; 4];
+        let mut turns = 0u32;
+        for seed in 0..games {
+            let outcome = play_heuristics(seed, rules);
+            match outcome.winner {
+                Some(seat) => wins[usize::from(seat)] += 1,
+                None => stalls += 1,
+            }
+            turns += outcome.final_view.turn_number;
+        }
+        let percent = wins.map(|won| 100.0 * f64::from(won) / games as f64);
+        println!(
+            "{name:<16} seat win % {percent:>5.1?}, mean {:.1} turns",
+            f64::from(turns) / games as f64
+        );
+    }
+    assert_eq!(
+        stalls, 0,
+        "games reached {MAX_ACTIONS} actions without a winner"
+    );
 }
 
 /// Run with `cargo test --release -p settler_island_bot -- --ignored --nocapture`.

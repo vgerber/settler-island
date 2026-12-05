@@ -8,8 +8,8 @@ use settler_island_game::{
 
 use crate::Bot;
 use evaluation::{
-    corner_production, has_open_site, road_value, robber_blocks, robber_value, seat_production,
-    site_value,
+    city_value, has_open_site, port_point_worth, road_value, robber_blocks, robber_value,
+    seat_production, site_value,
 };
 use hand::{bank_trade_toward, goal, keep_score, missing, offer_toward};
 
@@ -36,9 +36,12 @@ impl HeuristicBot {
             Phase::SetupSettlement { .. } => {
                 let existing = seat_production(&view.board, seat);
                 best(legal, |action| match action {
-                    Action::PlaceSettlement { corner } => {
-                        Some(site_value(&view.board, *corner, &existing))
-                    }
+                    Action::PlaceSettlement { corner } => Some(site_value(
+                        &view.board,
+                        *corner,
+                        &existing,
+                        port_point_worth(view, seat),
+                    )),
                     _ => None,
                 })
             }
@@ -63,8 +66,10 @@ impl HeuristicBot {
         let choices = [
             knight(view, seat, legal),
             best(legal, |action| match action {
-                Action::BuildCity { corner } => Some(f64::from(
-                    corner_production(&view.board, *corner).iter().sum::<u32>(),
+                Action::BuildCity { corner } => Some(city_value(
+                    &view.board,
+                    *corner,
+                    port_point_worth(view, seat),
                 )),
                 _ => None,
             }),
@@ -73,6 +78,7 @@ impl HeuristicBot {
                     &view.board,
                     *corner,
                     &seat_production(&view.board, seat),
+                    port_point_worth(view, seat),
                 )),
                 _ => None,
             }),
@@ -142,9 +148,12 @@ fn best(legal: &[Action], score: impl Fn(&Action) -> Option<f64>) -> Option<Acti
 
 fn best_road(view: &PlayerView, seat: Seat, legal: &[Action]) -> Option<Action> {
     best(legal, |action| match action {
-        Action::PlaceRoad { edge } | Action::BuildRoad { edge } => {
-            Some(road_value(&view.board, seat, *edge))
-        }
+        Action::PlaceRoad { edge } | Action::BuildRoad { edge } => Some(road_value(
+            &view.board,
+            seat,
+            *edge,
+            port_point_worth(view, seat),
+        )),
         _ => None,
     })
 }
@@ -223,9 +232,13 @@ fn expansion(view: &PlayerView, seat: Seat, legal: &[Action]) -> Option<Action> 
         return None;
     }
     let road = best(legal, |action| match action {
-        Action::BuildRoad { edge } => {
-            Some(road_value(&view.board, seat, *edge)).filter(|value| *value > 0.0)
-        }
+        Action::BuildRoad { edge } => Some(road_value(
+            &view.board,
+            seat,
+            *edge,
+            port_point_worth(view, seat),
+        ))
+        .filter(|value| *value > 0.0),
         _ => None,
     });
     let card = (player.roads_left >= 2 && legal.contains(&Action::PlayRoadBuilding))
@@ -355,6 +368,7 @@ fn helps_goal(view: &PlayerView, own: &OwnView, offer: &TradeOffer) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use evaluation::corner_production;
     use settler_island_game::{
         BuildingKind, CornerId, Game, GameSettings, OwedDiscard, Resume, RuleOptions, TileId,
     };
@@ -440,6 +454,61 @@ mod tests {
             let taken = pips(&view, corner);
             assert!(taken + 5 >= most, "seed {seed}: {taken} of {most} pips");
         }
+    }
+
+    /// A port corner whose plain site value trails a non-port corner by less than a port point is worth.
+    fn close_port_and_inland_corners(view: &PlayerView) -> Option<(CornerId, CornerId)> {
+        let value = |corner| site_value(&view.board, corner, &[0; 5], 0.0);
+        let has_port = |corner: &CornerId| {
+            view.board
+                .corner(*corner)
+                .is_some_and(|location| location.port.is_some())
+        };
+        let sites: Vec<CornerId> = view
+            .board
+            .corner_ids()
+            .filter(|corner| view.board.is_settlement_site(*corner))
+            .collect();
+        sites
+            .iter()
+            .filter(|corner| has_port(corner))
+            .find_map(|port| {
+                sites
+                    .iter()
+                    .find(|inland| {
+                        let lead = value(**inland) - value(*port);
+                        !has_port(inland) && lead > 0.5 && lead < 2.0
+                    })
+                    .map(|inland| (*port, *inland))
+            })
+    }
+
+    #[test]
+    fn prefers_a_port_corner_while_the_harbour_master_is_open() {
+        let (mut view, (port, inland)) = (0..100)
+            .find_map(|seed| {
+                let game = Game::new(GameSettings {
+                    seats: 4,
+                    points_to_win: 10,
+                    seed,
+                    rules: RuleOptions::default(),
+                })
+                .unwrap();
+                let view = game.view(Some(0));
+                close_port_and_inland_corners(&view).map(|pair| (view, pair))
+            })
+            .unwrap();
+        let legal = vec![
+            Action::PlaceSettlement { corner: port },
+            Action::PlaceSettlement { corner: inland },
+        ];
+        let choose = |view: &PlayerView| HeuristicBot::new().choose(view, &legal);
+
+        assert_eq!(choose(&view), legal[1]);
+        view.rules.harbour_master = true;
+        assert_eq!(choose(&view), legal[0]);
+        view.harbour_master = Some(0);
+        assert_eq!(choose(&view), legal[1]);
     }
 
     #[test]

@@ -8,6 +8,8 @@ use settler_island_game::{
 const DIVERSITY_BONUS: f64 = 2.5;
 const GENERIC_PORT_BONUS: f64 = 1.0;
 const SPECIFIC_PORT_BONUS: f64 = 2.5;
+/// Close to the award's two points spread over the three port points it needs.
+const HARBOUR_PORT_POINT_WORTH: f64 = 3.0;
 /// A specific port pays off once its resource is produced at least this often.
 const SPECIFIC_PORT_MIN_PIPS: u32 = 5;
 /// Each further road on the way to a site halves its worth.
@@ -67,8 +69,39 @@ pub(crate) fn seat_production(board: &Board, seat: Seat) -> Production {
     total
 }
 
-/// Pip sum, plus a bonus per resource the seat does not produce yet, plus the port's worth.
-pub(crate) fn site_value(board: &Board, corner: CornerId, existing: &Production) -> f64 {
+/// Extra worth of one port point: only while the harbour master option is on and another seat or nobody holds it.
+pub(crate) fn port_point_worth(view: &PlayerView, seat: Seat) -> f64 {
+    if view.rules.harbour_master && view.harbour_master != Some(seat) {
+        HARBOUR_PORT_POINT_WORTH
+    } else {
+        0.0
+    }
+}
+
+fn is_port_corner(board: &Board, corner: CornerId) -> bool {
+    board
+        .corner(corner)
+        .is_some_and(|location| location.port.is_some())
+}
+
+/// Pips the upgrade doubles, plus the port point a city on a port corner adds.
+pub(crate) fn city_value(board: &Board, corner: CornerId, port_point_worth: f64) -> f64 {
+    let pip_sum: u32 = corner_production(board, corner).iter().sum();
+    let port = if is_port_corner(board, corner) {
+        port_point_worth
+    } else {
+        0.0
+    };
+    f64::from(pip_sum) + port
+}
+
+/// Pip sum, plus a bonus per resource the seat does not produce yet, plus the port's trade and award worth.
+pub(crate) fn site_value(
+    board: &Board,
+    corner: CornerId,
+    existing: &Production,
+    port_point_worth: f64,
+) -> f64 {
     let production = corner_production(board, corner);
     let pip_sum: u32 = production.iter().sum();
     let new_resources = production
@@ -79,7 +112,9 @@ pub(crate) fn site_value(board: &Board, corner: CornerId, existing: &Production)
     let port = board
         .corner(corner)
         .and_then(|location| location.port)
-        .map_or(0.0, |port| port_value(port, &production, existing));
+        .map_or(0.0, |port| {
+            port_value(port, &production, existing) + port_point_worth
+        });
     f64::from(pip_sum) + DIVERSITY_BONUS * new_resources as f64 + port
 }
 
@@ -112,7 +147,7 @@ pub(crate) fn has_open_site(board: &Board, seat: Seat) -> bool {
 }
 
 /// Worth of the best free site reachable from the new end of `edge`, halved per extra road.
-pub(crate) fn road_value(board: &Board, seat: Seat, edge: EdgeId) -> f64 {
+pub(crate) fn road_value(board: &Board, seat: Seat, edge: EdgeId, port_point_worth: f64) -> f64 {
     let Some(location) = board.edge(edge) else {
         return 0.0;
     };
@@ -129,7 +164,8 @@ pub(crate) fn road_value(board: &Board, seat: Seat, edge: EdgeId) -> f64 {
     reachable_sites(board, seat, edge, &starts)
         .into_iter()
         .map(|(corner, distance)| {
-            site_value(board, corner, &existing) * ROAD_DECAY.powi(distance as i32)
+            site_value(board, corner, &existing, port_point_worth)
+                * ROAD_DECAY.powi(distance as i32)
         })
         .fold(0.0, f64::max)
 }
