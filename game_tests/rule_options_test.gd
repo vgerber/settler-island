@@ -48,15 +48,15 @@ func _form_failure() -> String:
 		return "a form left alone does not send every option off"
 	var box := screen.find_child("RuleSwitches", true, false) as Control
 	var more := screen.find_child("MoreRulesButton", true, false) as Button
-	if box.visible or more.text != "More rules \u25b8":
+	if box.visible or more.text != "More rules" or more.icon != HudGlyphs.chevron(false):
 		return "the rules start open or the row says '%s'" % more.text
 	more.pressed.emit()
-	if not box.visible or more.text != "More rules \u25be":
+	if not box.visible or more.text != "More rules" or more.icon != HudGlyphs.chevron(true):
 		return "the row does not open the switches"
 	(screen.find_child("EvenDiceSwitch", true, false) as CheckButton).button_pressed = true
 	(screen.find_child("HarbourMasterSwitch", true, false) as CheckButton).button_pressed = true
 	more.pressed.emit()
-	if more.text != "More rules \u25b8  \u00b7  Even dice, Harbour master":
+	if more.text != "More rules  \u00b7  Even dice, Harbour master" or more.icon != HudGlyphs.chevron(false):
 		return "the closed row says '%s' with two options on" % more.text
 	created.pressed.emit()
 	rules = _last_created().rules

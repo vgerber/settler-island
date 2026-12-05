@@ -141,6 +141,10 @@ func _step_connect() -> void:
 func _step_browser() -> void:
 	if not _is_screen("LobbyBrowserScreen"):
 		return
+	# The form opens over the table; the next step finds it laid out.
+	if not _named("CreateFrame").visible:
+		_click_button(_named("NewLobbyButton") as Button)
+		return
 	var points := _named("PointsSpin") as SpinBox
 	# The lower half of the arrow column at the right edge steps the value down.
 	var down_arrow := points.get_global_transform_with_canvas() * Vector2(points.size.x - 6.0, points.size.y * 0.75)

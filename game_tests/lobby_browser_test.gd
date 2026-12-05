@@ -1,0 +1,234 @@
+extends SceneTree
+## Runs inside a copy of the game project: the lobby table shows a row per lobby with its lock, player counts, status,
+## points and turn time; a click expands one row at a time, Join (with the password of a locked lobby), a double click
+## or Enter joins, and "New lobby" swaps the table for the create form until Cancel.
+## Usage: godot --headless --path <copy of game> -s lobby_browser_test.gd
+
+var _started := false
+var _client: SiRecordingClient = null
+var _screen: Control = null
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		return false
+	_started = true
+	root.size = Vector2i(1280, 720)
+	_run()
+	return false
+
+
+func _run() -> void:
+	_client = SiRecordingClient.new()
+	var original: SiClient = root.get_node("Net").client
+	root.get_node("Net").client = _client
+	_screen = load("res://scenes/lobby_browser.tscn").instantiate()
+	root.add_child(_screen)
+	await process_frame
+	var failure := ""
+	for check: Callable in [_empty_failure, _rows_failure, _expand_failure, _join_failure, _refresh_failure, _new_lobby_failure]:
+		failure = await check.call()
+		if not failure.is_empty():
+			break
+	root.get_node("Net").client = original
+	_screen.free()
+	_client.free()
+	if failure.is_empty():
+		SiTestSupport.finish(self, 0, "LOBBY_BROWSER_OK")
+	else:
+		SiTestSupport.finish(self, 1, "LOBBY_BROWSER_FAILED %s" % failure)
+
+
+func _lobby(id: int, lobby_name: String, seats: int, open_seats: int, bots: int, extra: Dictionary) -> Dictionary:
+	var info := {
+		"id": id, "name": lobby_name, "owner": {"id": "u%d" % id, "name": "Owner%d" % id, "kind": "Guest"}, "has_password": false,
+		"started": false, "points_to_win": 10, "bot_difficulty": "Heuristic", "away_policy": "BotTakesOver", "turn_seconds": 0,
+		"rules": {"even_dice": false, "harbour_master": false, "newcomer_shelter": false},
+	}
+	info.merge(extra, true)
+	return {"info": info, "seats": seats, "open_seats": open_seats, "bots": bots}
+
+
+func _show(lobbies: Array) -> void:
+	var message := SiServerMessageLobbies.from_dict({"request_id": 1, "page": 0, "total": lobbies.size(), "lobbies": lobbies})
+	_client.lobbies_received.emit(message)
+
+
+func _three_lobbies() -> Array:
+	return [
+		_lobby(1, "Ada's table", 4, 1, 1, {}),
+		_lobby(2, "Secret", 3, 2, 0, {"has_password": true, "turn_seconds": 120, "points_to_win": 8}),
+		_lobby(3, "Running", 4, 0, 2, {"started": true, "rules": {"even_dice": true, "harbour_master": true, "newcomer_shelter": false}, "away_policy": "WaitForPlayer"}),
+	]
+
+
+func _named(parent: Node, node_name: String) -> Control:
+	return parent.find_child(node_name, true, false) as Control
+
+
+func _row(id: int) -> Control:
+	return _named(_screen, "LobbyRow%d" % id)
+
+
+func _text(id: int, node_name: String) -> String:
+	return (_named(_row(id), node_name) as Label).text
+
+
+## Every label of the open part, in order, joined by spaces.
+func _details_text(id: int) -> String:
+	var labels := _named(_row(id), "Details").find_children("*", "Label", true, false)
+	return " ".join(labels.map(func(label: Label) -> String: return label.text))
+
+
+func _click(id: int, double := false) -> void:
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.double_click = double
+	_named(_row(id), "Summary").gui_input.emit(click)
+
+
+func _press_enter(id: int) -> void:
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.pressed = true
+	_named(_row(id), "Summary").gui_input.emit(enter)
+
+
+func _expanded() -> Array[int]:
+	var open: Array[int] = []
+	for id in [1, 2, 3]:
+		if _row(id) != null and _named(_row(id), "Details").visible:
+			open.append(id)
+	return open
+
+
+func _last_join() -> SiClientMessageJoinLobby:
+	var last: SiClientMessage = null if _client.messages.is_empty() else _client.messages.back()
+	return last as SiClientMessageJoinLobby
+
+
+func _empty_failure() -> String:
+	_show([])
+	var empty := _named(_screen, "EmptyLabel")
+	if empty == null or not empty.is_visible_in_tree():
+		return "an empty list shows no empty line"
+	return ""
+
+
+func _rows_failure() -> String:
+	_show(_three_lobbies())
+	if _named(_screen, "EmptyLabel").is_visible_in_tree():
+		return "the empty line stays with three lobbies"
+	if _named(_screen, "LobbyRows").get_child_count() != 3:
+		return "%d rows for three lobbies" % _named(_screen, "LobbyRows").get_child_count()
+	var locks := [1, 2, 3].map(func(id: int) -> bool: return _named(_row(id), "LockIcon").visible)
+	if locks != [false, true, false]:
+		return "locks %s, expected only the second" % [locks]
+	var players := [1, 2, 3].map(func(id: int) -> String: return _text(id, "PlayersLabel"))
+	if players != ["3 / 4", "1 / 3", "4 / 4"]:
+		return "players %s" % [players]
+	var bot_icon := _named(_row(1), "BotIcon") as HudStatIcon
+	if not bot_icon.visible or bot_icon.count_text() != "1" or _named(_row(2), "BotIcon").visible:
+		return "the bot hint is missing on the first row or shown on the second"
+	var statuses := [1, 2, 3].map(func(id: int) -> String: return _text(id, "StatusLabel"))
+	if statuses != ["Waiting", "Waiting", "Playing"]:
+		return "statuses %s" % [statuses]
+	if _text(2, "PointsLabel") != "8" or _text(1, "TurnLabel") != "Off" or _text(2, "TurnLabel") != "2 min":
+		return "points '%s', turns '%s' and '%s'" % [_text(2, "PointsLabel"), _text(1, "TurnLabel"), _text(2, "TurnLabel")]
+	if (_named(_row(1), "NameLabel") as Label).text_overrun_behavior != TextServer.OVERRUN_TRIM_ELLIPSIS:
+		return "long names do not elide"
+	return ""
+
+
+func _expand_failure() -> String:
+	if not _expanded().is_empty():
+		return "rows start expanded: %s" % [_expanded()]
+	_click(1)
+	if _expanded() != [1]:
+		return "a click on the first row expands %s" % [_expanded()]
+	_click(2)
+	if _expanded() != [2]:
+		return "a click on the second row leaves %s expanded" % [_expanded()]
+	if not _named(_row(2), "JoinPasswordEdit").visible or _named(_row(1), "JoinPasswordEdit").visible:
+		return "the password field is not only on the locked lobby"
+	_click(2)
+	if not _expanded().is_empty():
+		return "a second click does not collapse the row"
+	_click(3)
+	var details := _details_text(3)
+	for wanted in ["Owner3", "Heuristic", "Even dice, Harbour master", "the game waits for them"]:
+		if not details.contains(wanted):
+			return "the details '%s' lack '%s'" % [details, wanted]
+	if not _details_text(1).contains("Rules Standard"):
+		return "a lobby without options does not say standard rules: '%s'" % _details_text(1)
+	return ""
+
+
+func _join_failure() -> String:
+	_click(1)
+	(_named(_row(1), "JoinButton") as Button).pressed.emit()
+	var join := _last_join()
+	if join == null or join.lobby != 1 or join.password != null:
+		return "Join on an open lobby sent %s" % [null if join == null else join.to_dict()]
+	_client.messages.clear()
+	_click(2)
+	(_named(_row(2), "JoinPasswordEdit") as LineEdit).text = "pw"
+	(_named(_row(2), "JoinButton") as Button).pressed.emit()
+	join = _last_join()
+	if join == null or join.lobby != 2 or join.password != "pw":
+		return "Join on a locked lobby sent %s" % [null if join == null else join.to_dict()]
+	_client.messages.clear()
+	(_named(_row(2), "JoinPasswordEdit") as LineEdit).text_submitted.emit("pw")
+	if _last_join() == null or _last_join().password != "pw":
+		return "Enter in the password field does not join"
+	_client.messages.clear()
+	_click(2)
+	_click(2, true)
+	if _last_join() != null:
+		return "a double click joins a locked lobby without its password"
+	if _expanded() != [2]:
+		return "a double click on a locked lobby does not open it for the password: %s" % [_expanded()]
+	_click(1, true)
+	join = _last_join()
+	if join == null or join.lobby != 1:
+		return "a double click on an open lobby does not join it"
+	_client.messages.clear()
+	_press_enter(1)
+	join = _last_join()
+	if join == null or join.lobby != 1:
+		return "Enter on an open lobby does not join it"
+	return ""
+
+
+func _refresh_failure() -> String:
+	_click(2)
+	if _expanded() != [2]:
+		_click(2)
+	_show(_three_lobbies())
+	if _expanded() != [2]:
+		return "a refresh collapses the open row: %s" % [_expanded()]
+	return ""
+
+
+func _new_lobby_failure() -> String:
+	var table := _named(_screen, "LobbyTableFrame")
+	var form := _named(_screen, "CreateFrame")
+	if not table.is_visible_in_tree() or form.is_visible_in_tree():
+		return "the create form shows before New lobby"
+	(_named(_screen, "NewLobbyButton") as Button).pressed.emit()
+	if table.is_visible_in_tree() or not form.is_visible_in_tree():
+		return "New lobby does not swap the table for the form"
+	(_named(_screen, "CancelButton") as Button).pressed.emit()
+	if not table.is_visible_in_tree() or form.is_visible_in_tree():
+		return "Cancel does not bring the table back"
+	(_named(_screen, "NewLobbyButton") as Button).pressed.emit()
+	(_named(_screen, "LobbyNameEdit") as LineEdit).text = "  Fresh  "
+	(_named(_screen, "SeatsOption") as OptionButton).select(1)
+	(_named(_screen, "PointsSpin") as SpinBox).value = 7
+	(_named(_screen, "CreatePasswordEdit") as LineEdit).text = "key"
+	(_named(_screen, "CreateButton") as Button).pressed.emit()
+	var created := _client.messages.back() as SiClientMessageCreateLobby
+	if created == null or created.name != "Fresh" or created.seats != SiLimits.MAX_SEATS - 1 or created.points_to_win != 7 or created.password != "key":
+		return "Create sent %s" % [null if created == null else created.to_dict()]
+	return ""

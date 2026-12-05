@@ -1024,6 +1024,17 @@ fn table_menus_leave_no_widget_over_the_board_and_keep_every_label_readable_at_1
 }
 
 #[test]
+fn lobby_table_rows_expand_one_at_a_time_join_and_open_the_create_form() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let root = project_root(&godot, Project::Game);
+    let home = root.join("homes").join("lobby_browser_test.gd");
+    let output = run_godot(&godot, root, &home, &["-s", "lobby_browser_test.gd"]);
+    assert!(output.contains("LOBBY_BROWSER_OK"), "{output}");
+}
+
+#[test]
 fn rule_option_switches_send_the_choice_and_the_lobby_room_names_the_active_options() {
     let Some(godot) = godot_binary() else {
         return;

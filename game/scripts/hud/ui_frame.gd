@@ -44,6 +44,13 @@ func note(text: String) -> void:
 	_title_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if _note_label.visible else Control.SIZE_EXPAND_FILL
 
 
+## Lets the body take the frame's full height, for a frame that fills its column (the lobby table).
+func fill_height() -> void:
+	size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+
 func add_header_button(icon: Texture2D, tooltip: String, on_pressed: Callable) -> Button:
 	var created := HudUi.button("", on_pressed, &"IconButton")
 	created.icon = icon
