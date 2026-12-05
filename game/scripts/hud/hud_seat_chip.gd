@@ -57,13 +57,14 @@ static func _star(center: Vector2, radius: float) -> PackedVector2Array:
 	return points
 
 
-## The outer arc opens to the right; the inner arc is a smaller circle pushed that way.
+## A disc minus a smaller disc pushed to the right; the arcs meet where the two circles cross, so the outline is simple.
 static func _crescent(center: Vector2, radius: float) -> PackedVector2Array:
 	var points := PackedVector2Array()
-	for degrees in range(40, 321, 10):
-		points.append(center + Vector2.from_angle(deg_to_rad(degrees)) * radius)
-	for degrees in range(300, 59, -10):
-		points.append(center + Vector2(radius * 0.45, 0.0) + Vector2.from_angle(deg_to_rad(degrees)) * radius * 0.78)
+	for step in 25:
+		points.append(center + Vector2.from_angle(deg_to_rad(lerpf(48.7, 311.3, step / 24.0))) * radius)
+	var inner_center := center + Vector2(radius * 0.45, 0.0)
+	for step in 21:
+		points.append(inner_center + Vector2.from_angle(deg_to_rad(lerpf(285.6, 74.4, step / 20.0))) * radius * 0.78)
 	return points
 
 

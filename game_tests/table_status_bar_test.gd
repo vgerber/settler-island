@@ -214,7 +214,9 @@ func _bar(message: Dictionary) -> TableStatusBar:
 	bar.hold_seconds = HOLD_SECONDS
 	_nodes.append(bar)
 	root.add_child(bar)
-	bar.bind(_player, SeatNames.new())
+	var names := SeatNames.new()
+	names.own_seat = int(message["seat"])
+	bar.bind(_player, names)
 	await process_frame
 	await process_frame
 	return bar

@@ -35,7 +35,8 @@ var _hourglass := HudHourglass.new()
 var _clock_label := HudUi.label("", &"SmallLabel")
 var _clock_bar := HudClockBar.new()
 var _clocks: TurnClocks = null
-var _builds_next := PanelContainer.new()
+## Only the compact card has one: the tag appears only at 5 and 6 seats.
+var _builds_next: BuildsNextTag = null
 var _answer_badge := PanelContainer.new()
 var _answer_label := HudUi.label("", &"SmallLabel")
 ## The pieces left, shown beside the card only while the mouse is over it (an always-visible row was noise).
@@ -43,14 +44,13 @@ var _pieces_popup := UiCard.new()
 
 
 func _init(card_seat: int, slim := false) -> void:
-	super(Vector4(8.0, 3.0, 8.0, 5.0) if slim else Vector4(8.0, 6.0, 8.0, 8.0))
+	super(Vector4(8.0, 2.0, 8.0, 3.0) if slim else Vector4(8.0, 6.0, 8.0, 8.0))
 	seat = card_seat
 	compact = slim
 	custom_minimum_size = Vector2(WIDTH, COMPACT_HEIGHT if compact else 0.0)
 	_chip = HudSeatChip.new(seat, 20.0 if compact else 24.0)
 	_build_rank_badge()
-	_build_builds_next()
-	var column := HudUi.vbox(2 if compact else 3)
+	var column := HudUi.vbox(1 if compact else 3)
 	column.add_child(_title_row())
 	column.add_child(_counts_row())
 	if not compact:
@@ -121,7 +121,8 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 
 ## The brass tag of the seat that builds after the current one.
 func show_builds_next(builds_next: bool) -> void:
-	_builds_next.visible = builds_next
+	if _builds_next != null:
+		_builds_next.visible = builds_next
 
 
 func _show_clock() -> void:
@@ -257,28 +258,10 @@ func _compact_row(row: HBoxContainer) -> HBoxContainer:
 	for icon: Control in [_army, _road_award, _harbour_award]:
 		row.add_child(icon)
 	_build_answer_badge()
+	_builds_next = BuildsNextTag.new()
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_status_label.clip_text = true
 	for part: Control in [_status_label, _answer_badge, _builds_next, _clock_label, _hourglass]:
 		row.add_child(part)
 	return row
-
-
-func _build_builds_next() -> void:
-	_builds_next.name = &"BuildsNext"
-	_builds_next.visible = false
-	_builds_next.mouse_filter = Control.MOUSE_FILTER_PASS
-	_builds_next.tooltip_text = "Builds right after the current turn"
-	var style := StyleBoxFlat.new()
-	style.bg_color = Palette.BRASS_HIGHLIGHT
-	style.border_color = Palette.BRASS_DARK
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(9)
-	style.content_margin_left = 6.0
-	style.content_margin_right = 6.0
-	_builds_next.add_theme_stylebox_override("panel", style)
-	var label := HudUi.label("builds next", &"SmallLabel")
-	label.add_theme_color_override("font_color", Palette.BRASS_SHADOW)
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_builds_next.add_child(label)

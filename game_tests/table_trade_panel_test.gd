@@ -15,7 +15,9 @@ const CHIP_RADIUS_PIXELS := 18.0
 var _fixtures: Dictionary = {}
 var _started := false
 var _board: Board3D = null
+var _extra: Array[Node] = []
 var _client: SiRecordingClient = null
+var _panel_client: SiRecordingClient = null
 
 
 func _init() -> void:
@@ -40,6 +42,11 @@ func _run() -> void:
 	for check: Callable in [_count_failure, _grey_and_rate_failure, _minus_failure, _bank_failure, _bank_multiple_failure, _offer_failure, _gift_failure, _docked_failure, _push_down_failure, _close_failure, _six_seat_failure, _build_turn_failure]:
 		if failure.is_empty():
 			failure = await check.call()
+		for node in _extra:
+			if node is EventPlayer:
+				(node as EventPlayer).release()
+			node.free()
+		_extra = []
 	_finish(failure)
 
 
@@ -57,10 +64,8 @@ func _finish(failure: String) -> bool:
 
 
 ## The own seat on the move with `hand` and the panel open.
-func _open_board(hand: Array[int] = HAND, six_seats := false, build_turn := false) -> void:
+func _open_board(hand: Array[int] = HAND) -> void:
 	var message: Dictionary = (_fixtures["middle"] as Dictionary).duplicate(true)
-	if six_seats:
-		message = SiTestSupport.six_seats(message, build_turn)
 	message["view"]["phase"] = {"type": "Main"}
 	message["view"]["current"] = message["seat"]
 	message["view"]["own"]["hand"] = hand
@@ -340,15 +345,14 @@ func _close_failure() -> String:
 
 ## Five partner chips share the row with the bank tile at six seats, all inside the panel.
 func _six_seat_failure() -> String:
-	_board.player.release()
-	_board.free()
-	_client.free()
-	await _open_board(HAND, true)
-	var panel := _panel()
+	var panel := await _six_seat_panel(false)
 	var shown := panel._player_tiles.filter(func(tile: ChoiceTile) -> bool: return tile.visible)
 	if shown.size() != 5 or panel._reason.visible:
 		return "six seats show %d partner chips (reason visible %s)" % [shown.size(), panel._reason.visible]
 	var frame := panel._frame.get_global_rect()
+	# The table area beside the status cards of a 1280 px window is 1280 - 256 wide.
+	if frame.size.x > 1024.0:
+		return "the panel is %d px wide, wider than the table area of a 1280 px window" % frame.size.x
 	for tile: ChoiceTile in shown:
 		if tile.size.x > TradePanel.COMPACT_TILE_WIDTH + 0.5 or not frame.encloses(tile.get_global_rect()):
 			return "a partner chip is %s, outside the panel %s" % [tile.get_global_rect(), frame]
@@ -357,25 +361,43 @@ func _six_seat_failure() -> String:
 
 ## A build turn offers the bank only: no partner chips, the reason in their place and "Trade with bank" as the action.
 func _build_turn_failure() -> String:
-	_board.player.release()
-	_board.free()
-	_client.free()
-	await _open_board(HAND, true, true)
-	var panel := _panel()
+	var panel := await _six_seat_panel(true)
 	if panel._player_tiles.any(func(tile: ChoiceTile) -> bool: return tile.visible):
 		return "a build turn shows partner chips"
 	if not panel._reason.visible or not panel._bank_tile.visible or panel._primary.text != "Trade with bank":
 		return "a build turn shows reason %s, bank tile %s, action '%s'" % [panel._reason.visible, panel._bank_tile.visible, panel._primary.text]
-	panel.add_give(0)
-	panel.add_give(0)
-	panel.add_give(0)
-	panel.add_give(0)
+	for _card in 4:
+		panel.add_give(0)
 	panel.add_receive(4)
 	panel._primary.pressed.emit()
-	var sent := _client.sent
+	var sent := _panel_client.sent
 	if sent.size() != 1 or not sent[0] is SiActionBankTrade:
 		return "Trade with bank sent %s" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict()))]
 	return ""
+
+
+## An open panel of a six-seat game on its own, without the 3D table (which seats up to four until its own wave).
+func _six_seat_panel(build_turn: bool) -> TradePanel:
+	var message := SiTestSupport.six_seats(_fixtures["middle"], build_turn)
+	message["view"]["phase"] = {"type": "Main"}
+	message["view"]["current"] = message["seat"]
+	message["view"]["own"]["hand"] = HAND
+	message["view"]["own"]["bank_rates"] = RATES
+	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BankTrade", "give": [4, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1]}]
+	_panel_client = SiRecordingClient.new()
+	var player := EventPlayer.new()
+	player.speed_factor = 0.0
+	root.add_child(player)
+	player.bind(GameState.new(_panel_client, SiServerMessage.from_dict(message) as SiServerMessageGameStarted))
+	var panel := TradePanel.new()
+	root.add_child(panel)
+	panel.size = SLOT
+	panel.bind(player, SeatNames.new())
+	panel.set_opened(true)
+	await process_frame
+	await process_frame
+	_extra = [player, panel, _panel_client]
+	return panel
 
 
 ## Long enough for the panel's slide (a quarter second at normal speed) to end.

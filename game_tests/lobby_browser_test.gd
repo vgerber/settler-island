@@ -275,6 +275,6 @@ func _new_lobby_failure() -> String:
 	_refusal(_client.messages.size(), {"type": "InvalidSeatCount"})
 	if not problem.is_visible_in_tree() or problem.text != ErrorText.sentence(SiErrorCodeInvalidSeatCount.new()) or problem.theme_type_variation != &"DangerNote":
 		return "a refused seat count shows '%s' (visible %s)" % [problem.text, problem.is_visible_in_tree()]
-	if not (_screen as LobbyBrowserScreen).answers_create(SiServerMessageError.from_dict({"code": {"type": "InvalidSeatCount"}, "message": "", "request_id": _client.messages.size()})):
+	if not _screen.call("answers_create", SiServerMessageError.from_dict({"code": {"type": "InvalidSeatCount"}, "message": "", "request_id": _client.messages.size()})):
 		return "the app would still show a notice for the refused create"
 	return ""

@@ -23,7 +23,9 @@ const ACTION_WIDTH := 104.0
 const ACTION_HEIGHT := 40.0
 const TILE_WIDTH := 140.0
 ## Five partner chips and the bank tile share one row at 1280 px.
-const COMPACT_TILE_WIDTH := 124.0
+const COMPACT_TILE_WIDTH := 120.0
+const COMPACT_BANK_TILE_WIDTH := 140.0
+const COMPACT_GAP := 6
 ## The bank tile's state line ("needs 2 more clay") is the longest.
 const BANK_TILE_WIDTH := 168.0
 const LABEL_WIDTH := 58.0
@@ -57,6 +59,7 @@ var _player_tiles: Array[ChoiceTile] = []
 var _tile_seats: Array[int] = []
 var _tile_actions: Array[Callable] = []
 var _bank_action := Callable()
+var _partner_row: HBoxContainer = null
 ## Stands in place of the partner chips on a build turn: why only the bank trades.
 var _reason := HudUi.label(HudText.BUILD_TURN_REASON, &"WellNote")
 var _primary := HudUi.button("", _press_primary, &"PrimaryButton")
@@ -147,6 +150,7 @@ func _build_partner_row() -> VBoxContainer:
 	var column := HudUi.vbox(10)
 	column.add_child(DashedRule.new())
 	var row := HudUi.hbox(10)
+	_partner_row = row
 	column.add_child(row)
 	var label := HudUi.label("Trade\nwith", &"WellLabel")
 	label.custom_minimum_size.x = LABEL_WIDTH
@@ -382,9 +386,11 @@ func _show_bank_only() -> void:
 
 ## Five chips fit beside the bank tile only when narrower.
 func _fit_tiles() -> void:
-	var width := COMPACT_TILE_WIDTH if _player.shown_view.players.size() >= HudText.PAIRED_TURN_SEATS else TILE_WIDTH
+	var compact := _player.shown_view.players.size() >= HudText.PAIRED_TURN_SEATS
+	_partner_row.add_theme_constant_override("separation", COMPACT_GAP if compact else 10)
+	_bank_tile.custom_minimum_size.x = COMPACT_BANK_TILE_WIDTH if compact else BANK_TILE_WIDTH
 	for tile in _player_tiles:
-		tile.custom_minimum_size.x = width
+		tile.custom_minimum_size.x = COMPACT_TILE_WIDTH if compact else TILE_WIDTH
 
 
 func _show_builder_slots() -> void:
