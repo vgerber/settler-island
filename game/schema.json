@@ -1871,6 +1871,26 @@
           "type": "object"
         },
         {
+          "description": "5–6 seats: the active seat ended its turn and its partner plays the build turn (no roll, no player trades).",
+          "properties": {
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "PartnerTurnStarted",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "phase": {
               "$ref": "#/$defs/Phase"
@@ -2627,6 +2647,10 @@
           ],
           "description": "`None` for spectators."
         },
+        "partner_turn": {
+          "description": "`current` plays the build turn of a paired turn (5–6 seats): no roll and no player trades.",
+          "type": "boolean"
+        },
         "phase": {
           "$ref": "#/$defs/Phase"
         },
@@ -2656,6 +2680,7 @@
         "board",
         "phase",
         "current",
+        "partner_turn",
         "turn_number",
         "points_to_win",
         "rules",

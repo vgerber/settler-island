@@ -253,6 +253,9 @@ static func _turn_line(event: SiEvent, names: SeatNames) -> String:
 	if event is SiEventTurnStarted:
 		var started := (event as SiEventTurnStarted).seat
 		return "Your turn" if started == names.own_seat else "%s's turn" % names.subject(started)
+	if event is SiEventPartnerTurnStarted:
+		var partner := (event as SiEventPartnerTurnStarted).seat
+		return "Your build turn" if partner == names.own_seat else "%s's build turn" % names.subject(partner)
 	if event is SiEventTurnEnded:
 		return "%s ended the turn" % names.subject((event as SiEventTurnEnded).seat)
 	if event is SiEventDiceRolled:

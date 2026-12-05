@@ -106,7 +106,9 @@ impl HeuristicBot {
         target: Purchase,
     ) -> Option<Action> {
         let points = view.players.get(usize::from(seat))?.points;
-        if self.offered_on_turn == Some(view.turn_number) || near_win(view, points) {
+        let offered = self.offered_on_turn == Some(view.turn_number);
+        // The build turn has no player trades.
+        if offered || view.partner_turn || near_win(view, points) {
             return None;
         }
         let (give, receive) = offer_toward(hand, &target.cost())?;

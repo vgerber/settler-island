@@ -22,6 +22,9 @@ pub const MAX_SEATS: u8 = 6;
 pub const MIN_POINTS_TO_WIN: u8 = 3;
 pub const MAX_POINTS_TO_WIN: u8 = 15;
 pub const DEFAULT_POINTS_TO_WIN: u8 = 10;
+/// From this many seats every turn is paired: the active seat's turn, then its partner's build turn.
+pub(crate) const PAIRED_TURN_SEATS: u8 = 5;
+pub(crate) const PARTNER_OFFSET: u8 = 3;
 const ROADS_PER_PLAYER: u8 = 15;
 const SETTLEMENTS_PER_PLAYER: u8 = 5;
 const CITIES_PER_PLAYER: u8 = 4;
@@ -120,6 +123,9 @@ pub struct Game {
     pub(crate) board: Board,
     pub(crate) players: Vec<PlayerState>,
     pub(crate) phase: Phase,
+    /// `current` plays the build turn as partner of the active seat (5–6 seats); absent in older snapshots.
+    #[serde(default)]
+    pub(crate) partner_turn: bool,
     pub(crate) current: Seat,
     pub(crate) bank: ResourceCounts,
     pub(crate) deck: Vec<DevelopmentCard>,
@@ -174,6 +180,7 @@ impl Game {
             phase: Phase::SetupSettlement {
                 round: SetupRound::First,
             },
+            partner_turn: false,
             current: 0,
             bank: ResourceCounts::new([layout.bank_per_resource; 5]),
             deck,
@@ -285,6 +292,11 @@ impl Game {
 
     pub fn current_seat(&self) -> Seat {
         self.current
+    }
+
+    /// The seat that plays the build turn after `active`: the third seat to its left.
+    pub fn partner_of(&self, active: Seat) -> Seat {
+        (active + PARTNER_OFFSET) % self.settings.seats
     }
 
     pub fn board(&self) -> &Board {

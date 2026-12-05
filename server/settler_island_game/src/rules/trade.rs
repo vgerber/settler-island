@@ -125,6 +125,10 @@ pub(crate) fn offer_trade(
     to: Option<Seat>,
 ) -> Result<Vec<Event>, GameError> {
     game.require_main_turn(seat)?;
+    // The build turn trades with the bank and ports only.
+    if game.partner_turn {
+        return Err(GameError::WrongPhase);
+    }
     // An empty `receive` is a gift; an empty `give` would be begging and is never valid.
     if give.is_empty() || shares_a_resource(&give, &receive) {
         return Err(GameError::InvalidTrade);

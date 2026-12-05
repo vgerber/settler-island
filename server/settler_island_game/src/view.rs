@@ -13,6 +13,8 @@ pub struct PlayerView {
     pub board: Board,
     pub phase: Phase,
     pub current: Seat,
+    /// `current` plays the build turn of a paired turn (5–6 seats): no roll and no player trades.
+    pub partner_turn: bool,
     pub turn_number: u32,
     pub points_to_win: u8,
     /// The variants this game plays with.
@@ -98,6 +100,7 @@ impl PlayerView {
             board: game.board.clone(),
             phase: game.phase.clone(),
             current: game.current,
+            partner_turn: game.partner_turn,
             turn_number: game.turn_number,
             points_to_win: game.settings.points_to_win,
             rules: game.settings.rules,

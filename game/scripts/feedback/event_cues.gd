@@ -7,6 +7,7 @@ extends RefCounted
 const HOLD_MILLISECONDS := {
 	&"DiceRolled": 350,
 	&"TurnStarted": 250,
+	&"PartnerTurnStarted": 250,
 	&"RobberMoved": 500,
 	&"ResourceStolen": 250,
 	&"TradeCompleted": 250,

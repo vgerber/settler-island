@@ -6,6 +6,8 @@ extends RefCounted
 var board: SiBoard = null
 var phase: SiPhase = null
 var current: int = 0
+## `current` plays the build turn of a paired turn (5–6 seats): no roll and no player trades.
+var partner_turn: bool = false
 var turn_number: int = 0
 var points_to_win: int = 0
 ## The variants this game plays with.
@@ -27,6 +29,7 @@ static func from_dict(data: Dictionary) -> SiPlayerView:
 	decoded.board = SiBoard.from_dict(data.get("board"))
 	decoded.phase = SiPhase.from_dict(data.get("phase"))
 	decoded.current = int(data.get("current"))
+	decoded.partner_turn = bool(data.get("partner_turn"))
 	decoded.turn_number = int(data.get("turn_number"))
 	decoded.points_to_win = int(data.get("points_to_win"))
 	decoded.rules = SiRuleOptions.from_dict(data.get("rules"))
@@ -45,6 +48,7 @@ func to_dict() -> Dictionary:
 		"board": board.to_dict(),
 		"phase": phase.to_dict(),
 		"current": current,
+		"partner_turn": partner_turn,
 		"turn_number": turn_number,
 		"points_to_win": points_to_win,
 		"rules": rules.to_dict(),

@@ -53,6 +53,8 @@ static func from_dict(data: Variant) -> SiEvent:
 				return SiEventTurnEnded.from_dict(data)
 			"TurnStarted":
 				return SiEventTurnStarted.from_dict(data)
+			"PartnerTurnStarted":
+				return SiEventPartnerTurnStarted.from_dict(data)
 			"PhaseChanged":
 				return SiEventPhaseChanged.from_dict(data)
 			"GameWon":

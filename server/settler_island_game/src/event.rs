@@ -106,6 +106,10 @@ pub enum Event {
     TurnStarted {
         seat: Seat,
     },
+    /// 5–6 seats: the active seat ended its turn and its partner plays the build turn (no roll, no player trades).
+    PartnerTurnStarted {
+        seat: Seat,
+    },
     PhaseChanged {
         phase: Phase,
     },

@@ -1,5 +1,5 @@
 use settler_island_bot::{bot_seed, create_bot, play_game, Bot, Difficulty, GameOutcome};
-use settler_island_game::{GameSettings, RuleOptions, Seat};
+use settler_island_game::{Event, GameSettings, RuleOptions, Seat};
 
 const MAX_ACTIONS: u32 = 3000;
 
@@ -64,7 +64,7 @@ fn four_heuristic_bots_finish_their_games() {
     }
 }
 
-/// Five and six seats play the large island with plain turns (no build turn yet).
+/// Five and six seats play the large island with paired turns, the build turn included.
 #[test]
 fn heuristic_bots_finish_five_and_six_seat_games() {
     for seats in [5, 6] {
@@ -74,6 +74,14 @@ fn heuristic_bots_finish_five_and_six_seat_games() {
             assert!(outcome.winner.is_some(), "{seats} seats, seed {seed}");
             assert_eq!(outcome.final_view.players.len(), usize::from(seats));
             assert_eq!(outcome.final_view.board.tiles().len(), 30);
+            let build_turns = outcome
+                .record
+                .entries
+                .iter()
+                .flat_map(|entry| &entry.events)
+                .filter(|event| matches!(event, Event::PartnerTurnStarted { .. }))
+                .count();
+            assert!(build_turns > 10, "{seats} seats, seed {seed}");
         }
     }
 }

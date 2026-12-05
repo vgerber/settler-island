@@ -402,6 +402,7 @@ fn event_samples() -> Vec<Event> {
             },
         },
         Event::TurnStarted { seat: 2 },
+        Event::PartnerTurnStarted { seat: 1 },
         Event::TurnEnded { seat: 2 },
         Event::GameWon {
             seat: 1,

@@ -14,7 +14,8 @@ use crate::game::{Game, RuleOptions, Seat};
 const FORMAT_VERSION: u16 = 4;
 // Rules 2: rule options exist; a version-1 record replays unchanged, since all options off is the version-1 game.
 // Rules 3: 5 and 6 seats on the large island with their own bank and deck; ids are u16, 3–4 seat games unchanged.
-const RULES_VERSION: u16 = 3;
+// Rules 4: paired turns for 5 and 6 seats (the partner's build turn); 3–4 seat games unchanged.
+const RULES_VERSION: u16 = 4;
 
 /// A game as header plus ordered entries; random outcomes are in the events, the seed is never stored.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
