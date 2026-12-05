@@ -1334,15 +1334,19 @@ impl<S: GameStore> Lobby<S> {
     }
 
     fn summary(&self) -> LobbySummary {
-        let open_seats = self
-            .seats
-            .iter()
-            .filter(|occupant| **occupant == Occupant::Open)
-            .count();
+        let count = |wanted: fn(&Occupant) -> bool| {
+            let found = self
+                .seats
+                .iter()
+                .filter(|occupant| wanted(occupant))
+                .count();
+            u8::try_from(found).unwrap_or(MAX_SEATS)
+        };
         LobbySummary {
             info: self.info(),
             seats: self.seat_count(),
-            open_seats: u8::try_from(open_seats).unwrap_or(MAX_SEATS),
+            open_seats: count(|occupant| *occupant == Occupant::Open),
+            bots: count(|occupant| matches!(occupant, Occupant::Bot { .. })),
         }
     }
 }

@@ -5,12 +5,16 @@ extends RefCounted
 var info: SiLobbyInfo = null
 var seats: int = 0
 var open_seats: int = 0
+## Seats a bot holds; the rest of the taken seats are people.
+var bots: int = 0
 
 static func from_dict(data: Dictionary) -> SiLobbySummary:
 	var decoded := SiLobbySummary.new()
 	decoded.info = SiLobbyInfo.from_dict(data.get("info"))
 	decoded.seats = int(data.get("seats"))
 	decoded.open_seats = int(data.get("open_seats"))
+	if data.has("bots"):
+		decoded.bots = int(data.get("bots"))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -18,5 +22,6 @@ func to_dict() -> Dictionary:
 		"info": info.to_dict(),
 		"seats": seats,
 		"open_seats": open_seats,
+		"bots": bots,
 	}
 	return encoded

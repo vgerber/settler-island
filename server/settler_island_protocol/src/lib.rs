@@ -316,6 +316,9 @@ pub struct LobbySummary {
     pub info: LobbyInfo,
     pub seats: u8,
     pub open_seats: u8,
+    /// Seats a bot holds; the rest of the taken seats are people.
+    #[serde(default)]
+    pub bots: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

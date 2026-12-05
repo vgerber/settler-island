@@ -398,6 +398,29 @@ async fn listing_pages_through_open_lobbies_and_drops_empty_ones() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_lobby_list_counts_open_seats_and_bots_apart() {
+    let address = start(test_config()).await;
+    let (mut owner, _) = Client::welcomed(address, "Ada").await;
+    let (mut viewer, _) = Client::welcomed(address, "Bo").await;
+    owner.create_lobby("Table", 4, None).await;
+    owner.expect_lobby(add_bot).await;
+    owner.expect_lobby(add_bot).await;
+    let list = |request_id| ClientMessage::ListLobbies {
+        request_id,
+        page: 0,
+        per_page: 10,
+    };
+    let ServerMessage::Lobbies { lobbies, .. } = viewer.request(list).await else {
+        panic!("expected Lobbies");
+    };
+    let counts: Vec<(u8, u8, u8)> = lobbies
+        .iter()
+        .map(|lobby| (lobby.seats, lobby.open_seats, lobby.bots))
+        .collect();
+    assert_eq!(counts, [(4, 1, 2)]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn requests_need_authenticate_first_and_valid_names() {
     let address = start(test_config()).await;
     let mut client = Client::connect(address).await;

@@ -2280,6 +2280,14 @@
     },
     "LobbySummary": {
       "properties": {
+        "bots": {
+          "default": 0,
+          "description": "Seats a bot holds; the rest of the taken seats are people.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
         "info": {
           "$ref": "#/$defs/LobbyInfo"
         },

@@ -607,6 +607,7 @@ fn fixtures() -> Value {
                 info,
                 seats: 4,
                 open_seats: 1,
+                bots: 1,
             }],
         },
         ServerMessage::LobbyState {
