@@ -1,7 +1,8 @@
 class_name HudStatIcon
 extends HBoxContainer
-## A small icon with an optional count and a tooltip, for the status cards: cards, development cards, knights,
-## pieces and the two awards. An award that is not held is drawn grey and faint, so every card shows both.
+## A small icon with an optional count and a tooltip, for the status cards (cards, development cards, knights,
+## pieces and the two awards) and the lobby table (lock, bot). An award that is not held is drawn grey and faint, so
+## every card shows both.
 
 const SIZE := 18.0
 const GREY_ALPHA := 0.35
@@ -19,7 +20,7 @@ var _face := Control.new()
 var _count := HudUi.label("", &"SmallLabel")
 
 
-## `kind` is one of cards, dev, knight, roads (the road building shape), road, town, city.
+## `kind` is one of cards, dev, knight, roads (the road building shape), road, town, city, harbour, lock, bot.
 func _init(icon_kind: String, with_count := true, is_award := false) -> void:
 	kind = icon_kind
 	award = is_award
@@ -71,6 +72,10 @@ func _draw_face() -> void:
 			_draw_cards(center)
 		"harbour":
 			_draw_harbour(center)
+		"lock":
+			_draw_lock(center)
+		"bot":
+			_draw_bot(center)
 		"road":
 			_poly(_slanted_bar(center), _tint)
 		"town":
@@ -86,6 +91,31 @@ func _draw_harbour(center: Vector2) -> void:
 	for part: Array in [[sail, Palette.CREAM], [hull, Color("#6B3A5E")]]:
 		_face.draw_colored_polygon(part[0], _grade(part[1]))
 		_outline(part[0], _grade(Palette.INK))
+
+
+
+## A brass padlock: an ink shackle over a body with a keyhole.
+func _draw_lock(center: Vector2) -> void:
+	_face.draw_arc(center + Vector2(0.0, -2.5), 3.6, PI, TAU, 12, _grade(Palette.INK), 2.0, true)
+	for side in [-3.6, 3.6]:
+		_face.draw_line(center + Vector2(side, -2.5), center + Vector2(side, 0.5), _grade(Palette.INK), 2.0, true)
+	var body := Rect2(center + Vector2(-6.0, -0.5), Vector2(12.0, 8.5))
+	_face.draw_rect(body, _grade(Palette.BRASS))
+	_face.draw_rect(body, _grade(Palette.INK), false, 1.0)
+	_face.draw_circle(center + Vector2(0.0, 2.8), 1.4, _grade(Palette.INK))
+	_face.draw_line(center + Vector2(0.0, 3.5), center + Vector2(0.0, 5.8), _grade(Palette.INK), 1.5)
+
+
+## A steel bot head: antenna, square face, two ink eyes.
+func _draw_bot(center: Vector2) -> void:
+	_face.draw_line(center + Vector2(0.0, -8.0), center + Vector2(0.0, -4.5), _grade(Palette.INK), 1.5)
+	_face.draw_circle(center + Vector2(0.0, -7.8), 1.6, _grade(Palette.BRASS))
+	var head := PackedVector2Array([center + Vector2(-6.5, -4.5), center + Vector2(6.5, -4.5), center + Vector2(6.5, 5.5), center + Vector2(-6.5, 5.5)])
+	_face.draw_colored_polygon(head, _grade(IconShapes.STEEL))
+	_outline(head, _grade(Palette.INK))
+	for eye in [-2.8, 2.8]:
+		_face.draw_rect(Rect2(center + Vector2(eye - 1.3, -1.5), Vector2(2.6, 2.6)), _grade(Palette.INK))
+	_face.draw_line(center + Vector2(-2.5, 3.2), center + Vector2(2.5, 3.2), _grade(Palette.INK), 1.0)
 
 
 func _draw_shape(center: Vector2) -> void:

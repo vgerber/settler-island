@@ -6,6 +6,7 @@ const SIZE := 16
 
 static var _cross: ImageTexture = null
 static var _dice: ImageTexture = null
+static var _chevrons := {}
 
 
 ## An X in ink, for the close button of a `UiFrame`.
@@ -20,6 +21,29 @@ static func cross() -> ImageTexture:
 	_cross = ImageTexture.create_from_image(image)
 	return _cross
 
+
+## A walnut chevron, pointing right when closed and down when open, for rows that unfold; the fonts lack the triangles.
+static func chevron(open: bool) -> ImageTexture:
+	if _chevrons.has(open):
+		return _chevrons[open]
+	var bend := [Vector2(6.0, 3.5), Vector2(10.5, 8.0), Vector2(6.0, 12.5)]
+	if open:
+		bend = [Vector2(3.5, 6.0), Vector2(8.0, 10.5), Vector2(12.5, 6.0)]
+	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	for row in SIZE:
+		for column in SIZE:
+			var center := Vector2(column + 0.5, row + 0.5)
+			var distance := minf(_segment_distance(center, bend[0], bend[1]), _segment_distance(center, bend[1], bend[2]))
+			# A stroke 2.4 px wide with a one pixel soft edge.
+			var coverage := clampf(1.7 - distance, 0.0, 1.0)
+			if coverage > 0.0:
+				image.set_pixel(column, row, Color(Palette.WALNUT, coverage))
+	_chevrons[open] = ImageTexture.create_from_image(image)
+	return _chevrons[open]
+
+
+static func _segment_distance(point: Vector2, from: Vector2, to: Vector2) -> float:
+	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, from, to))
 
 
 ## A die face with five pips in cream, for the Roll dice button.
