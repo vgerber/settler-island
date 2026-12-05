@@ -21,6 +21,12 @@ static func server_from_location(origin: String, pathname: String, search: Strin
 	return (origin + pathname.trim_suffix("index.html")).trim_suffix("/")
 
 
+## The Server field is for desktop builds and for a web page pointed elsewhere with `server=`; a web
+## page talks to the server that hosts it.
+static func shows_server_field(web: bool, search: String) -> bool:
+	return not web or KeycloakLogin.parse_query(search).has("server")
+
+
 ## Reads the config of the server at `base_url`; `parent` holds the request while it runs.
 static func fetch(parent: Node, base_url: String) -> ServerConfig:
 	var http := HTTPRequest.new()

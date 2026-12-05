@@ -16,6 +16,8 @@ static var _tried_stored_session: bool = false
 
 var _server_edit := LineEdit.new()
 var _name_edit := LineEdit.new()
+var _login_well: UiWell
+var _server_label := HudUi.label("Server", HudUi.SMALL)
 var _name_label := HudUi.label("Name", HudUi.SMALL)
 var _connect_button := HudUi.button("Connect", _on_connect, &"PrimaryButton")
 var _sign_in_button := HudUi.button("Sign in", _on_sign_in, &"PrimaryButton")
@@ -62,6 +64,14 @@ func _tell_page_ready() -> void:
 	JavaScriptBridge.eval("window.settlerIslandReady && window.settlerIslandReady()")
 
 
+## The Server field only where it is needed, and no empty well around nothing.
+func _apply_login_visibility() -> void:
+	var show_server := ServerConfig.shows_server_field(OS.has_feature("web"), KeycloakLogin.WebBrowser.new().search() if OS.has_feature("web") else "")
+	_server_label.visible = show_server
+	_server_edit.visible = show_server
+	_login_well.visible = show_server or _guests
+
+
 func _build() -> void:
 	var menu := MenuColumn.new()
 	add_child(menu)
@@ -70,8 +80,9 @@ func _build() -> void:
 	frame.note("Join a [b]table[/b]")
 	menu.column.add_child(frame)
 	var login := HudUi.well("Login")
+	_login_well = login
 	frame.body.add_child(login)
-	login.content.add_child(HudUi.label("Server", HudUi.SMALL))
+	login.content.add_child(_server_label)
 	login.content.add_child(_server_edit)
 	login.content.add_child(_name_label)
 	_name_edit.placeholder_text = "Your name"
@@ -108,6 +119,7 @@ func _load_config(server: String) -> void:
 		_config_server = ""
 	if config.has_keycloak():
 		Net.keycloak.configure(config.keycloak_issuer, config.keycloak_client_id)
+	_apply_login_visibility()
 	_name_label.visible = _guests
 	_name_edit.visible = _guests
 	_connect_button.visible = _guests

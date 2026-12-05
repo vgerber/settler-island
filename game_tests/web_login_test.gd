@@ -64,6 +64,7 @@ func _initialize() -> void:
 	_check_server_base()
 	_check_websocket_url()
 	_check_server_config()
+	_check_server_field()
 	_check_pkce()
 	_check_redirect_parsing()
 	await _check_login_flow()
@@ -107,6 +108,13 @@ func _check_server_config() -> void:
 	_expect(not ServerConfig.parse(HTTPRequest.RESULT_SUCCESS, 500, PackedByteArray()).error.is_empty(), "a server error is an error")
 	_expect(not ServerConfig.parse(HTTPRequest.RESULT_SUCCESS, 200, "[]".to_utf8_buffer()).error.is_empty(), "a body without guests is an error")
 	_expect(not ServerConfig.parse(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedByteArray()).error.is_empty(), "no connection is an error")
+
+
+func _check_server_field() -> void:
+	_expect(not ServerConfig.shows_server_field(true, ""), "a web page on its own server hides the Server field")
+	_expect(not ServerConfig.shows_server_field(true, "?x=1"), "other parameters keep it hidden")
+	_expect(ServerConfig.shows_server_field(true, "?server=http%3A%2F%2F127.0.0.1%3A8253"), "a server parameter shows the field")
+	_expect(ServerConfig.shows_server_field(false, ""), "desktop builds keep the field")
 
 
 func _check_pkce() -> void:
