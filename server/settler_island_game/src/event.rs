@@ -97,6 +97,9 @@ pub enum Event {
         holder: Option<Seat>,
         knights: u8,
     },
+    HarbourMasterChanged {
+        seat: Option<Seat>,
+    },
     TurnEnded {
         seat: Seat,
     },

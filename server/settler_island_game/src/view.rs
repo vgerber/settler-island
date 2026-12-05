@@ -23,6 +23,8 @@ pub struct PlayerView {
     pub dice_deck_left: Option<u8>,
     pub longest_road: Option<Seat>,
     pub largest_army: Option<Seat>,
+    /// Holder of the harbour master award; always `None` without the option.
+    pub harbour_master: Option<Seat>,
     pub players: Vec<PublicPlayerView>,
     /// `None` for spectators.
     pub own: Option<OwnView>,
@@ -108,6 +110,7 @@ impl PlayerView {
                 .then_some(game.dice_deck.len() as u8),
             longest_road: game.longest_road,
             largest_army: game.largest_army,
+            harbour_master: game.harbour_master,
             players,
             own,
         }

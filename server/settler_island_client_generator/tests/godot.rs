@@ -393,6 +393,8 @@ fn event_samples() -> Vec<Event> {
             holder: None,
             knights: 0,
         },
+        Event::HarbourMasterChanged { seat: Some(2) },
+        Event::HarbourMasterChanged { seat: None },
         Event::PhaseChanged {
             phase: Phase::RoadBuilding {
                 roads_left: 2,

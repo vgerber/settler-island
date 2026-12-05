@@ -15,6 +15,8 @@ var development_cards_left: int = 0
 var players: Array[SiPublicPlayerView] = []
 ## Cards left in the dice deck under `RuleOptions::even_dice`, `None` without it; the order stays hidden.
 var dice_deck_left: Variant = null
+## Holder of the harbour master award; always `None` without the option.
+var harbour_master: Variant = null
 var largest_army: Variant = null
 var longest_road: Variant = null
 ## `None` for spectators.
@@ -32,6 +34,7 @@ static func from_dict(data: Dictionary) -> SiPlayerView:
 	decoded.development_cards_left = int(data.get("development_cards_left"))
 	decoded.players.assign((data.get("players") as Array).map(func(item0): return SiPublicPlayerView.from_dict(item0)))
 	decoded.dice_deck_left = (null if data.get("dice_deck_left") == null else int(data.get("dice_deck_left")))
+	decoded.harbour_master = (null if data.get("harbour_master") == null else int(data.get("harbour_master")))
 	decoded.largest_army = (null if data.get("largest_army") == null else int(data.get("largest_army")))
 	decoded.longest_road = (null if data.get("longest_road") == null else int(data.get("longest_road")))
 	decoded.own = (null if data.get("own") == null else SiOwnView.from_dict(data.get("own")))
@@ -51,6 +54,8 @@ func to_dict() -> Dictionary:
 	}
 	if dice_deck_left != null:
 		encoded["dice_deck_left"] = int(dice_deck_left)
+	if harbour_master != null:
+		encoded["harbour_master"] = int(harbour_master)
 	if largest_army != null:
 		encoded["largest_army"] = int(largest_army)
 	if longest_road != null:

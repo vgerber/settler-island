@@ -7,6 +7,8 @@ const MIN_LONGEST_ROAD: u8 = 5;
 /// Knights a player needs to hold the largest army.
 pub const MIN_LARGEST_ARMY: u8 = 3;
 const AWARD_POINTS: u8 = 2;
+/// Port points the harbour master needs.
+const MIN_HARBOUR_POINTS: u8 = 3;
 
 /// Points everyone can see: buildings and awards, without hidden victory point cards.
 pub(crate) fn public_points(game: &Game, seat: Seat) -> u8 {
@@ -18,7 +20,7 @@ pub(crate) fn public_points(game: &Game, seat: Seat) -> u8 {
             BuildingKind::City => 2,
         })
         .sum();
-    let awards = [game.longest_road, game.largest_army]
+    let awards = [game.longest_road, game.largest_army, game.harbour_master]
         .into_iter()
         .filter(|holder| *holder == Some(seat))
         .count() as u8;
@@ -50,6 +52,7 @@ pub(crate) fn after_action(game: &mut Game) -> Vec<Event> {
     }
     let mut events = update_longest_road(game);
     events.extend(update_largest_army(game));
+    events.extend(update_harbour_master(game));
     let seat = game.current;
     events.extend(check_winner(game, seat));
     events
@@ -103,6 +106,42 @@ fn update_largest_army(game: &mut Game) -> Vec<Event> {
     game.largest_army = holder;
     let knights = holder.map_or(0, knights);
     vec![Event::LargestArmyChanged { holder, knights }]
+}
+
+fn update_harbour_master(game: &mut Game) -> Vec<Event> {
+    if !game.settings.rules.harbour_master {
+        return Vec::new();
+    }
+    let mut holder = game.harbour_master;
+    for seat in 0..game.settings.seats {
+        let needed = holder.map_or(MIN_HARBOUR_POINTS, |current| {
+            port_points(&game.board, current).saturating_add(1)
+        });
+        if port_points(&game.board, seat) >= needed.max(MIN_HARBOUR_POINTS) {
+            holder = Some(seat);
+        }
+    }
+    if holder == game.harbour_master {
+        return Vec::new();
+    }
+    game.harbour_master = holder;
+    vec![Event::HarbourMasterChanged { seat: holder }]
+}
+
+/// A settlement on a port corner counts 1, a city 2.
+fn port_points(board: &Board, seat: Seat) -> u8 {
+    board
+        .buildings_of(seat)
+        .filter(|(corner, _)| {
+            board
+                .corner(*corner)
+                .is_some_and(|data| data.port.is_some())
+        })
+        .map(|(_, building)| match building.kind {
+            BuildingKind::Settlement => 1,
+            BuildingKind::City => 2,
+        })
+        .sum()
 }
 
 /// Longest trail in the seat's road network: each road used once, corners may repeat, never passing a corner that
@@ -544,5 +583,76 @@ mod tests {
 
             prop_assert_eq!(road_length(&game.board, 0), brute_force_length(&game.board, 0));
         }
+    }
+    fn port_corners(game: &Game) -> Vec<CornerId> {
+        game.board
+            .corner_ids()
+            .filter(|corner| {
+                game.board
+                    .corner(*corner)
+                    .is_some_and(|data| data.port.is_some())
+            })
+            .collect()
+    }
+
+    fn harbour_game() -> Game {
+        let mut game = scoring_game();
+        game.settings.rules.harbour_master = true;
+        game
+    }
+
+    #[test]
+    fn harbour_master_goes_to_three_port_points_and_a_tie_does_not_move_it() {
+        let mut game = harbour_game();
+        let ports = port_corners(&game);
+        put_settlement(&mut game, 0, ports[0]);
+        put_settlement(&mut game, 0, ports[2]);
+        assert!(after_action(&mut game).is_empty());
+
+        put_settlement(&mut game, 0, ports[4]);
+        assert_eq!(
+            after_action(&mut game),
+            vec![Event::HarbourMasterChanged { seat: Some(0) }]
+        );
+        assert_eq!(public_points(&game, 0), 3 + 2);
+        assert_eq!(game.view(Some(0)).harbour_master, Some(0));
+
+        put_settlement(&mut game, 1, ports[6]);
+        put_settlement(&mut game, 1, ports[8]);
+        put_settlement(&mut game, 1, ports[10]);
+        assert!(after_action(&mut game).is_empty());
+        assert_eq!(game.harbour_master, Some(0));
+
+        put_city(&mut game, 1, ports[6]);
+        assert_eq!(
+            after_action(&mut game),
+            vec![Event::HarbourMasterChanged { seat: Some(1) }]
+        );
+        assert_eq!(public_points(&game, 0), 3);
+    }
+
+    #[test]
+    fn a_city_on_a_port_counts_two() {
+        let mut game = harbour_game();
+        let ports = port_corners(&game);
+        put_city(&mut game, 0, ports[0]);
+        assert!(after_action(&mut game).is_empty());
+        put_settlement(&mut game, 0, ports[2]);
+        assert_eq!(
+            after_action(&mut game),
+            vec![Event::HarbourMasterChanged { seat: Some(0) }]
+        );
+    }
+
+    #[test]
+    fn harbour_master_is_never_awarded_with_the_option_off() {
+        let mut game = scoring_game();
+        let ports = port_corners(&game);
+        for corner in [ports[0], ports[2], ports[4]] {
+            put_settlement(&mut game, 0, corner);
+        }
+        assert!(after_action(&mut game).is_empty());
+        assert_eq!(game.harbour_master, None);
+        assert_eq!(public_points(&game, 0), 3);
     }
 }

@@ -1817,6 +1817,27 @@
               "format": "uint8",
               "maximum": 255,
               "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "type": {
+              "const": "HarbourMasterChanged",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
               "type": "integer"
             },
             "type": {
@@ -2551,6 +2572,16 @@
         },
         "dice_deck_left": {
           "description": "Cards left in the dice deck under `RuleOptions::even_dice`, `None` without it; the order stays hidden.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "harbour_master": {
+          "description": "Holder of the harbour master award; always `None` without the option.",
           "format": "uint8",
           "maximum": 255,
           "minimum": 0,

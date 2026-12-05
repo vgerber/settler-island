@@ -232,7 +232,7 @@ static func event_message(event: SiEvent, view: SiPlayerView, names: SeatNames) 
 	if event is SiEventDiceRolled and (event as SiEventDiceRolled).first + (event as SiEventDiceRolled).second == 7:
 		return _seven_message(view, names)
 	var news := event is SiEventDiceRolled or event is SiEventRobberMoved or event is SiEventLongestRoadChanged
-	news = news or event is SiEventLargestArmyChanged or event is SiEventResourceStolen or event is SiEventTradeCompleted
+	news = news or event is SiEventLargestArmyChanged or event is SiEventHarbourMasterChanged or event is SiEventResourceStolen or event is SiEventTradeCompleted
 	news = news or event is SiEventBankTraded or event is SiEventDevelopmentCardPlayed
 	return event_line(event, names) if news else ""
 
@@ -285,6 +285,11 @@ static func _building_line(event: SiEvent, names: SeatNames) -> String:
 		if army.holder == null:
 			return "Nobody holds the largest army"
 		return "Largest army (%d knights): %s" % [army.knights, names.subject(int(army.holder))]
+	if event is SiEventHarbourMasterChanged:
+		var harbour := event as SiEventHarbourMasterChanged
+		if harbour.seat == null:
+			return "Nobody is harbour master"
+		return "Harbour master: %s" % names.subject(int(harbour.seat))
 	return ""
 
 

@@ -47,6 +47,8 @@ static func from_dict(data: Variant) -> SiEvent:
 				return SiEventLongestRoadChanged.from_dict(data)
 			"LargestArmyChanged":
 				return SiEventLargestArmyChanged.from_dict(data)
+			"HarbourMasterChanged":
+				return SiEventHarbourMasterChanged.from_dict(data)
 			"TurnEnded":
 				return SiEventTurnEnded.from_dict(data)
 			"TurnStarted":
