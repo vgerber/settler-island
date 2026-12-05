@@ -8,6 +8,8 @@ extends Control
 ## The game name in the title band, pixels.
 const TITLE_SIZE := 44
 const DEFAULT_SERVER := "http://127.0.0.1:%d" % SiLimits.DEFAULT_PORT
+## Where a release desktop build plays; editor and debug runs keep the local server.
+const PUBLIC_SERVER := "https://vgerber.io/games/settlers-island"
 const WAITING_FOR_BROWSER := "Waiting for the browser... Finish signing in there."
 const STARTUP_RETRY_SECONDS := 1.0
 const NO_LOGIN := "This server takes no guests and offers no sign-in."
@@ -41,8 +43,8 @@ func _ready() -> void:
 	_server_edit.text = str(last_login.get("server", default_server()))
 	_name_edit.text = str(last_login.get("name", ""))
 	_server_edit.text_submitted.connect(func(text: String) -> void: _load_config(text.strip_edges()))
-	# A desktop client asks only a server it has used; the local default is asked on Connect.
-	if OS.has_feature("web") or not last_login.is_empty():
+	# A debug desktop client asks only a server it has used; the local default is asked on Connect.
+	if OS.has_feature("web") or not last_login.is_empty() or not OS.is_debug_build():
 		await _load_config(_server_edit.text.strip_edges())
 		# A browser can drop a request made while the page is still starting; one more try decides.
 		if _config_server.is_empty():
@@ -103,10 +105,11 @@ func _build() -> void:
 	ScreenNodes.name_all(self, {"ServerEdit": _server_edit, "NameEdit": _name_edit, "ConnectButton": _connect_button, "SignInButton": _sign_in_button, "RegisterButton": _register_button, "CancelButton": _cancel_button, "StatusLabel": _status_label})
 
 
-## On the web the page's own address (see `ServerConfig.server_from_location`); elsewhere the local default.
+## On the web the page's own address (see `ServerConfig.server_from_location`); on the desktop the
+## public server, or the local one in editor and debug runs.
 static func default_server() -> String:
 	if not OS.has_feature("web"):
-		return DEFAULT_SERVER
+		return DEFAULT_SERVER if OS.is_debug_build() else PUBLIC_SERVER
 	var location := KeycloakLogin.WebBrowser.new()
 	return ServerConfig.server_from_location(location.origin(), location.pathname(), location.search())
 
