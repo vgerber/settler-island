@@ -10,6 +10,10 @@ static var build_names := {
 
 ## A player holding more cards than this must discard when a 7 is rolled (the rules engine's limit).
 const DISCARD_ABOVE := 7
+## From this many seats a turn has two players: the active seat and its partner's build turn.
+const PAIRED_TURN_SEATS := 5
+## Why a build turn offers no roll and no player trade.
+const BUILD_TURN_REASON := "No roll, no player trades: bank, ports, build, cards."
 const CARD_NAMES := {
 	SiDevelopmentCard.KNIGHT: "Knight",
 	SiDevelopmentCard.ROAD_BUILDING: "Road building",
@@ -90,6 +94,21 @@ static func phase_name(phase: SiPhase) -> String:
 	return "Game over"
 
 
+## The seat that builds after the current one in a paired turn (5 and 6 seats), -1 on a build turn and in 3 or 4 seats.
+static func builds_next(view: SiPlayerView) -> int:
+	var seats := view.players.size()
+	if seats < PAIRED_TURN_SEATS or view.partner_turn or view.phase is SiPhaseFinished:
+		return -1
+	return (view.current + 3) % seats
+
+
+## The phase word of the turn card: a build turn is "Build" whatever its phase.
+static func turn_phase_name(view: SiPlayerView) -> String:
+	if view.partner_turn and view.phase is SiPhaseMain:
+		return "Build"
+	return phase_name(view.phase)
+
+
 ## The seats the game waits for. Display only: the legal actions decide what anyone may do.
 static func pending_seats(view: SiPlayerView) -> Array[int]:
 	var pending: Array[int] = []
@@ -163,7 +182,7 @@ static func prompt(state: EventPlayer, names: SeatNames, armed: Script) -> Strin
 	if legal.has(SiActionRollDice):
 		return "Roll the dice"
 	if legal.has(SiActionEndTurn):
-		return "Build or trade, then end the turn"
+		return BUILD_TURN_REASON if view.partner_turn else "Build or trade, then end the turn"
 	return _waiting_prompt(view, names)
 
 
@@ -199,6 +218,8 @@ static func _forced_prompt(state: EventPlayer, legal: HudLegal) -> String:
 
 
 static func _waiting_prompt(view: SiPlayerView, names: SeatNames) -> String:
+	if builds_next(view) == names.own_seat:
+		return "You build next: plan with the bank and ports."
 	var pending := pending_seats(view)
 	if pending.size() == 1:
 		return "Waiting for %s" % names.name_of(pending[0])

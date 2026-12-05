@@ -1,9 +1,9 @@
 class_name HudSeatChip
 extends Control
-## A seat's identity: its colour plus a shape (circle, square, triangle, diamond), so it never depends on
+## A seat's identity: its colour plus a shape (circle, square, triangle, diamond, star, crescent), so it never depends on
 ## colour alone and stays readable on parchment, including Rose and Plum.
 
-const SHAPES := 4
+const SHAPES := 6
 
 var seat := 0:
 	set(value):
@@ -41,6 +41,29 @@ static func outline_points(chip_seat: int, center: Vector2, radius: float) -> Pa
 			points = [center + Vector2(0.0, -radius), center + Vector2(radius, radius * 0.8), center + Vector2(-radius, radius * 0.8)]
 		3:
 			points = [center + Vector2(0.0, -radius), center + Vector2(radius, 0.0), center + Vector2(0.0, radius), center + Vector2(-radius, 0.0)]
+		4:
+			points = _star(center, radius)
+		5:
+			points = _crescent(center, radius)
+	return points
+
+
+## Five points, the inner corners at 45 percent of the radius.
+static func _star(center: Vector2, radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for corner in 10:
+		var reach := radius if corner % 2 == 0 else radius * 0.45
+		points.append(center + Vector2(sin(PI * corner / 5.0), -cos(PI * corner / 5.0)) * reach)
+	return points
+
+
+## The outer arc opens to the right; the inner arc is a smaller circle pushed that way.
+static func _crescent(center: Vector2, radius: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for degrees in range(40, 321, 10):
+		points.append(center + Vector2.from_angle(deg_to_rad(degrees)) * radius)
+	for degrees in range(300, 59, -10):
+		points.append(center + Vector2(radius * 0.45, 0.0) + Vector2.from_angle(deg_to_rad(degrees)) * radius * 0.78)
 	return points
 
 

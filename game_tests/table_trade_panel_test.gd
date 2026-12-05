@@ -37,7 +37,7 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var failure := ""
 	await _open_board()
-	for check: Callable in [_count_failure, _grey_and_rate_failure, _minus_failure, _bank_failure, _bank_multiple_failure, _offer_failure, _gift_failure, _docked_failure, _push_down_failure, _close_failure]:
+	for check: Callable in [_count_failure, _grey_and_rate_failure, _minus_failure, _bank_failure, _bank_multiple_failure, _offer_failure, _gift_failure, _docked_failure, _push_down_failure, _close_failure, _six_seat_failure, _build_turn_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -57,8 +57,10 @@ func _finish(failure: String) -> bool:
 
 
 ## The own seat on the move with `hand` and the panel open.
-func _open_board(hand: Array[int] = HAND) -> void:
+func _open_board(hand: Array[int] = HAND, six_seats := false, build_turn := false) -> void:
 	var message: Dictionary = (_fixtures["middle"] as Dictionary).duplicate(true)
+	if six_seats:
+		message = SiTestSupport.six_seats(message, build_turn)
 	message["view"]["phase"] = {"type": "Main"}
 	message["view"]["current"] = message["seat"]
 	message["view"]["own"]["hand"] = hand
@@ -333,6 +335,46 @@ func _close_failure() -> String:
 		return "closing left the panel open"
 	if panel.give != [0, 0, 0, 0, 0] or panel.receive != [0, 0, 0, 0, 0]:
 		return "closing kept the offer give %s get %s" % [panel.give, panel.receive]
+	return ""
+
+
+## Five partner chips share the row with the bank tile at six seats, all inside the panel.
+func _six_seat_failure() -> String:
+	_board.player.release()
+	_board.free()
+	_client.free()
+	await _open_board(HAND, true)
+	var panel := _panel()
+	var shown := panel._player_tiles.filter(func(tile: ChoiceTile) -> bool: return tile.visible)
+	if shown.size() != 5 or panel._reason.visible:
+		return "six seats show %d partner chips (reason visible %s)" % [shown.size(), panel._reason.visible]
+	var frame := panel._frame.get_global_rect()
+	for tile: ChoiceTile in shown:
+		if tile.size.x > TradePanel.COMPACT_TILE_WIDTH + 0.5 or not frame.encloses(tile.get_global_rect()):
+			return "a partner chip is %s, outside the panel %s" % [tile.get_global_rect(), frame]
+	return ""
+
+
+## A build turn offers the bank only: no partner chips, the reason in their place and "Trade with bank" as the action.
+func _build_turn_failure() -> String:
+	_board.player.release()
+	_board.free()
+	_client.free()
+	await _open_board(HAND, true, true)
+	var panel := _panel()
+	if panel._player_tiles.any(func(tile: ChoiceTile) -> bool: return tile.visible):
+		return "a build turn shows partner chips"
+	if not panel._reason.visible or not panel._bank_tile.visible or panel._primary.text != "Trade with bank":
+		return "a build turn shows reason %s, bank tile %s, action '%s'" % [panel._reason.visible, panel._bank_tile.visible, panel._primary.text]
+	panel.add_give(0)
+	panel.add_give(0)
+	panel.add_give(0)
+	panel.add_give(0)
+	panel.add_receive(4)
+	panel._primary.pressed.emit()
+	var sent := _client.sent
+	if sent.size() != 1 or not sent[0] is SiActionBankTrade:
+		return "Trade with bank sent %s" % [sent.map(func(action: SiAction) -> String: return str(action.to_dict()))]
 	return ""
 
 

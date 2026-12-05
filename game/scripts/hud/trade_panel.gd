@@ -22,6 +22,8 @@ const HIDDEN_DROP := 40.0
 const ACTION_WIDTH := 104.0
 const ACTION_HEIGHT := 40.0
 const TILE_WIDTH := 140.0
+## Five partner chips and the bank tile share one row at 1280 px.
+const COMPACT_TILE_WIDTH := 124.0
 ## The bank tile's state line ("needs 2 more clay") is the longest.
 const BANK_TILE_WIDTH := 168.0
 const LABEL_WIDTH := 58.0
@@ -55,6 +57,8 @@ var _player_tiles: Array[ChoiceTile] = []
 var _tile_seats: Array[int] = []
 var _tile_actions: Array[Callable] = []
 var _bank_action := Callable()
+## Stands in place of the partner chips on a build turn: why only the bank trades.
+var _reason := HudUi.label(HudText.BUILD_TURN_REASON, &"WellNote")
 var _primary := HudUi.button("", _press_primary, &"PrimaryButton")
 var _secondary := HudUi.button("", _press_secondary, &"SecondaryButton")
 var _primary_action := Callable()
@@ -161,6 +165,13 @@ func _build_partner_row() -> VBoxContainer:
 		_tile_seats.append(-1)
 		_tile_actions.append(Callable())
 		row.add_child(tile)
+	_reason.name = &"BuildTurnReason"
+	_reason.text = "Players trade again on the next turn (no player trades on a build turn)."
+	_reason.visible = false
+	_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reason.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reason.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_reason)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
@@ -347,8 +358,33 @@ func _show_build() -> void:
 	_keep_offer_valid()
 	_show_builder_slots()
 	_show_bank_tile()
+	_fit_tiles()
+	_reason.visible = _build_turn()
+	if _build_turn():
+		_show_bank_only()
+		return
 	_show_recipient_tiles()
 	_show_ask_button()
+
+
+## A build turn has no player trades: the partner row gives way to the reason and the bank is the one action.
+func _build_turn() -> bool:
+	return _player.shown_view.partner_turn
+
+
+func _show_bank_only() -> void:
+	for index in _player_tiles.size():
+		_tile_actions[index] = Callable()
+		_player_tiles[index].visible = false
+	_show_actions("Trade with bank", _bank_action, true, "", Callable())
+	_frame.note("Build turn: bank and ports only.")
+
+
+## Five chips fit beside the bank tile only when narrower.
+func _fit_tiles() -> void:
+	var width := COMPACT_TILE_WIDTH if _player.shown_view.players.size() >= HudText.PAIRED_TURN_SEATS else TILE_WIDTH
+	for tile in _player_tiles:
+		tile.custom_minimum_size.x = width
 
 
 func _show_builder_slots() -> void:
@@ -363,6 +399,7 @@ func _show_builder_slots() -> void:
 
 ## The own open offer with a decline: its cards can be changed, which turns it into a draft that re-offers.
 func _show_edit(offer: SiTradeOffer) -> void:
+	_reason.visible = false
 	_keep_offer_valid()
 	_show_builder_slots()
 	if not _edited:
@@ -562,6 +599,8 @@ func _show_actions(primary_text: String, primary_run: Callable, primary_shown: b
 
 
 func _show_offer(offer: SiTradeOffer) -> void:
+	_reason.visible = false
+	_fit_tiles()
 	var own_seat := _names.own_seat
 	var mine := offer.offerer == own_seat
 	var addressed := offer.addressed == null or int(offer.addressed) == own_seat

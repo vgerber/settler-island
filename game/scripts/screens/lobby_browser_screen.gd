@@ -4,9 +4,8 @@ extends Control
 ## swaps the table for the create form until Cancel or Create. The server's `LobbyState` reply moves on to the
 ## lobby room.
 
-## The most seats the create form offers: the 3D table shows four until its six-seat wave, and servers keep
-## `max_seats` at 4 until then. Remove once the table seats six; `SiLimits.MAX_SEATS` is the game's limit.
-const OFFERED_MAX_SEATS := 4
+## The seat choice a new form starts on: servers keep `max_seats` at 4 unless configured, and ask for more is refused.
+const DEFAULT_SEATS := 4
 
 var _table := LobbyTable.new()
 var _refresh_button := HudUi.button("Refresh", _refresh, &"SecondaryButton")
@@ -26,12 +25,15 @@ var _create_button := HudUi.button("Create", _on_create, &"PrimaryButton")
 ## The last join request and its lobby, to put a refusal under that row.
 var _join_request := -1
 var _join_lobby := -1
+var _create_request := -1
+## Under the form's buttons: why the server refused the new lobby, in the words of `ErrorText`.
+var _create_problem := HudUi.label("", &"DangerNote")
 var _refresh_timer := Timer.new()
 var _menu := MenuColumn.new()
 var _list_frame := UiFrame.create("Lobbies")
 var _create_frame := UiFrame.create("New lobby")
 
-## Largest first, so the default choice is a full table.
+## Largest first.
 var _seat_choices: Array[int] = []
 
 
@@ -41,9 +43,10 @@ func _ready() -> void:
 	_points_spin.min_value = SiLimits.MIN_POINTS_TO_WIN
 	_points_spin.max_value = SiLimits.MAX_POINTS_TO_WIN
 	_points_spin.value = SiLimits.DEFAULT_POINTS_TO_WIN
-	for seats in range(mini(SiLimits.MAX_SEATS, OFFERED_MAX_SEATS), SiLimits.MIN_SEATS - 1, -1):
+	for seats in range(SiLimits.MAX_SEATS, SiLimits.MIN_SEATS - 1, -1):
 		_seat_choices.append(seats)
 		_seats_option.add_item("%d players" % seats)
+	_seats_option.select(_seat_choices.find(DEFAULT_SEATS))
 	for difficulty in SiDifficulty.VALUES:
 		_difficulty_option.add_item(difficulty)
 	_difficulty_option.select(SiDifficulty.VALUES.find(SiLimits.DEFAULT_BOT_DIFFICULTY))
@@ -74,7 +77,16 @@ func answers_join(message: SiServerMessageError) -> bool:
 	return message.request_id != null and message.request_id == _join_request and ErrorText.is_join_problem(message.code)
 
 
+## True when the refusal of a new lobby is shown in the form, so the app shows no notice for it.
+func answers_create(message: SiServerMessageError) -> bool:
+	return message.request_id != null and message.request_id == _create_request and ErrorText.is_create_problem(message.code)
+
+
 func _on_error(message: SiServerMessageError) -> void:
+	if answers_create(message):
+		_create_problem.text = ErrorText.sentence(message.code)
+		_create_problem.visible = true
+		return
 	if answers_join(message):
 		_table.show_join_problem(_join_lobby, ErrorText.sentence(message.code), message.code is SiErrorCodeWrongPassword)
 
@@ -92,7 +104,7 @@ func _build() -> void:
 		"LobbyTableFrame": _list_frame, "LobbyTable": _table, "RefreshButton": _refresh_button, "NewLobbyButton": _new_lobby_button,
 		"CreateFrame": _create_frame, "LobbyNameEdit": _lobby_name_edit, "SeatsOption": _seats_option,
 		"PointsSpin": _points_spin, "DifficultyOption": _difficulty_option, "AwayOption": _away_option, "TurnTimeOption": _turn_time_option,
-		"CreatePasswordEdit": _create_password_edit, "CancelButton": _cancel_button, "CreateButton": _create_button, "RefreshTimer": _refresh_timer,
+		"CreatePasswordEdit": _create_password_edit, "CreateProblemLabel": _create_problem, "CancelButton": _cancel_button, "CreateButton": _create_button, "RefreshTimer": _refresh_timer,
 	})
 
 
@@ -134,6 +146,9 @@ func _build_create() -> void:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		buttons.add_child(button)
 	_create_frame.body.add_child(buttons)
+	_create_problem.visible = false
+	_create_problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_create_frame.body.add_child(_create_problem)
 
 
 ## A "More rules" row that opens the switches, one per rule option with its hint below; closed by default.
@@ -204,6 +219,7 @@ func _on_lobbies(message: SiServerMessageLobbies) -> void:
 ## Shows the create form in place of the table, or the table again.
 func _show_form(shown: bool) -> void:
 	_create_frame.visible = shown
+	_create_problem.visible = false
 	_list_frame.visible = not shown
 	if shown:
 		_lobby_name_edit.grab_focus.call_deferred()
@@ -217,7 +233,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _on_create() -> void:
 	var password := _create_password_edit.text
-	Net.client.send_create_lobby(
+	_create_problem.visible = false
+	_create_request = Net.client.send_create_lobby(
 		_lobby_name_edit.text.strip_edges(),
 		_seat_choices[_seats_option.selected],
 		SiAwayPolicy.VALUES[_away_option.selected],

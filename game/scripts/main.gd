@@ -105,7 +105,8 @@ func _on_error(message: SiServerMessageError) -> void:
 	# A taken-over session is reported by `Net` when the socket closes.
 	if message.code is SiErrorCodeTakenOver:
 		return
-	if _screen is LobbyBrowserScreen and (_screen as LobbyBrowserScreen).answers_join(message):
+	var browser := _screen as LobbyBrowserScreen
+	if browser != null and (browser.answers_join(message) or browser.answers_create(message)):
 		return
 	show_notice("Something went wrong", ErrorText.sentence(message.code))
 	# A rejoin can fail when the game ended meanwhile; the browser is the way on from there.

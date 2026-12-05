@@ -11,6 +11,8 @@ const TICK_MS := 5000
 
 ## The shortest side clock the server grants.
 const SIDE_MIN_MS := 20000
+## The shortest clock of a build turn.
+const BUILD_TURN_MIN_MS := 30000
 
 ## A clock ran out on the server; the log says so.
 signal ran_out(seat: int, kind: String)
@@ -19,6 +21,8 @@ signal ran_out(seat: int, kind: String)
 var _deadlines: Dictionary = {}
 ## The lobby's turn limit, the full length of a turn clock; 0 when unknown or off.
 var _turn_ms := 0
+## The seat on its build turn, whose clock is the shortened one (the server's `max(30 s, turn / 2)`); -1 otherwise.
+var build_turn_seat := -1
 
 
 ## Replaces every clock with those of a message; a message always carries the full set.
@@ -59,7 +63,8 @@ func remaining_ms(seat: int, now_msec: int = Time.get_ticks_msec()) -> int:
 func total_ms(seat: int, now_msec: int = Time.get_ticks_msec()) -> int:
 	if kind_of(seat) == SiClockKind.SIDE:
 		return maxi(SIDE_MIN_MS, _turn_ms / 3)
-	return maxi(_turn_ms, remaining_ms(seat, now_msec))
+	var length := maxi(BUILD_TURN_MIN_MS, _turn_ms / 2) if seat == build_turn_seat else _turn_ms
+	return maxi(length, remaining_ms(seat, now_msec))
 
 
 func is_urgent(seat: int, now_msec: int = Time.get_ticks_msec()) -> bool:

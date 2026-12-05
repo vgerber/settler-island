@@ -6,11 +6,16 @@ extends UiCard
 
 const HAND_WARNING := 7
 const WIDTH := 232.0
+## The height of the card at 5 and 6 seats, so six of them and the turn card fit a 720 px window.
+const COMPACT_HEIGHT := 62.0
+const COMPACT_FONT := 18
 const POPUP_GAP := 8.0
 const ANSWER_TEXTS := {"waiting": "Waiting", "accepted": "Accepted", "declined": "Declined"}
 const ANSWER_PILLS := {"waiting": &"AnswerPillWaiting", "accepted": &"AnswerPillAccepted", "declined": &"AnswerPillDeclined"}
 
 var seat := 0
+## The slim card of 5 and 6 seats: the status shares the row of the counts and the awards show only when held.
+var compact := false
 var _chip: HudSeatChip
 var _name_label := HudUi.label("", &"SubheadingLabel")
 var _points_label := HudUi.label("", &"CountLabel")
@@ -30,29 +35,37 @@ var _hourglass := HudHourglass.new()
 var _clock_label := HudUi.label("", &"SmallLabel")
 var _clock_bar := HudClockBar.new()
 var _clocks: TurnClocks = null
+var _builds_next := PanelContainer.new()
 var _answer_badge := PanelContainer.new()
 var _answer_label := HudUi.label("", &"SmallLabel")
 ## The pieces left, shown beside the card only while the mouse is over it (an always-visible row was noise).
 var _pieces_popup := UiCard.new()
 
 
-func _init(card_seat: int) -> void:
-	super(Vector4(8.0, 6.0, 8.0, 8.0))
+func _init(card_seat: int, slim := false) -> void:
+	super(Vector4(8.0, 3.0, 8.0, 5.0) if slim else Vector4(8.0, 6.0, 8.0, 8.0))
 	seat = card_seat
-	custom_minimum_size = Vector2(WIDTH, 0.0)
-	_chip = HudSeatChip.new(seat, 24.0)
+	compact = slim
+	custom_minimum_size = Vector2(WIDTH, COMPACT_HEIGHT if compact else 0.0)
+	_chip = HudSeatChip.new(seat, 20.0 if compact else 24.0)
 	_build_rank_badge()
-	var column := HudUi.vbox(3)
+	_build_builds_next()
+	var column := HudUi.vbox(2 if compact else 3)
 	column.add_child(_title_row())
 	column.add_child(_counts_row())
-	column.add_child(_status_row())
+	if not compact:
+		column.add_child(_status_row())
 	column.add_child(_clock_bar)
+	if compact:
+		_clock_bar.custom_minimum_size.y = 4.0
 	add_content(column)
 	_build_pieces_popup()
 	_name_label.name = &"Name"
 	_points_label.name = &"Points"
 	_rank.name = &"Rank"
-	_points_label.add_theme_font_size_override("font_size", 22)
+	_points_label.add_theme_font_size_override("font_size", COMPACT_FONT if compact else 22)
+	if compact:
+		_name_label.add_theme_font_size_override("font_size", COMPACT_FONT)
 	_status_label.name = &"Status"
 	_clock_label.name = &"Clock"
 	_clock_label.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -97,13 +110,18 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 	_city_pieces.show_count(player.cities_left, "Cities left: %d" % player.cities_left)
 	_show_award(_army, "Largest army", "3+ knights", view.largest_army)
 	_show_award(_road_award, "Longest road", "5+ roads in a row", view.longest_road)
-	_harbour_award.visible = view.rules.harbour_master
 	_show_award(_harbour_award, "Harbour master", "3+ port points, +2 points", view.harbour_master)
+	_harbour_award.visible = view.rules.harbour_master and (not compact or _harbour_award.held)
 	var answer := HudText.answer_of(view, seat)
 	# The badge already says what the seat is doing, and both together do not fit the card.
 	_status_label.text = "" if not answer.is_empty() else _status_text(status, names)
 	_status_label.visible = not _status_label.text.is_empty()
 	_show_answer(answer)
+
+
+## The brass tag of the seat that builds after the current one.
+func show_builds_next(builds_next: bool) -> void:
+	_builds_next.visible = builds_next
 
 
 func _show_clock() -> void:
@@ -150,6 +168,7 @@ func _build_rank_badge() -> void:
 
 func _show_award(icon: HudStatIcon, title: String, requirement: String, holder: Variant) -> void:
 	icon.held = holder != null and int(holder) == seat
+	icon.visible = icon.held or not compact
 	icon.tooltip_text = "%s: %s\nNeeds %s" % [title, "held" if icon.held else "not held", requirement]
 
 
@@ -179,6 +198,8 @@ func _counts_row() -> HBoxContainer:
 	var row := HudUi.hbox(8)
 	for icon: Control in [_hand, _dev, _knights]:
 		row.add_child(icon)
+	if compact:
+		return _compact_row(row)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -229,3 +250,35 @@ func _status_row() -> HBoxContainer:
 	row.add_child(_clock_label)
 	row.add_child(_hourglass)
 	return row
+
+
+## The counts and the awards that are held, then the status, the answer, the tag and the clock in the same row.
+func _compact_row(row: HBoxContainer) -> HBoxContainer:
+	for icon: Control in [_army, _road_award, _harbour_award]:
+		row.add_child(icon)
+	_build_answer_badge()
+	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_status_label.clip_text = true
+	for part: Control in [_status_label, _answer_badge, _builds_next, _clock_label, _hourglass]:
+		row.add_child(part)
+	return row
+
+
+func _build_builds_next() -> void:
+	_builds_next.name = &"BuildsNext"
+	_builds_next.visible = false
+	_builds_next.mouse_filter = Control.MOUSE_FILTER_PASS
+	_builds_next.tooltip_text = "Builds right after the current turn"
+	var style := StyleBoxFlat.new()
+	style.bg_color = Palette.BRASS_HIGHLIGHT
+	style.border_color = Palette.BRASS_DARK
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(9)
+	style.content_margin_left = 6.0
+	style.content_margin_right = 6.0
+	_builds_next.add_theme_stylebox_override("panel", style)
+	var label := HudUi.label("builds next", &"SmallLabel")
+	label.add_theme_color_override("font_color", Palette.BRASS_SHADOW)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_builds_next.add_child(label)

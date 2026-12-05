@@ -21,7 +21,7 @@ static var _sentences := {
 	SiErrorCodeAccountAlreadyLinked: "That account already belongs to another player.",
 	SiErrorCodeInvalidName: "Names need 1 to %d visible characters." % SiLimits.MAX_USER_NAME_CHARS,
 	SiErrorCodeInvalidLobbyName: "Table names need 1 to %d visible characters." % SiLimits.MAX_LOBBY_NAME_CHARS,
-	SiErrorCodeInvalidSeatCount: "That number of seats is not allowed.",
+	SiErrorCodeInvalidSeatCount: "This server does not host tables of that size. Choose fewer seats.",
 	SiErrorCodeInvalidPointsToWin: "That number of points is not allowed.",
 	SiErrorCodeInvalidTurnSeconds: "That turn time is not allowed.",
 	SiErrorCodeLobbyNotFound: "That table is gone.",
@@ -49,3 +49,9 @@ static func sentence(code: SiErrorCode) -> String:
 static func is_join_problem(code: SiErrorCode) -> bool:
 	return code is SiErrorCodeWrongPassword or code is SiErrorCodeLobbyFull or code is SiErrorCodeLobbyNotFound \
 		or code is SiErrorCodeGameAlreadyStarted or code is SiErrorCodeAlreadyInLobby
+
+
+## Creating a lobby failed because of a choice in the form, which the form says itself.
+static func is_create_problem(code: SiErrorCode) -> bool:
+	return code is SiErrorCodeInvalidSeatCount or code is SiErrorCodeInvalidLobbyName \
+		or code is SiErrorCodeInvalidPointsToWin or code is SiErrorCodeInvalidTurnSeconds

@@ -4,9 +4,6 @@ extends SceneTree
 ## or Enter joins, and "New lobby" swaps the table for the create form until Cancel.
 ## Usage: godot --headless --path <copy of game> -s lobby_browser_test.gd
 
-## `LobbyBrowserScreen.OFFERED_MAX_SEATS`, which a SceneTree script cannot name (the screen needs the Net autoload).
-const OFFERED_MAX_SEATS := 4
-
 var _started := false
 var _client: SiRecordingClient = null
 var _screen: Control = null
@@ -270,6 +267,14 @@ func _new_lobby_failure() -> String:
 	(_named(_screen, "CreatePasswordEdit") as LineEdit).text = "key"
 	(_named(_screen, "CreateButton") as Button).pressed.emit()
 	var created := _client.messages.back() as SiClientMessageCreateLobby
-	if created == null or created.name != "Fresh" or created.seats != OFFERED_MAX_SEATS - 1 or created.points_to_win != 7 or created.password != "key":
+	if created == null or created.name != "Fresh" or created.seats != SiLimits.MAX_SEATS - 1 or created.points_to_win != 7 or created.password != "key":
 		return "Create sent %s" % [null if created == null else created.to_dict()]
+	var problem := _named(_screen, "CreateProblemLabel") as Label
+	if problem.is_visible_in_tree():
+		return "a create problem shows before any refusal"
+	_refusal(_client.messages.size(), {"type": "InvalidSeatCount"})
+	if not problem.is_visible_in_tree() or problem.text != ErrorText.sentence(SiErrorCodeInvalidSeatCount.new()) or problem.theme_type_variation != &"DangerNote":
+		return "a refused seat count shows '%s' (visible %s)" % [problem.text, problem.is_visible_in_tree()]
+	if not (_screen as LobbyBrowserScreen).answers_create(SiServerMessageError.from_dict({"code": {"type": "InvalidSeatCount"}, "message": "", "request_id": _client.messages.size()})):
+		return "the app would still show a notice for the refused create"
 	return ""

@@ -40,6 +40,12 @@ var _banner := UiCard.new()
 var _banner_title := HudUi.label("", &"SubheadingLabel")
 var _banner_line := HudUi.label("", &"SmallLabel")
 var _sweep := TableTurnSweep.new()
+## The clock of a build turn under the prompt: bar, time and hourglass. At 5 and 6 seats its row is always reserved
+## (transparent when idle), so the status cards under the turn card never move.
+var _clock_row := HudUi.hbox(8)
+var _clock_bar := HudClockBar.new()
+var _clock_label := HudUi.label("", &"SmallLabel")
+var _clock_seat := -1
 var _refresh_queued := false
 
 
@@ -60,6 +66,8 @@ func _init() -> void:
 	var column := HudUi.vbox(3)
 	column.add_child(title)
 	column.add_child(_prompt)
+	_build_clock_row()
+	column.add_child(_clock_row)
 	back_button.visible = false
 	column.add_child(back_button)
 	turn_card.add_content(column)
@@ -82,6 +90,18 @@ func _init() -> void:
 	add_child(_sweep)
 	# The sweep stands where the message strip is; the strip waits until it has gone.
 	_sweep.visibility_changed.connect(func() -> void: _messages.visible = not _sweep.visible)
+
+
+func _build_clock_row() -> void:
+	_clock_row.visible = false
+	_clock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clock_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_clock_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_clock_label.name = &"Clock"
+	_clock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clock_row.add_child(_clock_bar)
+	_clock_row.add_child(_clock_label)
+	_clock_row.add_child(HudHourglass.new())
 
 
 func _build_banner() -> void:
@@ -129,6 +149,16 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_THEME_CHANGED and is_inside_tree():
 		_reserve_prompt()
+
+
+func _process(_delta: float) -> void:
+	if _player == null or _clock_seat < 0:
+		return
+	var clocks := _player.clocks()
+	var remaining := clocks.remaining_ms(_clock_seat)
+	_clock_bar.show_time(remaining, clocks.total_ms(_clock_seat))
+	_clock_label.text = TurnClocks.format(remaining) if remaining >= 0 else ""
+	_clock_label.theme_type_variation = &"DangerLabel" if clocks.is_urgent(_clock_seat) else &"SmallLabel"
 
 
 func _reserve_prompt() -> void:
@@ -226,11 +256,30 @@ func _refresh() -> void:
 		_who.text = "Game over"
 		_phase.text = ""
 	else:
-		_who.text = "Your turn" if _player.is_my_turn() else _names.name_of(view.current)
-		_phase.text = HudText.phase_name(view.phase)
+		_who.text = _turn_title(view)
+		_phase.text = HudText.turn_phase_name(view)
+	_show_build_clock(view, finished)
 	back_button.visible = finished
 	_show_banner(view)
 	_prompt.text = _result_line(view) if finished else HudText.prompt_line(_player, _names, _armed)
+
+
+func _turn_title(view: SiPlayerView) -> String:
+	var mine := _player.is_my_turn()
+	if view.partner_turn:
+		return "Your build turn" if mine else "%s's build turn" % _names.name_of(view.current)
+	return "Your turn" if mine else _names.name_of(view.current)
+
+
+## The clock row stands for the own build turn only; at 5 and 6 seats it keeps its room the rest of the time.
+func _show_build_clock(view: SiPlayerView, finished: bool) -> void:
+	var paired := view.players.size() >= HudText.PAIRED_TURN_SEATS
+	var own_build := view.partner_turn and _player.is_my_turn() and not finished
+	_clock_row.visible = paired
+	_clock_row.modulate.a = 1.0 if own_build else 0.0
+	_clock_seat = view.current if own_build else -1
+	if not own_build:
+		_clock_label.text = ""
 
 
 func _result_line(view: SiPlayerView) -> String:
