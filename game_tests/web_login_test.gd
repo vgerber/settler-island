@@ -67,6 +67,7 @@ func _initialize() -> void:
 	_check_pkce()
 	_check_redirect_parsing()
 	await _check_login_flow()
+	await _check_register_flow()
 	await _check_refused_state()
 	await _check_failed_exchange()
 	await _check_refresh()
@@ -172,6 +173,27 @@ func _check_login_flow() -> void:
 	_expect(login.is_signed_in() and not browser.storage.has(KeycloakLogin.VERIFIER_KEY) and not browser.storage.has(KeycloakLogin.STATE_KEY), "signed in, the verifier and state are gone")
 	var token: String = await login.access_token()
 	_expect(token == "access-1" and endpoint.requests.size() == 1, "a fresh access token is used without a refresh")
+	login.free()
+
+
+func _check_register_flow() -> void:
+	var parts := _new_login()
+	var login: KeycloakLogin = parts[0]
+	var browser: FakeBrowser = parts[1]
+	var endpoint: FakeTokenEndpoint = parts[2]
+	login.sign_in(true)
+	var verifier: String = browser.storage.get(KeycloakLogin.VERIFIER_KEY, "")
+	var state: String = browser.storage.get(KeycloakLogin.STATE_KEY, "")
+	var redirect_uri: String = browser.storage.get(KeycloakLogin.REDIRECT_KEY, "")
+	var expected := KeycloakLogin.authorize_url(ISSUER, CLIENT, redirect_uri, KeycloakLogin.challenge_for(verifier), state).replace("/auth?", "/registrations?")
+	_expect(browser.assigned.begins_with(ISSUER + "/protocol/openid-connect/registrations?"), "register goes to the registrations endpoint, got %s" % browser.assigned)
+	_expect(browser.assigned == expected, "register carries the same PKCE parameters as sign-in, got %s" % browser.assigned)
+	_expect(state.length() == 43 and verifier.length() == 43, "register stores a fresh verifier and state")
+	browser.page_search = "?state=%s&session_state=s&code=new-code" % state
+	endpoint.replies.append({"access_token": "access-r", "expires_in": 300, "refresh_token": "refresh-r"})
+	var error: String = await login.complete_redirect()
+	_expect(error.is_empty() and login.is_signed_in(), "the redirect after registering signs in: %s" % error)
+	_expect(endpoint.requests.size() == 1 and endpoint.requests[0]["form"]["code_verifier"] == verifier, "the registration code is traded with the stored verifier")
 	login.free()
 
 

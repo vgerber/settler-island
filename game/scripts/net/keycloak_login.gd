@@ -15,6 +15,8 @@ const REDIRECT_PARAMETERS: PackedStringArray = ["code", "state", "session_state"
 const EXPIRY_MARGIN_SECONDS := 30.0
 const RANDOM_BYTES := 32
 ## Shown when the code could not be traded for tokens; the sign-in is not retried on its own.
+const AUTH_PATH := "/protocol/openid-connect/auth?"
+const REGISTRATION_PATH := "/protocol/openid-connect/registrations?"
 const EXCHANGE_FAILED := "Signing in failed (%s). Press Sign in to try again."
 
 ## The page's location, storage and navigation; tests replace it, the web build uses `WebBrowser`.
@@ -110,15 +112,17 @@ func has_redirect() -> bool:
 	return query.has("state") and (query.has("code") or query.has("error"))
 
 
-## Leaves the page for the realm's login; it comes back to this URL with a code.
-func sign_in() -> void:
+## Leaves the page for the realm's login, or its registration page with `register`; either comes
+## back to this URL with a code.
+func sign_in(register: bool = false) -> void:
 	var verifier := random_token()
 	var state := random_token()
 	var redirect_uri := page_url(browser.origin(), browser.pathname(), browser.search())
 	browser.storage_set(VERIFIER_KEY, verifier)
 	browser.storage_set(STATE_KEY, state)
 	browser.storage_set(REDIRECT_KEY, redirect_uri)
-	browser.assign(authorize_url(issuer, client_id, redirect_uri, challenge_for(verifier), state))
+	var url := authorize_url(issuer, client_id, redirect_uri, challenge_for(verifier), state)
+	browser.assign(url.replace(AUTH_PATH, REGISTRATION_PATH) if register else url)
 
 
 ## Trades the redirect's code for tokens and cleans the URL; returns "" or why it failed.
@@ -227,7 +231,7 @@ static func base64url(bytes: PackedByteArray) -> String:
 
 
 static func authorize_url(realm_issuer: String, client: String, redirect_uri: String, challenge: String, state: String) -> String:
-	return realm_issuer + "/protocol/openid-connect/auth?" + form_encode({
+	return realm_issuer + AUTH_PATH + form_encode({
 		"client_id": client,
 		"redirect_uri": redirect_uri,
 		"response_type": "code",

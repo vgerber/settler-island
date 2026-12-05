@@ -19,6 +19,7 @@ var _name_edit := LineEdit.new()
 var _name_label := HudUi.label("Name", HudUi.SMALL)
 var _connect_button := HudUi.button("Connect", _on_connect, &"PrimaryButton")
 var _sign_in_button := HudUi.button("Sign in", _on_sign_in, &"PrimaryButton")
+var _register_button := HudUi.button("Create an account", _on_register, &"SecondaryButton")
 var _status_label := HudUi.label("", &"MutedLabel")
 ## The server whose config was asked for last, and whether it takes guests.
 var _config_server: String = ""
@@ -78,11 +79,13 @@ func _build() -> void:
 	frame.body.add_child(_connect_button)
 	_sign_in_button.visible = false
 	frame.body.add_child(_sign_in_button)
+	_register_button.visible = false
+	frame.body.add_child(_register_button)
 	_status_label.visible = false
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	frame.body.add_child(_status_label)
 	menu.add_quit_button()
-	ScreenNodes.name_all(self, {"ServerEdit": _server_edit, "NameEdit": _name_edit, "ConnectButton": _connect_button, "SignInButton": _sign_in_button, "StatusLabel": _status_label})
+	ScreenNodes.name_all(self, {"ServerEdit": _server_edit, "NameEdit": _name_edit, "ConnectButton": _connect_button, "SignInButton": _sign_in_button, "RegisterButton": _register_button, "StatusLabel": _status_label})
 
 
 ## On the web the page's own address (see `ServerConfig.server_from_location`); elsewhere the local default.
@@ -109,6 +112,7 @@ func _load_config(server: String) -> void:
 	_name_edit.visible = _guests
 	_connect_button.visible = _guests
 	_sign_in_button.visible = not _guests and KeycloakLogin.is_supported() and config.has_keycloak()
+	_register_button.visible = _sign_in_button.visible
 	if _guests:
 		_show_status("")
 	elif not KeycloakLogin.is_supported():
@@ -154,6 +158,12 @@ func _on_sign_in() -> void:
 	_set_busy(true)
 	_show_status("Opening the sign-in...")
 	Net.keycloak.sign_in()
+
+
+func _on_register() -> void:
+	_set_busy(true)
+	_show_status("Opening the sign-up...")
+	Net.keycloak.sign_in(true)
 
 
 func _start_account() -> void:
@@ -202,5 +212,6 @@ func _show_status(text: String) -> void:
 func _set_busy(busy: bool) -> void:
 	_connect_button.disabled = busy
 	_sign_in_button.disabled = busy
+	_register_button.disabled = busy
 	_server_edit.editable = not busy
 	_name_edit.editable = not busy
