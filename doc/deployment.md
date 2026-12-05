@@ -58,7 +58,9 @@ copy), `nginx -t` and reload. The file is a real file, not a symlink.
 ## Keycloak client
 
 `deploy/settlers-island/keycloak/settlers-island-web-client.json` documents the client: public, authorization code with
-PKCE S256, redirect `https://vgerber.io/games/settlers-island/*`, web origin `https://vgerber.io`, and an audience
+PKCE S256, redirects `https://vgerber.io/games/settlers-island/*` (web) and `http://127.0.0.1/callback` (desktop
+builds; Keycloak matches a loopback redirect registered without a port on any port, RFC 8252), web origin
+`https://vgerber.io`, and an audience
 mapper that puts `settlers-island` into the access token (the server accepts only that audience, so tokens of other
 apps in the realm are refused). `keycloak/setup-settlers-island-client.sh` creates or updates it through the Admin
 API and asks for the admin password; it changes nothing else in the realm.
