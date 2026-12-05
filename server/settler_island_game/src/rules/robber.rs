@@ -7,6 +7,12 @@ use crate::phase::{OwedDiscard, Phase, Resume};
 use rand::Rng;
 
 use crate::resource::{Resource, ResourceCounts};
+use crate::rules::scoring;
+
+/// Newcomer shelter ends when this round starts; a round is one turn per seat after setup.
+const SHELTER_ENDS_IN_ROUND: u32 = 30;
+/// Seats with at most this many public points are sheltered.
+const SHELTERED_UP_TO_POINTS: u8 = 2;
 
 /// A seat with more cards than this discards half of them on a 7.
 pub const DISCARD_ABOVE_CARDS: u32 = 7;
@@ -192,6 +198,7 @@ fn victims(game: &Game, thief: Seat, tile: TileId) -> Vec<Seat> {
         .filter_map(|corner| game.board.building(*corner))
         .map(|building| building.seat)
         .filter(|seat| *seat != thief)
+        .filter(|seat| !is_sheltered(game, *seat))
         .filter(|seat| {
             game.player(*seat)
                 .is_ok_and(|player| player.hand.total() > 0)
@@ -210,13 +217,44 @@ fn check_move(game: &Game, seat: Seat, tile: TileId) -> Result<(), GameError> {
     if game.board.tile(tile).is_none() || tile == game.board.robber() {
         return Err(GameError::InvalidLocation);
     }
+    if is_blocked_by_shelter(game, seat, tile) && has_open_tile(game, seat) {
+        return Err(GameError::InvalidLocation);
+    }
     Ok(())
+}
+
+/// When every other tile is blocked the shelter is ignored, so the robber always has a move.
+fn has_open_tile(game: &Game, mover: Seat) -> bool {
+    game.board
+        .tile_ids()
+        .filter(|tile| *tile != game.board.robber())
+        .any(|tile| !is_blocked_by_shelter(game, mover, tile))
+}
+
+/// Newcomer shelter: the option is on, the game is before round 30 and the seat has 2 points or fewer.
+fn is_sheltered(game: &Game, seat: Seat) -> bool {
+    let round = (game.turn_number.saturating_sub(1)) / u32::from(game.settings.seats) + 1;
+    game.settings.rules.newcomer_shelter
+        && round < SHELTER_ENDS_IN_ROUND
+        && scoring::public_points(game, seat) <= SHELTERED_UP_TO_POINTS
+}
+
+/// A tile with a building of a sheltered seat other than the mover.
+fn is_blocked_by_shelter(game: &Game, mover: Seat, tile: TileId) -> bool {
+    let Some(tile) = game.board.tile(tile) else {
+        return false;
+    };
+    tile.corners
+        .iter()
+        .filter_map(|corner| game.board.building(*corner))
+        .any(|building| building.seat != mover && is_sheltered(game, building.seat))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::test_support::{give, main_phase_game, put_settlement};
+    use crate::board::CornerId;
+    use crate::rules::test_support::{give, main_phase_game, new_game, put_settlement};
 
     fn hand(game: &Game, seat: Seat) -> ResourceCounts {
         game.player(seat).unwrap().hand
@@ -672,5 +710,196 @@ mod tests {
         assert_eq!(game.phase, Phase::Main);
         assert_eq!(hand(&game, 1).total(), 3);
         assert_eq!(hand(&game, 0).total(), 1);
+    }
+
+    fn shelter_game(seed: u64) -> Game {
+        let mut game = main_phase_game(4, seed);
+        game.settings.rules.newcomer_shelter = true;
+        game.phase = Phase::MoveRobber {
+            then_steal: true,
+            resume: Resume::Main,
+        };
+        game
+    }
+
+    /// A tile other than the robber's where `seat` has a building and nobody else does.
+    fn tile_of(game: &Game, seat: Seat) -> TileId {
+        game.board
+            .tile_ids()
+            .filter(|tile| *tile != game.board.robber())
+            .find(|tile| {
+                let corners = game.board.tile(*tile).unwrap().corners;
+                let owners: Vec<Seat> = corners
+                    .iter()
+                    .filter_map(|corner| game.board.building(*corner))
+                    .map(|building| building.seat)
+                    .collect();
+                owners.contains(&seat) && owners.iter().all(|owner| *owner == seat)
+            })
+            .unwrap()
+    }
+
+    fn can_move_to(game: &Game, tile: TileId) -> bool {
+        let mover = game.current;
+        let offered = game
+            .legal_actions(mover)
+            .contains(&Action::MoveRobber { tile });
+        assert_eq!(offered, check_move(game, mover, tile).is_ok());
+        offered
+    }
+
+    #[test]
+    fn sheltered_seat_blocks_its_tiles() {
+        let mut game = shelter_game(3);
+        let tile = tile_of(&game, 1);
+        assert_eq!(scoring::public_points(&game, 1), 2);
+        assert!(!can_move_to(&game, tile));
+        assert_eq!(
+            game.clone().apply(0, Action::MoveRobber { tile }),
+            Err(GameError::InvalidLocation)
+        );
+
+        game.settings.rules.newcomer_shelter = false;
+        assert!(can_move_to(&game, tile));
+    }
+
+    #[test]
+    fn sheltered_mover_may_use_a_tile_with_only_its_own_buildings() {
+        let game = shelter_game(3);
+        let tile = tile_of(&game, 0);
+        assert_eq!(scoring::public_points(&game, 0), 2);
+        assert!(can_move_to(&game, tile));
+    }
+
+    #[test]
+    fn three_points_end_the_shelter() {
+        let mut game = shelter_game(3);
+        let tile = tile_of(&game, 1);
+        let free = game
+            .board
+            .corner_ids()
+            .find(|corner| game.board.building(*corner).is_none())
+            .unwrap();
+        put_settlement(&mut game, 1, free);
+        assert_eq!(scoring::public_points(&game, 1), 3);
+        assert!(can_move_to(&game, tile));
+    }
+
+    #[test]
+    fn shelter_ends_with_round_30() {
+        let mut game = shelter_game(3);
+        let tile = tile_of(&game, 1);
+        game.turn_number = 29 * 4; // last turn of round 29
+        assert!(!can_move_to(&game, tile));
+        game.turn_number = 29 * 4 + 1;
+        assert!(can_move_to(&game, tile));
+    }
+
+    #[test]
+    fn sheltered_seat_is_not_offered_as_victim() {
+        let mut game = shelter_game(3);
+        let tile = tile_of(&game, 1);
+        give(&mut game, 1, cards([1, 0, 0, 0, 0]));
+        game.phase = Phase::Steal {
+            tile,
+            resume: Resume::Main,
+        };
+        assert!(legal_steals(&game, 0).is_empty());
+        assert_eq!(
+            game.apply(0, Action::Steal { victim: 1 }),
+            Err(GameError::InvalidVictim)
+        );
+
+        game.settings.rules.newcomer_shelter = false;
+        assert_eq!(legal_steals(&game, 0), vec![Action::Steal { victim: 1 }]);
+    }
+
+    /// Corners (at most `budget`) that touch every tile in `required` and none in `forbidden`.
+    fn cover_corners(
+        game: &Game,
+        required: &[TileId],
+        forbidden: &[TileId],
+        budget: usize,
+    ) -> Option<Vec<CornerId>> {
+        let Some(first) = required.first() else {
+            return Some(Vec::new());
+        };
+        if budget == 0 {
+            return None;
+        }
+        for corner in game.board.corner_ids() {
+            let touching = &game.board.corner(corner).unwrap().tiles;
+            if !touching.contains(first) || touching.iter().any(|tile| forbidden.contains(tile)) {
+                continue;
+            }
+            let rest: Vec<TileId> = required
+                .iter()
+                .copied()
+                .filter(|tile| !touching.contains(tile))
+                .collect();
+            if let Some(mut corners) = cover_corners(game, &rest, forbidden, budget - 1) {
+                corners.push(corner);
+                return Some(corners);
+            }
+        }
+        None
+    }
+
+    /// Seats 1 to 3 (two settlements each, so sheltered) touch every tile except `open` and the robber's;
+    /// seat 0 moves.
+    fn all_blocked_game(open: &[TileId], robber: TileId) -> Game {
+        let mut game = new_game(4, 5);
+        game.settings.rules.newcomer_shelter = true;
+        game.board.set_robber(robber);
+        let required: Vec<TileId> = game
+            .board
+            .tile_ids()
+            .filter(|tile| *tile != robber && !open.contains(tile))
+            .collect();
+        let corners = cover_corners(&game, &required, open, 6).expect("a cover with six corners");
+        for (index, corner) in corners.into_iter().enumerate() {
+            put_settlement(&mut game, 1 + (index / 2) as Seat, corner);
+        }
+        game.phase = Phase::MoveRobber {
+            then_steal: true,
+            resume: Resume::Main,
+        };
+        game.current = 0;
+        game
+    }
+
+    fn desert(game: &Game) -> TileId {
+        game.board
+            .tile_ids()
+            .find(|tile| game.board.tile(*tile).unwrap().resource.is_none())
+            .unwrap()
+    }
+
+    #[test]
+    fn when_every_building_tile_is_blocked_the_desert_stays_open() {
+        let probe = new_game(4, 5);
+        let desert = desert(&probe);
+        let robber = probe.board.tile_ids().find(|tile| *tile != desert).unwrap();
+        let game = all_blocked_game(&[desert], robber);
+        assert_eq!(
+            legal_moves(&game, 0),
+            vec![Action::MoveRobber { tile: desert }]
+        );
+    }
+
+    #[test]
+    fn when_every_tile_is_blocked_the_shelter_is_ignored() {
+        let probe = new_game(4, 5);
+        let centre = probe
+            .board
+            .tile_ids()
+            .find(|tile| {
+                let at = probe.board.tile(*tile).unwrap().coordinates;
+                at.q == 0 && at.r == 0
+            })
+            .unwrap();
+        // Six corners on the ring 1 / ring 2 boundary touch all 18 outer tiles exactly once.
+        let game = all_blocked_game(&[], centre);
+        assert_eq!(legal_moves(&game, 0).len(), 18);
     }
 }
