@@ -76,7 +76,9 @@ direction); hot numbers 6 and 8 stay `HOT_NUMBER`; budget is 60 fps at 1600x900 
   desert = smooth ripples.
 - **Sea and coast:** soft blue clay sheet with wavy ridges (vertex displacement shader); sand as a thin rolled coil.
 - **Number chips:** flat clay discs with pressed numbers (baked texture).
-- **Ports:** rolled-plank pier with two blob posts and a small flag carrying the ratio.
+- **Ports:** rolled-plank pier with two blob posts and a low sign on its tip: a paper plate framed in the resource
+  colour (walnut for 3:1), tilted to face the default camera, the ratio in large ink strokes and the resource icon on
+  a pale roundel beside it.
 - **Robber:** soft pawn with a bulbous head, dark clay.
 - **Seat pieces:** road = rounded sausage; settlement = blob house with a rolled roof; city = blob house plus
   tower. Matte seat colour; the outline rule is met with a rim-light term (no hull).

@@ -223,7 +223,7 @@ func _add_port(q: int, r: int, degrees: float, ratio: int, resource: String) -> 
 	var angle := deg_to_rad(degrees)
 	var edge := _tile_position(q, r) + Vector3(cos(angle), 0.0, sin(angle)) * (HexSlabArt.APOTHEM)
 	_add_mesh(PortArt.pier(resource), ClayMaterials.terrain(), edge, atan2(-sin(angle), cos(angle)))
-	var tip := edge + Vector3(cos(angle), 0.0, sin(angle)) * (PortArt.PIER_LENGTH - 0.08)
+	var tip := edge + Vector3(cos(angle), 0.0, sin(angle)) * PortArt.SIGN_DISTANCE
 	_add_mesh(PortArt.flag(ratio, resource), ClayMaterials.terrain(), tip + Vector3(0.0, PortArt.DECK_HEIGHT, 0.0))
 
 

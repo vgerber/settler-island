@@ -72,9 +72,9 @@ static func port(marker: Vector2, coast_corners: Array[Vector2], port_kind: SiPo
 	pier.rotation.y = atan2(-outward.y, outward.x)
 	node.add_child(pier)
 	var flag := PortArt.flag(3 if specific == null else 2, resource)
-	var tip := outward * (PortArt.PIER_LENGTH - 0.08)
+	var tip := outward * PortArt.SIGN_DISTANCE
 	# The flag is never rotated, so its text reads for the camera.
-	node.add_child(_mesh(flag, ClayMaterials.terrain(), Vector3(tip.x, PortArt.DECK_HEIGHT, tip.y)))
+	node.add_child(_mesh(flag, ClayMaterials.stock(), Vector3(tip.x, PortArt.DECK_HEIGHT, tip.y)))
 	return node
 
 

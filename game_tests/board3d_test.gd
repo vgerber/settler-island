@@ -21,6 +21,9 @@ const RIM_MARGIN := 0.3
 ## The planks stay this far above the highest wave.
 const PIER_CLEARANCE := 0.01
 const PITCHES: Array[float] = [30.0, 55.0, 80.0]
+## A port sign's ratio stands at least this many pixels tall in the 1280x720 slot, the far side of the board included,
+## at the default pitch and at the lowest (the far side recedes most there).
+const MIN_SIGN_TEXT_PIXELS := {55.0: 9.0, 30.0: 7.0}
 
 var _fixtures: Dictionary = {}
 var _started := false
@@ -47,7 +50,7 @@ func _process(_delta: float) -> bool:
 ## The checks run one after the other; the table checks wait a frame for the deferred refresh of the table HUD.
 func _run() -> void:
 	var failure := _pick_failure()
-	for check: Callable in [_framing_failure, _marker_shape_failure, _tile_rim_failure, _edge_pick_failure, _tray_failure, _tight_windows_failure, _filter_failure, _sync_failure, _flat_tiles_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _bank_hover_failure, _dice_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
+	for check: Callable in [_framing_failure, _marker_shape_failure, _tile_rim_failure, _edge_pick_failure, _tray_failure, _tight_windows_failure, _filter_failure, _sync_failure, _flat_tiles_failure, _stands_failure, _drag_failure, _table_rim_failure, _pier_above_water_failure, _port_sign_failure, _table_controls_failure, _table_clickables_failure, _table_bank_failure, _bank_hover_failure, _dice_failure, _table_trade_failure, _table_picks_failure, _table_plate_failure, _window_sizes_failure, _game_screen_failure, _render_size_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -162,6 +165,49 @@ func _pier_above_water_failure() -> String:
 	return ""
 
 
+## Every port sign reads at 1280x720 from the default and the lowest pitch and never stands in front of a settlement
+## or city on its port's corners. At the default pitch no such piece covers the plate either; at the lowest pitch a
+## city in front of a far-side sign may (the view ray grazes the board there).
+func _port_sign_failure() -> String:
+	var board := _bound_board(_fixtures["middle"], SLOT_SIZES[1])[0] as Board3D
+	for pitch: float in MIN_SIGN_TEXT_PIXELS:
+		board.camera_rig.tilt_by(pitch - board.camera_rig.pitch)
+		for port in board.geometry.ports:
+			var failure := _sign_failure(board, port, MIN_SIGN_TEXT_PIXELS[pitch], pitch == CameraRig.DEFAULT_PITCH)
+			if not failure.is_empty():
+				return "pitch %d: %s" % [pitch, failure]
+	return ""
+
+
+func _sign_failure(board: Board3D, port: Dictionary, min_text_pixels: float, default_pitch: bool) -> String:
+	var rig := board.camera_rig
+	var corners: Array[Vector2] = [board.geometry.corner_points[port["corners"][0]], board.geometry.corner_points[port["corners"][1]]]
+	var edge := (corners[0] + corners[1]) / 2.0
+	var foot_2d := edge + ((port["marker"] as Vector2) - edge).normalized() * PortArt.SIGN_DISTANCE
+	var foot := Vector3(foot_2d.x, BoardArt.PIER_LIFT + PortArt.DECK_HEIGHT, foot_2d.y)
+	var plate := PortArt.plate_frame()
+	var text_top := rig.project(foot + plate * Vector3(0.0, 0.0, -PortArt.TEXT_HEIGHT * 0.5))
+	var text_bottom := rig.project(foot + plate * Vector3(0.0, 0.0, PortArt.TEXT_HEIGHT * 0.5))
+	if text_top.distance_to(text_bottom) < min_text_pixels:
+		return "the sign at %s shows its ratio %.1f px tall, wanted %.1f" % [foot_2d, text_top.distance_to(text_bottom), min_text_pixels]
+	# The widest sign; a roof inside its plate either hides behind the plate or hides the ratio.
+	var half_width := PortArt.flag(2, SiResource.VALUES[0]).get_aabb().size.x * 0.5
+	var sign_rect := Rect2(text_top, Vector2.ZERO)
+	for x in [-half_width, half_width]:
+		for z in [-PortArt.PLATE_DEPTH * 0.5, PortArt.PLATE_DEPTH * 0.5]:
+			sign_rect = sign_rect.expand(rig.project(foot + plate * Vector3(x, 0.0, z)))
+	for corner in corners:
+		# The rig looks toward -z, so a sign with the larger z stands in front.
+		if not default_pitch and foot.z < corner.y:
+			continue
+		for piece in [PieceArt.settlement(), PieceArt.city()]:
+			var top := (piece as Mesh).get_aabb().get_center() + Vector3(0.0, (piece as Mesh).get_aabb().size.y * 0.5, 0.0)
+			var pixel := rig.project(Vector3(corner.x, BoardArt.SURFACE_HEIGHT, corner.y) + top)
+			if sign_rect.has_point(pixel):
+				return "the plate of the sign at %s overlaps the roof of a piece on corner %s" % [foot_2d, corner]
+	return ""
+
+
 func _footprints_failure(board: Board3D, top: Rect2) -> String:
 	var geometry := board.geometry
 	var footprints: Array = []
@@ -171,7 +217,7 @@ func _footprints_failure(board: Board3D, top: Rect2) -> String:
 		var outward := ((port["marker"] as Vector2) - edge).normalized()
 		var turn := Basis(Vector3.UP, atan2(-outward.y, outward.x))
 		footprints.append(["pier at %s" % edge, _projected_box(PortArt.pier("").get_aabb(), turn, edge)])
-		footprints.append(["flag at %s" % edge, _projected_box(PortArt.flag(3, "").get_aabb(), Basis.IDENTITY, edge + outward * (PortArt.PIER_LENGTH - 0.08))])
+		footprints.append(["flag at %s" % edge, _projected_box(PortArt.flag(3, "").get_aabb(), Basis.IDENTITY, edge + outward * PortArt.SIGN_DISTANCE)])
 	for seat in 4:
 		var placement := BoardArt.stand_placement(seat, geometry.bounds, 0, 4)
 		var position: Vector3 = placement["position"]
