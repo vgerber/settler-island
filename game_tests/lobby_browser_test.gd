@@ -26,7 +26,7 @@ func _run() -> void:
 	root.add_child(_screen)
 	await process_frame
 	var failure := ""
-	for check: Callable in [_empty_failure, _rows_failure, _expand_failure, _join_failure, _refresh_failure, _new_lobby_failure]:
+	for check: Callable in [_empty_failure, _rows_failure, _expand_failure, _join_failure, _join_problem_failure, _refresh_failure, _new_lobby_failure]:
 		failure = await check.call()
 		if not failure.is_empty():
 			break
@@ -198,6 +198,44 @@ func _join_failure() -> String:
 	join = _last_join()
 	if join == null or join.lobby != 1:
 		return "Enter on an open lobby does not join it"
+	return ""
+
+
+func _refusal(request_id: int, code: Dictionary) -> void:
+	_client.error_received.emit(SiServerMessageError.from_dict({"code": code, "message": "raw server text", "request_id": request_id}))
+
+
+## A refused join says why under its own row in plain words; a wrong password also outlines the field, and typing clears both.
+func _join_problem_failure() -> String:
+	_client.messages.clear()
+	_click(2)
+	var password := _named(_row(2), "JoinPasswordEdit") as LineEdit
+	password.text = "wrong"
+	(_named(_row(2), "JoinButton") as Button).pressed.emit()
+	var problem := _named(_row(2), "JoinProblemLabel") as Label
+	if problem.is_visible_in_tree():
+		return "a join problem shows before any refusal"
+	_refusal(_client.messages.size(), {"type": "WrongPassword"})
+	if not problem.is_visible_in_tree() or problem.text != "That password is not right.":
+		return "a wrong password shows '%s' (visible %s)" % [problem.text, problem.is_visible_in_tree()]
+	if password.theme_type_variation != &"LineEditDanger":
+		return "the password field has no danger outline"
+	if problem.theme_type_variation != &"DangerNote":
+		return "the problem line is not in the danger colour"
+	password.text_changed.emit("wrong2")
+	if problem.visible or password.theme_type_variation != &"":
+		return "typing does not clear the problem and the outline"
+	_refusal(_client.messages.size() + 5, {"type": "WrongPassword"})
+	if problem.visible:
+		return "a refusal of another request shows under the row"
+	_click(2)
+	_client.messages.clear()
+	_click(1, true)
+	_refusal(_client.messages.size(), {"type": "LobbyFull"})
+	if (_named(_row(1), "JoinProblemLabel") as Label).text != "That table is full." or not _named(_row(1), "Details").visible:
+		return "a full lobby does not open its row with a message"
+	if _named(_row(1), "JoinPasswordEdit").theme_type_variation == &"LineEditDanger":
+		return "a full lobby outlines a password field"
 	return ""
 
 

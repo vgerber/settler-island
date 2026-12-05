@@ -230,7 +230,7 @@ func _check_failed_exchange() -> void:
 	browser.page_search = "?state=%s&code=used&session_state=s" % state
 	endpoint.replies.append({"error": "invalid_grant", "error_description": "Code not valid"})
 	var error: String = await login.complete_redirect()
-	_expect(error.begins_with("Signing in failed (Code not valid)") and error.ends_with("try again."), "a refused code is explained plainly, got %s" % error)
+	_expect(error == "Signing in did not work. Press Sign in to try again.", "a refused code is explained plainly, got %s" % error)
 	_expect(browser.replaced == PAGE and not login.is_signed_in(), "a refused code cleans the URL and signs nobody in")
 	_expect(not browser.storage.has(KeycloakLogin.STATE_KEY) and not browser.storage.has(KeycloakLogin.VERIFIER_KEY), "a refused code leaves nothing to replay")
 	browser.page_search = ""

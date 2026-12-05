@@ -8,8 +8,8 @@ signal failed(reason: String)
 
 const SESSION_PATH := "user://session.cfg"
 const SESSION_SECTION := "session"
-const GUESTS_DISABLED := "This server takes signed-in players only."
-const SIGNED_OUT := "Signed out."
+const GUESTS_DISABLED := ErrorText.GUESTS_DISABLED
+const SIGNED_OUT := ErrorText.SIGNED_OUT
 
 var client: SiClient = SiClient.new()
 var user: SiUser = null
@@ -34,6 +34,8 @@ var _socket_opened: bool = false
 var _account: bool = false
 ## Counts connection attempts, so a token arriving after `stop` or a newer start is dropped.
 var _attempt: int = 0
+## True once the server said this session was taken over by a newer login; its close then explains itself.
+var _taken_over: bool = false
 
 
 func _ready() -> void:
@@ -77,7 +79,7 @@ func start_account(new_server_http: String) -> void:
 	if attempt != _attempt:
 		return
 	if token.is_empty():
-		_fail("The sign-in has expired; sign in again.")
+		_fail(ErrorText.SIGN_IN_EXPIRED)
 		return
 	_token = token
 	_open_socket()
@@ -147,12 +149,13 @@ func _on_guest_session(session: SiGuestSession) -> void:
 	_open_socket()
 
 
-## Shows the server's own reason, such as a name that is too long.
+## A refusal by the server (a name that is too long) gets its code's sentence; anything else is trouble reaching it.
 func _on_session_failed(reason: String, error: SiHttpError) -> void:
-	if error != null and error.code is SiErrorCodeGuestsDisabled:
-		_fail(GUESTS_DISABLED)
+	push_warning("Net: guest session failed: %s" % reason)
+	if error != null:
+		_fail(ErrorText.sentence(error.code))
 		return
-	_fail(reason)
+	_fail(ErrorText.SERVER_UNREACHABLE)
 
 
 func _open_socket() -> void:
@@ -160,7 +163,8 @@ func _open_socket() -> void:
 	var url := websocket_url(server_http)
 	var error := client.connect_to_url(url)
 	if error != OK:
-		_fail("cannot open %s (%d)" % [url, error])
+		push_warning("Net: cannot open %s (%d)" % [url, error])
+		_fail(ErrorText.SERVER_UNREACHABLE)
 
 
 ## The WebSocket address under the server's base, which may carry a path such as `/games/x`.
@@ -184,10 +188,11 @@ func _on_disconnected(code: int, reason: String) -> void:
 	if not _socket_opened:
 		return
 	_socket_opened = false
-	if was_online:
-		_fail("connection lost (%d %s)" % [code, reason])
+	push_warning("Net: socket closed (%d %s)" % [code, reason])
+	if _taken_over:
+		_fail(ErrorText.sentence(SiErrorCodeTakenOver.new()))
 		return
-	_fail("cannot reach %s (%d %s)" % [server_http, code, reason])
+	_fail(ErrorText.CONNECTION_LOST if was_online else ErrorText.SERVER_UNREACHABLE)
 
 
 func _on_welcome(message: SiServerMessageWelcome) -> void:
@@ -197,6 +202,9 @@ func _on_welcome(message: SiServerMessageWelcome) -> void:
 
 
 func _on_error(message: SiServerMessageError) -> void:
+	if message.code is SiErrorCodeTakenOver:
+		_taken_over = true
+		return
 	if message.request_id == null or message.request_id != _authenticate_request:
 		return
 	_authenticate_request = 0
@@ -206,7 +214,8 @@ func _on_error(message: SiServerMessageError) -> void:
 		_reauthenticating = true
 		_session.request_guest_session(server_http, user_name)
 		return
-	_fail("login refused: %s" % message.message)
+	push_warning("Net: login refused: %s" % message.message)
+	_fail(ErrorText.sentence(message.code))
 
 
 ## The single failure exit: no socket or flag survives it, so the next `start` begins clean.
@@ -218,6 +227,7 @@ func _fail(reason: String) -> void:
 ## Clears the flags before closing so the close's own `disconnected` is not taken for a failure.
 func _reset_connection() -> void:
 	_attempt += 1
+	_taken_over = false
 	user = null
 	_socket_opened = false
 	_reauthenticating = false

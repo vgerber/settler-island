@@ -1,7 +1,7 @@
 extends Control
 ## Swaps the four screens on what the server says: `Welcome` leads to the lobby browser (or back
 ## into a running game), `LobbyState` to the lobby room, `GameStarted` to the game, `LobbyLeft` back
-## to the browser. Server errors show as a toast.
+## to the browser. Trouble that is not about one field shows as a `Notice`.
 
 const CONNECT_SCENE := preload("res://scenes/connect.tscn")
 const LOBBY_BROWSER_SCENE := preload("res://scenes/lobby_browser.tscn")
@@ -9,13 +9,11 @@ const LOBBY_ROOM_SCENE := preload("res://scenes/lobby_room.tscn")
 const GAME_SCENE := preload("res://scenes/game.tscn")
 
 @onready var _screen_parent: Control = %Screen
-@onready var _toast: PanelContainer = %Toast
-@onready var _toast_label: Label = %ToastLabel
-@onready var _toast_timer: Timer = %ToastTimer
 
 var _screen: Node = null
 ## Behind the connect, lobby browser and lobby room screens; built on first need, freed when a game starts.
 var _backdrop: WelcomeBackdrop = null
+var _notice := Notice.new()
 
 
 func _ready() -> void:
@@ -25,14 +23,13 @@ func _ready() -> void:
 	Net.client.game_started_received.connect(_on_game_started)
 	Net.client.lobby_left_received.connect(_on_lobby_left)
 	Net.client.error_received.connect(_on_error)
-	_toast_timer.timeout.connect(_toast.hide)
+	_notice.name = "Notice"
+	add_child(_notice)
 	_show(CONNECT_SCENE)
 
 
-func show_toast(text: String) -> void:
-	_toast_label.text = text
-	_toast.show()
-	_toast_timer.start()
+func show_notice(title: String, text: String, kind: StringName = &"error") -> void:
+	_notice.show_notice(title, text, kind)
 
 
 ## Replaces the current screen at once, so messages later in the same frame reach the new one.
@@ -70,9 +67,14 @@ func _on_online(_user: SiUser, running_lobby: Variant) -> void:
 
 
 func _on_failed(reason: String) -> void:
-	if not _screen is ConnectScreen:
-		_show(CONNECT_SCENE)
-	show_toast(reason)
+	# The connect screen says it in its status line; a notice is for the screens that were left.
+	if _screen is ConnectScreen:
+		return
+	_show(CONNECT_SCENE)
+	if reason == ErrorText.SIGNED_OUT:
+		show_notice("Signed out", "You can sign in again any time.", &"info")
+		return
+	show_notice("Disconnected", reason)
 
 
 func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
@@ -96,10 +98,16 @@ func _on_lobby_left(_message: SiServerMessageLobbyLeft) -> void:
 
 
 func _on_error(message: SiServerMessageError) -> void:
+	push_warning("server error %s: %s" % [message.code.get_script().get_global_name(), message.message])
 	# In a game, errors answering a request belong to its acts; the game screen's toasts show them.
 	if _screen is GameScreen and message.request_id != null:
 		return
-	show_toast(message.message)
+	# A taken-over session is reported by `Net` when the socket closes.
+	if message.code is SiErrorCodeTakenOver:
+		return
+	if _screen is LobbyBrowserScreen and (_screen as LobbyBrowserScreen).answers_join(message):
+		return
+	show_notice("Something went wrong", ErrorText.sentence(message.code))
 	# A rejoin can fail when the game ended meanwhile; the browser is the way on from there.
 	if _screen is ConnectScreen and Net.is_online():
 		_show(LOBBY_BROWSER_SCENE)

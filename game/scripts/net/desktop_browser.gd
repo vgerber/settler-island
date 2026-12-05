@@ -66,7 +66,8 @@ func listen() -> String:
 	var error := _server.listen(listen_port, "127.0.0.1")
 	if error != OK:
 		_server = null
-		return "Cannot listen for the browser's answer on 127.0.0.1 (error %d)." % error
+		push_warning("DesktopBrowser: cannot listen on 127.0.0.1 (%d)" % error)
+		return "Could not prepare the sign-in. Try again."
 	_port = _server.get_local_port()
 	_search = ""
 	return ""

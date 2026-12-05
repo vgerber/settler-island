@@ -194,10 +194,7 @@ func _labels() -> void:
 
 
 func _variations() -> void:
-	_variation("ErrorToast", "PanelContainer")
-	var error_toast := _style_box(Color(Palette.INK, 0.94), Palette.DANGER, 0, 10, [16, 12, 16, 12], 10, Vector2(0, 4), 0.5)
-	error_toast.border_width_left = 4
-	theme.set_stylebox("panel", "ErrorToast", error_toast)
+	_notice()
 
 	_label_variation("HeadingLabel", bitter_semibold, 28, Palette.INK)
 	_label_variation("HeadingLabelDark", bitter_semibold, 28, Palette.CREAM)
@@ -221,6 +218,21 @@ func _variations() -> void:
 
 
 ## Panels of the game screen: dark bars on the table, dice, trade card and dialogs.
+## The notice card: its frame is `FramePanel`; the stripe and the texts say error or information. The danger
+## line edit marks a rejected password, the note is the message under it.
+func _notice() -> void:
+	for kind: Array in [["Error", Palette.DANGER], ["Info", Palette.BRASS_DARK]]:
+		_variation("NoticeStripe" + kind[0], "PanelContainer")
+		theme.set_stylebox("panel", "NoticeStripe" + kind[0], _style_box(kind[1], kind[1], 0, 3, [0, 0, 0, 0]))
+	_label_variation("NoticeTitleError", bold, 20, Palette.DANGER)
+	_label_variation("NoticeTitleInfo", bold, 20, Palette.INK)
+	_label_variation("NoticeText", regular, 18, Palette.INK)
+	_label_variation("DangerNote", bold, 16, Palette.DANGER)
+	_variation("LineEditDanger", "LineEdit")
+	for state in ["normal", "focus"]:
+		theme.set_stylebox(state, "LineEditDanger", _style_box(Palette.PAPER_LIGHT, Palette.DANGER, 2, 7, [10, 6, 10, 6]))
+
+
 func _hud_panels() -> void:
 	for bar in [["TopBarPanel", [12, 4, 12, 4]], ["BottomBarPanel", [12, 8, 12, 8]]]:
 		_variation(bar[0], "PanelContainer")

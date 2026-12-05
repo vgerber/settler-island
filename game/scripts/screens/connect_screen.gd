@@ -100,6 +100,7 @@ func _build() -> void:
 	frame.body.add_child(_cancel_button)
 	_status_label.visible = false
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	frame.body.add_child(_status_label)
 	menu.add_quit_button()
 	ScreenNodes.name_all(self, {"ServerEdit": _server_edit, "NameEdit": _name_edit, "ConnectButton": _connect_button, "SignInButton": _sign_in_button, "RegisterButton": _register_button, "CancelButton": _cancel_button, "StatusLabel": _status_label})
@@ -158,7 +159,7 @@ func _resume_account() -> void:
 		if not error.is_empty():
 			_set_busy(false)
 			_sign_in_button.text = "Try again"
-			_show_status(error)
+			_show_status(error, true)
 			return
 		_start_account()
 		return
@@ -186,7 +187,7 @@ func _open_realm(status: String, register: bool) -> void:
 	var failure: String = Net.keycloak.sign_in(register)
 	if not failure.is_empty():
 		_set_busy(false)
-		_show_status(failure)
+		_show_status(failure, true)
 		return
 	if not Net.keycloak.waits_in_app():
 		return
@@ -200,7 +201,7 @@ func _open_realm(status: String, register: bool) -> void:
 	_set_busy(false)
 	if error != DesktopBrowser.CANCELLED:
 		_sign_in_button.text = "Try again"
-	_show_status("" if error == DesktopBrowser.CANCELLED else error)
+	_show_status("" if error == DesktopBrowser.CANCELLED else error, true)
 
 
 func _on_cancel_sign_in() -> void:
@@ -223,7 +224,7 @@ func _on_connect() -> void:
 			return
 	var user_name := _name_edit.text.strip_edges()
 	if user_name.is_empty():
-		_show_status("Enter a name")
+		_show_status("Enter a name", true)
 		return
 	_set_busy(true)
 	_show_status("Connecting...")
@@ -232,12 +233,12 @@ func _on_connect() -> void:
 
 func _on_failed(reason: String) -> void:
 	_set_busy(false)
-	_show_status(reason)
+	_show_status(reason, true)
 	# The server may have turned guests off since, or its config was not readable; ask again.
 	if _guests:
 		await _load_config(_server_edit.text.strip_edges())
 		if _status_label.text.is_empty():
-			_show_status(reason)
+			_show_status(reason, true)
 
 
 func _on_online(user: SiUser, running_lobby: Variant) -> void:
@@ -245,7 +246,8 @@ func _on_online(user: SiUser, running_lobby: Variant) -> void:
 
 
 ## The label stays hidden while empty so the frame has no blank strip.
-func _show_status(text: String) -> void:
+func _show_status(text: String, is_error := false) -> void:
+	_status_label.theme_type_variation = &"DangerLabel" if is_error else &"MutedLabel"
 	_status_label.text = text
 	_status_label.visible = not text.is_empty()
 

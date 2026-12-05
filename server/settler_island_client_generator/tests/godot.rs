@@ -1596,3 +1596,14 @@ fn committed_theme_matches_a_fresh_build() {
         "game/theme/main_theme.tres is stale: run `godot --headless --path game -s tools/build_theme.gd`"
     );
 }
+
+#[test]
+fn error_codes_read_as_plain_sentences_and_connection_trouble_shows_a_notice() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let root = project_root(&godot, Project::Game);
+    let home = root.join("homes").join("error_notice_test.gd");
+    let output = run_godot(&godot, root, &home, &["-s", "error_notice_test.gd"]);
+    assert!(output.contains("NOTICE_TEST_OK"), "{output}");
+}

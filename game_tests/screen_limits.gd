@@ -54,8 +54,10 @@ func _on_failed(_reason: String) -> void:
 
 func _check_rejection() -> void:
 	var shown := _label("%StatusLabel").text
-	if shown != _invalid_name_message:
-		_finish(1, "SCREEN_LIMITS_FAILED status shows %s, expected %s" % [shown, _invalid_name_message])
+	# The sentence takes the limit from the protocol, so it must name the number the server enforces.
+	var expected := "Names need 1 to %d visible characters." % SiLimits.MAX_USER_NAME_CHARS
+	if shown != expected or not _invalid_name_message.contains(str(SiLimits.MAX_USER_NAME_CHARS)):
+		_finish(1, "SCREEN_LIMITS_FAILED status shows %s, expected %s" % [shown, expected])
 		return
 	_connect_with_the_longest_name()
 

@@ -19,7 +19,7 @@ const RANDOM_BYTES := 32
 ## Shown when the code could not be traded for tokens; the sign-in is not retried on its own.
 const AUTH_PATH := "/protocol/openid-connect/auth?"
 const REGISTRATION_PATH := "/protocol/openid-connect/registrations?"
-const EXCHANGE_FAILED := "Signing in failed (%s). Press Sign in to try again."
+const EXCHANGE_FAILED := "Signing in did not work. Press Sign in to try again."
 
 ## The page's location, storage and navigation: `WebBrowser` on the web, `DesktopBrowser` elsewhere.
 class Browser:
@@ -149,7 +149,8 @@ func sign_in(register: bool = false) -> String:
 	if error == OK:
 		return ""
 	browser.cancel()
-	return "Cannot open the system browser (error %d)." % error
+	push_warning("KeycloakLogin: cannot open the browser (%d)" % error)
+	return "Could not open your browser. Open the sign-in page yourself, or try again."
 
 
 ## True on the desktop, where `await_redirect` follows `sign_in`; the web page leaves instead.
@@ -196,7 +197,8 @@ func complete_redirect() -> String:
 	var failure := await _request_tokens(form)
 	if failure.is_empty():
 		return ""
-	return EXCHANGE_FAILED % failure
+	push_warning("KeycloakLogin: exchange failed: %s" % failure)
+	return EXCHANGE_FAILED
 
 
 ## A valid access token, refreshed when it is about to expire; "" when the session is gone.
@@ -236,7 +238,7 @@ func _request_tokens(form: Dictionary) -> String:
 		return str(reply.get("error_description", reply["error"]))
 	var access := str(reply.get("access_token", ""))
 	if access.is_empty():
-		return "The sign-in server sent no access token."
+		return "The sign-in did not work. Press Sign in to try again."
 	_access_token = access
 	_access_expires_at = Time.get_unix_time_from_system() + float(reply.get("expires_in", 0))
 	if reply.has("refresh_token"):

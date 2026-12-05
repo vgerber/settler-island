@@ -122,7 +122,9 @@ func _on_error(message: SiServerMessageError) -> void:
 	if message.request_id == null or message.request_id != _awaiting_act:
 		return
 	_awaiting_act = 0
-	refused.emit(message.message)
+	push_warning("act refused: %s" % message.message)
+	# A rule refusal (SiErrorCodeGame) has no sentence of its own; the rule's text is what tells the player why.
+	refused.emit(message.message if message.code is SiErrorCodeGame else ErrorText.sentence(message.code))
 	# The refused action came from stale legal actions; `GameStarted` brings the current ones.
 	client.send_get_state()
 

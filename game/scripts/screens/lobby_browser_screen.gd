@@ -19,6 +19,9 @@ var _rules_toggle := HudUi.button("", _toggle_rules, &"SecondaryButton")
 var _rules_box := HudUi.vbox(8)
 var _cancel_button := HudUi.button("Cancel", _show_form.bind(false), &"SecondaryButton")
 var _create_button := HudUi.button("Create", _on_create, &"PrimaryButton")
+## The last join request and its lobby, to put a refusal under that row.
+var _join_request := -1
+var _join_lobby := -1
 var _refresh_timer := Timer.new()
 var _menu := MenuColumn.new()
 var _list_frame := UiFrame.create("Lobbies")
@@ -51,9 +54,25 @@ func _ready() -> void:
 		_lobby_name_edit.text = "%s's table" % Net.user.name
 	_refresh_timer.timeout.connect(_refresh)
 	_refresh_timer.start()
-	_table.join_requested.connect(func(lobby_id: int, password: Variant) -> void: Net.client.send_join_lobby(lobby_id, password))
+	_table.join_requested.connect(_on_join_requested)
+	Net.client.error_received.connect(_on_error)
 	Net.client.lobbies_received.connect(_on_lobbies)
 	_refresh()
+
+
+func _on_join_requested(lobby_id: int, password: Variant) -> void:
+	_join_lobby = lobby_id
+	_join_request = Net.client.send_join_lobby(lobby_id, password)
+
+
+## True when the refusal of a join belongs to a row here, so the app shows no notice for it.
+func answers_join(message: SiServerMessageError) -> bool:
+	return message.request_id != null and message.request_id == _join_request and ErrorText.is_join_problem(message.code)
+
+
+func _on_error(message: SiServerMessageError) -> void:
+	if answers_join(message):
+		_table.show_join_problem(_join_lobby, ErrorText.sentence(message.code), message.code is SiErrorCodeWrongPassword)
 
 
 func _build() -> void:

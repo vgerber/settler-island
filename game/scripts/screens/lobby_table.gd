@@ -74,6 +74,15 @@ func show_lobbies(lobbies: Array[SiLobbySummary]) -> void:
 	_scroll.visible = not lobbies.is_empty()
 
 
+## Opens the row of `id` and tells there why joining failed; false when that lobby is no longer listed.
+func show_join_problem(id: int, text: String, wrong_password: bool) -> bool:
+	if not _by_id.has(id):
+		return false
+	_set_open(true, id)
+	(_by_id[id] as LobbyRow).show_problem(text, wrong_password)
+	return true
+
+
 func _new_row(id: int) -> LobbyRow:
 	var row := LobbyRow.new()
 	row.name = "LobbyRow%d" % id

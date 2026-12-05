@@ -35,6 +35,7 @@ var _away := HudUi.label("", &"SmallLabel")
 var _rules := HudUi.label("", &"SmallLabel")
 var _running_note := HudUi.label("Already playing; only its players can rejoin", &"WellNote")
 var _password := LineEdit.new()
+var _problem := HudUi.label("", &"DangerNote")
 ## Holds Join at the right edge when no password field does.
 var _join_spacer := Control.new()
 var _join := HudUi.button("Join", _on_join, &"PrimaryButton")
@@ -52,7 +53,7 @@ func _init() -> void:
 	_build_details(rows)
 	for named: Array in [["Summary", _summary], ["LockIcon", _lock], ["NameLabel", _name], ["PlayersLabel", _players], ["BotIcon", _bots],
 			["StatusLabel", _status], ["PointsLabel", _points], ["TurnLabel", _turn], ["Details", _details],
-			["JoinPasswordEdit", _password], ["JoinButton", _join]]:
+			["JoinPasswordEdit", _password], ["JoinProblemLabel", _problem], ["JoinButton", _join]]:
 		(named[1] as Node).name = named[0]
 	_restyle()
 
@@ -114,12 +115,16 @@ func _build_details(rows: VBoxContainer) -> void:
 	_password.secret = true
 	_password.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_password.text_submitted.connect(func(_text: String) -> void: _on_join())
+	_password.text_changed.connect(func(_text: String) -> void: clear_problem())
 	join_row.add_child(_password)
 	_join_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	join_row.add_child(_join_spacer)
 	_join.custom_minimum_size.x = 120.0
 	join_row.add_child(_join)
 	_detail_rows.add_child(join_row)
+	_problem.visible = false
+	_problem.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail_rows.add_child(_problem)
 
 
 func show_lobby(lobby: SiLobbySummary, alternate: bool) -> void:
@@ -150,6 +155,21 @@ func show_lobby(lobby: SiLobbySummary, alternate: bool) -> void:
 	_join.text = "Full" if full else ("Rejoin" if info.started else "Join")
 	_join.disabled = full
 	_restyle()
+
+
+## Says under the join line why joining failed; a wrong password also outlines the password field.
+func show_problem(text: String, wrong_password: bool) -> void:
+	_problem.text = text
+	_problem.visible = true
+	_password.theme_type_variation = &"LineEditDanger" if wrong_password else &""
+	if wrong_password:
+		_password.select_all()
+		_password.grab_focus.call_deferred()
+
+
+func clear_problem() -> void:
+	_problem.visible = false
+	_password.theme_type_variation = &""
 
 
 func is_open() -> bool:

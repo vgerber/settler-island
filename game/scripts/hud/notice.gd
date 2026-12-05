@@ -1,0 +1,70 @@
+class_name Notice
+extends UiCard
+## A card at the top of the window for what is not about one field: a lost connection, a kicked session, an
+## unexpected error. Paper in the walnut frame with a coloured stripe at the left (danger for errors, brass for
+## information); information dismisses itself, errors wait for the close button.
+
+const WIDTH := 480.0
+const INFO_SECONDS := 5.0
+
+var _stripe := HudUi.panel()
+var _title := HudUi.label("")
+var _text := HudUi.label("", &"NoticeText")
+var _timer := Timer.new()
+
+
+func _init() -> void:
+	super(Vector4(0.0, 0.0, 10.0, 0.0))
+	visible = false
+	custom_minimum_size.x = WIDTH
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 12)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	var row := HudUi.hbox(14)
+	_stripe.custom_minimum_size.x = 8.0
+	row.add_child(_stripe)
+	var words := HudUi.vbox(2)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	words.add_child(_title)
+	words.add_child(_text)
+	var padded := MarginContainer.new()
+	padded.add_theme_constant_override("margin_top", 12)
+	padded.add_theme_constant_override("margin_bottom", 12)
+	padded.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	padded.add_child(words)
+	row.add_child(padded)
+	var close := HudUi.button("", dismiss, &"IconButton")
+	close.icon = HudGlyphs.cross()
+	close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	close.tooltip_text = "Close"
+	close.focus_mode = Control.FOCUS_NONE
+	close.custom_minimum_size = UiFrame.HEADER_BUTTON
+	close.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	close.name = "CloseButton"
+	row.add_child(close)
+	add_content(row)
+	_timer.one_shot = true
+	_timer.timeout.connect(dismiss)
+	add_child(_timer)
+	_title.name = "TitleLabel"
+	_text.name = "TextLabel"
+
+
+## Shows `text` under `title`; a kind of `error` stays until closed, anything else goes after a few seconds.
+func show_notice(title: String, text: String, kind: StringName = &"error") -> void:
+	var is_error := kind == &"error"
+	_stripe.theme_type_variation = &"NoticeStripeError" if is_error else &"NoticeStripeInfo"
+	_title.theme_type_variation = &"NoticeTitleError" if is_error else &"NoticeTitleInfo"
+	_title.text = title
+	_text.text = text
+	visible = true
+	if is_error:
+		_timer.stop()
+		return
+	_timer.start(INFO_SECONDS)
+
+
+func dismiss() -> void:
+	_timer.stop()
+	visible = false
