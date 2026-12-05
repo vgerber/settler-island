@@ -36,8 +36,9 @@ players until the 3D table can show six seats.
 - `settler_island_game`: `MAX_SEATS = 6`. `pub enum BoardSize { Small, Large }` derived from seats
   (`BoardSize::for_seats`), not a separate setting. Board shapes, terrain counts, chips, ports, bank and deck move from
   constants into one `BoardLayout` per size. `topology::build` takes a shape (row lengths) instead of a radius.
-  Check that every id still fits its type (`TileId`/`CornerId`/`EdgeId` are `u8`; `Large` has about 160 edges) and
-  that the longest-road bitmask (`scoring.rs`, a `u128` over edges) still fits — widen to a bitset if not.
+  Ids `TileId`/`CornerId`/`EdgeId` widen to `u16` and the longest-road `u128` mask (`scoring.rs`) becomes an `EdgeSet`
+  bitset sized from the board: `Large` already has more than 128 edges, and the ships plan needs both, so the protocol
+  and records change once, here (see `doc/plans/expansions-roadmap.md`).
 - `Phase::BuildWindow { pending: SeatSet }`, action `EndBuildWindow`, events `BuildWindowOpened` /
   `BuildWindowClosed`; `legal_actions` in the window returns only builds, buys and `EndBuildWindow`.
   `pending_seats` returns every seat still in the window.
@@ -48,7 +49,7 @@ players until the 3D table can show six seats.
 
 ## Waves
 1. **Board layouts and supplies** (rules engine, most capable model): `BoardLayout`, shape-driven topology, `Large`
-   board, per-size bank and deck, `MAX_SEATS = 6`, id and bitmask checks. Bot games at 5 and 6 seats via the harness
+   board, per-size bank and deck, `MAX_SEATS = 6`, `u16` ids and `EdgeSet`. Bot games at 5 and 6 seats via the harness
    (no build window yet).
 2. **Build window** (rules engine and protocol, most capable model): phase, action, events, win-on-own-turn,
    regenerated client. Edge-case tests listed under Acceptance.
