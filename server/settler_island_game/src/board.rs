@@ -1,4 +1,5 @@
 mod generator;
+mod layout;
 mod topology;
 
 use schemars::JsonSchema;
@@ -9,6 +10,7 @@ use crate::game::Seat;
 use crate::resource::Resource;
 
 pub(crate) use generator::generate;
+pub use layout::BoardSize;
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,

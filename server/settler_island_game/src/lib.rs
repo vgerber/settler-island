@@ -12,7 +12,7 @@ mod view;
 
 pub use action::Action;
 pub use board::{
-    Board, Building, BuildingKind, Corner, CornerId, Edge, EdgeId, Port, Tile, TileId,
+    Board, BoardSize, Building, BuildingKind, Corner, CornerId, Edge, EdgeId, Port, Tile, TileId,
 };
 pub use coordinates::CubeCoordinates;
 pub use error::GameError;

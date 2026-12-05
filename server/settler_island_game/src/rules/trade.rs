@@ -329,7 +329,10 @@ mod tests {
     /// A main-phase game with an empty board (ports only) and seat 0 holding `hand`.
     fn bare_game(hand: ResourceCounts) -> Game {
         let mut game = main_phase_game(3, 5);
-        game.board = crate::board::generate(&mut ChaCha8Rng::seed_from_u64(5));
+        game.board = crate::board::generate(
+            crate::board::BoardSize::Small.layout(),
+            &mut ChaCha8Rng::seed_from_u64(5),
+        );
         give(&mut game, 0, hand);
         game
     }

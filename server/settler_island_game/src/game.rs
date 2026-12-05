@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::action::Action;
-use crate::board::{self, Board};
+use crate::board::{self, Board, BoardSize};
 use crate::error::GameError;
 use crate::event::Event;
 use crate::phase::{Phase, SetupRound};
@@ -22,17 +22,9 @@ pub const MAX_SEATS: u8 = 4;
 pub const MIN_POINTS_TO_WIN: u8 = 3;
 pub const MAX_POINTS_TO_WIN: u8 = 15;
 pub const DEFAULT_POINTS_TO_WIN: u8 = 10;
-const BANK_PER_RESOURCE: u8 = 19;
 const ROADS_PER_PLAYER: u8 = 15;
 const SETTLEMENTS_PER_PLAYER: u8 = 5;
 const CITIES_PER_PLAYER: u8 = 4;
-const DECK: [(DevelopmentCard, usize); 5] = [
-    (DevelopmentCard::Knight, 14),
-    (DevelopmentCard::VictoryPoint, 5),
-    (DevelopmentCard::RoadBuilding, 2),
-    (DevelopmentCard::YearOfPlenty, 2),
-    (DevelopmentCard::Monopoly, 2),
-];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum DevelopmentCard {
@@ -155,8 +147,10 @@ impl Game {
         }
 
         let mut rng = ChaCha8Rng::seed_from_u64(settings.seed);
-        let board = board::generate(&mut rng);
-        let mut deck: Vec<DevelopmentCard> = DECK
+        let layout = BoardSize::for_seats(settings.seats).layout();
+        let board = board::generate(layout, &mut rng);
+        let mut deck: Vec<DevelopmentCard> = layout
+            .deck
             .iter()
             .flat_map(|(card, count)| std::iter::repeat_n(*card, *count))
             .collect();
@@ -181,7 +175,7 @@ impl Game {
                 round: SetupRound::First,
             },
             current: 0,
-            bank: ResourceCounts::new([BANK_PER_RESOURCE; 5]),
+            bank: ResourceCounts::new([layout.bank_per_resource; 5]),
             deck,
             rng,
             turn_number: 0,

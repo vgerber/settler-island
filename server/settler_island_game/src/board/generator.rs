@@ -2,27 +2,17 @@ use rand::seq::SliceRandom;
 use rand::Rng;
 use rand_chacha::ChaCha8Rng;
 
+use crate::board::layout::BoardLayout;
 use crate::board::{topology, Board, Corner, Edge, Port, Tile, TileId};
 use crate::resource::Resource;
 
-const ISLAND_ROWS: [u8; 5] = [3, 4, 5, 4, 3];
-const NUMBER_CHIPS: [u8; 18] = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
-const TERRAIN_COUNTS: [(Option<Resource>, usize); 6] = [
-    (Some(Resource::Wood), 4),
-    (Some(Resource::Sheep), 4),
-    (Some(Resource::Wheat), 4),
-    (Some(Resource::Clay), 3),
-    (Some(Resource::Ore), 3),
-    (None, 1),
-];
+/// A board of `layout`: shuffled terrain (deserts anywhere), shuffled chips with no 6 or 8 touching, ports on the
+/// coast, robber on a desert.
+pub(crate) fn generate(layout: &BoardLayout, rng: &mut ChaCha8Rng) -> Board {
+    let topology = topology::build(layout.rows);
 
-const PORT_COUNT: usize = 9;
-
-/// The base board: shuffled terrain (desert anywhere), shuffled chips with no 6 or 8 touching, ports on the coast, robber on the desert.
-pub(crate) fn generate(rng: &mut ChaCha8Rng) -> Board {
-    let topology = topology::build(&ISLAND_ROWS);
-
-    let mut terrains: Vec<Option<Resource>> = TERRAIN_COUNTS
+    let mut terrains: Vec<Option<Resource>> = layout
+        .terrain
         .iter()
         .flat_map(|(terrain, count)| std::iter::repeat_n(*terrain, *count))
         .collect();
@@ -47,11 +37,11 @@ pub(crate) fn generate(rng: &mut ChaCha8Rng) -> Board {
             corners: *corners,
         });
     }
-    deal_chips(&mut tiles, rng);
+    deal_chips(&mut tiles, layout.chips, rng);
 
     let mut corners = topology.corners;
     let mut edges = topology.edges;
-    place_ports(&mut corners, &mut edges, rng);
+    place_ports(&mut corners, &mut edges, layout, rng);
 
     Board {
         buildings: vec![None; corners.len()],
@@ -64,8 +54,8 @@ pub(crate) fn generate(rng: &mut ChaCha8Rng) -> Board {
 }
 
 /// Shuffled chips on every land tile, dealt again until no 6 or 8 touches another (base rules, variable setup).
-fn deal_chips(tiles: &mut [Tile], rng: &mut ChaCha8Rng) {
-    let mut chips = NUMBER_CHIPS.to_vec();
+fn deal_chips(tiles: &mut [Tile], chips: &[u8], rng: &mut ChaCha8Rng) {
+    let mut chips = chips.to_vec();
     loop {
         chips.shuffle(rng);
         let mut remaining = chips.iter().copied();
@@ -127,18 +117,28 @@ fn coast_ring(corners: &[Corner], edges: &[Edge]) -> Vec<usize> {
     ring
 }
 
-/// 4 generic and one specific port per resource on shuffled coast edges with at least one free coast edge between.
-fn place_ports(corners: &mut [Corner], edges: &mut [Edge], rng: &mut ChaCha8Rng) {
+/// The layout's ports on shuffled coast edges with at least one free coast edge between.
+fn place_ports(
+    corners: &mut [Corner],
+    edges: &mut [Edge],
+    layout: &BoardLayout,
+    rng: &mut ChaCha8Rng,
+) {
     let ring = coast_ring(corners, edges);
-    let mut ports: Vec<Port> = std::iter::repeat_n(Port::Generic, 4)
+    let port_count = layout.port_count();
+    let extra_specific: Vec<Port> = (0..layout.extra_specific_ports)
+        .map(|_| Port::Specific(Resource::ALL[rng.random_range(0..Resource::ALL.len())]))
+        .collect();
+    let mut ports: Vec<Port> = std::iter::repeat_n(Port::Generic, layout.generic_ports)
         .chain(Resource::ALL.into_iter().map(Port::Specific))
+        .chain(extra_specific)
         .collect();
     ports.shuffle(rng);
 
     // Every port is followed by one free edge; the leftover free edges go to random gaps.
-    let mut gaps = vec![1usize; PORT_COUNT];
-    for _ in 0..ring.len().saturating_sub(PORT_COUNT * 2) {
-        gaps[rng.random_range(0..PORT_COUNT)] += 1;
+    let mut gaps = vec![1usize; port_count];
+    for _ in 0..ring.len().saturating_sub(port_count * 2) {
+        gaps[rng.random_range(0..port_count)] += 1;
     }
     let mut position = rng.random_range(0..ring.len());
     for (port, gap) in ports.into_iter().zip(gaps) {
@@ -156,79 +156,94 @@ mod tests {
     use rand::SeedableRng;
 
     use super::*;
+    use crate::board::layout::BoardSize;
     use crate::board::CornerId;
 
+    const SIZES: [BoardSize; 2] = [BoardSize::Small, BoardSize::Large];
+
+    fn board_of(size: BoardSize, seed: u64) -> Board {
+        generate(size.layout(), &mut ChaCha8Rng::seed_from_u64(seed))
+    }
+
     fn board_for(seed: u64) -> Board {
-        generate(&mut ChaCha8Rng::seed_from_u64(seed))
+        board_of(BoardSize::Small, seed)
     }
 
     #[test]
-    fn chips_and_terrain_are_exactly_the_base_set() {
-        let board = board_for(7);
-        let mut chips: Vec<u8> = board
-            .tiles()
-            .iter()
-            .filter_map(|tile| tile.number)
-            .collect();
-        chips.sort();
-        let count = |resource: Option<Resource>| {
-            board
+    fn chips_and_terrain_are_exactly_the_layouts_set() {
+        for size in SIZES {
+            let layout = size.layout();
+            let board = board_of(size, 7);
+            let mut chips: Vec<u8> = board
                 .tiles()
                 .iter()
-                .filter(|tile| tile.resource == resource)
-                .count()
-        };
+                .filter_map(|tile| tile.number)
+                .collect();
+            chips.sort();
+            let count = |resource: Option<Resource>| {
+                board
+                    .tiles()
+                    .iter()
+                    .filter(|tile| tile.resource == resource)
+                    .count()
+            };
 
-        assert_eq!(chips, NUMBER_CHIPS.to_vec());
-        for (terrain, expected) in TERRAIN_COUNTS {
-            assert_eq!(count(terrain), expected);
+            assert_eq!(chips, layout.chips.to_vec(), "{size:?}");
+            for (terrain, expected) in layout.terrain {
+                assert_eq!(count(*terrain), *expected, "{size:?}");
+            }
         }
     }
 
     #[test]
     fn port_edges_name_exactly_the_port_corners() {
-        for seed in 0..50 {
-            let board = board_for(seed);
-            let port_edges: Vec<&Edge> = board
-                .edges()
-                .iter()
-                .filter(|edge| edge.port.is_some())
-                .collect();
-            assert_eq!(port_edges.len(), PORT_COUNT);
-            let mut from_edges: Vec<CornerId> = Vec::new();
-            for edge in &port_edges {
-                for corner in edge.corners {
-                    assert_eq!(
-                        board.corner(corner).and_then(|corner| corner.port),
-                        edge.port
-                    );
-                    from_edges.push(corner);
+        for size in SIZES {
+            for seed in 0..50 {
+                let board = board_of(size, seed);
+                let port_edges: Vec<&Edge> = board
+                    .edges()
+                    .iter()
+                    .filter(|edge| edge.port.is_some())
+                    .collect();
+                assert_eq!(port_edges.len(), size.layout().port_count());
+                let mut from_edges: Vec<CornerId> = Vec::new();
+                for edge in &port_edges {
+                    for corner in edge.corners {
+                        assert_eq!(
+                            board.corner(corner).and_then(|corner| corner.port),
+                            edge.port
+                        );
+                        from_edges.push(corner);
+                    }
                 }
+                from_edges.sort();
+                let from_corners: Vec<CornerId> =
+                    port_corners(&board).into_iter().map(|(id, _)| id).collect();
+                assert_eq!(from_edges, from_corners, "{size:?} seed {seed}");
             }
-            from_edges.sort();
-            let from_corners: Vec<CornerId> =
-                port_corners(&board).into_iter().map(|(id, _)| id).collect();
-            assert_eq!(from_edges, from_corners, "seed {seed}");
+        }
+    }
+
+    fn assert_red_numbers_apart(board: &Board, seed: u64) {
+        let red: Vec<&Tile> = board
+            .tiles()
+            .iter()
+            .filter(|tile| matches!(tile.number, Some(6 | 8)))
+            .collect();
+        for (index, first) in red.iter().enumerate() {
+            for second in &red[index + 1..] {
+                assert!(
+                    first.coordinates.distance(&second.coordinates) > 1,
+                    "seed {seed}: a 6 or 8 touches another"
+                );
+            }
         }
     }
 
     #[test]
     fn red_numbers_never_touch() {
         for seed in 0..300 {
-            let board = board_for(seed);
-            let red: Vec<&Tile> = board
-                .tiles()
-                .iter()
-                .filter(|tile| matches!(tile.number, Some(6 | 8)))
-                .collect();
-            for (index, first) in red.iter().enumerate() {
-                for second in &red[index + 1..] {
-                    assert!(
-                        first.coordinates.distance(&second.coordinates) > 1,
-                        "seed {seed}: a 6 or 8 touches another"
-                    );
-                }
-            }
+            assert_red_numbers_apart(&board_for(seed), seed);
         }
     }
 
@@ -265,43 +280,51 @@ mod tests {
             .collect()
     }
 
+    /// Two corners per port; twice as many distinct corners as ports also means no two ports share a corner.
+    fn assert_ports_on_the_coast(board: &Board, generic: usize, seed: u64) -> Vec<usize> {
+        let corners = port_corners(board);
+        let count = |wanted: Port| corners.iter().filter(|(_, port)| *port == wanted).count();
+
+        assert_eq!(count(Port::Generic), generic * 2, "seed {seed}");
+        for (corner, _) in &corners {
+            assert!(
+                board.corner(*corner).unwrap().tiles.len() < 3,
+                "seed {seed}"
+            );
+        }
+        Resource::ALL
+            .into_iter()
+            .map(|resource| count(Port::Specific(resource)) / 2)
+            .collect()
+    }
+
     #[test]
     fn nine_ports_of_the_right_kinds_on_the_coast() {
         for seed in 0..50 {
             let board = board_for(seed);
-            let corners = port_corners(&board);
-            let count = |wanted: Port| corners.iter().filter(|(_, port)| *port == wanted).count();
-
-            // Two corners per port; 18 distinct corners also means no two ports share a corner.
-            assert_eq!(corners.len(), 18, "seed {seed}");
-            assert_eq!(count(Port::Generic), 8, "seed {seed}");
-            for resource in Resource::ALL {
-                assert_eq!(count(Port::Specific(resource)), 2, "seed {seed}");
-            }
-            for (corner, _) in &corners {
-                assert!(
-                    board.corner(*corner).unwrap().tiles.len() < 3,
-                    "seed {seed}"
-                );
-            }
+            assert_eq!(port_corners(&board).len(), 18, "seed {seed}");
+            let specific = assert_ports_on_the_coast(&board, 4, seed);
+            assert_eq!(specific, vec![1; 5], "seed {seed}");
         }
     }
 
     #[test]
     fn both_corners_of_a_port_are_joined_by_a_coast_edge() {
-        for seed in 0..50 {
-            let board = board_for(seed);
-            let joined = |corner: CornerId, port: Port| {
-                board
-                    .corner(corner)
-                    .unwrap()
-                    .neighbors
-                    .iter()
-                    .any(|other| board.corner(*other).unwrap().port == Some(port))
-            };
+        for size in SIZES {
+            for seed in 0..50 {
+                let board = board_of(size, seed);
+                let joined = |corner: CornerId, port: Port| {
+                    board
+                        .corner(corner)
+                        .unwrap()
+                        .neighbors
+                        .iter()
+                        .any(|other| board.corner(*other).unwrap().port == Some(port))
+                };
 
-            for (corner, port) in port_corners(&board) {
-                assert!(joined(corner, port), "seed {seed} corner {corner:?}");
+                for (corner, port) in port_corners(&board) {
+                    assert!(joined(corner, port), "seed {seed} corner {corner:?}");
+                }
             }
         }
     }
@@ -309,5 +332,54 @@ mod tests {
     #[test]
     fn ports_vary_with_the_seed() {
         assert_ne!(port_corners(&board_for(1)), port_corners(&board_for(2)));
+    }
+
+    /// The acceptance of the large island: 30 tiles in rows 3-4-5-6-5-4-3, 2 deserts, 28 chips with no red
+    /// neighbours, 11 coastal ports (5 generic, at least one 2:1 per resource, one extra), robber on a desert.
+    #[test]
+    fn a_thousand_large_boards_meet_the_layout() {
+        let mut extra_resources = Vec::new();
+        for seed in 0..1000 {
+            let board = board_of(BoardSize::Large, seed);
+            let mut rows: Vec<(i32, usize)> = Vec::new();
+            for tile in board.tiles() {
+                match rows.iter_mut().find(|(r, _)| *r == tile.coordinates.r) {
+                    Some((_, count)) => *count += 1,
+                    None => rows.push((tile.coordinates.r, 1)),
+                }
+            }
+            rows.sort();
+            let row_lengths: Vec<usize> = rows.iter().map(|(_, count)| *count).collect();
+            assert_eq!(row_lengths, vec![3, 4, 5, 6, 5, 4, 3], "seed {seed}");
+            let deserts = board
+                .tiles()
+                .iter()
+                .filter(|tile| tile.resource.is_none())
+                .count();
+            assert_eq!(deserts, 2, "seed {seed}");
+            let chips = board
+                .tiles()
+                .iter()
+                .filter(|tile| tile.number.is_some())
+                .count();
+            assert_eq!(chips, 28, "seed {seed}");
+            assert_red_numbers_apart(&board, seed);
+            assert_eq!(port_corners(&board).len(), 22, "seed {seed}");
+            let specific = assert_ports_on_the_coast(&board, 5, seed);
+            assert_eq!(specific.iter().sum::<usize>(), 6, "seed {seed}");
+            assert!(specific.iter().all(|count| *count >= 1), "seed {seed}");
+            extra_resources.push(specific.iter().position(|count| *count == 2));
+            let robber = board.tile(board.robber()).unwrap();
+            assert_eq!(
+                (robber.resource, robber.number),
+                (None, None),
+                "seed {seed}"
+            );
+            assert!(board.corners().len() <= usize::from(u8::MAX), "seed {seed}");
+            assert!(board.edges().len() <= usize::from(u8::MAX), "seed {seed}");
+        }
+        extra_resources.sort();
+        extra_resources.dedup();
+        assert_eq!(extra_resources.len(), 5, "the seed picks every resource");
     }
 }
