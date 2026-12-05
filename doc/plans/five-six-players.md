@@ -44,7 +44,7 @@ players until the 3D table can show six seats.
   (`BoardSize::for_seats`), not a separate setting. Board shapes, terrain counts, chips, ports, bank and deck move from
   constants into one `BoardLayout` per size. `topology::build` takes a shape (row lengths) instead of a radius.
   Ids `TileId`/`CornerId`/`EdgeId` widen to `u16` and the longest-road `u128` mask (`scoring.rs`) becomes an `EdgeSet`
-  bitset sized from the board: `Large` already has more than 128 edges, and the ships plan needs both, so the protocol
+  bitset sized from the board: `Large` has 109 edges, but the ships maps need both, so the protocol
   and records change once, here (see `doc/plans/expansions-roadmap.md`).
 - `Game.turn` gets `partner_turn: bool` (`#[serde(default)]`, false in 3–4 seats); `Game::partner_of(active)` returns
   `(active + 3) mod seats`. `Phase::Main` is reused: on the build turn `legal_actions` omits `Roll` and player trades

@@ -13,8 +13,8 @@ The small rule options (`rule-options.md`) are done and live.
 
 ## Shared foundations (decided here, binding for all three plans)
 - **Board shape and ids:** five-six wave 1 introduces `BoardLayout` with shape-driven topology, widens
-  `TileId`/`CornerId`/`EdgeId` to `u16` and replaces the `u128` longest-road mask with an `EdgeSet` bitset. The `Large`
-  board already needs the bitset; doing the id widening in the same wave changes the protocol and records once instead
+  `TileId`/`CornerId`/`EdgeId` to `u16` and replaces the `u128` longest-road mask with an `EdgeSet` bitset. The ships
+  maps need both (`Large` itself has only 109 edges); doing them in the same wave changes the protocol and records once instead
   of twice. The ships plan builds its sea cell maps on this layout and adds no second id change.
 - **Game settings axes** (all `#[serde(default)]`, all through settings, record, view, protocol, lobby and both
   stores like `RuleOptions`):
