@@ -65,7 +65,44 @@ func _leave_failure() -> String:
 	_button(popup, "Leave game").pressed.emit()
 	await process_frame
 	popup.find_child("ConfirmLeaveButton", true, false).pressed.emit()
-	return "" if requests == [false] else "requests %s" % [requests]
+	if requests != [false]:
+		return "requests %s" % [requests]
+	return _last_human_failure()
+
+
+## Only the last human hears that leaving ends the game; a player another human still holds a seat beside does not.
+func _last_human_failure() -> String:
+	var me := SiUser.from_dict({"id": "me", "name": "Me", "kind": "Guest"})
+	var other := SiUser.from_dict({"id": "other", "name": "Other", "kind": "Guest"})
+	# Loaded at run time, as the popup's autoloads are unknown while this script compiles.
+	var popup_script := load("res://scripts/hud/hud_settings_popup.gd") as GDScript
+	var with_bots := _lobby([_human(me), _bot(null), _bot(null)])
+	var ends: String = popup_script.call("leave_question", with_bots, me.id)
+	if not ends.contains("ends the game for everyone"):
+		return "the last human was told: %s" % ends
+	var with_away_human := _lobby([_human(me), _bot(other), _bot(null)])
+	var goes_on: String = popup_script.call("leave_question", with_away_human, me.id)
+	if goes_on.contains("ends the game"):
+		return "a player with another human seated was told: %s" % goes_on
+	return ""
+
+
+func _lobby(seats: Array) -> SiLobbyDetails:
+	var lobby := SiLobbyDetails.new()
+	lobby.seats.assign(seats)
+	return lobby
+
+
+func _human(user: SiUser) -> SiSeatOccupantHuman:
+	var seat := SiSeatOccupantHuman.new()
+	seat.user = user
+	return seat
+
+
+func _bot(reserved_for: SiUser) -> SiSeatOccupantBot:
+	var seat := SiSeatOccupantBot.new()
+	seat.reserved_for = reserved_for
+	return seat
 
 
 func _button(parent: Node, text: String) -> Button:

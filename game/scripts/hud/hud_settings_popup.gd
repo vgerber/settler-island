@@ -135,9 +135,8 @@ func _show_leave_buttons() -> void:
 ## Asks inside the popup, with what the lobby does to the seat of a player who leaves.
 func _ask_to_leave(quit_afterwards: bool) -> void:
 	_clear_leave_box()
-	var waits := Net.lobby != null and Net.lobby.info.away_policy == SiAwayPolicy.WAIT_FOR_PLAYER
-	var question := "Leave this game? The game waits for you to come back." if waits else "Leave this game? A bot plays for you."
-	var label := HudUi.label(question)
+	var own_id := Net.user.id if Net.user != null else ""
+	var label := HudUi.label(leave_question(Net.lobby, own_id))
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_leave_box.add_child(label)
 	var row := HudUi.hbox(12)
@@ -149,6 +148,29 @@ func _ask_to_leave(quit_afterwards: bool) -> void:
 	_leave_box.add_child(row)
 	confirm.name = "ConfirmLeaveButton"
 	stay.name = "StayButton"
+
+
+## The confirmation for leaving `lobby`: the server ends the game when the last human leaves on purpose.
+static func leave_question(lobby: SiLobbyDetails, own_id: String) -> String:
+	if lobby != null and not _other_human_seated(lobby, own_id):
+		return "Leave this game? Only bots are left, so leaving ends the game for everyone."
+	var waits := lobby != null and lobby.info != null and lobby.info.away_policy == SiAwayPolicy.WAIT_FOR_PLAYER
+	return "Leave this game? The game waits for you to come back." if waits else "Leave this game? A bot plays for you."
+
+
+## Another player holds a seat, at the table or away; the lobby state cannot tell an away player who left for good.
+static func _other_human_seated(lobby: SiLobbyDetails, own_id: String) -> bool:
+	for seat in lobby.seats:
+		var user: SiUser = null
+		if seat is SiSeatOccupantHuman:
+			user = (seat as SiSeatOccupantHuman).user
+		elif seat is SiSeatOccupantAway:
+			user = (seat as SiSeatOccupantAway).user
+		elif seat is SiSeatOccupantBot:
+			user = (seat as SiSeatOccupantBot).reserved_for
+		if user != null and user.id != own_id:
+			return true
+	return false
 
 
 func _clear_leave_box() -> void:
