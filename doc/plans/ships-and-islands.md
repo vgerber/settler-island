@@ -2,7 +2,7 @@
 
 User request 2026-12-05, after the expansion research: a seafaring expansion. The sea becomes part of the board,
 players build ships to reach other islands, and three hand-made scenario maps of our own use it. Mechanics and numbers
-follow the published seafarers rules (ships, the island bonus, hidden sea tiles, the gold-field choice tile, the
+follow the published seafaring expansion rules (ships, the island bonus, hidden sea tiles, the gold-field choice tile, the
 pirate, the longest trade route); every name, map, text and piece of art is ours. Names used here: **ships**,
 **landfall** (island bonus), **charting** (hidden tiles), **lode** (choice tile), **corsair** (the sea piece),
 scenarios **Outer Reefs**, **Misty Reach**, **Scattered Isles**. The
