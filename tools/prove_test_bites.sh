@@ -31,6 +31,13 @@ if [ "$1" = "--self-test" ]; then
   test "$(cat value.txt)" = good || { echo "self-test failed: file not restored" >&2; exit 1; }
   if "$script" -c "true" "$scratch/break.patch" >/dev/null 2>&1; then echo "self-test failed: a test that never fails was accepted" >&2; exit 1; fi
   test "$(cat value.txt)" = good || { echo "self-test failed: file not restored after a pass" >&2; exit 1; }
+  printf 'good\nkeep\n' > value.txt
+  git -c user.name=t -c user.email=t@t commit -q -am "chore: Two lines"
+  sed -i 's/^good$/bad/' value.txt; git diff > "$scratch/first.patch"; git checkout -q value.txt
+  sed -i 's/^keep$/lost/' value.txt; git diff > "$scratch/second.patch"; git checkout -q value.txt
+  checker='test "$(head -n1 value.txt)" = good'
+  "$script" -c "$checker" "$scratch/first.patch" "$scratch/second.patch" >/dev/null 2>&1 || true
+  test "$(cat value.txt)" = "$(printf 'good\nkeep')" || { echo "self-test failed: two patches on one file not restored" >&2; exit 1; }
   if "$script" -c "$checker" "$scratch/missing.patch" >/dev/null 2>&1; then echo "self-test failed: missing patch accepted" >&2; exit 1; fi
   echo "prove_test_bites.sh self-test passed"
   exit 0
@@ -72,8 +79,11 @@ trap restore EXIT
 
 for patch in "${patches[@]}"; do
   while IFS= read -r file; do
+    # Only the first patch touching a file saves it; a later one would save the already sabotaged copy.
+    if [ -e "$backup/saved/$file" ] || [ -e "$backup/created/$file" ]; then continue; fi
     touched+=("$file")
-    if [ -e "$file" ]; then mkdir -p "$backup/saved/$(dirname "$file")"; cp -p "$file" "$backup/saved/$file"; fi
+    if [ -e "$file" ]; then mkdir -p "$backup/saved/$(dirname "$file")"; cp -p "$file" "$backup/saved/$file"
+    else mkdir -p "$backup/created/$(dirname "$file")"; touch "$backup/created/$file"; fi
   done < <(git apply --numstat "$patch" | awk -F'\t' '{print $3}')
   git apply "$patch" || { echo "patch $patch does not apply" >&2; exit 2; }
 done
