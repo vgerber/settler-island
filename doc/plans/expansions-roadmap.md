@@ -54,10 +54,11 @@ the 7-step tide with an event die of 3 hazard and 3 track faces, strength = all 
 improvement costs 1 to 5, 3 decks of 18, hand limit 4, walls, the Pedlar, 13 points to win. Points per scenario map
 are set in the ships plan (13 / 13 / 14).
 
-Still open for the user (ours, not settled by any rule sheet):
-1. Names and theme: scenario names (Outer Reefs, Misty Reach, Scattered Isles), piece names (corsair, pedlar,
-   watchfire ranks, landmarks) and the tide and watchfire theme.
-2. The two new seat colours for 5–6 (picked in the design pass).
-3. Scenarios for 3–4 seats first, 5–6 seat maps later (the published rules ship those separately).
-4. Gaps in the published rules that we filled: the commodity bank size at 5–6 seats (18), the red-die threshold
-   table check in wave 3, and "no ship moved in the turn it was built".
+Decided 2026-12-05 (the user asked for sane defaults):
+1. Names and theme stay as planned: Outer Reefs, Misty Reach, Scattered Isles; corsair, pedlar, watchfires,
+   landmarks; the tide and watchfire theme. They can be renamed later without rule changes.
+2. The design pass proposes the two new seat colours and picks the best-scoring pair (distinct from the four seat
+   colours and every terrain, colour-vision safe); the user sees it with the design drafts.
+3. Scenarios for 3–4 seats first; 5–6 seat maps later.
+4. The filled gaps stand: commodity bank 18 per kind at 5–6 seats, no ship moved in the turn it was built, and the
+   red-die draw table is checked against the published table before wave 3.
