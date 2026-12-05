@@ -1,7 +1,26 @@
-# Settler Island server
+# Settler Island
 
-An authoritative multiplayer server for a hex-board settlement trading game. Clients connect over WebSocket (JSON
-messages), meet in lobbies and play; the server owns all game state.
+A multiplayer hex-board settlement and trading game for 3 or 4 players, with bots, a 3D table client made in Godot
+and an authoritative Rust server.
+
+[![Settler Island gameplay: setup, dice rolls, trades and building against three bots](doc/media/gameplay.webp)](doc/media/gameplay.mp4)
+
+The preview loops a few seconds; the [full clip](doc/media/gameplay.mp4) shows a lobby, setup and the first turns
+against three bots.
+
+## What you get
+
+- **Play in the browser** at <https://vgerber.io/games/settlers-island/> (sign in with an account; bots can fill open seats).
+- **Desktop builds** for Windows, Linux and macOS on the [Releases page](https://github.com/vgerber/settler-island/releases).
+  Builds are attached to tagged releases (`v*`) by [`.github/workflows/build.yml`](.github/workflows/build.yml); no
+  release is tagged yet. Every push to `main` also exports all platforms as workflow artifacts.
+- **Self-hosting**: the same workflow publishes two container images, `ghcr.io/vgerber/settlers-island-server` (the
+  game server, port 8253) and `ghcr.io/vgerber/settlers-island-web` (nginx with the web export). The production stack
+  is in [`deploy/settlers-island/`](deploy/settlers-island/): a `docker-compose.yml` with Postgres, the server and the
+  web container (it runs the image tagged `settlers-island-server`, which `deploy.sh` builds and loads; retag the
+  ghcr image to use that instead), `.env.example` for the settings, `backup.sh`, `restore.sh` and the reverse proxy
+  block. [doc/deployment.md](doc/deployment.md) walks through it. The root [`docker-compose.yml`](docker-compose.yml)
+  is for development only (Postgres on 127.0.0.1:6436 and an optional local Keycloak).
 
 ## Features
 
@@ -21,7 +40,32 @@ messages), meet in lobbies and play; the server owns all game state.
   logs on request.
 - **Generated Godot client**: GDScript types and a `SiClient` node generated from the protocol types (`game/settler_island_api/`).
 
-## Quick start
+## Repository layout
+
+| Path | Content |
+|---|---|
+| `game/` | The Godot 4.7 client project, with the generated protocol client in `game/settler_island_api/` and helper scripts in `game/tools/` |
+| `game_tests/` | Godot test scripts (UI playtest, networking, HUD and board tests), run headless by the Rust test suite |
+| `server/` | The Rust workspace (`Cargo.toml`, `rust-toolchain.toml`, `deny.toml`, `.sqlx`, `Dockerfile`) |
+| `server/settler_island_game` | Rules engine, pure logic |
+| `server/settler_island_bot` | Bot strategies |
+| `server/settler_island_protocol` | Message and id types shared by server and client generator |
+| `server/settler_island_server` | WebSocket and HTTP server, lobbies, persistence, metrics |
+| `server/settler_island_client_generator` | Generates `game/schema.json` and `game/settler_island_api/` |
+| `deploy/` | The production stack (compose file, web image, deploy, backup and restore scripts) |
+| `doc/` | Deployment guide, status and roadmap, plans, reviews, media |
+| `tools/` | Gate (`check.sh`), web export (`web_build.sh`), worktree and test helpers |
+| `keycloak/` | Local realm import |
+
+## Build, run and test
+
+- Server: see "Run the server locally" below; it needs only `SETTLER_SESSION_SECRET` to run with guests and games in memory.
+- Client: open `game/` in Godot 4.7.2, or run `godot --path game` and connect to `http://127.0.0.1:8253`.
+- Web export: `tools/web_build.sh` exports to `.build/web/` and serves it on port 8260.
+- Gate: `tools/check.sh` runs format, clippy with `-D warnings`, `cargo deny check` and `cargo test --workspace`
+  (including the headless Godot tests); `tools/check.sh db` adds the Postgres-backed tests.
+
+## Run the server locally
 
 ```sh
 docker compose up -d db                                   # Postgres on 127.0.0.1:6436
@@ -77,17 +121,3 @@ together with them. Usage and the type mapping are in [game/README.md](game/READ
 |---|---|
 | [doc/deployment.md](doc/deployment.md) | Web deployment at vgerber.io/games/settlers-island: stack, deploy, backup, pi block, Keycloak client |
 | [doc/state-analysis.md](doc/state-analysis.md) | Status, gaps and roadmap |
-
-## Layout
-
-| Path | Role |
-|---|---|
-| `server/` | The Rust workspace (`Cargo.toml`, `rust-toolchain.toml`, `deny.toml`, `.sqlx`, `Dockerfile`) |
-| `server/settler_island_game` | Rules engine |
-| `server/settler_island_bot` | Bot strategies |
-| `server/settler_island_protocol` | Message and id types shared by server and client generator |
-| `server/settler_island_server` | WebSocket and HTTP server, lobbies, persistence, metrics |
-| `server/settler_island_client_generator` | Generates `game/schema.json` and `game/settler_island_api/` |
-| `game/` | The Godot game project with the generated client |
-| `game_tests/` | The Godot test project |
-| `keycloak/` | Local realm import |
