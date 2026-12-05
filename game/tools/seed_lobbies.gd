@@ -6,6 +6,7 @@ extends SceneTree
 ## Usage: godot --headless --path game -s tools/seed_lobbies.gd -- http://127.0.0.1:<port> [seconds]
 
 const PASSWORD := "fish"
+const KEEPALIVE_MS := 60_000
 const PLANS := [
 	{"owner": "Ada", "name": "Ada's table", "seats": 4, "bots": 1, "humans": ["Gus"]},
 	{"owner": "Bram", "name": "Friday night", "seats": 3, "locked": true, "turn": 120, "humans": ["Hana"]},
@@ -20,6 +21,8 @@ const PLANS := [
 var _base := ""
 var _end := -1
 var _session := SiSessionClient.new()
+var _clients: Array[SiClient] = []
+var _next_keepalive := 0
 
 
 func _init() -> void:
@@ -37,7 +40,17 @@ func _init() -> void:
 
 
 func _process(_delta: float) -> bool:
+	_keep_alive()
 	return _end >= 0 and Time.get_ticks_msec() > _end
+
+
+## The server closes a connection that sends nothing for five minutes, so every guest asks for one lobby each minute.
+func _keep_alive() -> void:
+	if Time.get_ticks_msec() < _next_keepalive:
+		return
+	_next_keepalive = Time.get_ticks_msec() + KEEPALIVE_MS
+	for client: SiClient in _clients:
+		client.send_list_lobbies(0, 1)
 
 
 func _seed() -> void:
@@ -80,6 +93,7 @@ func _welcomed(guest_name: String) -> SiClient:
 	await client.connected
 	client.send_authenticate(session.token)
 	await client.welcome_received
+	_clients.append(client)
 	return client
 
 
