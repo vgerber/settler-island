@@ -125,6 +125,7 @@ func _resume_account() -> void:
 		var error: String = await Net.keycloak.complete_redirect()
 		if not error.is_empty():
 			_set_busy(false)
+			_sign_in_button.text = "Try again"
 			_show_status(error)
 			return
 		_start_account()

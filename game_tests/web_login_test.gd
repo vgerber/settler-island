@@ -68,6 +68,7 @@ func _initialize() -> void:
 	_check_redirect_parsing()
 	await _check_login_flow()
 	await _check_refused_state()
+	await _check_failed_exchange()
 	await _check_refresh()
 	_check_sign_out()
 	SiTestSupport.finish(self, 0 if _failures.is_empty() else 1, "WEB_LOGIN_OK" if _failures.is_empty() else "WEB_LOGIN_FAILED " + "; ".join(_failures))
@@ -185,6 +186,26 @@ func _check_refused_state() -> void:
 	var error: String = await login.complete_redirect()
 	_expect(not error.is_empty() and endpoint.requests.is_empty(), "a foreign state sends no token request")
 	_expect(not login.is_signed_in() and browser.replaced == PAGE, "a foreign state signs nobody in and still cleans the URL")
+	login.free()
+
+
+func _check_failed_exchange() -> void:
+	var parts := _new_login()
+	var login: KeycloakLogin = parts[0]
+	var browser: FakeBrowser = parts[1]
+	var endpoint: FakeTokenEndpoint = parts[2]
+	login.sign_in()
+	var state := str(KeycloakLogin.parse_query(browser.assigned.get_slice("?", 1)).get("state", ""))
+	browser.page_search = "?state=%s&code=used&session_state=s" % state
+	endpoint.replies.append({"error": "invalid_grant", "error_description": "Code not valid"})
+	var error: String = await login.complete_redirect()
+	_expect(error.begins_with("Signing in failed (Code not valid)") and error.ends_with("try again."), "a refused code is explained plainly, got %s" % error)
+	_expect(browser.replaced == PAGE and not login.is_signed_in(), "a refused code cleans the URL and signs nobody in")
+	_expect(not browser.storage.has(KeycloakLogin.STATE_KEY) and not browser.storage.has(KeycloakLogin.VERIFIER_KEY), "a refused code leaves nothing to replay")
+	browser.page_search = ""
+	var assigned_before := browser.assigned
+	var replay: String = await login.complete_redirect()
+	_expect(not replay.is_empty() and endpoint.requests.size() == 1 and browser.assigned == assigned_before, "a replay sends no token request and starts no sign-in")
 	login.free()
 
 

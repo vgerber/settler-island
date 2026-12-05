@@ -14,6 +14,8 @@ const REDIRECT_PARAMETERS: PackedStringArray = ["code", "state", "session_state"
 ## An access token this close to its expiry is refreshed before use, seconds.
 const EXPIRY_MARGIN_SECONDS := 30.0
 const RANDOM_BYTES := 32
+## Shown when the code could not be traded for tokens; the sign-in is not retried on its own.
+const EXCHANGE_FAILED := "Signing in failed (%s). Press Sign in to try again."
 
 ## The page's location, storage and navigation; tests replace it, the web build uses `WebBrowser`.
 class Browser:
@@ -140,7 +142,10 @@ func complete_redirect() -> String:
 		"redirect_uri": redirect_uri,
 		"client_id": client_id,
 	}
-	return await _request_tokens(form)
+	var failure := await _request_tokens(form)
+	if failure.is_empty():
+		return ""
+	return EXCHANGE_FAILED % failure
 
 
 ## A valid access token, refreshed when it is about to expire; "" when the session is gone.
