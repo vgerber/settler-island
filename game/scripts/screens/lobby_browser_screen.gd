@@ -4,6 +4,10 @@ extends Control
 ## swaps the table for the create form until Cancel or Create. The server's `LobbyState` reply moves on to the
 ## lobby room.
 
+## The most seats the create form offers: the 3D table shows four until its six-seat wave, and servers keep
+## `max_seats` at 4 until then. Remove once the table seats six; `SiLimits.MAX_SEATS` is the game's limit.
+const OFFERED_MAX_SEATS := 4
+
 var _table := LobbyTable.new()
 var _refresh_button := HudUi.button("Refresh", _refresh, &"SecondaryButton")
 var _new_lobby_button := HudUi.button("New lobby", _show_form.bind(true), &"PrimaryButton")
@@ -37,7 +41,7 @@ func _ready() -> void:
 	_points_spin.min_value = SiLimits.MIN_POINTS_TO_WIN
 	_points_spin.max_value = SiLimits.MAX_POINTS_TO_WIN
 	_points_spin.value = SiLimits.DEFAULT_POINTS_TO_WIN
-	for seats in range(SiLimits.MAX_SEATS, SiLimits.MIN_SEATS - 1, -1):
+	for seats in range(mini(SiLimits.MAX_SEATS, OFFERED_MAX_SEATS), SiLimits.MIN_SEATS - 1, -1):
 		_seat_choices.append(seats)
 		_seats_option.add_item("%d players" % seats)
 	for difficulty in SiDifficulty.VALUES:

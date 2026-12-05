@@ -57,6 +57,8 @@ struct Connection<I> {
     guesses: Arc<GuessLimiter>,
     limiter: TokenBucket,
     metrics: Arc<Metrics>,
+    /// The configured `max_seats`: the largest lobby this connection may create.
+    max_seats: u8,
 }
 
 /// Runs one client until it disconnects, idles out or falls behind.
@@ -92,6 +94,7 @@ pub(crate) async fn run<I: IdentityStore>(
             Instant::now(),
         ),
         metrics: metrics.clone(),
+        max_seats: config.max_seats,
     };
     connection.read_loop(stream, &kick, &config).await;
     if let (Some(lobby), Some(user)) = (connection.lobby.take(), &connection.user) {
@@ -335,7 +338,7 @@ impl<I: IdentityStore> Connection<I> {
             return Err(ErrorCode::AlreadyInLobby);
         }
         let name = clean_name(name, MAX_LOBBY_NAME_CHARS).ok_or(ErrorCode::InvalidLobbyName)?;
-        let seats = SeatCount::new(options.seats)?;
+        let seats = SeatCount::new(options.seats, self.max_seats)?;
         let points_to_win = options.points_to_win.unwrap_or(DEFAULT_POINTS_TO_WIN);
         if !(MIN_POINTS_TO_WIN..=MAX_POINTS_TO_WIN).contains(&points_to_win) {
             return Err(ErrorCode::InvalidPointsToWin);

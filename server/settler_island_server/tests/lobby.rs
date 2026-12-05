@@ -5,6 +5,7 @@ use settler_island_protocol::{
     AwayPolicy, ClientMessage, Difficulty, ErrorCode, Event, RuleOptions, SeatOccupant,
     ServerLimit, ServerMessage,
 };
+use settler_island_server::Config;
 
 fn create_with(
     points_to_win: Option<u8>,
@@ -474,10 +475,45 @@ async fn requests_need_authenticate_first_and_valid_names() {
         turn_seconds: None,
         rules: None,
     };
+    // The game takes 5 seats, but `max_seats` defaults to 4 until the client shows six seats.
     assert_eq!(
         client.expect_error(five_seats).await,
         ErrorCode::InvalidSeatCount
     );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn with_max_seats_six_a_six_seat_lobby_starts_on_the_large_island_and_seven_is_refused() {
+    let config = Config {
+        max_seats: 6,
+        ..test_config()
+    };
+    let address = start(config).await;
+    let (mut client, _) = Client::welcomed(address, "Ada").await;
+    let seats = |seats| {
+        move |request_id| ClientMessage::CreateLobby {
+            request_id,
+            name: "Table".to_string(),
+            password: None,
+            seats,
+            points_to_win: None,
+            bot_difficulty: None,
+            away_policy: None,
+            turn_seconds: None,
+            rules: None,
+        }
+    };
+    assert_eq!(
+        client.expect_error(seats(7)).await,
+        ErrorCode::InvalidSeatCount
+    );
+
+    let (_, dealt) = client
+        .start_with_bots("Six", 6, None, Difficulty::Random)
+        .await;
+
+    assert_eq!(dealt.view.players.len(), 6);
+    assert_eq!(dealt.view.board.tiles().len(), 30);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

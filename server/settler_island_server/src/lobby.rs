@@ -132,13 +132,13 @@ impl LobbyHandle {
     }
 }
 
-/// A lobby's number of seats, within the bounds the game supports.
+/// A lobby's number of seats, within the bounds the game supports and the server's `max_seats`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SeatCount(u8);
 
 impl SeatCount {
-    pub(crate) fn new(seats: u8) -> Result<SeatCount, ErrorCode> {
-        if !(MIN_SEATS..=MAX_SEATS).contains(&seats) {
+    pub(crate) fn new(seats: u8, max_seats: u8) -> Result<SeatCount, ErrorCode> {
+        if !(MIN_SEATS..=MAX_SEATS.min(max_seats)).contains(&seats) {
             return Err(ErrorCode::InvalidSeatCount);
         }
         Ok(SeatCount(seats))
@@ -1543,7 +1543,7 @@ mod tests {
             outbox,
             request_id: 1,
             has_password: false,
-            seats: SeatCount::new(3).unwrap(),
+            seats: SeatCount::new(3, settler_island_game::MAX_SEATS).unwrap(),
             points_to_win: 10,
             bot_difficulty: Difficulty::Random,
             away_policy: AwayPolicy::BotTakesOver,

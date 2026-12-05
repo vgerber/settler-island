@@ -4,6 +4,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 use axum::http::HeaderValue;
+use settler_island_game::{MAX_SEATS, MIN_SEATS};
 use sqlx::postgres::PgConnectOptions;
 
 const DEFAULT_BOT_DELAY_MILLISECONDS: u64 = 600;
@@ -25,6 +26,8 @@ const DEFAULT_MAX_GAMES_PER_USER: usize = 3;
 const DEFAULT_UNATTENDED_ABANDON_MINUTES: u64 = 30;
 const DEFAULT_DB_MAX_CONNECTIONS: u32 = 8;
 const DEFAULT_DB_ACQUIRE_TIMEOUT_SECONDS: u64 = 5;
+/// The 3D table seats four until its six-seat wave ships; 5 and 6 seats are for tests and bot games until then.
+const DEFAULT_MAX_SEATS: u8 = 4;
 /// One year; larger values would overflow `Instant` arithmetic in the lobby task.
 pub const MAX_ABANDON_AFTER_HOURS: u64 = 24 * 365;
 /// HMAC-SHA256 gains nothing from longer keys, and shorter ones are guessable.
@@ -34,7 +37,7 @@ const MIN_SESSION_SECRET_DISTINCT_BYTES: usize = 8;
 /// Marks a placeholder from an example file, which is public.
 const PLACEHOLDER_MARKER: &[u8] = b"change-me";
 /// Every environment variable the server reads; a test keeps `.env.example` in step with it.
-pub const VARIABLES: [&str; 26] = [
+pub const VARIABLES: [&str; 27] = [
     "SETTLER_ALLOWED_ORIGINS",
     "SETTLER_GUESTS",
     "SETTLER_SESSION_SECRET",
@@ -61,6 +64,7 @@ pub const VARIABLES: [&str; 26] = [
     "SETTLER_METRICS_BIND",
     "SETTLER_DB_MAX_CONNECTIONS",
     "SETTLER_DB_ACQUIRE_TIMEOUT_SECONDS",
+    "SETTLER_MAX_SEATS",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,6 +96,8 @@ pub struct Config {
     pub max_running_games: usize,
     /// Lobbies and running games one user may own or sit in at once.
     pub max_games_per_user: usize,
+    /// The most seats a new lobby may have, between the game's `MIN_SEATS` and `MAX_SEATS`.
+    pub max_seats: u8,
     /// Sustained rate of `/api/v1/sessions/*` requests per client address.
     pub session_requests_per_minute: u32,
     /// Session requests a client address may send at once before the rate applies.
@@ -277,6 +283,7 @@ impl Config {
             auth_timeout: Duration::from_secs(DEFAULT_AUTH_TIMEOUT_SECONDS),
             max_running_games: DEFAULT_MAX_RUNNING_GAMES,
             max_games_per_user: DEFAULT_MAX_GAMES_PER_USER,
+            max_seats: DEFAULT_MAX_SEATS,
             session_requests_per_minute: DEFAULT_SESSION_REQUESTS_PER_MINUTE,
             session_burst: DEFAULT_SESSION_BURST,
             trust_forwarded_for: false,
@@ -375,6 +382,7 @@ impl Config {
                 DEFAULT_SESSION_REQUESTS_PER_MINUTE,
             )?,
             session_burst: vars.number("SETTLER_SESSION_BURST", DEFAULT_SESSION_BURST)?,
+            max_seats: max_seats(&vars)?,
             trust_forwarded_for,
             trusted_proxies,
             allowed_origins: vars.list("SETTLER_ALLOWED_ORIGINS")?,
@@ -448,6 +456,18 @@ impl Vars<'_> {
         }
         Ok(number)
     }
+}
+
+fn max_seats(vars: &Vars) -> Result<u8, ConfigError> {
+    let name = "SETTLER_MAX_SEATS";
+    let seats = vars.parsed(name, DEFAULT_MAX_SEATS)?;
+    if !(MIN_SEATS..=MAX_SEATS).contains(&seats) {
+        return Err(ConfigError::Invalid {
+            name,
+            value: seats.to_string(),
+        });
+    }
+    Ok(seats)
 }
 
 /// The guest token secret when guests are on; with guests off nothing is signed, so no secret is needed.
@@ -574,6 +594,7 @@ mod tests {
             ("SETTLER_METRICS_BIND", "10.0.0.2:9253"),
             ("SETTLER_DB_MAX_CONNECTIONS", "16"),
             ("SETTLER_DB_ACQUIRE_TIMEOUT_SECONDS", "2"),
+            ("SETTLER_MAX_SEATS", "6"),
         ]);
 
         assert_eq!(
@@ -603,6 +624,7 @@ mod tests {
                 metrics_bind: Some("10.0.0.2:9253".parse().unwrap()),
                 db_max_connections: 16,
                 db_acquire_timeout: Duration::from_secs(2),
+                max_seats: 6,
                 keycloak: Some(KeycloakConfig {
                     issuer: "http://kc/realms/r".to_string(),
                     audience: "game".to_string(),
@@ -716,6 +738,8 @@ mod tests {
             ("SETTLER_AUTH_TIMEOUT_SECONDS", "0"),
             ("SETTLER_DB_MAX_CONNECTIONS", "0"),
             ("SETTLER_GUESTS", "no"),
+            ("SETTLER_MAX_SEATS", "2"),
+            ("SETTLER_MAX_SEATS", "7"),
         ] {
             let error = load(&[SECRET, (name, value)]).unwrap_err();
             assert!(

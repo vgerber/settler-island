@@ -17,7 +17,7 @@ use crate::view::PlayerView;
 pub type Seat = u8;
 
 pub const MIN_SEATS: u8 = 3;
-pub const MAX_SEATS: u8 = 4;
+pub const MAX_SEATS: u8 = 6;
 /// Below this the setup settlements alone could win.
 pub const MIN_POINTS_TO_WIN: u8 = 3;
 pub const MAX_POINTS_TO_WIN: u8 = 15;
@@ -400,7 +400,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::board::{CornerId, EdgeId, TileId};
+    use crate::board::{BoardSize, CornerId, EdgeId, TileId};
     use crate::phase::Resume;
     use crate::resource::Resource;
     use crate::rules::test_support::{after_setup, give, main_phase_game, new_game};
@@ -454,7 +454,7 @@ mod tests {
 
     #[test]
     fn new_rejects_unsupported_settings() {
-        for (seats, points_to_win) in [(2, 10), (5, 10), (4, 2), (4, 16)] {
+        for (seats, points_to_win) in [(2, 10), (7, 10), (4, 2), (4, 16)] {
             let settings = GameSettings {
                 seats,
                 points_to_win,
@@ -462,6 +462,32 @@ mod tests {
                 rules: RuleOptions::default(),
             };
             assert_eq!(Game::new(settings), Err(GameError::InvalidSettings));
+        }
+    }
+
+    /// 19 per resource and 25 cards (14 knights) for 3–4 seats, 24 and 34 (20 knights) for 5–6.
+    #[test]
+    fn bank_deck_and_board_follow_the_seat_count() {
+        for (seats, bank, deck, knights, tiles) in [
+            (3, 19, 25, 14, 19),
+            (4, 19, 25, 14, 19),
+            (5, 24, 34, 20, 30),
+            (6, 24, 34, 20, 30),
+        ] {
+            let game = new_game(seats, 11);
+            let count = |card: DevelopmentCard| {
+                game.deck
+                    .iter()
+                    .filter(|candidate| **candidate == card)
+                    .count()
+            };
+
+            assert_eq!(game.bank, ResourceCounts::new([bank; 5]), "{seats} seats");
+            assert_eq!(game.deck.len(), deck, "{seats} seats");
+            assert_eq!(count(DevelopmentCard::Knight), knights, "{seats} seats");
+            assert_eq!(count(DevelopmentCard::VictoryPoint), 5, "{seats} seats");
+            assert_eq!(game.board.tiles().len(), tiles, "{seats} seats");
+            assert_eq!(game.players.len(), usize::from(seats));
         }
     }
 
@@ -605,7 +631,7 @@ mod tests {
         #[test]
         fn random_legal_play_never_fails(
             seed in any::<u64>(),
-            seats in 3u8..=4,
+            seats in 3u8..=6,
             choices in proptest::collection::vec(any::<usize>(), ACTION_LIMIT),
         ) {
             let mut game = Game::new(GameSettings {
@@ -614,6 +640,7 @@ mod tests {
                 seed,
                 rules: RuleOptions::default(),
             }).unwrap();
+            let cards_in_play = u32::from(BoardSize::for_seats(seats).layout().bank_per_resource) * 5;
             for choice in choices {
                 let pending = game.pending_seats();
                 if pending.is_empty() {
@@ -628,7 +655,7 @@ mod tests {
                 prop_assert!(!legal.is_empty(), "no legal action in {:?}", game.phase);
                 let action = legal[choice % legal.len()].clone();
                 prop_assert!(game.apply(seat, action.clone()).is_ok(), "{:?} rejected", action);
-                prop_assert_eq!(resource_total(&game), 95);
+                prop_assert_eq!(resource_total(&game), cards_in_play);
             }
         }
     }

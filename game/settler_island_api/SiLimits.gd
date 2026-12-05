@@ -4,7 +4,7 @@ extends RefCounted
 ## Limits the server enforces, purchase costs, the default port and the HTTP routes.
 
 const MIN_SEATS := 3
-const MAX_SEATS := 4
+const MAX_SEATS := 6
 const MIN_POINTS_TO_WIN := 3
 const MAX_POINTS_TO_WIN := 15
 const DEFAULT_POINTS_TO_WIN := 10

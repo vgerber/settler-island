@@ -426,7 +426,9 @@ impl ErrorCode {
                 )
             }
             ErrorCode::InvalidSeatCount => {
-                return format!("a lobby has {MIN_SEATS} to {MAX_SEATS} seats")
+                return format!(
+                    "a lobby has {MIN_SEATS} to {MAX_SEATS} seats, or fewer where the server sets a lower limit"
+                )
             }
             ErrorCode::InvalidPointsToWin => {
                 return format!(

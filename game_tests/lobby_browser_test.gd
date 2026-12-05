@@ -267,6 +267,6 @@ func _new_lobby_failure() -> String:
 	(_named(_screen, "CreatePasswordEdit") as LineEdit).text = "key"
 	(_named(_screen, "CreateButton") as Button).pressed.emit()
 	var created := _client.messages.back() as SiClientMessageCreateLobby
-	if created == null or created.name != "Fresh" or created.seats != SiLimits.MAX_SEATS - 1 or created.points_to_win != 7 or created.password != "key":
+	if created == null or created.name != "Fresh" or created.seats != LobbyBrowserScreen.OFFERED_MAX_SEATS - 1 or created.points_to_win != 7 or created.password != "key":
 		return "Create sent %s" % [null if created == null else created.to_dict()]
 	return ""

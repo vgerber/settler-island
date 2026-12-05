@@ -101,7 +101,7 @@ fn exchange(
         return Err(GameError::NotEnoughResources);
     }
     game.move_resources(first, second, first_gives)?;
-    // Both sides were checked above, so the second leg fails only on an overflow beyond the 95 cards in play.
+    // Both sides were checked above, so the second leg fails only on an overflow beyond the cards in play.
     let second_leg = game.move_resources(second, first, second_gives);
     debug_assert!(
         second_leg.is_ok(),

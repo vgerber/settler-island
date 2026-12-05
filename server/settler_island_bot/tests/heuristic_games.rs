@@ -58,17 +58,35 @@ fn heuristic_bot_beats_three_random_bots() {
 #[test]
 fn four_heuristic_bots_finish_their_games() {
     for seed in 0..10 {
-        let outcome = play_heuristics(seed, RuleOptions::default());
+        let outcome = play_heuristics(4, seed, RuleOptions::default(), MAX_ACTIONS);
 
         assert!(outcome.winner.is_some(), "seed {seed} did not finish");
     }
 }
 
-fn play_heuristics(seed: u64, rules: RuleOptions) -> GameOutcome {
-    let bots = (0..4)
+/// Five and six seats play the large island with plain turns (no build turn yet).
+#[test]
+fn heuristic_bots_finish_five_and_six_seat_games() {
+    for seats in [5, 6] {
+        for seed in 0..10 {
+            let outcome = play_heuristics(seats, seed, RuleOptions::default(), 2 * MAX_ACTIONS);
+
+            assert!(outcome.winner.is_some(), "{seats} seats, seed {seed}");
+            assert_eq!(outcome.final_view.players.len(), usize::from(seats));
+            assert_eq!(outcome.final_view.board.tiles().len(), 30);
+        }
+    }
+}
+
+fn play_heuristics(seats: u8, seed: u64, rules: RuleOptions, max_actions: u32) -> GameOutcome {
+    let bots = (0..u64::from(seats))
         .map(|seat| create_bot(Difficulty::Heuristic, seat))
         .collect();
-    play_game(settings(seed, rules), bots, MAX_ACTIONS).unwrap()
+    let settings = GameSettings {
+        seats,
+        ..settings(seed, rules)
+    };
+    play_game(settings, bots, max_actions).unwrap()
 }
 
 /// Run with `cargo test --release -p settler_island_bot -- --ignored --nocapture benchmark_rule_options`.
@@ -107,7 +125,7 @@ fn benchmark_rule_options() {
         let mut wins = [0u32; 4];
         let mut turns = 0u32;
         for seed in 0..games {
-            let outcome = play_heuristics(seed, rules);
+            let outcome = play_heuristics(4, seed, rules, MAX_ACTIONS);
             match outcome.winner {
                 Some(seat) => wins[usize::from(seat)] += 1,
                 None => stalls += 1,
