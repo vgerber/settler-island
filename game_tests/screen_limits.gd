@@ -7,6 +7,8 @@ extends SceneTree
 ## The fixture holds `server` (http://host:port) and `invalid_name_message` (the server's text).
 
 const TIMEOUT_MILLISECONDS := 15000
+## `LobbyBrowserScreen.OFFERED_MAX_SEATS`, which a SceneTree script cannot name (the screen needs the Net autoload).
+const OFFERED_MAX_SEATS := 4
 
 var _net: Node
 var _screen: Control
@@ -95,7 +97,7 @@ func _check_lobby_browser() -> void:
 		problems.append("points range %d-%d" % [points.min_value, points.max_value])
 	if points.value != SiLimits.DEFAULT_POINTS_TO_WIN:
 		problems.append("points default %d" % points.value)
-	if seats.item_count != LobbyBrowserScreen.OFFERED_MAX_SEATS - SiLimits.MIN_SEATS + 1 or seats.get_item_text(0) != "4 players":
+	if seats.item_count != OFFERED_MAX_SEATS - SiLimits.MIN_SEATS + 1 or seats.get_item_text(0) != "4 players":
 		problems.append("%d seat choices" % seats.item_count)
 	if lobby_name.max_length != SiLimits.MAX_LOBBY_NAME_CHARS:
 		problems.append("lobby name limit %d" % lobby_name.max_length)
