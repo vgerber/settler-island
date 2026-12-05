@@ -129,8 +129,10 @@ body {
 	padding: calc(10 * var(--u)) calc(14 * var(--u)) calc(12 * var(--u));
 }
 
-/* UiWell: WELL fill, 2 px WELL_BORDER, radius 10. */
+/* UiWell: WELL fill, 2 px WELL_BORDER, radius 10. Only the problem notice uses it; loading is the web
+   connect card: Sign in (the progress slab) and a disabled Create an account plate. */
 #status-well {
+	display: none;
 	padding: calc(6 * var(--u)) calc(10 * var(--u)) calc(8 * var(--u));
 	border: calc(2 * var(--u)) solid #CDB993;
 	border-radius: calc(10 * var(--u));
@@ -144,28 +146,29 @@ body {
 	color: var(--walnut);
 }
 
+#status.failed #status-well {
+	display: block;
+}
+
+#status.failed #status-register {
+	display: none;
+}
+
+/* The Create an account button (SecondaryButton) in its disabled look. */
+#status-register {
+	box-sizing: border-box;
+	height: calc(40 * var(--u));
+	border: calc(2 * var(--u)) solid #C2B597;
+	border-radius: calc(8 * var(--u));
+	background: #D9CDB5;
+	color: #8F816A;
+	font: 700 calc(18 * var(--u)) / calc(36 * var(--u)) 'Atkinson', system-ui, sans-serif;
+	text-align: center;
+	white-space: nowrap;
+}
+
 #status.failed #status-well-title {
 	color: #A3332A;
-}
-
-#status-fields {
-	display: flex;
-	flex-direction: column;
-	gap: calc(6 * var(--u));
-}
-
-.field-label {
-	font-size: calc(16 * var(--u));
-	line-height: calc(21 * var(--u));
-}
-
-/* A LineEdit plate in its disabled look: the login fields come in here, empty until the game is up. */
-.field-plate {
-	box-sizing: border-box;
-	height: calc(36 * var(--u));
-	border: calc(2 * var(--u)) solid #CDB993;
-	border-radius: calc(7 * var(--u));
-	background: #F1E8D4;
 }
 
 #status-notice {
@@ -267,17 +270,12 @@ body {
 				</div>
 				<div id="status-body">
 					<div id="status-well">
-						<h2 id="status-well-title">Loading</h2>
-						<div id="status-fields">
-							<div class="field-label">Server</div>
-							<div class="field-plate"></div>
-							<div class="field-label">Name</div>
-							<div class="field-plate"></div>
-						</div>
+						<h2 id="status-well-title">Problem</h2>
 						<div id="status-notice"></div>
 					</div>
 					<div id="status-track"><span id="status-label">Loading&hellip;</span><div id="status-fill"><span id="status-label-on-fill">Loading&hellip;</span></div></div>
 					<button id="status-retry" type="button">Try again</button>
+					<div id="status-register">Create an account</div>
 				</div>
 			</div>
 		</div>
@@ -291,10 +289,8 @@ const engine = new Engine(GODOT_CONFIG);
 
 (function () {
 	const statusOverlay = document.getElementById('status');
-	const statusFields = document.getElementById('status-fields');
 	const statusTrack = document.getElementById('status-track');
 	const statusNotice = document.getElementById('status-notice');
-	const statusWellTitle = document.getElementById('status-well-title');
 	const statusFill = document.getElementById('status-fill');
 	const statusLabels = [document.getElementById('status-label'), document.getElementById('status-label-on-fill')];
 	const statusRetry = document.getElementById('status-retry');
@@ -326,11 +322,9 @@ const engine = new Engine(GODOT_CONFIG);
 		}
 		const failed = mode === 'notice';
 		statusOverlay.style.visibility = 'visible';
-		statusFields.style.display = failed ? 'none' : '';
 		statusTrack.style.display = failed ? 'none' : '';
 		statusNotice.style.display = failed ? 'block' : 'none';
 		statusOverlay.classList.toggle('failed', failed);
-		statusWellTitle.textContent = failed ? 'Problem' : 'Loading';
 		statusMode = mode;
 	}
 
