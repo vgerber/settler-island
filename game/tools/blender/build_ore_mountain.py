@@ -1,10 +1,11 @@
 # Builds the ore tile's mountain into ore_mountain.blend as one closed mesh with outward normals, painted and bevelled:
 #   blender -b game/tools/blender/ore_mountain.blend --python game/tools/blender/build_ore_mountain.py
 #   blender -b -P game/tools/blender/export_models.py -- ore_mountain
-# Parts (terrace prisms, the mine shelf, convex summits) are joined with an exact boolean union, so the result is closed.
+# Parts (terrace prisms, the shelf, convex summits) are joined with an exact boolean union, the quarry is cut out of the
+# right summit with an exact difference and its ore lumps are joined again, so the result stays closed.
 # Blender +Z is up and -Y is the game's +Z (toward the camera); a game spot (x, z) is Blender (x, -z).
-# The heights match OreMountainArt (STRATUM, PLATEAU, LEDGE_HEIGHT, SNOW_HEIGHT); the shelf holds the mine that
-# OrePropsArt places from SHELF_START to SHELF_END.
+# The heights match OreMountainArt (STRATUM, PLATEAU, LEDGE_HEIGHT, SNOW_HEIGHT); the shelf holds the mining tools
+# that OrePropsArt places from SHELF_START to SHELF_END, in front of the quarry.
 import math
 import os
 import random
@@ -24,8 +25,8 @@ PLATEAU = STRATUM * 3.0
 LEDGE_HEIGHT = STRATUM * 2.0
 SNOW_HEIGHT = 0.38
 ROBBER_SPOT = (-0.5, -0.05)
-## The mine shelf widens the plateau in this sector (degrees, counter-clockwise from +X) out to SHELF_APOTHEM.
-SHELF_SECTOR = (-15.0, 62.0)
+## The shelf widens the plateau in this sector (degrees, counter-clockwise from +X) out to SHELF_APOTHEM.
+SHELF_SECTOR = (-15.0, 80.0)
 ## The shelf top ends at this apothem; its sides fall to the terraces in steps of (top height, outward growth).
 SHELF_APOTHEM = 0.58
 SHELF_STEPS = [(PLATEAU, 0.0), (LEDGE_HEIGHT, 0.06), (STRATUM, 0.12)]
@@ -47,6 +48,18 @@ SUMMITS = [
     (-0.56, 0.3, 0.54, 0.26, 7, 7, [(20.0, 0.64, 0.75, 0.8)]),
     (0.18, 0.59, 0.47, 0.22, 5, 11, [(-100.0, 0.66, 0.75, 0.8), (175.0, 0.72, 0.9, 0.9)]),
 ]
+## The quarry: a stepped notch cut into the flank of summit QUARRY_SUMMIT, heading QUARRY_HEADING degrees from its
+## axis (toward the shelf and the camera), QUARRY_HALF_WIDTH to each side. Each step is (floor height, back wall
+## distance from the summit's axis); the lowest floor is the shelf top, the upper back wall stays outside the snow crown.
+QUARRY_SUMMIT = 2
+QUARRY_HEADING = -75.0
+QUARRY_HALF_WIDTH = 0.12
+QUARRY_STEPS = [(PLATEAU, 0.07), (PLATEAU + 0.055, 0.048)]
+## Ore lumps on the quarry floors as (step, distance along the heading, offset across, height, base radius, sides,
+## seed): faceted copper-rust crystals at the foot of each back wall.
+ORE_LUMPS = [(0, 0.085, -0.05, 0.05, 0.03, 5, 21), (0, 0.08, 0.05, 0.04, 0.026, 5, 22), (1, 0.055, 0.0, 0.04, 0.016, 4, 23)]
+## The lumps reach this far under their floor, so their widest ring is buried and no face of them looks down.
+LUMP_ROOT = 0.012
 ## A shoulder's tip leans this share of the way back toward its summit's axis.
 SHOULDER_LEAN = 0.6
 ## The snow cap starts at this share of a summit's height, never under SNOW_HEIGHT.
@@ -89,7 +102,7 @@ def disc(centre, radius, sides, grow=0.0):
 
 
 def shelf(grow):
-    """The mine shelf in plan, counter-clockwise: the plateau's sector SHELF_SECTOR out to the hex SHELF_APOTHEM, its
+    """The tool shelf in plan, counter-clockwise: the plateau's sector SHELF_SECTOR out to the hex SHELF_APOTHEM, its
     sides moved out by `grow` and the hex grown with it, so each lower step stands out like a terrace."""
     first, last = (math.radians(angle) for angle in SHELF_SECTOR)
     count = 6
@@ -202,6 +215,67 @@ def copy_into(builder, part):
         builder.faces.new([mapping[vertex] for vertex in face.verts])
 
 
+def quarry_frame():
+    """The quarry's origin (the summit's axis), its heading and the direction across it, in plan."""
+    x, y = SUMMITS[QUARRY_SUMMIT][:2]
+    angle = math.radians(QUARRY_HEADING)
+    return Vector((x, y)), Vector((math.cos(angle), math.sin(angle))), Vector((-math.sin(angle), math.cos(angle)))
+
+
+def quarry_cut(builder, floor, back):
+    """The cutter of one quarry step: a box from its back wall out past the summit's foot, from the floor up past the
+    summit, so every wall it leaves stands vertical and no ceiling hangs over a floor."""
+    origin, heading, across = quarry_frame()
+    corners = [origin + heading * along + across * side for along, side in ((back, -QUARRY_HALF_WIDTH), (0.5, -QUARRY_HALF_WIDTH), (0.5, QUARRY_HALF_WIDTH), (back, QUARRY_HALF_WIDTH))]
+    feet = [builder.verts.new((corner.x, corner.y, floor)) for corner in corners]
+    tops = [builder.verts.new((corner.x, corner.y, 1.0)) for corner in corners]
+    builder.faces.new(list(reversed(feet)))
+    builder.faces.new(tops)
+    for index in range(4):
+        following = (index + 1) % 4
+        builder.faces.new((feet[index], feet[following], tops[following], tops[index]))
+
+
+def ore_lumps(builder):
+    """Copper-rust crystals standing on the quarry floors: convex hulls whose widest ring sits under the floor, so no
+    face looks down."""
+    origin, heading, across = quarry_frame()
+    for step, along, side, height, radius, sides, seed in ORE_LUMPS:
+        centre = origin + heading * along + across * side
+        floor = QUARRY_STEPS[step][0]
+        generator = random.Random(seed)
+        points = []
+        for ring_height, scale in ((-LUMP_ROOT, 1.0), (height * 0.55, 0.62)):
+            for index in range(sides):
+                angle = math.tau * (index + generator.uniform(-0.2, 0.2) + (0.5 if ring_height > 0.0 else 0.0)) / sides
+                points.append((centre.x + math.cos(angle) * radius * scale, centre.y + math.sin(angle) * radius * scale, floor + ring_height))
+        points.append((centre.x + generator.uniform(-0.008, 0.008), centre.y + generator.uniform(-0.008, 0.008), floor + height))
+        part = bmesh.new()
+        for point in points:
+            part.verts.new(point)
+        bmesh.ops.convex_hull(part, input=part.verts)
+        bmesh.ops.delete(part, geom=[vertex for vertex in part.verts if not vertex.link_faces], context="VERTS")
+        bmesh.ops.recalc_face_normals(part, faces=part.faces)
+        copy_into(builder, part)
+        part.free()
+
+
+def quarry_colour(_found):
+    """The cut faces: fresh rust-streaked rock on the walls, ore-coloured floors like the shelf. The cutter's faces
+    turn round in the difference, so the light reads their reversed normals."""
+
+    def rule(face):
+        if face.normal.z < -0.99:
+            return clay.color("terrain.Ore")
+        return lit(clay.color("clay.IRON_RUST"), -face.normal)
+
+    return rule
+
+
+def ore_colour(_found):
+    return lambda face: lit(clay.color("clay.IRON_RUST_LIGHT"), face.normal)
+
+
 def lit(rgb, normal):
     facing = normal.dot(LIGHT)
     shades = clay.FACET_SHADES
@@ -272,16 +346,16 @@ def remove_previous():
             bpy.data.meshes.remove(mesh)
 
 
-def union(parts, collection):
-    """The exact boolean union of every part as a new mesh."""
-    base = parts[0]
+def combine(base, operands, collection, operation):
+    """The exact boolean `operation` (UNION or DIFFERENCE) of `base` with every operand as a new mesh."""
+    parts = [base] + operands
     rest = bpy.data.collections.new(PARTS + "_rest")
     collection.children.link(rest)
-    for found in parts[1:]:
+    for found in operands:
         collection.objects.unlink(found)
         rest.objects.link(found)
-    modifier = base.modifiers.new("union", "BOOLEAN")
-    modifier.operation = "UNION"
+    modifier = base.modifiers.new(operation.lower(), "BOOLEAN")
+    modifier.operation = operation
     modifier.operand_type = "COLLECTION"
     modifier.collection = rest
     modifier.solver = "EXACT"
@@ -367,7 +441,16 @@ def build():
     remove_previous()
     collection = bpy.data.collections.new(PARTS)
     bpy.context.scene.collection.children.link(collection)
-    mesh = union(build_parts(collection), collection)
+    parts = build_parts(collection)
+    mesh = combine(parts[0], parts[1:], collection, "UNION")
+    mountain = bpy.data.objects.new(PARTS + "_mountain", mesh)
+    collection.objects.link(mountain)
+    # One cutter per step: overlapping boxes in one operand would intersect themselves.
+    cutters = [part_object(collection, f"quarry_{step}", lambda builder, floor=floor, back=back: quarry_cut(builder, floor, back), quarry_colour) for step, (floor, back) in enumerate(QUARRY_STEPS)]
+    mesh = combine(mountain, cutters, collection, "DIFFERENCE")
+    mountain = bpy.data.objects.new(PARTS + "_quarried", mesh)
+    collection.objects.link(mountain)
+    mesh = combine(mountain, [part_object(collection, "ore", ore_lumps, ore_colour)], collection, "UNION")
     bpy.data.collections.remove(collection)
     tidy(mesh, merge_coplanar=True)
     bevel(mesh)

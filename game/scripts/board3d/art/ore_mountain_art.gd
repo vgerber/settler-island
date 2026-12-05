@@ -2,9 +2,10 @@ class_name OreMountainArt
 extends RefCounted
 ## The ground of an ore tile as a mountain, modelled and painted in Blender (`tools/blender/ore_mountain.blend`,
 ## exported to `assets/models/ore_mountain.glb` and read through `ModelLibrary`): terraces that fall to the slab rim,
-## a flat plateau for the number chip, a ledge for the robber, a shelf for the mine, and faceted summits behind the
-## plateau. Shape and facet colours both come from the model. Heights are above the slab top. The constants below are where the game
-## places things on it; the clay kit test checks the model against them.
+## a flat plateau for the number chip, a ledge for the robber, a shelf for the mining tools, and faceted summits behind
+## the plateau, the right one with a quarry cut into its flank toward the shelf. Shape and facet colours both come from
+## the model. Heights are above the slab top. The constants below are where the game places things on it; the clay kit
+## test checks the model against them.
 
 const LIBRARY := "ore_mountain"
 const MODEL := "ore_mountain"
@@ -12,7 +13,7 @@ const STRATUM := 0.085
 ## The chip plateau: three strata high, flat up to `PLATEAU_RADIUS`.
 const PLATEAU := STRATUM * 3.0
 const PLATEAU_RADIUS := 0.38
-## The robber's ledge (at `TerrainPropsArt.ROBBER_SPOT`) and the mine shelf, a flat strip at plateau height.
+## The robber's ledge (at `TerrainPropsArt.ROBBER_SPOT`) and the tool shelf, a flat strip at plateau height.
 const LEDGE_HEIGHT := STRATUM * 2.0
 const SHELF_START := Vector2(0.33, -0.3)
 const SHELF_END := Vector2(0.62, -0.08)
