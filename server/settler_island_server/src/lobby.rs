@@ -27,6 +27,8 @@ const COMMAND_QUEUE: usize = 64;
 const STORE_RETRY: std::time::Duration = std::time::Duration::from_secs(1);
 /// A side clock lasts a third of the turn limit, but never less than this many seconds.
 const MIN_SIDE_SECONDS: u16 = 20;
+/// A partner's build turn lasts half the turn limit, but never less than this many seconds.
+const MIN_BUILD_TURN_SECONDS: u16 = 30;
 
 pub(crate) type Reply = oneshot::Sender<Result<(), ErrorCode>>;
 
@@ -911,8 +913,10 @@ impl<S: GameStore> Lobby<S> {
             _ => None,
         });
         let now = Instant::now();
-        let turn = clock_length(self.config.clock_second, self.turn_seconds, ClockKind::Turn);
-        let side = clock_length(self.config.clock_second, self.turn_seconds, ClockKind::Side);
+        let second = self.config.clock_second;
+        let build_turn = running.game.is_partner_turn();
+        let turn = clock_length(second, self.turn_seconds, ClockKind::Turn, build_turn);
+        let side = clock_length(second, self.turn_seconds, ClockKind::Side, build_turn);
         let start = |kind| match kind {
             ClockKind::Turn => now + turn,
             ClockKind::Side => now + side,
@@ -1036,11 +1040,9 @@ impl<S: GameStore> Lobby<S> {
         if self.waits_for_away_player(running) {
             return None;
         }
-        let seat = running
-            .game
-            .pending_seats()
-            .into_iter()
-            .find(|seat| running.bots[usize::from(*seat)].is_some())?;
+        let seat = running.game.pending_seats().into_iter().find(|seat| {
+            running.bots[usize::from(*seat)].is_some() || self.skips_build_turn(running, *seat)
+        })?;
         let offering = running
             .game
             .phase()
@@ -1068,8 +1070,19 @@ impl<S: GameStore> Lobby<S> {
                 self.seats.get(usize::from(seat)),
                 Some(Occupant::Away { .. })
             );
-            away && offerer.is_none_or(|offerer| offerer == seat)
+            away && !self.skips_build_turn(running, seat)
+                && offerer.is_none_or(|offerer| offerer == seat)
         })
+    }
+
+    /// An away partner under `WaitForPlayer` is not waited for: the build turn is optional and the game waits for the
+    /// player's own turn anyway, so the build turn is skipped after the bot delay.
+    fn skips_build_turn(&self, running: &RunningGame, seat: Seat) -> bool {
+        let away = matches!(
+            self.seats.get(usize::from(seat)),
+            Some(Occupant::Away { .. })
+        );
+        away && running.game.is_partner_turn() && running.game.current_seat() == seat
     }
 
     /// A connected human asked in the open trade who has not answered yet; away players cannot answer.
@@ -1118,20 +1131,31 @@ impl<S: GameStore> Lobby<S> {
         let Some((seat, _)) = self.bot_move() else {
             return;
         };
+        let skipping = self
+            .game
+            .as_ref()
+            .is_some_and(|running| self.skips_build_turn(running, seat));
+        let difficulty = self.bot_difficulty;
         let Some(running) = self.game.as_mut() else {
             return;
         };
+        let index = usize::from(seat);
         let view = running.game.view(Some(seat));
         let legal = running.game.legal_actions(seat);
-        let Some(bot) = running.bots[usize::from(seat)].as_mut() else {
-            return;
-        };
         if legal.is_empty() {
             error!(lobby = self.id.0, seat, "bot has no legal action");
             running.stalled = true;
             return;
         }
-        let action = bot.choose(&view, &legal);
+        let action = match running.bots[index].as_mut() {
+            Some(bot) => bot.choose(&view, &legal),
+            None if skipping && legal.contains(&Action::EndTurn) => Action::EndTurn,
+            // The player left in the middle of a step that must end first, such as the robber move of a knight.
+            None if skipping => {
+                create_bot(difficulty, bot_seed(running.seed, index)).choose(&view, &legal)
+            }
+            None => return,
+        };
         let store = self.store.as_ref();
         match apply_bot_choice(running, store, &self.metrics, seat, action, &legal).await {
             Ok(events) => {
@@ -1450,9 +1474,16 @@ fn away_occupant(policy: AwayPolicy, difficulty: Difficulty, user: Player) -> Oc
     }
 }
 
-/// How long a clock of `kind` runs in a lobby with `turn_seconds`, counted in `second`s.
-fn clock_length(second: Duration, turn_seconds: u16, kind: ClockKind) -> Duration {
+/// How long a clock of `kind` runs in a lobby with `turn_seconds`, counted in `second`s; `build_turn` while a partner
+/// plays its build turn.
+fn clock_length(
+    second: Duration,
+    turn_seconds: u16,
+    kind: ClockKind,
+    build_turn: bool,
+) -> Duration {
     let seconds = match kind {
+        ClockKind::Turn if build_turn => (turn_seconds / 2).max(MIN_BUILD_TURN_SECONDS),
         ClockKind::Turn => turn_seconds,
         ClockKind::Side => (turn_seconds / 3).max(MIN_SIDE_SECONDS),
     };

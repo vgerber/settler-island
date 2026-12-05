@@ -32,6 +32,10 @@ players until the 3D table can show six seats.
   - **Clocks:** B's turn is a normal turn without the roll and uses the turn clock reduced to `max(30, turn_seconds / 2)`
     (kind `Turn`, one pending seat); with `turn_seconds` 0 there is no clock. A bot or stand-in B ends its turn after
     its builds.
+  - **Away partner:** under `BotTakesOver` the stand-in plays the build turn; under `WaitForPlayer` the game does not
+    wait for an away partner: the build turn is optional and the game waits for that player's own turn anyway, so the
+    server skips it after the bot delay (`EndTurn`, or a stand-in move first when the partner left in the middle of a
+    step such as a knight's robber move).
   - **Other modes:** with ships (`ships-and-islands.md`) B may also move a ship, once, under the same rules as A. With
     city development (`tide-and-watchfires.md`) B may also play progress cards, use watchfires, improve cities and
     build walls, but never a card that is only legal before A's roll (none in our deck; the rule is kept for card

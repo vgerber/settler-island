@@ -294,6 +294,11 @@ impl Game {
         self.current
     }
 
+    /// The current seat plays its partner's build turn rather than its own turn.
+    pub fn is_partner_turn(&self) -> bool {
+        self.partner_turn
+    }
+
     /// The seat that plays the build turn after `active`: the third seat to its left.
     pub fn partner_of(&self, active: Seat) -> Seat {
         (active + PARTNER_OFFSET) % self.settings.seats
