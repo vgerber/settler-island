@@ -5,7 +5,7 @@ use rand_chacha::ChaCha8Rng;
 use crate::board::{topology, Board, Corner, Edge, Port, Tile, TileId};
 use crate::resource::Resource;
 
-const ISLAND_RADIUS: i32 = 2;
+const ISLAND_ROWS: [u8; 5] = [3, 4, 5, 4, 3];
 const NUMBER_CHIPS: [u8; 18] = [2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12];
 const TERRAIN_COUNTS: [(Option<Resource>, usize); 6] = [
     (Some(Resource::Wood), 4),
@@ -20,7 +20,7 @@ const PORT_COUNT: usize = 9;
 
 /// The base board: shuffled terrain (desert anywhere), shuffled chips with no 6 or 8 touching, ports on the coast, robber on the desert.
 pub(crate) fn generate(rng: &mut ChaCha8Rng) -> Board {
-    let topology = topology::build(ISLAND_RADIUS);
+    let topology = topology::build(&ISLAND_ROWS);
 
     let mut terrains: Vec<Option<Resource>> = TERRAIN_COUNTS
         .iter()

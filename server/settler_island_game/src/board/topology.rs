@@ -12,9 +12,9 @@ pub(crate) struct Topology {
 /// A corner is identified by the three hexes (land or sea) that meet there, sorted.
 type CornerKey = [CubeCoordinates; 3];
 
-/// Builds a hexagonal island whose tiles are at most `radius` steps from the centre.
-pub(crate) fn build(radius: i32) -> Topology {
-    let tiles = tile_coordinates(radius);
+/// Builds an island from its row lengths, top to bottom, each row centred under the one above.
+pub(crate) fn build(rows: &[u8]) -> Topology {
+    let tiles = tile_coordinates(rows);
     let corner_keys = corner_keys(&tiles);
     let tile_corners: Vec<[CornerId; 6]> = tiles
         .iter()
@@ -54,10 +54,19 @@ pub(crate) fn build(radius: i32) -> Topology {
     }
 }
 
-fn tile_coordinates(radius: i32) -> Vec<CubeCoordinates> {
-    let mut tiles: Vec<CubeCoordinates> = (-radius..=radius)
-        .flat_map(|q| (-radius..=radius).map(move |r| CubeCoordinates::from_qr(q, r)))
-        .filter(|coordinates| CubeCoordinates::ORIGIN.distance(coordinates) <= radius)
+/// Row `r` (0 is the middle row) starts at `q = -floor((length - 1 + r) / 2)`, which puts every row's centre on one
+/// vertical line; the rows 3-4-5-4-3 give the hexagon of radius 2 around the origin.
+fn tile_coordinates(rows: &[u8]) -> Vec<CubeCoordinates> {
+    let middle = (rows.len() as i32 - 1) / 2;
+    let mut tiles: Vec<CubeCoordinates> = rows
+        .iter()
+        .enumerate()
+        .flat_map(|(index, length)| {
+            let r = index as i32 - middle;
+            let length = i32::from(*length);
+            let first_q = -(length - 1 + r).div_euclid(2);
+            (first_q..first_q + length).map(move |q| CubeCoordinates::from_qr(q, r))
+        })
         .collect();
     tiles.sort();
     tiles
@@ -111,9 +120,59 @@ fn land_tiles(tiles: &[CubeCoordinates], key: &CornerKey) -> Vec<TileId> {
 mod tests {
     use super::*;
 
+    const SMALL_ROWS: [u8; 5] = [3, 4, 5, 4, 3];
+
+    #[test]
+    fn small_rows_are_the_hexagon_of_radius_two() {
+        let topology = build(&SMALL_ROWS);
+
+        assert_eq!(topology.tiles.len(), 19);
+        assert!(topology
+            .tiles
+            .iter()
+            .all(|tile| CubeCoordinates::ORIGIN.distance(tile) <= 2));
+    }
+
+    #[test]
+    fn large_rows_have_30_tiles_80_corners_109_edges_and_38_coast_edges() {
+        let topology = build(&[3, 4, 5, 6, 5, 4, 3]);
+        let coast = topology
+            .edges
+            .iter()
+            .filter(|edge| {
+                let [first, second] = edge.corners;
+                let second_tiles = &topology.corners[usize::from(second.0)].tiles;
+                topology.corners[usize::from(first.0)]
+                    .tiles
+                    .iter()
+                    .filter(|tile| second_tiles.contains(tile))
+                    .count()
+                    == 1
+            })
+            .count();
+        let land_neighbours = |tile: &CubeCoordinates| {
+            topology
+                .tiles
+                .iter()
+                .filter(|other| tile.distance(other) == 1)
+                .count()
+        };
+
+        assert_eq!(topology.tiles.len(), 30);
+        assert_eq!(topology.corners.len(), 80);
+        assert_eq!(topology.edges.len(), 109);
+        assert_eq!(coast, 38);
+        // No gaps: 6 shape corners with 3 land neighbours, 10 side tiles with 4, 14 inner tiles with 6.
+        let mut counts = [0; 7];
+        for tile in &topology.tiles {
+            counts[land_neighbours(tile)] += 1;
+        }
+        assert_eq!(counts, [0, 0, 0, 6, 10, 0, 14]);
+    }
+
     #[test]
     fn base_island_has_19_tiles_54_corners_72_edges() {
-        let topology = build(2);
+        let topology = build(&SMALL_ROWS);
 
         assert_eq!(topology.tiles.len(), 19);
         assert_eq!(topology.corners.len(), 54);
@@ -122,7 +181,7 @@ mod tests {
 
     #[test]
     fn corner_degrees_match_a_hexagonal_island() {
-        let topology = build(2);
+        let topology = build(&SMALL_ROWS);
         let count_with = |tile_count: usize, neighbor_count: usize| {
             topology
                 .corners
@@ -139,7 +198,7 @@ mod tests {
 
     #[test]
     fn tile_corners_are_distinct_and_list_the_tile() {
-        let topology = build(2);
+        let topology = build(&SMALL_ROWS);
 
         for (tile_index, corners) in topology.tile_corners.iter().enumerate() {
             let mut sorted = corners.to_vec();
@@ -155,7 +214,7 @@ mod tests {
 
     #[test]
     fn edges_join_neighboring_corners() {
-        let topology = build(2);
+        let topology = build(&SMALL_ROWS);
 
         for (index, edge) in topology.edges.iter().enumerate() {
             let [first, second] = edge.corners;
