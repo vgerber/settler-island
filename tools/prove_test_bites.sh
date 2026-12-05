@@ -60,7 +60,8 @@ restore() {
   for file in "${touched[@]}"; do
     if [ -e "$backup/saved/$file" ]; then
       mkdir -p "$(dirname "$file")"
-      cp -p "$backup/saved/$file" "$file"
+      # Without -p, so the restored file is newer than the sabotaged build and cargo rebuilds it.
+      cp "$backup/saved/$file" "$file"
     else
       rm -f "$file"
     fi
