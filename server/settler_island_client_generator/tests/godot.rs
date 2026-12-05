@@ -1436,7 +1436,22 @@ fn web_build_finds_its_api_under_the_page_path_and_signs_in_with_pkce() {
 }
 
 #[test]
-fn connect_screen_on_the_desktop_explains_a_server_without_guests() {
+fn desktop_build_signs_in_through_a_loopback_listener_and_keeps_its_tokens() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "desktop_login_test.gd",
+        "",
+        "DESKTOP_LOGIN_OK",
+    );
+}
+
+#[test]
+fn connect_screen_on_the_desktop_offers_sign_in_on_a_server_without_guests() {
     let Some(godot) = godot_binary() else {
         return;
     };

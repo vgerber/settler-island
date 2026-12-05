@@ -1,8 +1,10 @@
 class_name KeycloakLogin
 extends Node
-## Keycloak sign-in for the web build: authorization code flow with PKCE S256. `sign_in` leaves the
-## page for the realm; back on the game URL `complete_redirect` trades the code for tokens. The
-## refresh token lives in `sessionStorage`, so a reload stays signed in; `access_token` refreshes.
+## Keycloak sign-in: authorization code flow with PKCE S256. On the web `sign_in` leaves the page
+## for the realm and back on the game URL `complete_redirect` trades the code; the refresh token lives
+## in `sessionStorage`, so a reload stays signed in. On the desktop (`DesktopBrowser`) the system
+## browser comes back to a loopback listener, `await_redirect` trades the code, and the tokens live in
+## a file in `user://`. `access_token` refreshes.
 
 const VERIFIER_KEY := "settler_island.pkce_verifier"
 const STATE_KEY := "settler_island.pkce_state"
@@ -19,7 +21,7 @@ const AUTH_PATH := "/protocol/openid-connect/auth?"
 const REGISTRATION_PATH := "/protocol/openid-connect/registrations?"
 const EXCHANGE_FAILED := "Signing in failed (%s). Press Sign in to try again."
 
-## The page's location, storage and navigation; tests replace it, the web build uses `WebBrowser`.
+## The page's location, storage and navigation: `WebBrowser` on the web, `DesktopBrowser` elsewhere.
 class Browser:
 	extends RefCounted
 
@@ -41,10 +43,27 @@ class Browser:
 	func storage_remove(_key: String) -> void:
 		pass
 
-	func assign(_url: String) -> void:
-		pass
+	func assign(_url: String) -> Error:
+		return OK
 
 	func replace_state(_url: String) -> void:
+		pass
+
+	## True when the realm's answer comes back to this running game rather than to a new page load.
+	func waits_in_app() -> bool:
+		return false
+
+	## Prepares to receive the realm's answer before `origin` is read; "" or why it cannot.
+	func listen() -> String:
+		return ""
+
+	func wait_for_redirect() -> String:
+		return ""
+
+	func answer_redirect(_error: String) -> void:
+		pass
+
+	func cancel() -> void:
 		pass
 
 
@@ -70,14 +89,15 @@ class WebBrowser:
 	func storage_remove(key: String) -> void:
 		JavaScriptBridge.eval("window.sessionStorage.removeItem(%s)" % JSON.stringify(key))
 
-	func assign(url: String) -> void:
+	func assign(url: String) -> Error:
 		JavaScriptBridge.eval("window.location.assign(%s)" % JSON.stringify(url))
+		return OK
 
 	func replace_state(url: String) -> void:
 		JavaScriptBridge.eval("window.history.replaceState(null, '', %s)" % JSON.stringify(url))
 
 
-var browser: Browser = WebBrowser.new()
+var browser: Browser = WebBrowser.new() if OS.has_feature("web") else DesktopBrowser.new()
 ## Posts a form to a URL and returns the JSON reply, or `{"error": reason}`; tests replace it.
 var post_form: Callable
 var issuer: String = ""
@@ -92,9 +112,9 @@ func _init() -> void:
 	post_form = _post_form
 
 
-## Only the browser can leave for the realm and come back.
+## The web page leaves for the realm and comes back; a desktop build opens the system browser.
 static func is_supported() -> bool:
-	return OS.has_feature("web")
+	return OS.has_feature("web") or OS.has_feature("pc")
 
 
 func configure(new_issuer: String, new_client_id: String) -> void:
@@ -112,9 +132,12 @@ func has_redirect() -> bool:
 	return query.has("state") and (query.has("code") or query.has("error"))
 
 
-## Leaves the page for the realm's login, or its registration page with `register`; either comes
-## back to this URL with a code.
-func sign_in(register: bool = false) -> void:
+## Opens the realm's login, or its registration page with `register`; either comes back to the
+## redirect URI with a code. Returns "" or why the sign-in could not start.
+func sign_in(register: bool = false) -> String:
+	var failure := browser.listen()
+	if not failure.is_empty():
+		return failure
 	var verifier := random_token()
 	var state := random_token()
 	var redirect_uri := page_url(browser.origin(), browser.pathname(), browser.search())
@@ -122,7 +145,31 @@ func sign_in(register: bool = false) -> void:
 	browser.storage_set(STATE_KEY, state)
 	browser.storage_set(REDIRECT_KEY, redirect_uri)
 	var url := authorize_url(issuer, client_id, redirect_uri, challenge_for(verifier), state)
-	browser.assign(url.replace(AUTH_PATH, REGISTRATION_PATH) if register else url)
+	var error := browser.assign(url.replace(AUTH_PATH, REGISTRATION_PATH) if register else url)
+	if error == OK:
+		return ""
+	browser.cancel()
+	return "Cannot open the system browser (error %d)." % error
+
+
+## True on the desktop, where `await_redirect` follows `sign_in`; the web page leaves instead.
+func waits_in_app() -> bool:
+	return browser.waits_in_app()
+
+
+## Waits for the browser's answer to `sign_in` and trades its code; "" when signed in, else why not,
+## such as `DesktopBrowser.CANCELLED`. The browser tab is told the outcome.
+func await_redirect() -> String:
+	var failure: String = await browser.wait_for_redirect()
+	if not failure.is_empty():
+		return failure
+	var error: String = await complete_redirect()
+	browser.answer_redirect(error)
+	return error
+
+
+func cancel_sign_in() -> void:
+	browser.cancel()
 
 
 ## Trades the redirect's code for tokens and cleans the URL; returns "" or why it failed.
@@ -167,14 +214,18 @@ func access_token() -> String:
 	return _access_token
 
 
-## Forgets the tokens and ends the realm session, which sends the browser back to the game.
+## Forgets the tokens and ends the realm session. The web page comes back to the game; the desktop
+## leaves the realm's own "logged out" page in the system browser, as no listener waits for it.
 func sign_out() -> void:
 	var id_token := browser.storage_get(ID_TOKEN_KEY)
 	for key in [REFRESH_KEY, ID_TOKEN_KEY, VERIFIER_KEY, STATE_KEY, REDIRECT_KEY]:
 		browser.storage_remove(key)
 	_access_token = ""
 	_access_expires_at = 0.0
-	browser.assign(logout_url(issuer, client_id, page_url(browser.origin(), browser.pathname(), browser.search()), id_token))
+	var back := "" if browser.waits_in_app() else page_url(browser.origin(), browser.pathname(), browser.search())
+	var error := browser.assign(logout_url(issuer, client_id, back, id_token))
+	if error != OK:
+		push_warning("KeycloakLogin: cannot open the logout page (%d)" % error)
 
 
 func _request_tokens(form: Dictionary) -> String:
@@ -242,8 +293,11 @@ static func authorize_url(realm_issuer: String, client: String, redirect_uri: St
 	})
 
 
+## Without `redirect_uri` the realm shows its own page; with `id_token` it asks no confirmation.
 static func logout_url(realm_issuer: String, client: String, redirect_uri: String, id_token: String) -> String:
-	var parameters := {"client_id": client, "post_logout_redirect_uri": redirect_uri}
+	var parameters := {"client_id": client}
+	if not redirect_uri.is_empty():
+		parameters["post_logout_redirect_uri"] = redirect_uri
 	if not id_token.is_empty():
 		parameters["id_token_hint"] = id_token
 	return realm_issuer + "/protocol/openid-connect/logout?" + form_encode(parameters)

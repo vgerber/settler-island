@@ -9,6 +9,7 @@ signal failed(reason: String)
 const SESSION_PATH := "user://session.cfg"
 const SESSION_SECTION := "session"
 const GUESTS_DISABLED := "This server takes signed-in players only."
+const SIGNED_OUT := "Signed out."
 
 var client: SiClient = SiClient.new()
 var user: SiUser = null
@@ -16,7 +17,7 @@ var server_http: String = ""
 var user_name: String = ""
 ## The latest `LobbyState`; the game view has seats only, so the game screen takes player names from it.
 var lobby: SiLobbyDetails = null
-## The Keycloak login of the web build; configured by the connect screen from the server's config.
+## The Keycloak login; configured by the connect screen from the server's config.
 var keycloak := KeycloakLogin.new()
 
 var _session: SiSessionClient = SiSessionClient.new()
@@ -82,11 +83,13 @@ func start_account(new_server_http: String) -> void:
 	_open_socket()
 
 
-## Drops the connection and ends the Keycloak session; the page leaves for the realm's logout.
+## Drops the connection and ends the Keycloak session; the web page leaves for the realm's logout,
+## the desktop goes back to the connect screen through `failed`.
 func sign_out() -> void:
 	_reset_connection()
 	_account = false
 	keycloak.sign_out()
+	failed.emit(SIGNED_OUT)
 
 
 func is_signed_in_with_account() -> bool:

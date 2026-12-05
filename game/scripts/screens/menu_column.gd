@@ -28,19 +28,22 @@ static func free_left() -> float:
 	return MARGIN * 2.0 + WIDTH
 
 
-## A "Quit" button below the frames; a web page has nothing to quit, but a signed-in account gets "Sign out".
+## "Sign out" for a signed-in account and "Quit" side by side below the frames, so the column grows by
+## one row only; a web page has nothing to quit.
 func add_quit_button() -> void:
-	if OS.has_feature("web"):
-		_add_sign_out_button()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", GAP)
+	if Net.is_signed_in_with_account():
+		_add_to_row(row, HudUi.button("Sign out", Net.sign_out, &"SecondaryButton"), "SignOutButton")
+	if not OS.has_feature("web"):
+		_add_to_row(row, HudUi.button("Quit", func() -> void: get_tree().quit(), &"SecondaryButton"), "QuitButton")
+	if row.get_child_count() == 0:
+		row.free()
 		return
-	var quit := HudUi.button("Quit", func() -> void: get_tree().quit(), &"SecondaryButton")
-	quit.name = "QuitButton"
-	column.add_child(quit)
+	column.add_child(row)
 
 
-func _add_sign_out_button() -> void:
-	if not Net.is_signed_in_with_account():
-		return
-	var sign_out := HudUi.button("Sign out", Net.sign_out, &"SecondaryButton")
-	sign_out.name = "SignOutButton"
-	column.add_child(sign_out)
+func _add_to_row(row: HBoxContainer, button: Button, button_name: String) -> void:
+	button.name = button_name
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(button)

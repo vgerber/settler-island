@@ -41,8 +41,9 @@ class FakeBrowser:
 	func storage_remove(key: String) -> void:
 		storage.erase(key)
 
-	func assign(url: String) -> void:
+	func assign(url: String) -> Error:
 		assigned = url
+		return OK
 
 	func replace_state(url: String) -> void:
 		replaced = url

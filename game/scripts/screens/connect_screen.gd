@@ -1,13 +1,14 @@
 class_name ConnectScreen
 extends Control
-## Server address, then the guest name or, when the server takes no guests, a Keycloak "Sign in"
-## (web only). With a stored session it connects on its own, so a restarted client goes straight
-## back into a running game; back from the realm's sign-in it connects with the new account.
+## Server address, then the guest name or, when the server takes no guests, a Keycloak "Sign in". On
+## the desktop the sign-in waits for the system browser with a Cancel button. With a stored session it
+## connects on its own, so a restarted client goes straight back into a running game; back from the
+## realm's sign-in it connects with the new account.
 
 ## The game name in the title band, pixels.
 const TITLE_SIZE := 44
 const DEFAULT_SERVER := "http://127.0.0.1:%d" % SiLimits.DEFAULT_PORT
-const DESKTOP_NEEDS_WEB := "This server takes signed-in players only; sign in through the web version of the game."
+const WAITING_FOR_BROWSER := "Waiting for the browser... Finish signing in there."
 const STARTUP_RETRY_SECONDS := 1.0
 const NO_LOGIN := "This server takes no guests and offers no sign-in."
 
@@ -22,6 +23,7 @@ var _name_label := HudUi.label("Name", HudUi.SMALL)
 var _connect_button := HudUi.button("Connect", _on_connect, &"PrimaryButton")
 var _sign_in_button := HudUi.button("Sign in", _on_sign_in, &"PrimaryButton")
 var _register_button := HudUi.button("Create an account", _on_register, &"SecondaryButton")
+var _cancel_button := HudUi.button("Cancel", _on_cancel_sign_in, &"SecondaryButton")
 var _status_label := HudUi.label("", &"MutedLabel")
 ## The server whose config was asked for last, and whether it takes guests.
 var _config_server: String = ""
@@ -92,11 +94,13 @@ func _build() -> void:
 	frame.body.add_child(_sign_in_button)
 	_register_button.visible = false
 	frame.body.add_child(_register_button)
+	_cancel_button.visible = false
+	frame.body.add_child(_cancel_button)
 	_status_label.visible = false
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	frame.body.add_child(_status_label)
 	menu.add_quit_button()
-	ScreenNodes.name_all(self, {"ServerEdit": _server_edit, "NameEdit": _name_edit, "ConnectButton": _connect_button, "SignInButton": _sign_in_button, "RegisterButton": _register_button, "StatusLabel": _status_label})
+	ScreenNodes.name_all(self, {"ServerEdit": _server_edit, "NameEdit": _name_edit, "ConnectButton": _connect_button, "SignInButton": _sign_in_button, "RegisterButton": _register_button, "CancelButton": _cancel_button, "StatusLabel": _status_label})
 
 
 ## On the web the page's own address (see `ServerConfig.server_from_location`); elsewhere the local default.
@@ -127,8 +131,6 @@ func _load_config(server: String) -> void:
 	_register_button.visible = _sign_in_button.visible
 	if _guests:
 		_show_status("")
-	elif not KeycloakLogin.is_supported():
-		_show_status(DESKTOP_NEEDS_WEB)
 	elif not config.has_keycloak():
 		_show_status(NO_LOGIN)
 	else:
@@ -167,15 +169,39 @@ func _on_sign_in() -> void:
 	if Net.keycloak.is_signed_in():
 		_start_account()
 		return
-	_set_busy(true)
-	_show_status("Opening the sign-in...")
-	Net.keycloak.sign_in()
+	_open_realm("Opening the sign-in...", false)
 
 
 func _on_register() -> void:
+	_open_realm("Opening the sign-up...", true)
+
+
+## The web page leaves for the realm; the desktop waits here for the system browser's answer.
+func _open_realm(status: String, register: bool) -> void:
 	_set_busy(true)
-	_show_status("Opening the sign-up...")
-	Net.keycloak.sign_in(true)
+	_show_status(status)
+	var failure: String = Net.keycloak.sign_in(register)
+	if not failure.is_empty():
+		_set_busy(false)
+		_show_status(failure)
+		return
+	if not Net.keycloak.waits_in_app():
+		return
+	_show_status(WAITING_FOR_BROWSER)
+	_cancel_button.visible = true
+	var error: String = await Net.keycloak.await_redirect()
+	_cancel_button.visible = false
+	if error.is_empty():
+		_start_account()
+		return
+	_set_busy(false)
+	if error != DesktopBrowser.CANCELLED:
+		_sign_in_button.text = "Try again"
+	_show_status("" if error == DesktopBrowser.CANCELLED else error)
+
+
+func _on_cancel_sign_in() -> void:
+	Net.keycloak.cancel_sign_in()
 
 
 func _start_account() -> void:
