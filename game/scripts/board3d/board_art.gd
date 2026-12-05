@@ -74,7 +74,9 @@ static func port(marker: Vector2, coast_corners: Array[Vector2], port_kind: SiPo
 	var flag := PortArt.flag(3 if specific == null else 2, resource)
 	var tip := outward * PortArt.SIGN_DISTANCE
 	# The flag is never rotated, so its text reads for the camera.
-	node.add_child(_mesh(flag, ClayMaterials.stock(), Vector3(tip.x, PortArt.DECK_HEIGHT, tip.y)))
+	var sign_node := _mesh(flag, ClayMaterials.stock(), Vector3(tip.x, PortArt.DECK_HEIGHT, tip.y))
+	sign_node.add_child(PortArt.label(3 if specific == null else 2, resource))
+	node.add_child(sign_node)
 	return node
 
 

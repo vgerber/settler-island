@@ -14,22 +14,28 @@ const SIGN_DISTANCE := PIER_LENGTH - 0.08
 const SIGN_TILT := deg_to_rad(35.0)
 ## Low on its post, so the plate never stands in front of the pieces on the port's corners.
 const SIGN_HEIGHT := 0.15
-## The ratio is as tall as the stroke text of a number chip allows on a sign that fits beside a pier.
-const TEXT_HEIGHT := 0.18
-const STROKE_WIDTH := 0.036
-const ICON_SIZE := 0.2
-const ROUNDEL_RADIUS := 0.115
-const ROUNDEL_SIDES := 16
-const PADDING := 0.04
-const ICON_GAP := 0.025
+## Bitter Bold digits are this share of the em size `TextHeight` gives a `Label3D`.
+const DIGIT_SHARE := 0.72
+const TEXT_SIZE := 0.25
+const TEXT_HEIGHT := TEXT_SIZE * DIGIT_SHARE
+## Width of the text "2:1" relative to its em size.
+const TEXT_WIDTH_SHARE := 1.5
+const DISC_RADIUS := 0.115
+const DISC_HEIGHT := 0.012
+const PADDING := 0.05
+const DISC_GAP := 0.03
 const PLATE_DEPTH := 0.27
 const MIN_PLATE_WIDTH := 0.42
-## The coloured board behind the paper face shows this wide around it.
-const RIM_WIDTH := 0.022
-const BOARD_HALF_THICKNESS := 0.014
-const FACE_HALF_THICKNESS := 0.005
+const PLATE_HALF_THICKNESS := 0.014
+const RIM_LINE := 0.008
+const RIM_LINE_HALF_HEIGHT := 0.003
 const POST_HALF_WIDTH := 0.022
-const INLAY_LIFT := 0.003
+const LABEL_LIFT := 0.008
+const WALNUT := Color("#5A3E2A")
+const WALNUT_TOP := Color("#7B5634")
+const WALNUT_GROOVE := Color("#3F2B1A")
+const BRASS := Color("#C9A46A")
+const BRASS_LIGHT := Color("#E8C77C")
 
 const LIBRARY := "ports"
 
@@ -49,9 +55,9 @@ static func _model(kind: String, resource: String) -> String:
 	return "%s_%s" % [kind, "generic" if resource.is_empty() else resource.to_lower()]
 
 
-## Sign with the ratio; `resource` is a `SiResource` value for a 2:1 port or "" for a 3:1 port. The origin is
-## the foot of the post. Dark ink on a paper face, framed by the resource colour (walnut for 3:1), the ratio large
-## and the resource icon on a roundel left of it.
+## Sign with the ratio; `resource` is a `SiResource` value for a 2:1 port or "" for a 3:1 port. The origin is the
+## foot of the post. A walnut plate with a brass rim line like the table's plates; a 2:1 sign carries a card-stock
+## disc with the resource glyph left of the ratio, which `label` adds as a `Label3D`.
 static func flag(ratio: int, resource: String) -> ArrayMesh:
 	var key := "%d:%s" % [ratio, resource]
 	if not _signs.has(key):
@@ -64,40 +70,51 @@ static func plate_frame() -> Transform3D:
 	return Transform3D(Basis(Vector3.RIGHT, SIGN_TILT), Vector3(0.0, SIGN_HEIGHT, 0.0))
 
 
+static func _half_width(resource: String) -> float:
+	var content := TEXT_SIZE * TEXT_WIDTH_SHARE
+	if not resource.is_empty():
+		content += DISC_RADIUS * 2.0 + DISC_GAP
+	return maxf(content + PADDING * 2.0, MIN_PLATE_WIDTH) * 0.5
+
+
+## Plate-local x of the text centre and of the disc centre.
+static func _text_x(resource: String) -> float:
+	if resource.is_empty():
+		return 0.0
+	return (DISC_RADIUS * 2.0 + DISC_GAP) * 0.5
+
+
+## The ratio, flat on the plate and tilted with it (not billboarded); a child of the sign's mesh node.
+static func label(ratio: int, resource: String) -> Label3D:
+	var flat := Basis(Vector3.RIGHT, -PI * 0.5)
+	var top := PLATE_HALF_THICKNESS + LABEL_LIFT
+	var place := plate_frame() * Transform3D(flat, Vector3(_text_x(resource), top, 0.0))
+	return TableText.label("%d:1" % ratio, TEXT_SIZE, place)
+
+
 static func flag_builder(ratio: int, resource: String) -> ClayBuilder:
-	var text := "%d:1" % ratio
-	var text_width := StrokeFont.text_width(text) * TEXT_HEIGHT
-	var content_width := text_width if resource.is_empty() else ROUNDEL_RADIUS * 2.0 + ICON_GAP + text_width
-	var half_width := maxf(content_width + PADDING * 2.0, MIN_PLATE_WIDTH) * 0.5
-	var frame := Palette.WALNUT if resource.is_empty() else Palette.resource_color(resource)
+	var half_width := _half_width(resource)
 	var plate := plate_frame()
 	var result := ClayBuilder.new()
-	var post_top := SIGN_HEIGHT - BOARD_HALF_THICKNESS
-	result.add_bevelled_box(Transform3D(Basis.IDENTITY, Vector3(0.0, post_top * 0.5, 0.0)), Vector3(POST_HALF_WIDTH, post_top * 0.5, POST_HALF_WIDTH), 0.008, ClayPalette.mute(Palette.WALNUT))
-	result.add_bevelled_box(plate, Vector3(half_width, BOARD_HALF_THICKNESS, PLATE_DEPTH * 0.5), 0.01, ClayPalette.mute(frame), 0.6)
-	var face_offset := BOARD_HALF_THICKNESS + FACE_HALF_THICKNESS
-	var face_half := Vector3(half_width - RIM_WIDTH, FACE_HALF_THICKNESS, PLATE_DEPTH * 0.5 - RIM_WIDTH)
-	result.add_bevelled_box(plate.translated_local(Vector3(0.0, face_offset, 0.0)), face_half, 0.004, ClayPalette.mute(ClayPalette.CHIP_FACE), 0.85)
-	var face := plate.translated_local(Vector3(0.0, face_offset + FACE_HALF_THICKNESS + INLAY_LIFT, 0.0))
-	if resource.is_empty():
-		StrokeFont.add_text(result, text, face, TEXT_HEIGHT, STROKE_WIDTH, Palette.INK)
-		return result
-	var roundel_centre := Vector2(-content_width * 0.5 + ROUNDEL_RADIUS, 0.0)
-	_add_roundel(result, face, roundel_centre, resource)
-	FlatIconArt.add(result, resource, face, roundel_centre, ICON_SIZE, 0.0)
-	var text_centre := content_width * 0.5 - text_width * 0.5
-	StrokeFont.add_text(result, text, face.translated_local(Vector3(text_centre, 0.0, 0.0)), TEXT_HEIGHT, STROKE_WIDTH, Palette.INK)
+	var post_top := SIGN_HEIGHT - PLATE_HALF_THICKNESS
+	result.add_bevelled_box(Transform3D(Basis.IDENTITY, Vector3(0.0, post_top * 0.5, 0.0)), Vector3(POST_HALF_WIDTH, post_top * 0.5, POST_HALF_WIDTH), 0.008, WALNUT_GROOVE, 0.7)
+	result.add_bevelled_box(plate, Vector3(half_width, PLATE_HALF_THICKNESS, PLATE_DEPTH * 0.5), 0.01, WALNUT, 0.7)
+	var rim_y := PLATE_HALF_THICKNESS + RIM_LINE_HALF_HEIGHT
+	var inset := RIM_LINE * 0.5 + 0.004
+	for side in [-1.0, 1.0]:
+		var along := plate.translated_local(Vector3(0.0, rim_y, side * (PLATE_DEPTH * 0.5 - inset)))
+		result.add_box(along, Vector3(half_width - inset, RIM_LINE_HALF_HEIGHT, RIM_LINE * 0.5), BRASS, 0.9)
+		var across := plate.translated_local(Vector3(side * (half_width - inset), rim_y, 0.0))
+		result.add_box(across, Vector3(RIM_LINE * 0.5, RIM_LINE_HALF_HEIGHT, PLATE_DEPTH * 0.5 - inset * 2.0), BRASS_LIGHT, 0.9)
+	if not resource.is_empty():
+		_add_disc(result, plate.translated_local(Vector3(-_text_x(resource), PLATE_HALF_THICKNESS, 0.0)), resource)
 	return result
 
 
-## A pale disc of the resource colour under the icon, like the field of a resource card.
-static func _add_roundel(result: ClayBuilder, face: Transform3D, centre: Vector2, resource: String) -> void:
-	var fill := ClayPalette.mute(Palette.resource_color(resource)).lerp(ClayPalette.CHIP_FACE, CardArt.FIELD_PALE)
-	var points := PackedVector3Array()
-	var colors := PackedColorArray()
-	for side in ROUNDEL_SIDES:
-		var first := Vector2.from_angle(TAU * side / ROUNDEL_SIDES) * ROUNDEL_RADIUS + centre
-		var second := Vector2.from_angle(TAU * (side + 1) / ROUNDEL_SIDES) * ROUNDEL_RADIUS + centre
-		points.append_array([face * Vector3(centre.x, 0.0, centre.y), face * Vector3(first.x, 0.0, first.y), face * Vector3(second.x, 0.0, second.y)])
-		colors.append(fill)
-	result.add_facets(points, colors)
+## A card-stock chip with a brown rim and the resource glyph on it, like the table's chips.
+static func _add_disc(result: ClayBuilder, base: Transform3D, resource: String) -> void:
+	var outer := PackedVector2Array([Vector2(DISC_RADIUS, 0.0), Vector2(DISC_RADIUS, DISC_HEIGHT - 0.004), Vector2(DISC_RADIUS - 0.012, DISC_HEIGHT)])
+	result.add_lathe(outer, base, ClayPalette.mute(Palette.CHIP_RIM), 0.7, 12)
+	var face := PackedVector2Array([Vector2(DISC_RADIUS - 0.012, DISC_HEIGHT - 0.003), Vector2(DISC_RADIUS - 0.02, DISC_HEIGHT + 0.001), Vector2(0.0, DISC_HEIGHT + 0.001)])
+	result.add_lathe(face, base, ClayPalette.mute(ClayPalette.CHIP_FACE), 0.95, 12)
+	FlatIconArt.add(result, resource, base.translated_local(Vector3(0.0, DISC_HEIGHT + 0.001, 0.0)), Vector2.ZERO, DISC_RADIUS * 1.5, 0.0)
