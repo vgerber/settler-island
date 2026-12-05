@@ -237,8 +237,8 @@ mod tests {
         })
     }
 
-    /// Digests of `Game::new` for 3 and 4 seats, seeds 0 to 499, taken before board layouts existed: board, deck,
-    /// bank and RNG state of every small game stay bit for bit the same.
+    /// Board, deck, bank and RNG state after `Game::new` for 3 and 4 seats, seeds 0 to 499, as before board layouts
+    /// existed (first pinned over the whole game); only these parts, so later fields of `Game` leave the digests alone.
     #[test]
     fn small_games_start_exactly_as_before_board_layouts() {
         let golden = include_str!("../fixtures/small_games_golden.txt");
@@ -252,7 +252,8 @@ mod tests {
                 rules: RuleOptions::default(),
             })
             .unwrap();
-            let json = serde_json::to_string(&game).unwrap();
+            let start = (&game.board, &game.deck, &game.bank, &game.rng);
+            let json = serde_json::to_string(&start).unwrap();
             assert_eq!(format!("{:016x}", digest(&json)), fields[2], "{line}");
             checked += 1;
         }
