@@ -27,6 +27,7 @@ var _guests: bool = true
 
 func _ready() -> void:
 	_build()
+	_tell_page_ready()
 	_name_edit.max_length = SiLimits.MAX_USER_NAME_CHARS
 	_name_edit.text_submitted.connect(func(_text: String) -> void: _on_connect())
 	Net.failed.connect(_on_failed)
@@ -48,6 +49,16 @@ func _ready() -> void:
 		return
 	_tried_stored_session = true
 	_on_connect()
+
+
+## Lets the web page's loading screen fade out once this screen has drawn its first frames.
+func _tell_page_ready() -> void:
+	if not OS.has_feature("web"):
+		return
+	# Two frames: the first draws the menu, the second the backdrop's 3D viewport.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	JavaScriptBridge.eval("window.settlerIslandReady && window.settlerIslandReady()")
 
 
 func _build() -> void:
