@@ -1,0 +1,32 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "simple",
+  "include-component-in-tag": false,
+  "bump-minor-pre-major": true,
+  "bump-patch-for-minor-pre-major": false,
+  "bootstrap-sha": "591a9af731ed5aeb1d08d236323b29c2c578ee9f",
+  "changelog-sections": [
+    { "type": "feat", "section": "Features" },
+    { "type": "fix", "section": "Bug Fixes" },
+    { "type": "refactor", "section": "Refactoring" },
+    { "type": "doc", "section": "Documentation" },
+    { "type": "docs", "section": "Documentation" },
+    { "type": "test", "section": "Tests" },
+    { "type": "ci", "section": "CI" },
+    { "type": "chore", "section": "Miscellaneous" }
+  ],
+  "packages": {
+    ".": {
+      "initial-version": "0.1.0",
+      "extra-files": [
+        "server/Cargo.toml",
+        "game/project.godot",
+        {
+          "type": "toml",
+          "path": "server/Cargo.lock",
+          "jsonpath": "$.package[?(@.name.value == 'settler_island_bot' || @.name.value == 'settler_island_client_generator' || @.name.value == 'settler_island_game' || @.name.value == 'settler_island_protocol' || @.name.value == 'settler_island_server')].version"
+        }
+      ]
+    }
+  }
+}

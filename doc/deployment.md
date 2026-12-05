@@ -100,11 +100,12 @@ in the executable; the export presets are in `game/export_presets.cfg`, output u
   `xattr -dr com.apple.quarantine <app>`). Windows may show a SmartScreen warning for the same reason.
 - **Images** go to `ghcr.io/vgerber/settlers-island-server` (`server/Dockerfile`, context `server/`) and `ghcr.io/vgerber/settlers-island-web`
   (`deploy/settlers-island/web.Dockerfile`: nginx with `nginx.conf` and the web export baked in), tagged `main`,
-  `sha-<short>` and, for a release, `1.2.3` and `1.2`. Build the web image locally from an export with
+  `sha-<short>` and, for a release, `1.2.3`, `1.2` and `latest`. Build the web image locally from an export with
   `tools/web_build.sh --no-serve`, then
   `docker build -f deploy/settlers-island/web.Dockerfile --build-context export=.build/web -t settlers-island-web .`.
-- **Release:** `git tag v1.2.3 && git push origin v1.2.3`. The workflow builds everything, pushes the images and creates
-  a GitHub Release with the four zips attached and generated notes.
+- **Release:** merge the release-please pull request ("Release vX.Y.Z"); `.github/workflows/release.yml` tags the
+  version, creates the GitHub Release and calls `build.yml` for the tag, which attaches the four zips, both image
+  tarballs and `SHA256SUMS`. The README's "Releases" section has the details.
 
 The NAS deployment still uses `deploy.sh` with a locally built export and image; switching the compose file to the
 two ghcr images would remove the local build from a deploy.

@@ -9,6 +9,10 @@ members = [
     "settler_island_client_generator",
 ]
 
+# One version for the whole repo, bumped by release-please (release-please-config.json).
+[workspace.package]
+version = "0.1.0" # x-release-please-version
+
 [profile.dev.package.argon2]
 opt-level = 3
 

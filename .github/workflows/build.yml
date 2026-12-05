@@ -1,15 +1,32 @@
 name: Build
 
-# Desktop and web exports of the Godot client, and the server and web images. Tags v* also publish a GitHub Release.
+# Desktop and web exports of the Godot client, and the server and web images. A release tag (vX.Y.Z) also attaches the
+# builds, image tarballs and SHA256SUMS to its GitHub Release. The tag arrives as the `tag` input (release.yml, whose
+# GITHUB_TOKEN tag triggers no workflow, or by hand) or as a tag pushed by a person.
 on:
   push:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (vX.Y.Z) to build and attach; empty for a plain build
+        type: string
+        required: false
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag (vX.Y.Z) to build and attach to its GitHub Release
+        type: string
+        required: true
+
+permissions:
+  contents: read
 
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: true
+  group: build-${{ inputs.tag || github.ref }}
+  # Branch builds supersede each other; a release build always runs to the end.
+  cancel-in-progress: ${{ inputs.tag == '' &&!startsWith(github.ref, 'refs/tags/') }}
 
 env:
   GODOT_VERSION: 4.7.2
@@ -18,11 +35,53 @@ env:
   GODOT_TEMPLATES_SHA512: ca4d71c4d7b81dfc15d1a98baa07534aa95b03fdda78a0075b06672e1648d2e5f40980c9adc28d23e1b92e732ee7bf3461997aa804af74ec2fcd7a93ccb84079
 
 jobs:
+  meta:
+    name: version
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      version: ${{ steps.version.outputs.version }}
+      minor: ${{ steps.version.outputs.minor }}
+      label: ${{ steps.version.outputs.label }}
+    steps:
+      - id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ] && [ "$GITHUB_REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; fi
+          if [ -z "$tag" ]; then
+            echo "label=${GITHUB_REF_NAME//\//-}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ ! "$tag" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "release tag '$tag' is not vX.Y.Z"
+            exit 1
+          fi
+          {
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "minor=${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+            echo "label=${tag#v}"
+          } >> "$GITHUB_OUTPUT"
+
   export:
     name: export Godot client
+    needs: meta
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
+
+      # release-please already wrote the version into project.godot; this also covers a hand-pushed tag.
+      - name: Stamp the release version
+        if: needs.meta.outputs.version != ''
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+        run: |
+          sed -i -E "s/^config\/version=\".*\"$/config\/version=\"$VERSION\"/" game/project.godot
+          grep -qx "config/version=\"$VERSION\"" game/project.godot || { echo "game/project.godot has no config/version"; exit 1; }
 
       # The editor and the export templates (about 1 GB unpacked) are cached under one key per version.
       - name: Cache Godot
@@ -69,34 +128,40 @@ jobs:
           "$godot" --headless --export-release "Windows Desktop" ../.build/windows/settler-island.exe
           "$godot" --headless --export-release macOS ../.build/macos/settler-island.zip
 
+      # Release zips are named settler-island-X.Y.Z-<platform>.zip, branch builds settler-island-<branch>-<platform>.zip.
       - name: Package
+        env:
+          LABEL: ${{ needs.meta.outputs.label }}
         run: |
-          version="${GITHUB_REF_NAME//\//-}"
           mkdir -p dist
           [ -f .build/web/index.wasm ] || { echo "web export is missing index.wasm"; exit 1; }
           [ -f .build/linux/settler-island.x86_64 ] || { echo "linux export is missing"; exit 1; }
           [ -f .build/windows/settler-island.exe ] || { echo "windows export is missing"; exit 1; }
-          (cd .build/web && zip -qr "$GITHUB_WORKSPACE/dist/settler-island-web-$version.zip" .)
-          (cd .build/linux && chmod +x settler-island.x86_64 && zip -qr "$GITHUB_WORKSPACE/dist/settler-island-linux-x86_64-$version.zip" .)
-          (cd .build/windows && zip -qr "$GITHUB_WORKSPACE/dist/settler-island-windows-x86_64-$version.zip" .)
-          cp .build/macos/settler-island.zip "dist/settler-island-macos-universal-$version.zip"
+          (cd .build/web && zip -qr "$GITHUB_WORKSPACE/dist/settler-island-$LABEL-web.zip" .)
+          (cd .build/linux && chmod +x settler-island.x86_64 && zip -qr "$GITHUB_WORKSPACE/dist/settler-island-$LABEL-linux-x86_64.zip" .)
+          (cd .build/windows && zip -qr "$GITHUB_WORKSPACE/dist/settler-island-$LABEL-windows-x86_64.zip" .)
+          cp .build/macos/settler-island.zip "dist/settler-island-$LABEL-macos-universal.zip"
 
       - uses: actions/upload-artifact@v4
         with:
           name: web
-          path: dist/settler-island-web-*.zip
+          path: dist/settler-island-*-web.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: linux
-          path: dist/settler-island-linux-*.zip
+          path: dist/settler-island-*-linux-x86_64.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: dist/settler-island-windows-*.zip
+          path: dist/settler-island-*-windows-x86_64.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: macos
-          path: dist/settler-island-macos-*.zip
+          path: dist/settler-island-*-macos-universal.zip
+          if-no-files-found: error
       # The raw web export feeds the web image job without unzipping again.
       - uses: actions/upload-artifact@v4
         with:
@@ -106,7 +171,7 @@ jobs:
 
   images:
     name: server and web images
-    needs: export
+    needs: [meta, export]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -115,8 +180,11 @@ jobs:
       REGISTRY: ghcr.io
       SERVER_IMAGE: ghcr.io/vgerber/settlers-island-server
       WEB_IMAGE: ghcr.io/vgerber/settlers-island-web
+      VERSION: ${{ needs.meta.outputs.version }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.meta.outputs.tag }}
       - uses: actions/download-artifact@v5
         with:
           name: web-export
@@ -128,15 +196,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # Branch builds are tagged main and sha-<short>; releases X.Y.Z, X.Y and latest.
       - id: server-meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.SERVER_IMAGE }}
+          flavor: latest=false
           tags: |
-            type=ref,event=branch
-            type=sha
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=branch,enable=${{ needs.meta.outputs.version == '' }}
+            type=sha,enable=${{ needs.meta.outputs.version == '' }}
+            type=raw,value=${{ needs.meta.outputs.version }},enable=${{ needs.meta.outputs.version != '' }}
+            type=raw,value=${{ needs.meta.outputs.minor }},enable=${{ needs.meta.outputs.version != '' }}
+            type=raw,value=latest,enable=${{ needs.meta.outputs.version != '' }}
       - uses: docker/build-push-action@v6
         with:
           context: server
@@ -150,11 +221,13 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.WEB_IMAGE }}
+          flavor: latest=false
           tags: |
-            type=ref,event=branch
-            type=sha
-            type=semver,pattern={{version}}
-            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=branch,enable=${{ needs.meta.outputs.version == '' }}
+            type=sha,enable=${{ needs.meta.outputs.version == '' }}
+            type=raw,value=${{ needs.meta.outputs.version }},enable=${{ needs.meta.outputs.version != '' }}
+            type=raw,value=${{ needs.meta.outputs.minor }},enable=${{ needs.meta.outputs.version != '' }}
+            type=raw,value=latest,enable=${{ needs.meta.outputs.version != '' }}
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -164,21 +237,50 @@ jobs:
           tags: ${{ steps.web-meta.outputs.tags }}
           labels: ${{ steps.web-meta.outputs.labels }}
 
+      - name: Save release images
+        if: env.VERSION != ''
+        run: |
+          set -o pipefail
+          mkdir -p images
+          docker pull "$SERVER_IMAGE:$VERSION"
+          docker save "$SERVER_IMAGE:$VERSION" | gzip > "images/settlers-island-server-$VERSION-image.tar.gz"
+          docker pull "$WEB_IMAGE:$VERSION"
+          docker save "$WEB_IMAGE:$VERSION" | gzip > "images/settlers-island-web-$VERSION-image.tar.gz"
+      - if: env.VERSION != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: images
+          path: images/*.tar.gz
+          if-no-files-found: error
+
   release:
-    name: GitHub Release
-    needs: [export, images]
-    if: startsWith(github.ref, 'refs/tags/v')
+    name: GitHub Release assets
+    needs: [meta, export, images]
+    if: needs.meta.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v5
         with:
-          pattern: "{web,linux,windows,macos}"
+          pattern: "{web,linux,windows,macos,images}"
           path: dist
           merge-multiple: true
-      - name: Create release
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum -- * > "$RUNNER_TEMP/SHA256SUMS"
+          mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
+          cat SHA256SUMS
+      # release-please has already created the release; a hand-pushed tag has none yet. Either way one release per tag.
+      - name: Attach to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --verify-tag --title "$TAG" --generate-notes
+          fi

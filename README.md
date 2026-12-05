@@ -12,8 +12,8 @@ against three bots.
 
 - **Play in the browser** at <https://vgerber.io/games/settlers-island/> (sign in with an account; bots can fill open seats).
 - **Desktop builds** for Windows, Linux and macOS on the [Releases page](https://github.com/vgerber/settler-island/releases).
-  Builds are attached to tagged releases (`v*`) by [`.github/workflows/build.yml`](.github/workflows/build.yml); no
-  release is tagged yet. Every push to `main` also exports all platforms as workflow artifacts.
+  Builds are attached to every release (see [Releases](#releases)); every push to `main` also exports all platforms
+  as workflow artifacts.
 - **Self-hosting**: the same workflow publishes two container images, `ghcr.io/vgerber/settlers-island-server` (the
   game server, port 8253) and `ghcr.io/vgerber/settlers-island-web` (nginx with the web export). The production stack
   is in [`deploy/settlers-island/`](deploy/settlers-island/): a `docker-compose.yml` with Postgres, the server and the
@@ -114,6 +114,25 @@ cargo run -p settler_island_client_generator -- --check # fail when they are sta
 
 Protocol changes land in `settler_island_protocol`; regenerate and commit `game/schema.json` and `game/settler_island_api/`
 together with them. Usage and the type mapping are in [game/README.md](game/README.md).
+
+## Releases
+
+Releases are cut by [release-please](https://github.com/googleapis/release-please) from the conventional commit subjects
+on `main` ([`.github/workflows/release.yml`](.github/workflows/release.yml)):
+
+1. Every push to `main` updates an open "Release vX.Y.Z" pull request with the next version and `CHANGELOG.md`. Before
+   1.0, `feat` bumps the minor version and `fix` (and the other types) the patch version; a breaking change (`feat!:`)
+   also bumps only the minor version.
+2. Merging it writes the version to `version.txt`, `server/Cargo.toml` (`[workspace.package]`), `server/Cargo.lock` and
+   `game/project.godot` (`config/version`), tags `vX.Y.Z` and creates the GitHub Release with the changelog.
+3. The same run calls [`.github/workflows/build.yml`](.github/workflows/build.yml) for the tag, which attaches
+   `settler-island-X.Y.Z-{linux-x86_64,windows-x86_64,macos-universal,web}.zip`, the image tarballs
+   `settlers-island-{server,web}-X.Y.Z-image.tar.gz` (`docker load < file`) and `SHA256SUMS`, and pushes
+   `ghcr.io/vgerber/settlers-island-server` and `ghcr.io/vgerber/settlers-island-web` tagged `X.Y.Z`, `X.Y` and `latest`.
+
+A tag pushed by hand (`git push origin vX.Y.Z`) runs the same build and creates the release if none exists; a failed
+release build is rerun with "Run workflow" on the Build workflow and the tag as input. Release-please config:
+`release-please-config.json` and `.release-please-manifest.json`; never edit the version lines by hand.
 
 ## Documentation
 

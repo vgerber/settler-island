@@ -6,6 +6,9 @@ config_version=5
 [application]
 
 config/name="Settler Island"
+; x-release-please-start-version
+config/version="0.1.0"
+; x-release-please-end
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7")
 boot_splash/show_image=false
