@@ -8,6 +8,8 @@ config_version=5
 config/name="Settler Island"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7")
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.164706, 0.121569, 0.0980392, 1)
 
 [autoload]
 
