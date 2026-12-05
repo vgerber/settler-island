@@ -2,12 +2,12 @@ extends SceneTree
 ## Runs inside a copy of the game project: every clay kit builder returns a non-empty mesh, props depend only on the
 ## tile coordinates (and stay clear of the chip and the tile edge), the number chip colours 6 and 8 as hot, and the
 ## dice face table turns every value to the top with exactly that many pips on that face, and the Blender-modelled ore
-## mountain has the plateau, robber ledge and mine shelf where the game puts the chip, robber and mine, and its
+## mountain has the plateau, robber ledge and tool shelf where the game puts the chip, robber and tools, and its
 ## colours, the model library paints every face of its models, and the committed palette.json for Blender is fresh.
 ## Usage: godot --headless --path <copy of game> -s clay_kit_test.gd
 
 const PROP_RING_LIMIT := 0.86
-## Clay the mountain and the mine keep inside the slab top's edge.
+## Clay the mountain and the mining tools keep inside the slab top's edge.
 const ORE_RIM_MARGIN := 0.02
 ## Low poly: no mesh of the kit exceeds its triangle budget (the lead's rule: faceted, few segments).
 const BUDGET_SLAB := 700
@@ -296,14 +296,14 @@ func _check_water_cells() -> void:
 	_expect(cells.has(Vector2(-BoardGeometry.SQUARE_ROOT_OF_THREE, 0.0)), "no water next to the land")
 
 
-## The model is shaped in Blender, the chip, robber and mine are placed by the game: their spots must be flat at the
+## The model is shaped in Blender, the chip, robber and tools are placed by the game: their spots must be flat at the
 ## heights the game assumes, or the chip floats or sinks and the robber stands in rock.
 func _check_ore_mountain() -> void:
 	var expected := {
 		"plateau centre": [Vector2.ZERO, OreMountainArt.PLATEAU],
 		"plateau edge": [Vector2(0.0, OreMountainArt.PLATEAU_RADIUS - 0.06), OreMountainArt.PLATEAU],
 		"robber ledge": [TerrainPropsArt.ROBBER_SPOT, OreMountainArt.LEDGE_HEIGHT],
-		"mine shelf": [OreMountainArt.SHELF_START.lerp(OreMountainArt.SHELF_END, 0.5), OreMountainArt.PLATEAU],
+		"tool shelf": [OreMountainArt.SHELF_START.lerp(OreMountainArt.SHELF_END, 0.5), OreMountainArt.PLATEAU],
 	}
 	for label: String in expected:
 		var spot: Vector2 = expected[label][0]
@@ -318,7 +318,7 @@ func _check_ore_mountain() -> void:
 	_check_ore_mountain_colours()
 	_check_ore_mountain_is_closed()
 	_check_ore_mountain_reach()
-	_check_mine_stands_on_the_shelf()
+	_check_tools_stand_on_the_shelf()
 	_check_ore_props_are_closed()
 
 
@@ -374,15 +374,15 @@ func _hex_reach(point: Vector3) -> float:
 	return reach
 
 
-## The mine and its props stand fully on the shelf top: no bottom hangs over a lower terrace (its open or dark
+## The mining tools stand fully on the shelf top: no bottom hangs over a lower terrace (its open or dark
 ## underside shows from the camera), none reaches the chip or the slab bevel. Their bottoms are their downward faces
 ## near the shelf height.
-func _check_mine_stands_on_the_shelf() -> void:
+func _check_tools_stand_on_the_shelf() -> void:
 	for tile_seed in 6:
 		var generator := RandomNumberGenerator.new()
 		generator.seed = tile_seed
 		var builder := ClayBuilder.new()
-		OrePropsArt.add_mine(builder, generator)
+		OrePropsArt.add_tools(builder, generator)
 		var arrays := builder.to_mesh().surface_get_arrays(0)
 		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
@@ -399,8 +399,8 @@ func _check_mine_stands_on_the_shelf() -> void:
 				var off_shelf := OreMountainArt.height(point.x, point.z) < OreMountainArt.PLATEAU - 0.01
 				if off_shelf or Vector2(point.x, point.z).length() < ChipArt.RIM_RADIUS:
 					overhang.append("%s" % point)
-		_expect(overhang.is_empty(), "mine (seed %d) has %d bottom corners off the shelf top, first %s" % [tile_seed, overhang.size(), " ".join(overhang.slice(0, 3))])
-		_expect(reach < HexSlabArt.APOTHEM - HexSlabArt.BEVEL - ORE_RIM_MARGIN, "mine (seed %d) reaches %.3f, over the slab bevel" % [tile_seed, reach])
+		_expect(overhang.is_empty(), "mining tools (seed %d) have %d bottom corners off the shelf top, first %s" % [tile_seed, overhang.size(), " ".join(overhang.slice(0, 3))])
+		_expect(reach < HexSlabArt.APOTHEM - HexSlabArt.BEVEL - ORE_RIM_MARGIN, "mining tools (seed %d) reach %.3f, over the slab bevel" % [tile_seed, reach])
 
 
 ## Props of the ore tile stand at terrace edges and on slopes, where the camera sees under them: each is closed.
@@ -455,7 +455,7 @@ func _check_model_library() -> void:
 		"dice": ["die"],
 		"props_wheat": ["windmill_a", "windmill_b", "hay_cart_a", "hay_cart_b", "bale_a", "bale_b"],
 		"props_clay": ["mound_a", "mound_b", "mound_c", "brick_stack_a", "brick_stack_b", "brick_stack_c", "kiln_a", "kiln_b", "clump_a", "clump_b"],
-		"props_ore": ["mine_entrance", "rail_segment", "ore_cart_a", "ore_cart_b", "ore_heap_a", "ore_heap_b", "crate_a", "crate_b", "lantern_a", "lantern_b", "boulder_a", "boulder_b", "boulder_c", "spoil_a", "spoil_b"],
+		"props_ore": ["pickaxe", "shovel", "ore_cart_a", "ore_cart_b", "ore_heap_a", "ore_heap_b", "crate_a", "crate_b", "boulder_a", "boulder_b", "boulder_c"],
 		"props_wood": ["pine_a", "pine_b", "pine_c", "broadleaf_a", "broadleaf_b", "broadleaf_c", "stump_a", "stump_b", "stump_c", "log_a", "log_b", "log_c", "mushroom_a", "mushroom_b", "bush_a", "bush_b", "bush_c"],
 		"props_sheep": ["sheep_a", "sheep_b", "sheep_c", "fence_post", "fence_segment_a", "fence_segment_b", "flower_a", "flower_b", "flower_c", "bush_a", "bush_b", "rock_a", "rock_b"],
 		"props_desert": ["cactus_a", "cactus_b", "cactus_c", "agave_a", "agave_b", "dead_tree_a", "dead_tree_b", "rock_a", "rock_b", "rock_c", "dune_a", "dune_b", "dune_c"],

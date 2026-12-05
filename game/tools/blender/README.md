@@ -16,9 +16,10 @@ The plan and the style rules are in `doc/plans/blender-board-kit.md` and `doc/de
   unchanged.
 
 ## Ore mountain
-`build_ore_mountain.py` builds the mountain from parameters (terraces, robber ledge, mine shelf, summits), joins the
-parts with an exact boolean union into one closed shell, paints it, applies the bevel and fails on open edges, inward
-normals or faces turned down; edit the script, not the mesh:
+`build_ore_mountain.py` builds the mountain from parameters (terraces, robber ledge, tool shelf, summits, quarry),
+joins the parts with an exact boolean union into one closed shell, cuts the quarry out with an exact difference, joins
+its ore lumps, paints it, applies the bevel and fails on open edges, inward normals or faces turned down; edit the
+script, not the mesh:
 ```
 blender -b game/tools/blender/ore_mountain.blend --python game/tools/blender/build_ore_mountain.py
 blender -b -P game/tools/blender/export_models.py -- ore_mountain
@@ -26,20 +27,23 @@ blender -b -P game/tools/blender/export_models.py -- ore_mountain
 Pieces on the far corners and edges of an ore tile must stay visible from the game camera, so the summits stand
 between the sight lines to them: the main one (0.68 high) between the back left road and the back corner, a saddle no
 higher than about 0.4 toward the right summit, and shoulders (lower cones leaning into a summit's flank) toward the
-camera, where the sight lines run high. The mine shelf widens the plateau in a sector at the back right and falls to
-the terraces in steps of one stratum. No vertex reaches past `REACH` on the slab's edge normals. After reshaping run
-`cargo test -p settler_island_client_generator --test godot ore_mountains`; it raycasts every piece spot of the tile
-and its neighbours at the default and the lowest camera pitch. The clay kit test checks the shell, the reach and that
-the mine's props stand on the shelf top.
+camera, where the sight lines run high. The tool shelf widens the plateau in a sector at the back right and falls to
+the terraces in steps of one stratum. The quarry is a stepped notch with vertical walls cut into the right summit's
+flank toward the shelf (`QUARRY_*`): rust walls, floors in the ore colour, copper-rust lumps at the foot of each wall
+(`ORE_LUMPS`); its lowest floor is the shelf top. No vertex reaches past `REACH` on the slab's edge normals. After
+reshaping run `cargo test -p settler_island_client_generator --test godot ore_mountains`; it raycasts every piece spot
+of the tile and its neighbours at the default and the lowest camera pitch. The clay kit test checks the shell, the
+reach and that the tools stand on the shelf top.
 
 ## Ore props
-`build_ore_props.py` rebuilds `mine_entrance` in `props_ore.blend` (a timbered tunnel mouth in a rock outcrop, sized for
-the shelf) and closes the open bottom of every other prop, since props at terrace edges show their undersides:
+`build_ore_props.py` rebuilds the leaning `pickaxe` and `shovel` in `props_ore.blend` (sized to read at the game
+camera like the ore cart, not to scale), removes the retired mine models and closes the open bottom of every other
+prop, since props at terrace edges show their undersides:
 ```
 blender -b game/tools/blender/props_ore.blend --python game/tools/blender/build_ore_props.py
 blender -b -P game/tools/blender/export_models.py -- props_ore
 ```
-Where the mine and its rail, cart, heaps, crate and lantern stand is `OrePropsArt` (shelf frame, `MINE_TURN`, `*_AT`).
+Where the cart, pickaxe, heap, crate and shovel stand is `OrePropsArt` (shelf frame, `TOOL_SCALE`, `*_AT`, `*_TURN`).
 
 ## Paint
 `palette.json` holds the game's muted colours; the Godot test fails when it is stale, so after changing a colour run

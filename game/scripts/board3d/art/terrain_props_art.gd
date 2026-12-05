@@ -3,7 +3,7 @@ extends RefCounted
 ## Clay props of one tile, placed by a hash of its cube coordinates (`q`, `r`); each terrain lives in its own
 ## `<Terrain>PropsArt`, this file dispatches and holds the shared placement helpers. Dense enough to read at the default
 ## zoom: pine and broadleaf forests, sheep with a fence, ploughed wheat rows with a windmill, hay cart and bales, snowy peaks
-## with a mine, a terraced clay pit with a kiln, dunes with a cactus. The mesh origin is the tile centre on the
+## with a quarry and mining tools, a terraced clay pit with a kiln, dunes with a cactus. The mesh origin is the tile centre on the
 ## slab top (y = `HexSlabArt.HEIGHT` on the table); every prop stands on `HexSlabArt.ground`. Props stay between
 ## radius `RING_MIN` and `RING_MAX` (the number chip owns the middle, the settlements the corners), tall ones
 ## stay behind the chip (`TALL_FRONT_LIMIT`), and the robber's spot beside the chip is kept free.
