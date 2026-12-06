@@ -49,6 +49,89 @@ proptest! {
     }
 }
 
+fn tide_settings(seats: u8, seed: u64) -> GameSettings {
+    GameSettings {
+        points_to_win: Ruleset::TideAndWatchfires.default_points_to_win(),
+        ruleset: Ruleset::TideAndWatchfires,
+        ..settings(seats, seed)
+    }
+}
+
+/// What random play under Tide and Watchfires did.
+#[derive(Default, Debug)]
+struct TideOutcome {
+    /// Seats, seed, turns played and the best seat's public points of each game that ran out of actions.
+    unfinished: Vec<(u8, u64, u32, u8)>,
+    commodities_produced: u32,
+    tracks_raised: usize,
+    landmarks: usize,
+}
+
+/// Plays `games` random games at each seat count from 3 to 6; any rejected listed action or empty legal list fails.
+fn play_tide(games: u64, max_actions: u32) -> TideOutcome {
+    let mut played = TideOutcome::default();
+    for seats in 3..=6 {
+        for seed in 0..games {
+            let outcome = play_game(tide_settings(seats, seed), bots(seats, seed), max_actions)
+                .unwrap_or_else(|error| panic!("{seats} seats, seed {seed}: {error}"));
+            if outcome.winner.is_none() {
+                let view = &outcome.final_view;
+                let best = view.players.iter().map(|player| player.points).max();
+                played
+                    .unfinished
+                    .push((seats, seed, view.turn_number, best.unwrap_or(0)));
+            }
+            let events = outcome
+                .record
+                .entries
+                .iter()
+                .flat_map(|entry| &entry.events);
+            for event in events {
+                match event {
+                    Event::ResourcesProduced { commodities, .. } => {
+                        played.commodities_produced += commodities.total();
+                    }
+                    Event::TrackRaised { .. } => played.tracks_raised += 1,
+                    Event::LandmarkChanged { .. } => played.landmarks += 1,
+                    _ => {}
+                }
+            }
+        }
+    }
+    played
+}
+
+/// Random play in the mode never stalls or is refused, and reaches commodities, tracks and landmarks.
+#[test]
+fn random_bots_play_the_tide_mode_at_three_to_six_seats() {
+    let played = play_tide(3, 6000);
+    assert!(played.commodities_produced > 0, "{played:?}");
+    assert!(played.tracks_raised > 0, "{played:?}");
+}
+
+/// Random play to 13 points without cards takes long; this many actions finish nearly every game.
+const TIDE_ACTION_LIMIT: u32 = 200_000;
+/// A game that ran out of actions still played at least this many turns, so it wandered and did not stall.
+const MOVING_GAME_TURNS: u32 = 2_000;
+
+/// Run with `cargo test --release -p settler_island_bot --test random_games -- --ignored --nocapture tide`.
+#[test]
+#[ignore = "fuzz, several minutes in release: 2000 random games each at 3, 4, 5 and 6 seats in the tide mode"]
+fn random_bots_play_two_thousand_tide_games_at_each_seat_count_without_stalling() {
+    let played = play_tide(2000, TIDE_ACTION_LIMIT);
+    println!(
+        "{} commodities produced, {} tracks raised, {} landmark changes, unfinished (seats, seed, turns, best points) {:?}",
+        played.commodities_produced, played.tracks_raised, played.landmarks, played.unfinished
+    );
+    let stalled: Vec<_> = played
+        .unfinished
+        .iter()
+        .filter(|(_, _, turns, _)| *turns < MOVING_GAME_TURNS)
+        .collect();
+    assert!(stalled.is_empty(), "{stalled:?}");
+    assert!(played.landmarks > 0);
+}
+
 const SCENARIOS: [Scenario; 3] = [
     Scenario::OuterReefs,
     Scenario::MistyReach,

@@ -88,6 +88,35 @@ fn heuristic_bots_finish_five_and_six_seat_games() {
     }
 }
 
+/// Under Tide and Watchfires the heuristic plays classic-like and raises tracks; it must never stall or be refused.
+#[test]
+fn heuristic_bots_finish_tide_games_at_four_and_six_seats() {
+    for seats in [4, 6] {
+        let mut raised = 0;
+        for seed in 0..6 {
+            let bots = (0..u64::from(seats))
+                .map(|seat| create_bot(Difficulty::Heuristic, seat))
+                .collect();
+            let settings = GameSettings {
+                seats,
+                points_to_win: Ruleset::TideAndWatchfires.default_points_to_win(),
+                ruleset: Ruleset::TideAndWatchfires,
+                ..settings(seed, RuleOptions::default())
+            };
+            let outcome = play_game(settings, bots, 4 * MAX_ACTIONS).unwrap();
+            assert!(outcome.winner.is_some(), "{seats} seats, seed {seed}");
+            raised += outcome
+                .record
+                .entries
+                .iter()
+                .flat_map(|entry| &entry.events)
+                .filter(|event| matches!(event, Event::TrackRaised { .. }))
+                .count();
+        }
+        assert!(raised > 0, "{seats} seats");
+    }
+}
+
 fn play_heuristics(seats: u8, seed: u64, rules: RuleOptions, max_actions: u32) -> GameOutcome {
     let bots = (0..u64::from(seats))
         .map(|seat| create_bot(Difficulty::Heuristic, seat))
