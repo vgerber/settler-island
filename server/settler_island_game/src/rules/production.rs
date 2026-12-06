@@ -14,7 +14,7 @@ pub(crate) fn produce(game: &mut Game, number: u8) -> Vec<Event> {
         .tile_ids()
         .filter(|tile| *tile != game.board.robber())
         .filter_map(|tile| game.board.tile(tile))
-        .filter(|tile| tile.number == Some(number));
+        .filter(|tile| tile.kind.is_land() && tile.number == Some(number));
     for tile in producing {
         let Some(resource) = tile.resource else {
             continue;

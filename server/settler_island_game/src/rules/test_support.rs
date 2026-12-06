@@ -3,7 +3,7 @@ use rand_chacha::ChaCha8Rng;
 
 use crate::board::{
     self, Board, BoardLayout, Building, BuildingKind, CornerId, EdgeId, LandPool, Ports, Shape,
-    Terrain, TileId,
+    Terrain, TileId, OUTER_REEFS,
 };
 use crate::game::{Game, GameSettings, RuleOptions, Seat};
 use crate::phase::Phase;
@@ -27,6 +27,13 @@ const WIDE_LAYOUT: BoardLayout = BoardLayout {
 
 pub(crate) fn wide_board(seed: u64) -> Board {
     board::generate(&WIDE_LAYOUT, &mut ChaCha8Rng::seed_from_u64(seed))
+}
+
+/// A fresh game whose board is Outer Reefs, generated from `seed`.
+pub(crate) fn outer_reefs_game(seats: u8, seed: u64) -> Game {
+    let mut game = new_game(seats, seed);
+    game.board = board::generate(&OUTER_REEFS, &mut ChaCha8Rng::seed_from_u64(seed));
+    game
 }
 
 pub(crate) fn new_game(seats: u8, seed: u64) -> Game {

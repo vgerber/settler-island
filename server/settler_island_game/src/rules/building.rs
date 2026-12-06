@@ -98,9 +98,11 @@ pub(crate) fn place_road(game: &mut Game, seat: Seat, edge: EdgeId) -> Event {
     Event::RoadPlaced { seat, edge }
 }
 
-/// The corner exists, is free and no neighbouring corner holds a building (distance rule).
+/// The corner exists, touches land, is free and no neighbouring corner holds a building (distance rule).
 pub(crate) fn check_settlement_site(board: &Board, corner: CornerId) -> Result<(), GameError> {
-    board.corner(corner).ok_or(GameError::InvalidLocation)?;
+    if !board.touches_land(corner) {
+        return Err(GameError::InvalidLocation);
+    }
     if board.building(corner).is_some() {
         return Err(GameError::Occupied);
     }
@@ -201,7 +203,7 @@ mod tests {
     use super::*;
     use crate::phase::Phase;
     use crate::rules::test_support::{
-        edge_between, give, main_phase_game, put_road, put_settlement,
+        edge_between, give, main_phase_game, outer_reefs_game, put_road, put_settlement,
     };
 
     /// A corner with three neighbours, so a path `start - middle - far` exists along edges.
@@ -448,5 +450,35 @@ mod tests {
             Err(GameError::NotConnected)
         );
         assert_eq!(game, before);
+    }
+
+    #[test]
+    fn a_corner_touching_only_sea_is_no_settlement_site() {
+        let game = outer_reefs_game(3, 5);
+        let board = &game.board;
+        let sea_only: Vec<CornerId> = board
+            .corner_ids()
+            .filter(|corner| !board.touches_land(*corner))
+            .collect();
+        let coast = board
+            .corner_ids()
+            .find(|corner| {
+                let tiles = &board.corner(*corner).unwrap().tiles;
+                board.touches_land(*corner)
+                    && tiles
+                        .iter()
+                        .any(|tile| !board.tile(*tile).unwrap().kind.is_land())
+            })
+            .unwrap();
+
+        assert!(!sea_only.is_empty());
+        for corner in sea_only {
+            assert!(!board.is_settlement_site(corner), "{corner:?}");
+            assert_eq!(
+                check_settlement_site(board, corner),
+                Err(GameError::InvalidLocation)
+            );
+        }
+        assert_eq!(check_settlement_site(board, coast), Ok(()));
     }
 }

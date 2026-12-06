@@ -214,7 +214,7 @@ fn check_move(game: &Game, seat: Seat, tile: TileId) -> Result<(), GameError> {
     if !matches!(game.phase, Phase::MoveRobber { .. }) {
         return Err(GameError::WrongPhase);
     }
-    if game.board.tile(tile).is_none() || tile == game.board.robber() {
+    if !is_robber_site(game, tile) || tile == game.board.robber() {
         return Err(GameError::InvalidLocation);
     }
     if is_blocked_by_shelter(game, seat, tile) && has_open_tile(game, seat) {
@@ -227,8 +227,15 @@ fn check_move(game: &Game, seat: Seat, tile: TileId) -> Result<(), GameError> {
 fn has_open_tile(game: &Game, mover: Seat) -> bool {
     game.board
         .tile_ids()
-        .filter(|tile| *tile != game.board.robber())
+        .filter(|tile| is_robber_site(game, *tile) && *tile != game.board.robber())
         .any(|tile| !is_blocked_by_shelter(game, mover, tile))
+}
+
+/// The robber stands only on land, never on sea.
+fn is_robber_site(game: &Game, tile: TileId) -> bool {
+    game.board
+        .tile(tile)
+        .is_some_and(|tile| tile.kind.is_land())
 }
 
 /// Newcomer shelter: the option is on, the game is before round 30 and the seat has 2 points or fewer.
@@ -253,8 +260,10 @@ fn is_blocked_by_shelter(game: &Game, mover: Seat, tile: TileId) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::CornerId;
-    use crate::rules::test_support::{give, main_phase_game, new_game, put_settlement};
+    use crate::board::{CornerId, TileKind};
+    use crate::rules::test_support::{
+        give, main_phase_game, new_game, outer_reefs_game, put_settlement,
+    };
 
     fn hand(game: &Game, seat: Seat) -> ResourceCounts {
         game.player(seat).unwrap().hand
@@ -286,6 +295,34 @@ mod tests {
             resume: Resume::Main,
         };
         (game, tile)
+    }
+
+    #[test]
+    fn the_robber_moves_only_onto_land() {
+        let mut game = outer_reefs_game(3, 2);
+        game.phase = Phase::MoveRobber {
+            then_steal: true,
+            resume: Resume::Main,
+        };
+        let land: Vec<Action> = game
+            .board
+            .tile_ids()
+            .filter(|tile| game.board.tile(*tile).unwrap().kind.is_land())
+            .filter(|tile| *tile != game.board.robber())
+            .map(|tile| Action::MoveRobber { tile })
+            .collect();
+        let sea = game
+            .board
+            .tile_ids()
+            .find(|tile| game.board.tile(*tile).unwrap().kind == TileKind::Sea)
+            .unwrap();
+
+        assert_eq!(land.len(), 27);
+        assert_eq!(game.legal_actions(0), land);
+        assert_eq!(
+            game.apply(0, Action::MoveRobber { tile: sea }),
+            Err(GameError::InvalidLocation)
+        );
     }
 
     #[test]

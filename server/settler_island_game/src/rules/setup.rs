@@ -72,6 +72,9 @@ fn check_settlement(game: &Game, seat: Seat, corner: CornerId) -> Result<SetupRo
         return Err(GameError::WrongPhase);
     };
     building::check_settlement_site(&game.board, corner)?;
+    if !game.board.touches_start_island(corner) {
+        return Err(GameError::InvalidLocation);
+    }
     Ok(round)
 }
 
@@ -91,7 +94,7 @@ fn check_road(game: &Game, seat: Seat, edge: EdgeId) -> Result<SetupRound, GameE
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::rules::test_support::new_game;
+    use crate::rules::test_support::{new_game, outer_reefs_game};
 
     /// Places a settlement and road for whoever is current, always on the first legal spot.
     fn place_first(game: &mut Game) -> Seat {
@@ -237,5 +240,40 @@ mod tests {
         assert!(!game
             .legal_actions(1)
             .contains(&Action::PlaceSettlement { corner: neighbor }));
+    }
+
+    /// Outer Reefs: the 16 tiles of the start island have 47 corners; islet and open-sea corners are never offered.
+    #[test]
+    fn setup_offers_exactly_the_corners_of_the_start_island() {
+        let mut game = outer_reefs_game(4, 11);
+        let board = &game.board;
+        let start = board
+            .islands()
+            .into_iter()
+            .find(|island| board.is_start_island(*island))
+            .unwrap();
+        let on_island = |corner: &CornerId, wanted: bool| {
+            board.corner(*corner).unwrap().tiles.iter().any(|tile| {
+                board
+                    .island_of(*tile)
+                    .is_some_and(|island| (island == start) == wanted)
+            })
+        };
+        let expected: Vec<Action> = board
+            .corner_ids()
+            .filter(|corner| on_island(corner, true))
+            .map(|corner| Action::PlaceSettlement { corner })
+            .collect();
+        let islet = board
+            .corner_ids()
+            .find(|corner| on_island(corner, false))
+            .unwrap();
+
+        assert_eq!(expected.len(), 47);
+        assert_eq!(game.legal_actions(0), expected);
+        assert_eq!(
+            game.apply(0, Action::PlaceSettlement { corner: islet }),
+            Err(GameError::InvalidLocation)
+        );
     }
 }
