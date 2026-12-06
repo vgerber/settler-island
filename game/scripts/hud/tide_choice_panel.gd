@@ -6,6 +6,9 @@ extends Control
 ## hand limit (`DiscardProgress`). Every tile sends one of the legal actions; the panel shows nothing when none is legal.
 
 const TILE_WIDTH := 190.0
+const TILE_GAP := 8.0
+## Tiles per row: a relocation can offer a dozen corners, which a single row would push out of the window.
+const TILES_PER_ROW := 4
 
 var table_area := Rect2()
 var tray_top := Callable()
@@ -13,7 +16,7 @@ var tray_top := Callable()
 var _player: EventPlayer = null
 var _names := SeatNames.new()
 var _frame := UiFrame.create("")
-var _tiles := HBoxContainer.new()
+var _tiles := HFlowContainer.new()
 var _line := HudUi.label("", &"WellNote")
 var _kind := ""
 
@@ -23,7 +26,9 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
-	_tiles.add_theme_constant_override("separation", 8)
+	_tiles.add_theme_constant_override("h_separation", int(TILE_GAP))
+	_tiles.add_theme_constant_override("v_separation", int(TILE_GAP))
+	_tiles.custom_minimum_size.x = TILES_PER_ROW * TILE_WIDTH + (TILES_PER_ROW - 1) * TILE_GAP
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_line.custom_minimum_size.x = 420.0
 	_frame.body.add_child(_line)

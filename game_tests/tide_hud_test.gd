@@ -538,6 +538,22 @@ func _choice_failure() -> String:
 	var idle := await _choice_panel([{"type": "EndTurn"}], {"type": "Main"})
 	if idle.visible:
 		return "the forced choice panel shows in the Main phase"
+	return await _choice_many_failure(own)
+
+
+## A relocation can offer a dozen corners: the tiles wrap into rows and the panel stays inside the window, above the tray.
+func _choice_many_failure(own: int) -> String:
+	_free_nodes()
+	var moves: Array = []
+	for corner in range(10, 24):
+		moves.append({"type": "MoveWatchfire", "from": 3, "to": corner})
+	var panel := await _choice_panel(moves, {"type": "Displaced", "seat": own, "watchfire": {"seat": own, "rank": 2, "lit": false, "ready": false}, "from": 3, "resume": "Main"})
+	panel.tray_top = func() -> float: return 700.0
+	await _frames()
+	var frame := panel.get_node("Frame") as Control
+	var rect := Rect2(frame.position, frame.size)
+	if not root.get_visible_rect().encloses(rect) or rect.end.y > 700.5:
+		return "%d relocation tiles make a panel %s in the window %s" % [moves.size(), rect, root.get_visible_rect()]
 	return ""
 
 
