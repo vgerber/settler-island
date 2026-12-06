@@ -94,7 +94,7 @@ func _process(_delta: float) -> void:
 	_deck_chip.dock(_board.tray_front_pixel() + _board.position)
 	_uncharted_chip.dock(_board.tray_front_pixel() + _board.position, _deck_chip.visible)
 	_ship_buttons.dock(_turn_button)
-	_tide_buttons.dock(_board.tray_front_pixel() + _board.position)
+	_tide_buttons.dock(_board.tray_front_pixel() + _board.position, _board.fixture_pixels(_board.position))
 
 
 func board_3d() -> Board3D:

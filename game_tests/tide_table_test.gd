@@ -38,7 +38,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_pieces_failure, _gauge_failure, _watchfire_size_failure, _motion_failure, _picks_failure, _empty_shelf_failure, _classic_failure]:
+	for check: Callable in [_pieces_failure, _gauge_failure, _buttons_clear_failure, _watchfire_size_failure, _motion_failure, _picks_failure, _empty_shelf_failure, _classic_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -171,6 +171,57 @@ func _gauge_failure() -> String:
 			board.motion.keep_tray_clear(fixtures, Rect2())
 			if board.motion.tide.footprint().intersects(rect):
 				return "%s seats at %s: the gauge stays on a fixture" % [seats, slot]
+	return ""
+
+
+## The Tracks, Cards and piece buttons, docked as the game docks them with every piece action legal, stay inside the window
+## and clear of the bank, the hand, the supply and the turn button on the screen, at 3 to 6 seats and both window sizes.
+func _buttons_clear_failure() -> String:
+	var windows: Array[Vector2i] = [Vector2i(1600, 900), Vector2i(1280, 720)]
+	for seats in ["3", "4", "5", "6"]:
+		for index in SLOT_SIZES.size():
+			# The board fills the window and its island fits the area the status bar and the cards leave free.
+			var board := await _board(_fixtures["middle"][seats], Vector2(windows[index]))
+			var covered := Vector2(12.0 * 2.0 + PlayerStatusCard.WIDTH, TableStatusBar.RESERVED_HEIGHT)
+			board.set_fit_rect(Rect2(covered, Vector2(windows[index]) - covered))
+			await process_frame
+			await process_frame
+			# A viewport of the window's size, as the root's own size does not follow in a headless run.
+			var window := SubViewport.new()
+			window.size = windows[index]
+			root.add_child(window)
+			var buttons := TideButtons.new()
+			window.add_child(buttons)
+			buttons.bind(board.player)
+			for button in buttons._piece_buttons:
+				button.visible = true
+			buttons._pieces.visible = true
+			buttons.reset_size()
+			var tray := board.tray_front_pixel() + board.position
+			buttons.dock(tray, board.fixture_pixels(board.position))
+			await process_frame
+			var failure := _buttons_failure(board, buttons, tray, buttons.get_viewport_rect())
+			window.free()
+			root.size = Vector2i(1600, 900)
+			if not failure.is_empty():
+				return "%s seats at %s: %s" % [seats, windows[index], failure]
+	return ""
+
+
+func _buttons_failure(board: Board3D, buttons: TideButtons, tray: Vector2, window: Rect2) -> String:
+	var column := Rect2(buttons.position, buttons.get_combined_minimum_size())
+	if not window.encloses(column):
+		return "the buttons %s leave the window" % column
+	var turn := Rect2(tray + Vector2(-TableTurnButton.ROLL_SIZE.x / 2.0, TableTurnButton.GAP), TableTurnButton.ROLL_SIZE)
+	if column.intersects(turn):
+		return "the buttons %s cover the turn button %s" % [column, turn]
+	var screen := _rect_polygon(column)
+	for footprint in board._anchors.footprints():
+		var corners := PackedVector2Array()
+		for corner in _rect_polygon(footprint):
+			corners.append(board.camera_rig.project(Vector3(corner.x, 0.0, corner.y)) + board.position)
+		if _overlap(screen, Geometry2D.convex_hull(corners)):
+			return "the buttons %s cover the bank, hand or supply (%s) tray %s window %s" % [column, corners, tray, window]
 	return ""
 
 

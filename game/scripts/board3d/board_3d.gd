@@ -448,6 +448,20 @@ func tray_front_pixel() -> Vector2:
 	return Vector2(INF, INF) if point == Vector3.INF else camera_rig.project(point)
 
 
+## The bank, the hand and the supply as rectangles in pixels of this control moved by `offset`: what a button must not stand on.
+func fixture_pixels(offset: Vector2) -> Array[Rect2]:
+	var found: Array[Rect2] = []
+	for footprint in _anchors.footprints():
+		var corners := PackedVector2Array()
+		for ground in [footprint.position, Vector2(footprint.end.x, footprint.position.y), footprint.end, Vector2(footprint.position.x, footprint.end.y)]:
+			corners.append(camera_rig.project(Vector3(ground.x, 0.0, ground.y)))
+		var bounds := Rect2(corners[0] + offset, Vector2.ZERO)
+		for corner in corners:
+			bounds = bounds.expand(corner + offset)
+		found.append(bounds)
+	return found
+
+
 func _place_fixtures() -> void:
 	seat_anchors.geometry = geometry
 	_anchors.large = geometry != null and geometry.tile_centers.size() > WaterArt.SMALL_TILES

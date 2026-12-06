@@ -103,17 +103,37 @@ func piece_button(kind: Script) -> Button:
 	return null
 
 
-## Stands the column right of the turn button, level with its middle; where the window ends first (at six seats the tray
-## stands further right) it stands left of the button. `tray_pixel` is the tray's front edge.
-func dock(tray_pixel: Vector2) -> void:
+## Stands the column beside the turn button, level with its middle: right of it, else left of it (at six seats the tray
+## stands further right), else left of it and above, where the bank and the hand are not. `tray_pixel` is the tray's front
+## edge and `avoid` the rectangles of the bank, hand and supply in the same pixels. The first place inside the window and
+## clear of `avoid` wins; none clear keeps the last.
+func dock(tray_pixel: Vector2, avoid: Array[Rect2] = []) -> void:
 	if not visible or not is_finite(tray_pixel.x) or not is_finite(tray_pixel.y):
 		return
 	var reach := TableTurnButton.ROLL_SIZE.x / 2.0 + GAP
-	var width := get_combined_minimum_size().x
-	var window := get_viewport_rect().size
-	var left := tray_pixel.x + reach if tray_pixel.x + reach + width + GAP <= window.x else tray_pixel.x - reach - width
-	var top := minf(tray_pixel.y + TableTurnButton.GAP, window.y - get_combined_minimum_size().y - GAP)
-	position = Vector2(maxf(left, 0.0), maxf(top, 0.0)).round()
+	var window := get_viewport_rect()
+	var column := get_combined_minimum_size()
+	var level := tray_pixel.y + TableTurnButton.GAP
+	var lowest := window.end.y - column.y - GAP
+	var candidates: Array[Vector2] = [
+		Vector2(tray_pixel.x + reach, minf(level, lowest)),
+		Vector2(tray_pixel.x - reach - column.x, minf(level, lowest)),
+		Vector2(tray_pixel.x - reach - column.x, minf(tray_pixel.y - column.y, lowest)),
+	]
+	for candidate in candidates:
+		position = Vector2(maxf(candidate.x, 0.0), maxf(candidate.y, 0.0)).round()
+		if _clear(avoid, window, column):
+			return
+
+
+func _clear(avoid: Array[Rect2], window: Rect2, column: Vector2) -> bool:
+	var rect := Rect2(position, column)
+	if not window.encloses(rect):
+		return false
+	for fixture in avoid:
+		if fixture.intersects(rect):
+			return false
+	return true
 
 
 func _arm(kind: Script) -> void:
