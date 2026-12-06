@@ -56,13 +56,25 @@ static func commodity_chip(item: CanvasItem, rect: Rect2, commodity_index: int) 
 	TideGlyphs.draw(item, TideGlyphs.COMMODITY_GLYPHS[commodity_index], rect.get_center(), minf(rect.size.x, rect.size.y) * 0.56, Palette.INK)
 
 
+const PIP_LAYOUTS := {1: [[1, 1]], 2: [[0, 0], [2, 2]], 3: [[0, 0], [1, 1], [2, 2]], 4: [[0, 0], [2, 0], [0, 2], [2, 2]],
+	5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]], 6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]]}
+## A pip is this share of the die's side: big enough to count at a glance when the window is scaled down.
+const PIP_RADIUS := 0.1
+
+
+## The centres of the pips of a die showing `pips` (1 to 6) on a face drawn in `rect`.
+static func die_pips(rect: Rect2, pips: int) -> Array[Vector2]:
+	var centres: Array[Vector2] = []
+	for pip: Array in PIP_LAYOUTS.get(pips, []):
+		centres.append(rect.position + rect.size * (Vector2(pip[0], pip[1]) * 0.3 + Vector2(0.2, 0.2)))
+	return centres
+
+
 ## A production die with its pips (1 to 6).
 static func die_face(item: CanvasItem, rect: Rect2, pips: int) -> void:
 	rounded(item, rect, IVORY, Palette.INK_MUTED, 1, 4)
-	var layouts := {1: [[1, 1]], 2: [[0, 0], [2, 2]], 3: [[0, 0], [1, 1], [2, 2]], 4: [[0, 0], [2, 0], [0, 2], [2, 2]],
-		5: [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]], 6: [[0, 0], [2, 0], [0, 1], [2, 1], [0, 2], [2, 2]]}
-	for pip: Array in layouts.get(pips, []):
-		item.draw_circle(rect.position + rect.size * (Vector2(pip[0], pip[1]) * 0.3 + Vector2(0.2, 0.2)), rect.size.x * 0.075, Palette.INK)
+	for centre in die_pips(rect, pips):
+		item.draw_circle(centre, rect.size.x * PIP_RADIUS, Palette.INK)
 
 
 ## The event die: a tide face (waves on the sea tint) or a track face (glyph on the track's tint), by `SiDieFace` value.

@@ -267,8 +267,8 @@ static func forced_prompt(state: EventPlayer) -> String:
 ## The prompt of the own Main phase in the mode, naming what the extra pieces can do.
 static func main_prompt(partner_turn: bool) -> String:
 	if partner_turn:
-		return "Your build turn: cards, walls, watchfires, tracks and the bank. No roll, no player trades."
-	return "Build, raise a track, play a card or trade, then end the turn"
+		return "No roll, no player trades: bank, build, tracks, cards."
+	return "Build, raise a track, play a card or trade."
 
 
 ## The sentence an armed tide build kind says while the board waits for a pick.

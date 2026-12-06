@@ -31,7 +31,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_strip_failure, _status_card_failure, _toast_failure, _trade_failure, _discard_failure, _tracks_failure, _hand_failure, _target_failure, _board_target_failure,
+	for check: Callable in [_strip_failure, _status_card_failure, _prompt_failure, _toast_failure, _trade_failure, _discard_failure, _tracks_failure, _hand_failure, _target_failure, _board_target_failure,
 			_choice_failure, _arrival_failure, _buttons_failure, _text_failure]:
 		if failure.is_empty():
 			failure = await check.call()
@@ -177,6 +177,25 @@ func _event(data: Dictionary) -> SiEvent:
 	return SiEvent.from_dict(data)
 
 
+## The turn card has room for two lines of prompt; the tide prompts must fit them instead of being cut off.
+func _prompt_failure() -> String:
+	for partner_turn in [false, true]:
+		var message := _message([{"type": "EndTurn"}])
+		message["view"]["partner_turn"] = partner_turn
+		_bind(message)
+		var bar := _add(TableStatusBar.new()) as TableStatusBar
+		bar.bind(_player, _names())
+		await _frames()
+		var prompts := bar.find_children("*", "Label", true, false).filter(func(label: Node) -> bool: return (label as Label).text == bar.prompt_text())
+		if prompts.size() != 1:
+			return "found %d prompt labels for '%s'" % [prompts.size(), bar.prompt_text()]
+		var prompt := prompts[0] as Label
+		if prompt.get_line_count() > prompt.max_lines_visible:
+			return "the prompt '%s' needs %d lines of %d" % [prompt.text, prompt.get_line_count(), prompt.max_lines_visible]
+		_free_nodes()
+	return ""
+
+
 func _toast_failure() -> String:
 	_bind(_message([{"type": "EndTurn"}]))
 	var bar := _add(TableStatusBar.new()) as TableStatusBar
@@ -195,6 +214,10 @@ func _toast_failure() -> String:
 		return "the tide roll toast reads %s" % [shown]
 	if bar.find_children("*", "TideCanvas", true, false).is_empty():
 		return "the roll toast draws no dice"
+	for pips in range(1, 7):
+		var centres := TideCanvas.die_pips(Rect2(0.0, 0.0, 32.0, 32.0), pips)
+		if centres.size() != pips or centres.any(func(centre: Vector2) -> bool: return not Rect2(0.0, 0.0, 32.0, 32.0).has_point(centre)):
+			return "a die showing %d has the pips %s" % [pips, centres]
 	_player.event_started.emit(_event({"type": "DiceRolled", "seat": 3, "first": 2, "second": 4}))
 	_player.event_started.emit(_event({"type": "EventDieRolled", "seat": 3, "face": "Harbour"}))
 	if bar.message_texts()[0].find("Harbour: nobody qualifies") < 0:

@@ -298,10 +298,8 @@ func _push_roll(rolled: SiEventEventDieRolled) -> void:
 	var who := HudUi.label("%s rolled" % _names.subject(rolled.seat), &"SmallLabel")
 	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(who)
-	row.add_child(TideCanvas.new(Vector2(104.0, 30.0), func(item: TideCanvas) -> void:
-		TideCanvas.die_face(item, Rect2(0.0, 0.0, 28.0, 28.0), _roll_dice[0])
-		TideCanvas.die_face(item, Rect2(34.0, 0.0, 28.0, 28.0), _roll_dice[1])
-		TideCanvas.event_face(item, Rect2(68.0, -3.0, 34.0, 34.0), _roll_face)))
+	# The faces are bound by value: a later roll must not repaint the dice of a toast that is still showing.
+	row.add_child(TideCanvas.new(Vector2(112.0, 34.0), _paint_roll.bind(_roll_dice[0], _roll_dice[1], rolled.face)))
 	_roll_label = HudUi.label("  |  ".join(_roll_parts.filter(func(part: String) -> bool: return not part.is_empty())), &"SmallLabel")
 	_roll_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_roll_label.custom_minimum_size = Vector2(MESSAGE_WIDTH - 120.0, 0.0)
@@ -309,6 +307,12 @@ func _push_roll(rolled: SiEventEventDieRolled) -> void:
 	row.add_child(_roll_label)
 	card.add_content(row)
 	_show(card)
+
+
+func _paint_roll(item: TideCanvas, first: int, second: int, face: String) -> void:
+	TideCanvas.die_face(item, Rect2(0.0, 1.0, 32.0, 32.0), first)
+	TideCanvas.die_face(item, Rect2(38.0, 1.0, 32.0, 32.0), second)
+	TideCanvas.event_face(item, Rect2(76.0, -1.0, 36.0, 36.0), face)
 
 
 func _queue_refresh() -> void:
