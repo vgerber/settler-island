@@ -6,7 +6,10 @@ extends SceneTree
 ## It never calls `GameState.act` or `Net`; it only reads them to know when it is stuck.
 ## Fails on a dead end (legal actions for the own seat but nothing to click), a click that does not
 ## reach its control, a button off screen, or a game that does not finish in time.
-## Usage: godot --headless --path <copy of game> -s ui_game.gd -- http://127.0.0.1:<port> [resize]
+## Usage: godot --headless --path <copy of game> -s ui_game.gd -- http://127.0.0.1:<port> [resize] [seats=N]
+## `restart=<dir>` makes the harness restart the server while the human is on its own build turn: the script writes
+## `<dir>/build_turn`, waits for `<dir>/restarted`, clicks Connect again and expects the same build turn with a fresh clock.
+## `seats=N` (3 to 6) plays one human against N-1 bots; the seat count is chosen on the form's option by script, the rest by mouse.
 ## The optional second argument `resize` changes the window size every RESIZE_EVERY_STEPS steps (maximized and several sizes),
 ## so the canvas_items stretch maps window pixels to canvas pixels differently while the game is played.
 
@@ -22,10 +25,15 @@ const POINTS_TO_WIN := 6
 ## With the server seed of godot.rs this game reaches a discard, a knight, the steal picker and trades.
 const SEED := 1
 
-enum Stage { CONNECT, BROWSER, ROOM, GAME, LEAVING, DONE }
+enum Stage { CONNECT, BROWSER, ROOM, GAME, RESTARTING, RECONNECTING, LEAVING, DONE }
 
 var _server_http := ""
 var _resize := false
+var _seats := 4
+var _restart_dir := ""
+var _restart_pending := true
+var _rejoin_steps := 0
+var _clock_before_restart := 0
 var _steps := 0
 var _deadline := 0
 var _next_step := 0
@@ -46,7 +54,13 @@ var _recent: PackedStringArray = []
 func _init() -> void:
 	_random.seed = SEED
 	_server_http = SiTestSupport.argument(0)
-	_resize = SiTestSupport.argument(1) == "resize"
+	for index in [1, 2, 3]:
+		var argument := SiTestSupport.argument(index)
+		if argument.begins_with("restart="):
+			_restart_dir = argument.get_slice("=", 1)
+		_resize = _resize or argument == "resize"
+		if argument.begins_with("seats="):
+			_seats = int(argument.get_slice("=", 1))
 	if _server_http.is_empty():
 		_finish(1, "UI_GAME_FAILED missing server url")
 		return
@@ -84,6 +98,10 @@ func _process(_delta: float) -> bool:
 			_step_room()
 		Stage.GAME:
 			_step_game()
+		Stage.RESTARTING:
+			_step_restarting()
+		Stage.RECONNECTING:
+			_step_reconnecting()
 		Stage.LEAVING:
 			_step_leaving()
 	return false
@@ -145,6 +163,12 @@ func _step_browser() -> void:
 	if not _named("CreateFrame").visible:
 		_click_button(_named("NewLobbyButton") as Button)
 		return
+	var seats := _named("SeatsOption") as OptionButton
+	var seat_index := seats.get_item_index(0)
+	for item in seats.item_count:
+		if seats.get_item_text(item) == "%d players" % _seats:
+			seat_index = item
+	seats.select(seat_index)
 	var points := _named("PointsSpin") as SpinBox
 	# The lower half of the arrow column at the right edge steps the value down.
 	var down_arrow := points.get_global_transform_with_canvas() * Vector2(points.size.x - 6.0, points.size.y * 0.75)
@@ -176,7 +200,7 @@ func _step_room() -> void:
 		_click_button(add_bot)
 		return
 	var start := _named("StartButton") as Button
-	if bots == 3 and not start.disabled and not _start_requested:
+	if bots == _seats - 1 and not start.disabled and not _start_requested:
 		_start_requested = true
 		_click_button(start)
 
@@ -193,6 +217,9 @@ func _step_game() -> void:
 		_bound_state = state
 		state.changed.connect(_on_changed)
 	var hud := screen.get_node("%Hud") as Hud
+	if not _restart_dir.is_empty() and _restart_pending and _on_own_build_turn(state):
+		_begin_restart(state)
+		return
 	if state.is_finished():
 		_leave(screen.get_node("%Board") as Board3D)
 		return
@@ -207,6 +234,65 @@ func _step_game() -> void:
 		_finish(1, "UI_GAME_FAILED %d clicks without any game event %s" % [_clicks_without_events, _describe_state()])
 		return
 	_click_candidate(_pick(candidates, state))
+
+
+func _on_own_build_turn(state: GameState) -> bool:
+	return state.view.partner_turn and state.view.current == state.seat and state.clocks.has_clock(state.seat)
+
+
+## Tells the Rust harness the human is on its build turn; it stops the server and starts it again after a pause.
+## Saves the window as a PNG into `SETTLER_SHOTS` when a windowed run sets it; headless runs draw nothing.
+func _shot(name: String) -> void:
+	var directory := OS.get_environment("SETTLER_SHOTS")
+	if directory.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	root.get_texture().get_image().save_png(directory.path_join(name + ".png"))
+
+
+func _begin_restart(state: GameState) -> void:
+	_restart_pending = false
+	_shot("own-build-turn")
+	_clock_before_restart = state.clocks.remaining_ms(state.seat)
+	FileAccess.open(_restart_dir.path_join("build_turn"), FileAccess.WRITE).close()
+	_stage = Stage.RESTARTING
+
+
+func _step_restarting() -> void:
+	# The last reading before the server stops: the clock has run for the harness's pause by then.
+	if _is_screen("GameScreen"):
+		var state := _screen().get("state") as GameState
+		if state != null and state.clocks.has_clock(state.seat):
+			_clock_before_restart = state.clocks.remaining_ms(state.seat)
+	if FileAccess.file_exists(_restart_dir.path_join("restarted")):
+		_stage = Stage.RECONNECTING
+
+
+## The connection is lost: the connect screen comes back; Connect rejoins the running game.
+func _step_reconnecting() -> void:
+	if _is_screen("ConnectScreen"):
+		var connect_button := _named("ConnectButton") as Button
+		if not connect_button.disabled:
+			_click_button(connect_button)
+		return
+	if not _is_screen("GameScreen"):
+		return
+	var state := _screen().get("state") as GameState
+	if state == null or state.view == null:
+		return
+	if not _on_own_build_turn(state):
+		_finish(1, "UI_GAME_FAILED the rejoined game is not on the own build turn %s" % _describe_state())
+		return
+	var remaining := state.clocks.remaining_ms(state.seat)
+	if _rejoin_steps == 0 and remaining <= _clock_before_restart + 1000:
+		_finish(1, "UI_GAME_FAILED the build turn clock was %d ms before the restart and %d ms after it" % [_clock_before_restart, remaining])
+		return
+	_used["rejoined the build turn after a restart"] = true
+	# The screenshot waits until the table has been built and the beats have settled.
+	_rejoin_steps += 1
+	if _rejoin_steps < 30:
+		return
+	_shot("rejoined-build-turn")
+	_stage = Stage.GAME
 
 
 func _on_changed(events: Array[SiEvent]) -> void:
@@ -253,6 +339,12 @@ func _step_leaving() -> void:
 		return
 	var used := _used.keys()
 	used.sort()
+	if not _restart_dir.is_empty() and _restart_pending:
+		_finish(1, "UI_GAME_FAILED the game ended without an own build turn to restart in")
+		return
+	if _seats >= 5 and not _used.has("End build turn"):
+		_finish(1, "UI_GAME_FAILED no own build turn was ended through the UI, used %s" % ", ".join(used))
+		return
 	_finish(0, "UI_GAME_OK used %s" % ", ".join(used))
 
 
@@ -432,7 +524,8 @@ func _turn() -> int:
 
 
 func _note_use(button: Button) -> void:
-	var kind := button.text
+	# The turn button carries its clock after two spaces.
+	var kind := button.text.split("  ")[0]
 	if _inside_dialog(button):
 		kind = "steal picker"
 	elif _is_in_trade_panel(button):

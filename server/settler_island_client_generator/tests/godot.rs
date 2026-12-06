@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use schemars::{schema_for, JsonSchema};
@@ -26,7 +26,8 @@ use settler_island_protocol::{
     LobbySummary, PublicId, SeatClock, SeatOccupant, ServerLimit, ServerMessage, User, UserKind,
 };
 use settler_island_server::{
-    serve, Config, KeycloakConfig, MemoryIdentityStore, MemoryStore, SessionSecret,
+    serve, Config, GameId, GameStore, KeycloakConfig, MemoryIdentityStore, MemoryStore, NewGame,
+    SessionSecret, StoreError, StoredGame,
 };
 
 const GODOT_TIMEOUT: Duration = Duration::from_secs(240);
@@ -163,8 +164,14 @@ fn run_godot(godot: &Path, root: &Path, home: &Path, arguments: &[&str]) -> Stri
     fs::create_dir_all(home).unwrap();
     let log = home.join("godot.log");
     let output = File::create(&log).unwrap();
-    let mut child = Command::new(godot)
-        .arg("--headless")
+    let mut command = Command::new(godot);
+    // A windowed run (screenshots through SETTLER_SHOTS) goes to the left monitor.
+    if std::env::var_os("SETTLER_SHOTS").is_none() || !arguments.contains(&"-s") {
+        command.arg("--headless");
+    } else {
+        command.args(["--position", "200,200"]);
+    }
+    let mut child = command
         .arg("--path")
         .arg(root.join("project"))
         .args(arguments)
@@ -814,6 +821,135 @@ fn main_scene_plays_a_full_game_with_mouse_clicks_only() {
     let server = start_server(&runtime, Some(4));
 
     run_script(&godot, Project::Game, "ui_game.gd", &server, "UI_GAME_OK");
+}
+
+fn play_mouse_game_with_seats(seats: u8) {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let runtime = test_runtime();
+    let server = start_server(&runtime, Some(4));
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[&server, &format!("seats={seats}")],
+        "UI_GAME_OK",
+    );
+}
+
+#[test]
+fn main_scene_plays_a_five_seat_game_with_mouse_clicks_only() {
+    play_mouse_game_with_seats(5);
+}
+
+#[test]
+fn main_scene_plays_a_six_seat_game_with_mouse_clicks_only() {
+    play_mouse_game_with_seats(6);
+}
+
+/// A store two servers in a row share, so the second one restores the games of the first.
+#[derive(Clone, Default)]
+struct SharedStore(Arc<MemoryStore>);
+
+impl GameStore for SharedStore {
+    async fn create_game(&self, game: NewGame) -> Result<GameId, StoreError> {
+        self.0.create_game(game).await
+    }
+
+    async fn append_action(
+        &self,
+        game: GameId,
+        action: settler_island_game::RecordEntry,
+        snapshot: Option<Game>,
+    ) -> Result<(), StoreError> {
+        self.0.append_action(game, action, snapshot).await
+    }
+
+    async fn load_running(&self) -> Result<Vec<StoredGame>, StoreError> {
+        self.0.load_running().await
+    }
+
+    async fn finish(&self, game: GameId, winner: u8) -> Result<(), StoreError> {
+        self.0.finish(game, winner).await
+    }
+
+    async fn abandon(&self, game: GameId) -> Result<(), StoreError> {
+        self.0.abandon(game).await
+    }
+
+    async fn set_attended(&self, game: GameId, attended: bool) -> Result<(), StoreError> {
+        self.0.set_attended(game, attended).await
+    }
+}
+
+fn start_server_on(
+    runtime: &tokio::runtime::Runtime,
+    port: u16,
+    store: SharedStore,
+) -> std::net::SocketAddr {
+    let config = Config {
+        bot_delay: Duration::ZERO,
+        messages_per_second: 10_000,
+        seed: Some(4),
+        ..Config::new(Some(
+            SessionSecret::new((0..32).collect::<Vec<u8>>()).unwrap(),
+        ))
+    };
+    runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(serve(
+            listener,
+            config,
+            store,
+            MemoryIdentityStore::default(),
+            std::future::pending(),
+        ));
+        address
+    })
+}
+
+/// The mouse player reaches its own build turn in a six-seat game, the server is dropped and started again on the
+/// same port, and the client connects again, lands in the same build turn with a fresh clock and plays on to the end.
+#[test]
+fn main_scene_rejoins_its_build_turn_after_a_server_restart() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let store = SharedStore::default();
+    let first = test_runtime();
+    let address = start_server_on(&first, 0, store.clone());
+    let directory = fresh_root("restart-build-turn");
+    let argument = format!("restart={}", directory.display());
+    let server = format!("http://{address}");
+    let marker = directory.join("build_turn");
+    let watcher = std::thread::spawn(move || {
+        let started = Instant::now();
+        while !marker.exists() {
+            assert!(started.elapsed() < GODOT_TIMEOUT, "no build turn reached");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // Deliberate wait: the clock's run before the restart must not carry over.
+        std::thread::sleep(Duration::from_secs(3));
+        drop(first);
+        let second = test_runtime();
+        start_server_on(&second, address.port(), store);
+        fs::write(directory.join("restarted"), "").unwrap();
+        second
+    });
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[&server, "seats=6", &argument],
+        "UI_GAME_OK",
+    );
+    drop(watcher.join().unwrap());
 }
 
 #[test]
