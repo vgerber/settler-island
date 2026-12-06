@@ -17,6 +17,8 @@ static func from_dict(data: Variant) -> SiEvent:
 				return SiEventShipBuilt.from_dict(data)
 			"ShipMoved":
 				return SiEventShipMoved.from_dict(data)
+			"ShipStranded":
+				return SiEventShipStranded.from_dict(data)
 			"LandfallEarned":
 				return SiEventLandfallEarned.from_dict(data)
 			"TileCharted":

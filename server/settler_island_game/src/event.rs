@@ -33,6 +33,11 @@ pub enum Event {
         from: EdgeId,
         to: EdgeId,
     },
+    /// Charting left the ship's edge with no sea on either side, so the ship went back to the seat's supply.
+    ShipStranded {
+        seat: Seat,
+        edge: EdgeId,
+    },
     /// The seat's first settlement on an island it did not start on.
     LandfallEarned {
         seat: Seat,

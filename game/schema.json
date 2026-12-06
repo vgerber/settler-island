@@ -1898,6 +1898,30 @@
           "type": "object"
         },
         {
+          "description": "Charting left the ship's edge with no sea on either side, so the ship went back to the seat's supply.",
+          "properties": {
+            "edge": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "ShipStranded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "edge"
+          ],
+          "type": "object"
+        },
+        {
           "description": "The seat's first settlement on an island it did not start on.",
           "properties": {
             "island": {

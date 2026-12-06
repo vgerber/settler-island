@@ -373,6 +373,8 @@ static func _building_line(event: SiEvent, names: SeatNames) -> String:
 		return "%s built a ship" % names.subject((event as SiEventShipBuilt).seat)
 	if event is SiEventShipMoved:
 		return "%s moved a ship" % names.subject((event as SiEventShipMoved).seat)
+	if event is SiEventShipStranded:
+		return "%s took back a ship stranded by the new land" % names.subject((event as SiEventShipStranded).seat)
 	if event is SiEventLandfallEarned:
 		return "%s made landfall: +2 points" % names.subject((event as SiEventLandfallEarned).seat)
 	if event is SiEventTileCharted:

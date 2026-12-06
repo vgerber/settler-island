@@ -148,7 +148,9 @@ instead of adding a parallel board description.
    not added; `Game.uncharted` (Misty Reach: 2 wood, 1 sheep, 2 wheat, 1 clay, 2 ore, 4 sea) and `uncharted_chips`
    (8 chips) are shuffled after the deck and drawn from the end. After every action each uncharted tile with a road or
    ship on an edge turns up in id order (`TileCharted`), so builds, moves, free and setup pieces all chart. Ships may
-   sail along the mist (`TileKind::carries_ships`). Replay still starts from the seed, like every record.
+   sail along the mist (`TileKind::carries_ships`). Replay still starts from the seed, like every record. A ship whose
+   edge has no sea left on either side once the mist charts as land (a lode or land coast, or two mist tiles) goes back
+   to its owner's supply (`ShipStranded`), since a ship needs sea on one side; placement stays open along the mist.
 6. **Bots** (Sonnet): heuristic builds ships toward free coasts and unearned landfalls, moves open ships it no longer
    needs, values charting early, chooses lode resources by its plan, uses the corsair to block rivals' ships and steal. Benchmark 2000
    games per scenario.

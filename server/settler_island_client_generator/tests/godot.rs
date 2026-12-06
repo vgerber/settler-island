@@ -315,6 +315,10 @@ fn event_samples() -> Vec<Event> {
             from: EdgeId(140),
             to: EdgeId(141),
         },
+        Event::ShipStranded {
+            seat: 2,
+            edge: EdgeId(141),
+        },
         Event::LandfallEarned {
             seat: 3,
             island: IslandId(57),

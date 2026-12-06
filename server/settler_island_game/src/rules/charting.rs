@@ -1,7 +1,7 @@
 use rand::seq::SliceRandom;
 use rand_chacha::ChaCha8Rng;
 
-use crate::board::{HiddenPool, HiddenTile, TileId, TileKind};
+use crate::board::{EdgeId, HiddenPool, HiddenTile, TileId, TileKind};
 use crate::event::Event;
 use crate::game::{Game, Holder, Seat};
 use crate::resource::{Resource, ResourceCounts};
@@ -32,9 +32,33 @@ pub(crate) fn after_action(game: &mut Game, finder: Seat) -> Vec<Event> {
         .tile_ids()
         .filter(|tile| is_reached(game, *tile))
         .collect();
-    reached
+    let mut events = Vec::new();
+    for tile in reached {
+        events.push(chart(game, tile, finder));
+        events.extend(strand_ships(game, tile));
+    }
+    events
+}
+
+/// A ship left with no sea on either side of its edge goes back to its owner's supply.
+fn strand_ships(game: &mut Game, tile: TileId) -> Vec<Event> {
+    let stranded: Vec<(EdgeId, Seat)> = game
+        .board
+        .tile_edges(tile)
         .into_iter()
-        .map(|tile| chart(game, tile, finder))
+        .filter(|edge| !game.board.edge_touches(*edge, TileKind::carries_ships))
+        .filter_map(|edge| game.board.ship(edge).map(|seat| (edge, seat)))
+        .collect();
+    stranded
+        .into_iter()
+        .map(|(edge, seat)| {
+            game.board.set_ship(edge, None);
+            if let Ok(player) = game.player_mut(seat) {
+                player.ships_left = player.ships_left.saturating_add(1);
+                player.ships_built_this_turn.retain(|built| *built != edge);
+            }
+            Event::ShipStranded { seat, edge }
+        })
         .collect()
 }
 
@@ -287,7 +311,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "bug: a ship on a mist edge stays on the board when the mist charts as land, on an edge with no sea"]
     fn charting_land_next_to_a_ship_leaves_no_ship_on_an_edge_without_sea() {
         let mut game = misty_main(5);
         let way = approach(&game, TileKind::Lode);
@@ -295,10 +318,19 @@ mod tests {
         game.uncharted_chips.push(9);
         put_settlement(&mut game, 0, way.corner);
         give(&mut game, 0, Purchase::Ship.cost());
+        let ships_before = game.players[0].ships_left;
 
         let events = game.apply(0, Action::BuildShip { edge: way.edge }).unwrap();
 
         assert_eq!(charted(&events).len(), 1);
+        assert_eq!(
+            events.last(),
+            Some(&Event::ShipStranded {
+                seat: 0,
+                edge: way.edge
+            })
+        );
+        assert_eq!(game.players[0].ships_left, ships_before);
         let stranded: Vec<EdgeId> = game
             .board
             .edge_ids()
@@ -360,6 +392,8 @@ mod tests {
             Err(GameError::InvalidLocation)
         );
 
+        // The planted ship also charts its other mist tile; sea there keeps the ship afloat.
+        game.uncharted.push(HiddenTile::Sea);
         chart_by_ship(&mut game, HiddenTile::Resource(Resource::Wheat));
 
         assert!(game.board.is_settlement_site(site));
@@ -433,8 +467,8 @@ mod tests {
         let classic = new_game(3, 21);
         assert!(classic.uncharted.is_empty() && classic.uncharted_chips.is_empty());
     }
+
     #[test]
-    #[ignore = "bug: a ship on a mist edge stays between two land tiles once the mist charts as land"]
     fn a_ship_never_ends_up_on_an_edge_without_sea_after_charting() {
         let mut game = misty_main(5);
         let way = approach(&game, TileKind::Lode);
