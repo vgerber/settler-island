@@ -3,6 +3,7 @@ mod common;
 use common::{echoed_request_id, guest_session, start, test_config, Client};
 use settler_island_protocol::{ClientMessage, Difficulty, SeatOccupant, ServerMessage};
 use settler_island_server::Config;
+use std::time::Duration;
 
 /// The server's byte budget per connection.
 const OUTBOX_BUDGET_BYTES: usize = 256 * 1024;
@@ -22,6 +23,9 @@ fn send_buffer_ceiling_bytes() -> usize {
 fn socket_buffer_slack_bytes() -> usize {
     send_buffer_ceiling_bytes() + 1024 * 1024
 }
+
+/// The default `stalled_close_timeout`, in the flood's 1 ms steps.
+const CLOSE_WINDOW_MILLISECONDS: usize = 250;
 
 fn get_state(request_id: u32) -> ClientMessage {
     ClientMessage::GetState { request_id }
@@ -75,7 +79,9 @@ async fn a_client_that_never_reads_is_dropped_while_the_rest_of_its_game_plays_o
         .send_unread_until_closed(5_000, get_state)
         .await
         .expect("the server never dropped the client that does not read");
-    let requested_bytes = sent * reply_bytes;
+    // The flood goes on (1 ms apart) until the server's close window ends and it drops the socket.
+    let sent_before_drop = sent.saturating_sub(CLOSE_WINDOW_MILLISECONDS);
+    let requested_bytes = sent_before_drop * reply_bytes;
     assert!(
         requested_bytes < OUTBOX_BUDGET_BYTES + socket_buffer_slack_bytes(),
         "dropped only after {requested_bytes} bytes of answers"
@@ -86,4 +92,42 @@ async fn a_client_that_never_reads_is_dropped_while_the_rest_of_its_game_plays_o
     assert!(matches!(details.seats[0], SeatOccupant::Bot { .. }));
     reader.next_game_update().await;
     assert!(state_reply_bytes(&mut reader).await > 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dropped_slow_client_gets_a_close_frame_when_it_reads_again() {
+    let config = Config {
+        messages_per_second: 100_000,
+        // Long enough that the test reads before the socket is dropped.
+        stalled_close_timeout: Duration::from_secs(30),
+        ..test_config()
+    };
+    let address = start(config).await;
+    let session = guest_session(address, "Staller").await;
+    let mut staller = Client::connect_with_receive_buffer(address, 4096).await;
+    staller.authenticate(&session.token).await;
+    staller.create_lobby("Table", 3, None).await;
+    staller
+        .expect_lobby(|request_id| ClientMessage::AddBot {
+            request_id,
+            difficulty: Difficulty::Random,
+        })
+        .await;
+    staller
+        .expect_lobby(|request_id| ClientMessage::AddBot {
+            request_id,
+            difficulty: Difficulty::Random,
+        })
+        .await;
+    staller
+        .request(|request_id| ClientMessage::StartGame { request_id })
+        .await;
+    // Paced, so the server answers while the client reads nothing and the outbox overflows.
+    let closed = staller.send_unread_until_closed(2_000, get_state).await;
+    assert_eq!(
+        closed, None,
+        "the server dropped the socket before the client read"
+    );
+    let frame = staller.close_frame_after_reading_again().await;
+    assert_eq!(u16::from(frame.code), 1008);
 }

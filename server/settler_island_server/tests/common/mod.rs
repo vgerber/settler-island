@@ -325,6 +325,20 @@ impl Client {
         None
     }
 
+    /// Reads on until the server's close frame; panics when the connection ends without one.
+    pub async fn close_frame_after_reading_again(&mut self) -> tungstenite::protocol::CloseFrame {
+        loop {
+            let next = tokio::time::timeout(RECEIVE_TIMEOUT, self.socket.next())
+                .await
+                .expect("timed out waiting for the close frame")
+                .expect("connection ended without a close frame")
+                .expect("connection reset without a close frame");
+            if let Message::Close(Some(frame)) = next {
+                return frame;
+            }
+        }
+    }
+
     /// The next server message; panics on timeout or close so a stuck server fails the test.
     pub async fn receive(&mut self) -> ServerMessage {
         loop {

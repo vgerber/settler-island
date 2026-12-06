@@ -1,9 +1,9 @@
 use std::net::IpAddr;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use axum::extract::ws::{Message, WebSocket};
+use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -64,10 +64,13 @@ struct Connection<I> {
     scenarios_enabled: bool,
 }
 
-/// Runs one client until it disconnects, idles out or falls behind.
 /// How long a closing connection may take to write its queued messages.
 const WRITER_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
 
+/// WebSocket close code "policy violation": the client could not keep up with the server.
+const CLOSE_CODE_TOO_SLOW: u16 = 1008;
+
+/// Runs one client until it disconnects, idles out or falls behind.
 pub(crate) async fn run<I: IdentityStore>(
     socket: WebSocket,
     registry: RegistryHandle,
@@ -82,7 +85,7 @@ pub(crate) async fn run<I: IdentityStore>(
     let kick = Arc::new(Notify::new());
     let (outbox, receiver) = Outbox::channel(kick.clone());
     let stalled = outbox.stalled_flag();
-    let mut writer = tokio::spawn(write_loop(sink, receiver));
+    let mut writer = tokio::spawn(write_loop(sink, receiver, stalled.clone()));
     let mut connection = Connection {
         outbox,
         registry,
@@ -109,11 +112,13 @@ pub(crate) async fn run<I: IdentityStore>(
     // Dropping the senders ends the writer once it has flushed what is queued, e.g. a takeover notice.
     let authenticated = connection.user.is_some();
     drop(connection);
-    // A client that stopped reading cannot take a flush; waiting would only keep its socket open.
-    let flushed = !stalled.load(Ordering::Relaxed)
-        && tokio::time::timeout(WRITER_FLUSH_TIMEOUT, &mut writer)
-            .await
-            .is_ok();
+    // A client that stopped reading gets no flush, only a short chance to see the close frame.
+    let wait = if stalled.load(Ordering::Relaxed) {
+        config.stalled_close_timeout
+    } else {
+        WRITER_FLUSH_TIMEOUT
+    };
+    let flushed = tokio::time::timeout(wait, &mut writer).await.is_ok();
     if !flushed {
         writer.abort();
     }
@@ -125,8 +130,15 @@ pub(crate) async fn run<I: IdentityStore>(
 
 /// Stops the connection when a write fails or the client takes longer than `WRITE_TIMEOUT` to
 /// accept one message.
-async fn write_loop(mut sink: SplitSink<WebSocket, Message>, mut outbox: OutboxReceiver) {
+async fn write_loop(
+    mut sink: SplitSink<WebSocket, Message>,
+    mut outbox: OutboxReceiver,
+    stalled: Arc<AtomicBool>,
+) {
     while let Some(text) = outbox.recv().await {
+        if stalled.load(Ordering::Relaxed) {
+            break;
+        }
         let bytes = text.len();
         let sent = tokio::time::timeout(WRITE_TIMEOUT, sink.send(Message::Text(text.into()))).await;
         if !matches!(sent, Ok(Ok(()))) {
@@ -135,6 +147,19 @@ async fn write_loop(mut sink: SplitSink<WebSocket, Message>, mut outbox: OutboxR
             return;
         }
         outbox.written(bytes);
+    }
+    if stalled.load(Ordering::Relaxed) {
+        let frame = CloseFrame {
+            code: CLOSE_CODE_TOO_SLOW,
+            reason: "outbox over its budget".into(),
+        };
+        // The caller aborts this task after the close timeout, so no timeout of its own here.
+        if sink.send(Message::Close(Some(frame))).await.is_err() {
+            debug!("close frame not delivered to the stalled client");
+            return;
+        }
+        // Dropping the socket now would reset it and discard the frame before the client reads it.
+        std::future::pending::<()>().await;
     }
 }
 
