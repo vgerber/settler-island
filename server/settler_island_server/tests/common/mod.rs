@@ -354,6 +354,24 @@ impl Client {
         }
     }
 
+    /// Every message until the connection ends, and whether it ended with an error such as a reset rather than a close.
+    pub async fn receive_until_closed(&mut self) -> (Vec<ServerMessage>, bool) {
+        let mut messages = Vec::new();
+        loop {
+            let next = tokio::time::timeout(RECEIVE_TIMEOUT, self.socket.next())
+                .await
+                .expect("timed out waiting for the server to close");
+            match next {
+                None | Some(Ok(Message::Close(_))) => return (messages, false),
+                Some(Err(_)) => return (messages, true),
+                Some(Ok(Message::Text(text))) => {
+                    messages.push(serde_json::from_str(text.as_str()).unwrap())
+                }
+                Some(Ok(_)) => {}
+            }
+        }
+    }
+
     /// `true` when the server closes the connection within the timeout.
     pub async fn closed_by_server(&mut self) -> bool {
         loop {
