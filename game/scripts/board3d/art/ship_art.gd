@@ -5,9 +5,9 @@ extends RefCounted
 ## mast and brass ball neutral); the corsair, a dark longboat with a ragged square sail; and the flat marks around
 ## them (the open-end ring and chevron, the corsair's blocked-edge dashes). Ships lie along x with the bow at +x.
 
-## A ship is drawn this much larger than its model, about 0.94 of an edge: the scenario maps are fitted farther out than
-## the classic island, and at 1.25 (the draft) a ship on an edge running into the view was under 31 pixels at 1280x720.
-const SHIP_SCALE := 1.4
+## A ship is drawn at its model size, about 0.67 of an edge: a chain of ships on a route reads as single boats with a gap
+## at every corner, like a chain of roads. The camera fit of the sea maps keeps them big enough on the screen.
+const SHIP_SCALE := 1.0
 ## Half length and half beam of the drawn hull, for outlines and picking.
 const HULL_HALF_LENGTH := 0.36 * SHIP_SCALE
 const HULL_HALF_BEAM := 0.105 * SHIP_SCALE
