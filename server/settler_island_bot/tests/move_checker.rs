@@ -352,8 +352,7 @@ impl Checker {
             if legal.contains(&action) {
                 continue;
             }
-            let mut probe = self.game.clone();
-            if probe.apply(seat, action.clone()).is_ok() {
+            if self.try_apply(report, context, seat, &action) {
                 report.fail(
                     context,
                     format!("seat {seat} not offered {action:?} but the engine accepted it (phase {:?})", self.game.phase()),
@@ -361,6 +360,56 @@ impl Checker {
             }
         }
         self.probe_trades(report, context, seat);
+        let strange = [
+            Action::MoveRobber {
+                tile: TileId(u16::MAX),
+            },
+            Action::BuildRoad {
+                edge: EdgeId(u16::MAX),
+            },
+            Action::PlaceRoad {
+                edge: EdgeId(u16::MAX),
+            },
+            Action::BuildSettlement {
+                corner: CornerId(u16::MAX),
+            },
+            Action::PlaceSettlement {
+                corner: CornerId(u16::MAX),
+            },
+            Action::BuildCity {
+                corner: CornerId(u16::MAX),
+            },
+            Action::Steal { victim: Seat::MAX },
+            Action::ConfirmTrade { with: Seat::MAX },
+        ];
+        for action in strange {
+            if self.try_apply(report, context, seat, &action) {
+                report.fail(context, format!("accepted {action:?}"));
+            }
+        }
+        for action in self.game.legal_actions(seat).into_iter().take(5) {
+            for stranger in [self.seats, Seat::MAX] {
+                if self.try_apply(report, context, stranger, &action) {
+                    report.fail(
+                        context,
+                        format!("seat {stranger} out of range played {action:?}"),
+                    );
+                }
+            }
+        }
+    }
+
+    /// Applies on a clone; a rejected action must leave the game unchanged.
+    fn try_apply(&self, report: &mut Report, context: &str, seat: Seat, action: &Action) -> bool {
+        let mut probe = self.game.clone();
+        let accepted = probe.apply(seat, action.clone()).is_ok();
+        if !accepted && probe != self.game {
+            report.fail(
+                context,
+                format!("rejected {action:?} by {seat} changed the game"),
+            );
+        }
+        accepted
     }
 
     /// Bank trades at every amount, offers of cards not held, and discards of the wrong size; accepted ones must be
@@ -386,7 +435,7 @@ impl Checker {
                             && amount / rates.get(give) == wanted
                             && hand.get(give) >= amount
                             && state.bank.get(receive) >= wanted;
-                        let accepted = self.game.clone().apply(seat, action.clone()).is_ok();
+                        let accepted = self.try_apply(report, context, seat, &action);
                         if accepted != legal {
                             report.fail(context, format!("{action:?} accepted {accepted}, legal {legal} (hand {hand:?}, rates {rates:?})"));
                         }
@@ -409,7 +458,7 @@ impl Checker {
                     give_commodities: Default::default(),
                     receive_commodities: Default::default(),
                 };
-                if self.game.clone().apply(seat, action.clone()).is_ok() {
+                if self.try_apply(report, context, seat, &action) {
                     report.fail(
                         context,
                         format!("{action:?} accepted without the cards {hand:?}"),
@@ -422,7 +471,7 @@ impl Checker {
                     give_commodities: Default::default(),
                     receive_commodities: Default::default(),
                 };
-                if self.game.clone().apply(seat, begging.clone()).is_ok() {
+                if self.try_apply(report, context, seat, &begging) {
                     report.fail(context, format!("{begging:?} accepted"));
                 }
             }
@@ -440,7 +489,7 @@ impl Checker {
                 };
                 let legal = to.is_none_or(|other| other != seat && other < self.seats)
                     && !self.game.is_partner_turn();
-                let accepted = self.game.clone().apply(seat, action.clone()).is_ok();
+                let accepted = self.try_apply(report, context, seat, &action);
                 if accepted != legal {
                     report.fail(
                         context,
@@ -463,7 +512,7 @@ impl Checker {
                 commodities: Default::default(),
             };
             let legal = owed.is_some_and(|owed| u32::from(owed) == size);
-            let accepted = self.game.clone().apply(seat, action.clone()).is_ok();
+            let accepted = self.try_apply(report, context, seat, &action);
             if accepted != legal {
                 report.fail(
                     context,
