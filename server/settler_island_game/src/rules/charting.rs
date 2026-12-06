@@ -287,6 +287,28 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "bug: a ship on a mist edge stays on the board when the mist charts as land, on an edge with no sea"]
+    fn charting_land_next_to_a_ship_leaves_no_ship_on_an_edge_without_sea() {
+        let mut game = misty_main(5);
+        let way = approach(&game, TileKind::Lode);
+        game.uncharted.push(HiddenTile::Resource(Resource::Wood));
+        game.uncharted_chips.push(9);
+        put_settlement(&mut game, 0, way.corner);
+        give(&mut game, 0, Purchase::Ship.cost());
+
+        let events = game.apply(0, Action::BuildShip { edge: way.edge }).unwrap();
+
+        assert_eq!(charted(&events).len(), 1);
+        let stranded: Vec<EdgeId> = game
+            .board
+            .edge_ids()
+            .filter(|edge| game.board.ship(*edge).is_some())
+            .filter(|edge| !game.board.edge_touches(*edge, TileKind::carries_ships))
+            .collect();
+        assert_eq!(stranded, Vec::<EdgeId>::new());
+    }
+
+    #[test]
     fn a_ship_may_sail_along_the_mist_from_a_lode_coast() {
         let mut game = misty_main(5);
         let way = approach(&game, TileKind::Lode);
