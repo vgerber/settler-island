@@ -59,6 +59,8 @@ func _init() -> void:
 	title.add_child(_chip)
 	_who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_who.clip_text = true
+	# A long name ends in an ellipsis instead of a cut-off word.
+	_who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.add_child(_who)
 	title.add_child(_phase)
 	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -267,7 +269,7 @@ func _refresh() -> void:
 func _turn_title(view: SiPlayerView) -> String:
 	var mine := _player.is_my_turn()
 	if view.partner_turn:
-		return "Your build turn" if mine else "%s's build turn" % _names.name_of(view.current)
+		return "Your build turn" if mine else "%s builds" % _names.name_of(view.current)
 	return "Your turn" if mine else _names.name_of(view.current)
 
 
