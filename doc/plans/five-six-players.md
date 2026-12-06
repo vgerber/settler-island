@@ -64,7 +64,7 @@ players until the 3D table can show six seats.
   `PartnerTurnStarted { seat }`), on B's turn it advances to the next A (`TurnEnded`). `pending_seats` is the one seat
   to act, as today. Victory is checked for the seat whose turn it is.
 - `ClockKind` gets no new kind: B's turn uses `Turn` with the reduced length.
-- Server: a config value `max_seats` (default 4) caps lobby creation until wave 6 ships; tests and bot games use 6.
+- Server: a config value `max_seats` (default 6) caps lobby creation; tests and bot games use 6.
 - Protocol: `MIN_SEATS`/`MAX_SEATS` stay re-exported; regenerate the GDScript client with each protocol change.
 - Records: `RULES_VERSION` 3; version 1 and 2 records (all 3–4 seats) replay unchanged.
 

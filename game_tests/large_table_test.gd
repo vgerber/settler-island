@@ -11,6 +11,12 @@ const SLOT_SIZES: Array[Vector2] = [Vector2(1260.0, 676.0), Vector2(1008.0, 541.
 ## What a station keeps to itself on the sea besides its stand: the token of a trade, in hex units.
 const TOKEN_HALF := Vector2(0.4, 0.4)
 const VIEW_MARGIN := 6.0
+## The windows of the game screen, where the board fills the window and the island fits beside the status cards.
+const WINDOW_SIZES: Array[Vector2] = [Vector2(1600.0, 900.0), Vector2(1280.0, 720.0)]
+## A name tag keeps this far under the strip the toasts use at the top.
+const TOAST_GAP := 4.0
+## `GameScreen.CARDS_MARGIN`, which the test cannot load (it needs the autoloads).
+const CARDS_MARGIN := 12.0
 
 var _fixtures: Dictionary = {}
 var _started := false
@@ -40,6 +46,8 @@ func _run() -> void:
 		if not failure.is_empty():
 			break
 		failure = await _large_failure(key)
+	if failure.is_empty():
+		failure = await _toast_failure()
 	_finish(failure)
 
 
@@ -90,6 +98,25 @@ func _large_failure(key: String) -> String:
 		var failure := _island_failure(board, seats) + _stations_failure(board, seats, key)
 		if not failure.is_empty():
 			return "%s seats at %s: %s" % [key, slot_size, failure]
+	return ""
+
+
+## At six seats the far station stands at the top: its name tag stays under the toast strip in a full window.
+func _toast_failure() -> String:
+	for window in WINDOW_SIZES:
+		var board := await _board(_fixtures["six"] as Dictionary, window)
+		var covered := CARDS_MARGIN * 2.0 + PlayerStatusCard.WIDTH
+		var top := TableStatusBar.RESERVED_HEIGHT
+		board.set_fit_rect(Rect2(Vector2(covered, top), window - Vector2(covered, top)))
+		await process_frame
+		for seat in 6:
+			if seat == board.scene.own_seat:
+				continue
+			var tag := board.table_hud.stations.station(seat).get_node("Tag") as Node3D
+			var edge := SeatTag.PAPER_HEIGHT / 2.0 + SeatTag.BORDER * 1.5
+			var pixel := board.camera_rig.project(tag.global_transform * Vector3(0.0, edge, 0.0))
+			if pixel.y < top + TOAST_GAP:
+				return "the name tag of seat %d reaches y %.1f at %s, into the toast strip (%.1f)" % [seat, pixel.y, window, top]
 	return ""
 
 

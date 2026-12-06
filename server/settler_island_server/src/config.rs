@@ -27,7 +27,7 @@ const DEFAULT_UNATTENDED_ABANDON_MINUTES: u64 = 30;
 const DEFAULT_DB_MAX_CONNECTIONS: u32 = 8;
 const DEFAULT_DB_ACQUIRE_TIMEOUT_SECONDS: u64 = 5;
 /// The 3D table seats four until its six-seat wave ships; 5 and 6 seats are for tests and bot games until then.
-const DEFAULT_MAX_SEATS: u8 = 4;
+const DEFAULT_MAX_SEATS: u8 = 6;
 /// One year; larger values would overflow `Instant` arithmetic in the lobby task.
 pub const MAX_ABANDON_AFTER_HOURS: u64 = 24 * 365;
 /// HMAC-SHA256 gains nothing from longer keys, and shorter ones are guessable.

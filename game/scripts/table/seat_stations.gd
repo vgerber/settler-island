@@ -177,7 +177,7 @@ func _partner_seat() -> int:
 func _update_marks(seat: int) -> void:
 	var active := seat == _view.current
 	var root := station(seat)
-	_fit_mark(root, "Tag", "%s %s" % [_names.name_of(seat), active], func() -> Node3D: return SeatTag.tag(seat, _names.name_of(seat), active), anchors.ground_frame(seat).origin + Vector3(0.0, SeatTag.HEIGHT, 0.0))
+	_fit_mark(root, "Tag", "%s %s" % [_names.name_of(seat), active], func() -> Node3D: return SeatTag.tag(seat, _names.name_of(seat), active), anchors.ground_frame(seat).origin + Vector3(0.0, SeatTag.BACK_HEIGHT if anchors.side_of(seat) == "back" else SeatTag.HEIGHT, 0.0))
 	var framed := active or seat == _partner_seat()
 	var frame_origin := anchors.ground_frame(seat)
 	frame_origin.origin.y = WaterArt.HEIGHT + SeatAnchors.SEA_LIFT

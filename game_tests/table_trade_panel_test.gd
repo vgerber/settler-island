@@ -353,6 +353,11 @@ func _six_seat_failure() -> String:
 	# The table area beside the status cards of a 1280 px window is 1280 - 256 wide.
 	if frame.size.x > 1024.0:
 		return "the panel is %d px wide, wider than the table area of a 1280 px window" % frame.size.x
+	var partner := (int(_fixtures["middle"]["seat"]) + 3) % 6
+	for tile: ChoiceTile in shown:
+		var seat: int = panel._tile_seats[panel._player_tiles.find(tile)]
+		if (tile.find_child("BuildsNext", true, false) as Control).visible != (seat == partner):
+			return "the chip of seat %d has the wrong builds-next tag (partner %d)" % [seat, partner]
 	for tile: ChoiceTile in shown:
 		if tile.size.x > TradePanel.COMPACT_TILE_WIDTH + 0.5 or not frame.encloses(tile.get_global_rect()):
 			return "a partner chip is %s, outside the panel %s" % [tile.get_global_rect(), frame]
@@ -364,6 +369,8 @@ func _build_turn_failure() -> String:
 	var panel := await _six_seat_panel(true)
 	if panel._player_tiles.any(func(tile: ChoiceTile) -> bool: return tile.visible):
 		return "a build turn shows partner chips"
+	if panel.find_children("BuildsNext", "", true, false).any(func(tag: Node) -> bool: return (tag as Control).visible):
+		return "a build turn shows a builds-next tag"
 	if not panel._reason.visible or not panel._bank_tile.visible or panel._primary.text != "Trade with bank":
 		return "a build turn shows reason %s, bank tile %s, action '%s'" % [panel._reason.visible, panel._bank_tile.visible, panel._primary.text]
 	for _card in 4:

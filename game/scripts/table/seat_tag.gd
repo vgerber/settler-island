@@ -8,6 +8,8 @@ extends RefCounted
 const FONT := preload("res://theme/fonts/Bitter-Bold.res")
 ## The tag floats this high above the stand's origin and leans back toward the default camera.
 const HEIGHT := 1.55
+## The far station's tag floats lower: from the camera it would stand under the toast strip at the top.
+const BACK_HEIGHT := 1.0
 const PAPER_HEIGHT := 0.66
 const BORDER := 0.06
 const BAND_WIDTH := 0.18

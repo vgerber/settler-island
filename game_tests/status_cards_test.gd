@@ -247,6 +247,12 @@ func _six_seat_failure() -> String:
 		var tagged := (card.find_child("BuildsNext", true, false) as Control).visible
 		if tagged != (card.seat == 4):
 			return "seat %d builds-next tag visible=%s with seat 1 on the move" % [card.seat, tagged]
+		var tabbed := (card.find_child("EdgeTab", true, false) as Control).visible
+		if tabbed != tagged:
+			return "seat %d edge tab visible=%s, builds-next tag visible=%s" % [card.seat, tabbed, tagged]
+		var tab := card.find_child("EdgeTab", true, false) as Control
+		if tab.size.x > BrassEdgeTab.WIDTH + 0.5 or tab.size.y > BrassEdgeTab.HEIGHT + 0.5 or tab.get_global_rect().position.x >= card.get_global_rect().position.x:
+			return "seat %d edge tab is %s at %s, not a tab on the card's left edge" % [card.seat, tab.size, tab.get_global_rect().position]
 	return ""
 
 
@@ -257,6 +263,8 @@ func _build_turn_failure() -> String:
 	for card: PlayerStatusCard in column.get_children():
 		if (card.find_child("BuildsNext", true, false) as Control).visible:
 			return "seat %d carries the builds-next tag on a build turn" % card.seat
+		if (card.find_child("EdgeTab", true, false) as Control).visible:
+			return "seat %d carries the edge tab on a build turn" % card.seat
 	var button := TableTurnButton.new()
 	_nodes.append(button)
 	root.add_child(button)

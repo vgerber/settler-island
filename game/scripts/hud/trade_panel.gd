@@ -564,6 +564,7 @@ func _show_player_tile(index: int, seat: int, state: ChoiceTile.State, line: Str
 	tile.avatar.queue_redraw()
 	tile.show_state(state, _names.name_of(seat), line, hint)
 	tile.disabled = not run.is_valid()
+	tile.mark_builds_next(seat == HudText.builds_next(_player.shown_view))
 
 
 func _other_seats(skipped: int) -> Array[int]:
