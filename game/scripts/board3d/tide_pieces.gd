@@ -6,6 +6,8 @@ extends RefCounted
 ## The Pedlar stands on its tile's far side from the robber's spot, clear of the number chip.
 const PEDLAR_OFFSET := Vector2(0.42, -0.3)
 const PEDLAR_SCALE := 1.25
+## The Pedlar walks toward the camera's right (its model faces +x, the pack on its back), so the pack is behind it.
+const PEDLAR_YAW := -PI / 4.0
 ## While the sea is calm the robber lies on its side, head toward the chip: tipped this far past upright so it rests
 ## on its base and on the staff beneath it, spun about its own axis so the face turns up toward the camera, and shrunk
 ## to lie between the number chip and the slab edge with its middle at `LYING_CENTRE` of the tile.
@@ -103,7 +105,7 @@ static func pedlar(spot: Vector2) -> Node3D:
 	var node := _mesh(TideArt.pedlar(), ClayMaterials.terrain())
 	node.name = "Pedlar"
 	node.position = Vector3(spot.x, BoardArt.SURFACE_HEIGHT, spot.y)
-	node.rotation.y = 0.5
+	node.rotation.y = PEDLAR_YAW
 	node.scale = Vector3.ONE * PEDLAR_SCALE
 	node.add_child(BlobShadow.create(0.16, 0.45))
 	return node

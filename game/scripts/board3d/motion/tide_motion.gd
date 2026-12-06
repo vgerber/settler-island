@@ -201,7 +201,7 @@ func _pedlar(event: SiEventPedlarMoved) -> void:
 		start = layout.tile(int(event.from)) + _pedlar_offset()
 	var node := _ghost(TideArt.pedlar(), ClayMaterials.terrain(), start)
 	node.scale = Vector3.ONE * TidePieces.PEDLAR_SCALE
-	node.rotation.y = 0.5
+	node.rotation.y = TidePieces.PEDLAR_YAW
 	var tween := _tween()
 	tween.tween_method(_hop.bind(node, start, end), 0.0, 1.0, ARC_SECONDS * 1.5)
 	tween.tween_callback(_dust.bind(end))
