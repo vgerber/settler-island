@@ -252,7 +252,6 @@ async fn slow_store_server() -> SocketAddr {
 /// received. So an action it sent before the takeover is applied for the seat after it, and the successor gets the
 /// echo of a request id it never sent.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "bug: a connection replaced by the same user's new one still acts for the seat"]
 async fn a_replaced_connection_cannot_act_after_the_takeover() {
     let address = slow_store_server().await;
     let (_, road) = opening_of_seat_zero();

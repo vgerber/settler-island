@@ -45,8 +45,10 @@ pub(crate) enum LobbyCommand {
         outbox: Outbox,
         reply: Option<Reply>,
     },
+    /// Refused unless `outbox` is the member's current connection, so a replaced connection cannot act for the seat.
     Request {
         user: UserId,
+        outbox: Outbox,
         request_id: u32,
         request: LobbyRequest,
         reply: Reply,
@@ -582,11 +584,12 @@ impl<S: GameStore> Lobby<S> {
             }
             LobbyCommand::Request {
                 user,
+                outbox,
                 request_id,
                 request,
                 reply,
             } => {
-                let result = self.request(&user, request_id, request).await;
+                let result = self.request(&user, &outbox, request_id, request).await;
                 // The connection may have closed while waiting.
                 let _ = reply.send(result);
             }
@@ -703,11 +706,15 @@ impl<S: GameStore> Lobby<S> {
     async fn request(
         &mut self,
         user: &UserId,
+        outbox: &Outbox,
         request_id: u32,
         request: LobbyRequest,
     ) -> Result<(), ErrorCode> {
-        let Some(seat) = self.seat_of(user) else {
-            // A ready that arrives after its sender left needs no answer.
+        let current = self
+            .member(user)
+            .is_some_and(|member| member.outbox.same_connection(outbox));
+        let Some(seat) = self.seat_of(user).filter(|_| current) else {
+            // A ready that arrives after its sender left or was replaced needs no answer.
             return match request {
                 LobbyRequest::GameReady => Ok(()),
                 _ => Err(ErrorCode::NotInLobby),
@@ -1535,12 +1542,15 @@ mod tests {
         Action, CommodityCounts, Game, GameSettings, Phase, PlayerView, Resource, ResourceCounts,
         RuleOptions, Ruleset, Scenario, Seat,
     };
-    use settler_island_protocol::{AwayPolicy, ClockKind, LobbyId, PublicId, User, UserKind};
+    use settler_island_protocol::{
+        AwayPolicy, ClockKind, ErrorCode, LobbyId, PublicId, User, UserKind,
+    };
     use tokio::sync::{mpsc, Notify};
     use tokio::time::Instant;
 
     use super::{
-        obligation, open, Clock, Lobby, LobbyNotice, LobbySetup, Member, Occupant, SeatCount,
+        obligation, open, Clock, Lobby, LobbyNotice, LobbyRequest, LobbySetup, Member, Occupant,
+        SeatCount,
     };
     use crate::config::{Config, SessionSecret};
     use crate::identity::{Player, UserId};
@@ -1663,6 +1673,30 @@ mod tests {
 
         assert!(lobby.members.is_empty());
         assert_eq!(lobby.abandon_at, None);
+    }
+
+    /// The lobby handles one command at a time, so a request the replaced connection had already sent arrives after
+    /// the takeover and must be refused there, whatever its read loop did.
+    #[tokio::test]
+    async fn a_request_from_a_replaced_connection_is_refused() {
+        let mut lobby = started_lobby(Arc::new(Metrics::new().unwrap()), config()).await;
+        let member = &lobby.members[0];
+        let (owner, replaced) = (member.player.clone(), member.outbox.clone());
+        let (successor, _) = Outbox::channel(Arc::new(Notify::new()));
+        lobby.join(owner.clone(), successor.clone(), 2).unwrap();
+        let action = lobby.game.as_ref().unwrap().game.legal_actions(0)[0].clone();
+
+        let late = LobbyRequest::Act {
+            action: action.clone(),
+        };
+        let refused = lobby.request(&owner.id, &replaced, 3, late).await;
+
+        assert_eq!(refused, Err(ErrorCode::NotInLobby));
+        assert!(lobby.game.as_ref().unwrap().record.entries.is_empty());
+        let current = lobby
+            .request(&owner.id, &successor, 4, LobbyRequest::Act { action })
+            .await;
+        assert_eq!(current, Ok(()));
     }
 
     /// A card `seat` holds while it is in its main turn.

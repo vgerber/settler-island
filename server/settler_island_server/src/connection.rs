@@ -182,6 +182,8 @@ impl<I: IdentityStore> Connection<I> {
         loop {
             let deadline = self.read_deadline(auth_deadline, config.idle_timeout);
             let next = tokio::select! {
+                // A kicked connection, e.g. one taken over, must not act on a message that arrived meanwhile.
+                biased;
                 () = kick.notified() => return,
                 next = tokio::time::timeout_at(deadline, stream.next()) => next,
             };
@@ -510,6 +512,7 @@ impl<I: IdentityStore> Connection<I> {
         let result = lobby
             .call(|reply| LobbyCommand::Request {
                 user,
+                outbox: self.outbox.clone(),
                 request_id,
                 request,
                 reply,
