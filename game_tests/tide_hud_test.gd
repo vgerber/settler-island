@@ -634,12 +634,16 @@ func _buttons_fit_failure() -> String:
 	buttons.bind(_player)
 	await _frames()
 	var window := root.get_visible_rect()
-	for tray in [Vector2(1275.0, 340.0), Vector2(1560.0, 760.0)]:
+	for tray in [Vector2(1275.0, 340.0), Vector2(1410.0, 790.0)]:
 		buttons.dock(tray)
 		await _frames()
+		var turn_button := Rect2(tray + Vector2(-TableTurnButton.ROLL_SIZE.x / 2.0, TableTurnButton.GAP), TableTurnButton.ROLL_SIZE)
 		for button in buttons.find_children("*", "Button", true, false):
-			if button.visible and not window.encloses((button as Button).get_global_rect()):
-				return "docked at %s the %s button %s leaves the window %s" % [tray, (button as Button).text, (button as Button).get_global_rect(), window]
+			var rect := (button as Button).get_global_rect()
+			if button.visible and not window.encloses(rect):
+				return "docked at %s the %s button %s leaves the window %s" % [tray, (button as Button).text, rect, window]
+			if button.visible and rect.intersects(turn_button):
+				return "docked at %s the %s button %s covers the turn button %s" % [tray, (button as Button).text, rect, turn_button]
 	return ""
 
 
