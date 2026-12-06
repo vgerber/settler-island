@@ -1023,6 +1023,32 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "bug: Banquet's random draw from a hand is shown to every seat, while Guild Factor hides the same draw"]
+    fn banquet_cards_drawn_from_a_hand_stay_hidden_from_uninvolved_seats() {
+        let mut game = tide_main(3, 4);
+        put_city(&mut game, 1);
+        give(&mut game, 1, ResourceCounts::new([1, 1, 1, 1, 1]));
+        give_progress(&mut game, 0, ProgressCard::Banquet);
+
+        let events = play_card(&mut game, ProgressCard::Banquet, Vec::new()).unwrap();
+
+        let shown_to_seat_two: Vec<Event> = events
+            .iter()
+            .map(|event| event.visible_to(Some(2)))
+            .filter(|event| match event {
+                Event::CardsTaken {
+                    from: Some(1),
+                    resources,
+                    commodities,
+                    ..
+                } => !resources.is_empty() || !commodities.is_empty(),
+                _ => false,
+            })
+            .collect();
+        assert_eq!(shown_to_seat_two, Vec::new());
+    }
+
+    #[test]
     fn every_offered_lamplighters_play_is_accepted() {
         let mut game = tide_main(3, 6);
         game.tide.as_mut().unwrap().arrivals = 1;
