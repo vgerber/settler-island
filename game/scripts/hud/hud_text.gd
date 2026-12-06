@@ -7,6 +7,10 @@ static var build_names := {
 	SiActionBuildSettlement: "settlement",
 	SiActionBuildCity: "city",
 	SiActionBuildShip: "ship",
+	SiActionBuildWall: "wall",
+	SiActionBuildWatchfire: "watchfire",
+	SiActionLightWatchfire: "light",
+	SiActionRaiseWatchfire: "promotion",
 }
 const CORSAIR_BANNER := "Move the robber or the corsair"
 
@@ -50,7 +54,7 @@ static func counts(resources: Array) -> String:
 	return ", ".join(parts)
 
 
-static func total(resources: Array[int]) -> int:
+static func total(resources: Array) -> int:
 	var sum := 0
 	for count in resources:
 		sum += count
@@ -84,7 +88,8 @@ static func phase_text(phase: SiPhase, names: SeatNames) -> String:
 		return "A trade is on the table"
 	if phase is SiPhaseFinished:
 		return "%s won" % names.subject((phase as SiPhaseFinished).winner)
-	return "Waiting"
+	var tide_text := TideText.phase_text(phase)
+	return "Waiting" if tide_text.is_empty() else tide_text
 
 
 ## The one or two words of the phase for the top bar.
@@ -107,7 +112,10 @@ static func phase_name(phase: SiPhase) -> String:
 		return "Road building"
 	if phase is SiPhaseTradeOffered:
 		return "Trade"
-	return "Game over"
+	if phase is SiPhaseFinished:
+		return "Game over"
+	var tide_name := TideText.phase_name(phase)
+	return "Game over" if tide_name.is_empty() else tide_name
 
 
 ## The seat that builds after the current one in a paired turn (5 and 6 seats), -1 on a build turn and in 3 or 4 seats.
@@ -142,6 +150,9 @@ static func pending_seats(view: SiPlayerView) -> Array[int]:
 		return pending
 	if view.phase is SiPhaseTradeOffered:
 		return _unanswered(view.phase as SiPhaseTradeOffered, view.players.size())
+	var tide_pending := TideText.pending_seats(view.phase)
+	if not tide_pending.is_empty():
+		return tide_pending
 	pending.append(view.current)
 	return pending
 
@@ -186,6 +197,9 @@ static func status_text(view: SiPlayerView, seat: int, names: SeatNames) -> Stri
 				return "choosing %d" % owed.cards
 	if view.phase is SiPhaseTradeOffered:
 		return "answering trade"
+	var tide_status := TideText.status_text(view.phase)
+	if not tide_status.is_empty():
+		return tide_status
 	if view.phase is SiPhaseRoll:
 		return "rolling"
 	if view.phase is SiPhaseSetupSettlement or view.phase is SiPhaseSetupRoad:
@@ -201,6 +215,9 @@ static func prompt(state: EventPlayer, names: SeatNames, armed: Script) -> Strin
 		return "The game is over"
 	if armed == SiActionMoveShip:
 		return "Pick a ship at an open end, then where it sails (Esc to cancel)"
+	var armed_text := TideText.armed_prompt(armed)
+	if not armed_text.is_empty():
+		return armed_text
 	if armed != null:
 		return "Place a %s (Esc to cancel)" % build_names[armed]
 	var forced := _forced_prompt(state, legal)
@@ -209,6 +226,8 @@ static func prompt(state: EventPlayer, names: SeatNames, armed: Script) -> Strin
 	if legal.has(SiActionRollDice):
 		return "Roll the dice"
 	if legal.has(SiActionEndTurn):
+		if TideText.is_tide(view):
+			return TideText.main_prompt(view.partner_turn)
 		return BUILD_TURN_REASON if view.partner_turn else "Build or trade, then end the turn"
 	return _waiting_prompt(view, names)
 
@@ -224,6 +243,9 @@ static func prompt_line(state: EventPlayer, names: SeatNames, armed: Script) -> 
 
 static func _forced_prompt(state: EventPlayer, legal: HudLegal) -> String:
 	var phase := state.shown_view.phase
+	var tide_prompt := TideText.forced_prompt(state)
+	if not tide_prompt.is_empty():
+		return tide_prompt
 	if legal.has(SiActionPlaceSettlement):
 		var second := phase is SiPhaseSetupSettlement and setup_round_number((phase as SiPhaseSetupSettlement).round) == 2
 		return "Place your second settlement: it yields its neighbours' resources" if second else "Place your first settlement"
@@ -231,12 +253,15 @@ static func _forced_prompt(state: EventPlayer, legal: HudLegal) -> String:
 		return "Place a road next to your new settlement"
 	if legal.has(SiActionMoveRobber):
 		return CORSAIR_BANNER if legal.has(SiActionMoveCorsair) else "Move the robber"
+	if legal.has(SiActionChooseLode) and TideText.is_tide(state.shown_view):
+		return "Foundry: your empty roll pays %d resource of your choice" % _lode_cards(state)
 	if legal.has(SiActionChooseLode):
 		return "Choose %d %s from the lode" % [_lode_cards(state), "card" if _lode_cards(state) == 1 else "cards"]
 	if phase is SiPhaseRoadBuilding and legal.has(SiActionBuildRoad):
 		return "Free road: %d left" % (phase as SiPhaseRoadBuilding).roads_left
 	if legal.has(SiActionDiscard):
-		return "Discard %d cards" % HudText.total((state.legal_of(SiActionDiscard)[0] as SiActionDiscard).resources)
+		var owed := state.legal_of(SiActionDiscard)[0] as SiActionDiscard
+		return "Discard %d cards" % (total(owed.resources) + (total(owed.commodities) if owed.commodities != null else 0))
 	if legal.has(SiActionSteal):
 		return "Choose whom to rob"
 	if legal.has(SiActionAcceptTrade) or legal.has(SiActionRejectTrade):
@@ -272,6 +297,8 @@ static func event_line(event: SiEvent, names: SeatNames) -> String:
 	if line.is_empty():
 		line = _card_line(event, names)
 	if line.is_empty():
+		line = TideText.event_line(event, names)
+	if line.is_empty():
 		line = str(event.to_dict().get("type", "Something happened"))
 	return line
 
@@ -289,6 +316,8 @@ static func event_message(event: SiEvent, view: SiPlayerView, names: SeatNames) 
 	var news := event is SiEventDiceRolled or event is SiEventRobberMoved or event is SiEventLongestRoadChanged
 	news = news or event is SiEventLargestArmyChanged or event is SiEventHarbourMasterChanged or event is SiEventResourceStolen or event is SiEventTradeCompleted
 	news = news or event is SiEventBankTraded or event is SiEventDevelopmentCardPlayed
+	news = news or event is SiEventKeepersMarkTaken or event is SiEventCityFlooded or event is SiEventProgressCardPlayed
+	news = news or event is SiEventTrackRaised or event is SiEventLandmarkChanged
 	news = news or event is SiEventCorsairMoved or event is SiEventLandfallEarned
 	return event_line(event, names) if news else ""
 
@@ -363,27 +392,6 @@ static func _building_line(event: SiEvent, names: SeatNames) -> String:
 		if harbour.seat == null:
 			return "Nobody is harbour master"
 		return "Harbour master: %s" % names.subject(int(harbour.seat))
-	if event is SiEventTrackRaised: return "%s raised %s to level %d" % [names.subject((event as SiEventTrackRaised).seat), str((event as SiEventTrackRaised).track), (event as SiEventTrackRaised).level]
-	if event is SiEventLandmarkChanged: return "%s holds the %s landmark" % [names.subject((event as SiEventLandmarkChanged).seat), str((event as SiEventLandmarkChanged).track)]
-	if event is SiEventTideArrived: return "The tide arrived: %s" % ("held" if (event as SiEventTideArrived).held else "breached")
-	if event is SiEventKeepersMarkTaken: return "%s took a Keeper's mark" % names.subject((event as SiEventKeepersMarkTaken).seat)
-	if event is SiEventCityFlooded: return "%s lost a city to the tide" % names.subject((event as SiEventCityFlooded).seat)
-	if event is SiEventWallBuilt: return "%s built a wall" % names.subject((event as SiEventWallBuilt).seat)
-	if event is SiEventWatchfireBuilt: return "%s built a watchfire" % names.subject((event as SiEventWatchfireBuilt).seat)
-	if event is SiEventRobberChased: return "%s chased the robber" % names.subject((event as SiEventRobberChased).seat)
-	if event is SiEventEventDieRolled: return "Event die: %s" % str((event as SiEventEventDieRolled).face)
-	if event is SiEventTideRose: return "The tide rose to %d" % (event as SiEventTideRose).gauge
-	if event is SiEventWatchfiresDarkened: return "Every watchfire went dark"
-	if event is SiEventWallLost: return "%s lost a wall" % names.subject((event as SiEventWallLost).seat)
-	if event is SiEventWatchfireRaised: return "%s raised a watchfire to rank %d" % [names.subject((event as SiEventWatchfireRaised).seat), (event as SiEventWatchfireRaised).rank]
-	if event is SiEventWatchfireLit: return "%s lit a watchfire" % names.subject((event as SiEventWatchfireLit).seat)
-	if event is SiEventWatchfireMoved: return "%s moved a watchfire" % names.subject((event as SiEventWatchfireMoved).seat)
-	if event is SiEventWatchfireDisplaced: return "%s's watchfire was displaced" % names.subject((event as SiEventWatchfireDisplaced).seat)
-	if event is SiEventProgressCardDrawn: return "%s drew a %s progress card" % [names.subject((event as SiEventProgressCardDrawn).seat), str((event as SiEventProgressCardDrawn).track)]
-	if event is SiEventProgressCardPlayed: return "%s played %s" % [names.subject((event as SiEventProgressCardPlayed).seat), str((event as SiEventProgressCardPlayed).card)]
-	if event is SiEventProgressCardDiscarded: return "%s gave back a %s progress card" % [names.subject((event as SiEventProgressCardDiscarded).seat), str((event as SiEventProgressCardDiscarded).track)]
-	if event is SiEventCardsTaken: return "%s took cards from %s" % [names.subject((event as SiEventCardsTaken).seat), "the bank" if (event as SiEventCardsTaken).from == null else names.subject(int((event as SiEventCardsTaken).from))]
-	if event is SiEventPedlarMoved: return "%s moved the Pedlar" % names.subject((event as SiEventPedlarMoved).seat)
 	return ""
 
 
@@ -402,13 +410,13 @@ static func _charted_line(charted: SiEventTileCharted, names: SeatNames) -> Stri
 static func _resource_line(event: SiEvent, names: SeatNames) -> String:
 	if event is SiEventResourcesProduced:
 		var produced := event as SiEventResourcesProduced
-		return "%s received %s" % [names.subject(produced.seat), counts(produced.resources)]
+		return "%s received %s" % [names.subject(produced.seat), TideText.cards(produced.resources, produced.commodities)]
 	if event is SiEventResourcesPaid:
 		var paid := event as SiEventResourcesPaid
 		return "%s paid %s" % [names.subject(paid.seat), counts(paid.resources)]
 	if event is SiEventCardsDiscarded:
 		var discarded := event as SiEventCardsDiscarded
-		return "%s discarded %s" % [names.subject(discarded.seat), counts(discarded.resources)]
+		return "%s discarded %s" % [names.subject(discarded.seat), TideText.cards(discarded.resources, discarded.commodities)]
 	if event is SiEventResourceStolen:
 		return _stolen_line(event as SiEventResourceStolen, names)
 	if event is SiEventMonopolyTaken:
@@ -424,30 +432,35 @@ static func _stolen_line(stolen: SiEventResourceStolen, names: SeatNames) -> Str
 	var thief := names.subject(stolen.thief)
 	var victim := names.object(stolen.victim)
 	# Only thief and victim learn the resource; the others see a hidden card.
-	if stolen.resource == null:
+	if stolen.resource == null and stolen.commodity == null:
 		return "%s stole a card from %s" % [thief, victim]
-	return "%s stole 1 %s from %s" % [thief, str(stolen.resource), victim]
+	var card := str(stolen.resource) if stolen.resource != null else str(stolen.commodity).to_lower()
+	return "%s stole 1 %s from %s" % [thief, card, victim]
 
 
 static func _trade_line(event: SiEvent, names: SeatNames) -> String:
 	if event is SiEventBankTraded:
 		var bank := event as SiEventBankTraded
-		return "%s traded %s for %s with the bank" % [names.subject(bank.seat), counts(bank.gave), counts(bank.received)]
+		return "%s traded %s for %s with the bank" % [names.subject(bank.seat), TideText.cards(bank.gave, bank.gave_commodities), TideText.cards(bank.received, bank.received_commodities)]
 	if event is SiEventTradeOffered:
 		var offered := event as SiEventTradeOffered
 		var addressed := "everyone" if offered.to == null else names.object(int(offered.to))
 		var verb := "offer" if offered.seat == names.own_seat else "offers"
-		if total(offered.receive) == 0:
-			return "%s %s %s as a gift to %s" % [names.subject(offered.seat), verb, counts(offered.give), addressed]
-		return "%s %s %s for %s to %s" % [names.subject(offered.seat), verb, counts(offered.give), counts(offered.receive), addressed]
+		var gives := TideText.cards(offered.give, offered.give_commodities)
+		var wants := TideText.cards(offered.receive, offered.receive_commodities)
+		if wants == "nothing":
+			return "%s %s %s as a gift to %s" % [names.subject(offered.seat), verb, gives, addressed]
+		return "%s %s %s for %s to %s" % [names.subject(offered.seat), verb, gives, wants, addressed]
 	if event is SiEventTradeAnswered:
 		var answered := event as SiEventTradeAnswered
 		return "%s %s the offer" % [names.subject(answered.seat), "accepted" if answered.accepted else "rejected"]
 	if event is SiEventTradeCompleted:
 		var completed := event as SiEventTradeCompleted
-		if total(completed.received) == 0:
-			return "%s gave %s to %s" % [names.subject(completed.seat), counts(completed.gave), names.object(completed.with)]
-		return "%s traded %s for %s with %s" % [names.subject(completed.seat), counts(completed.gave), counts(completed.received), names.object(completed.with)]
+		var gave := TideText.cards(completed.gave, completed.gave_commodities)
+		var got := TideText.cards(completed.received, completed.received_commodities)
+		if got == "nothing":
+			return "%s gave %s to %s" % [names.subject(completed.seat), gave, names.object(completed.with)]
+		return "%s traded %s for %s with %s" % [names.subject(completed.seat), gave, got, names.object(completed.with)]
 	if event is SiEventTradeCancelled:
 		return "%s withdrew the offer" % names.subject((event as SiEventTradeCancelled).seat)
 	return ""

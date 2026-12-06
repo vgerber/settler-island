@@ -1,6 +1,6 @@
 class_name TradeSlot
 extends VBoxContainer
-## One resource of the trade panel: a card, the count under it ("n/held" on the give side), a minus token that takes
+## One resource (or, in the Tide and Watchfires mode, one commodity) of the trade panel: a card, the count under it ("n/held" on the give side), a minus token that takes
 ## one back, and the bank rate (give) or the resource name (get). Clicking the card adds one; the owner decides what
 ## may be added and taken back and reads the signals.
 
@@ -90,6 +90,12 @@ func _draw_card() -> void:
 	stock.shadow_size = 2
 	stock.shadow_offset = Vector2(0.0, 2.0)
 	_card.draw_style_box(stock, rect)
+	var commodity_index := SiCommodity.VALUES.find(resource)
+	if commodity_index >= 0:
+		TideCanvas.commodity_chip(_card, rect.grow(-3.0), commodity_index)
+		if can_remove:
+			_draw_minus()
+		return
 	var face := StyleBoxFlat.new()
 	face.bg_color = Palette.RESOURCE_COLORS[resource]
 	face.set_corner_radius_all(3)

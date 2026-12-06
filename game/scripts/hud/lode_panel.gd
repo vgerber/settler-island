@@ -78,8 +78,10 @@ func _show(choices: Array[SiAction]) -> void:
 	var required := HudText.total((choices[0] as SiActionChooseLode).resources)
 	var count := HudText.total(_chosen)
 	var cards := "%d %s" % [required, "card" if required == 1 else "cards"]
-	_frame.set_title("Lode: take %s" % cards)
-	_frame.note("[b]%d of %d[/b] chosen" % [count, required])
+	# In the mode the same choice is the Foundry's: an empty production roll pays one resource of the owner's choice.
+	var foundry := TideText.is_tide(_player.shown_view)
+	_frame.set_title("Foundry: take %s" % cards if foundry else "Lode: take %s" % cards)
+	_frame.note("[b]%d of %d[/b] chosen%s" % [count, required, "  -  the empty roll pays you" if foundry else ""])
 	for index in _slots.size():
 		var more := _chosen.duplicate()
 		more[index] += 1

@@ -97,6 +97,9 @@ func _draw_face() -> void:
 			_poly(_house(center, 0.34, 0.2), _tint)
 		"city":
 			_poly(_house(center, 0.42, 0.3), _tint)
+		_:
+			# The glyphs of the tide mode (bale, pcard, flame_solid, wall, star, mark) are ink shapes of `TideGlyphs`.
+			TideGlyphs.draw(_face, kind, center, SIZE * 0.9, _grade(_tint if _tint != Color.WHITE else Palette.INK))
 
 
 ## A sail over a hull: flat polygons in the style of the other award icons.

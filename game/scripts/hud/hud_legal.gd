@@ -25,7 +25,7 @@ func has(script: Script) -> bool:
 ## Main phase, which is when ending the turn is legal. A server-side `can_offer_trade` would replace this.
 func can_offer_trade() -> bool:
 	var own := _state.shown_view.own
-	return has(SiActionEndTurn) and own != null and HudText.total(own.hand) > 0
+	return has(SiActionEndTurn) and own != null and HudText.total(own.hand) + HudText.total(TideText.own_commodities(_state.shown_view)) > 0
 
 
 ## The distinct values of `property` among the legal actions of `script` that match `filter`.

@@ -1695,6 +1695,34 @@ fn rule_option_switches_send_the_choice_and_the_lobby_room_names_the_active_opti
 }
 
 #[test]
+fn tide_lobby_form_sends_the_mode_keeps_it_from_the_scenario_maps_and_shows_the_refusal_inline() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let root = project_root(&godot, Project::Game);
+    let home = root.join("homes").join("tide_lobby_test.gd");
+    let output = run_godot(&godot, root, &home, &["-s", "tide_lobby_test.gd"]);
+    assert!(output.contains("TIDE_LOBBY_OK"), "{output}");
+}
+
+#[test]
+fn tide_hud_panels_send_their_actions_and_show_only_the_own_hidden_cards() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-tide-hud-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "tide_hud_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "TIDE_HUD_OK",
+    );
+}
+
+#[test]
 fn player_status_cards_show_every_seat_of_the_view_with_the_own_card_first() {
     let Some(godot) = godot_binary() else {
         return;

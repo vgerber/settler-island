@@ -34,6 +34,20 @@ func open_below(anchor: Rect2) -> void:
 	show()
 
 
+## Opens in the middle of the window (the tracks and the progress cards), toggling like `open_below`.
+func open_centered() -> void:
+	if visible:
+		hide()
+		return
+	for other: Node in get_tree().get_nodes_in_group(GROUP):
+		(other as Control).hide()
+	_anchor = Rect2()
+	reset_size()
+	var window := get_viewport_rect().size
+	position = ((window - get_combined_minimum_size()) / 2.0).round().max(Vector2(EDGE_MARGIN, EDGE_MARGIN))
+	show()
+
+
 func _input(event: InputEvent) -> void:
 	var press := event as InputEventMouseButton
 	if not visible or press == null or not press.pressed:

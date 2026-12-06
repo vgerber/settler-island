@@ -22,6 +22,13 @@ var _status_cards := PlayerStatusCards.new()
 var _turn_button := TableTurnButton.new()
 var _ship_buttons := TableShipButtons.new()
 var _lode_panel := LodePanel.new()
+## The Tide and Watchfires parts; every one stays hidden in the classic game.
+var _tide_buttons := TideButtons.new()
+var _tracks_popup := TracksPopup.new()
+var _hand_popup := ProgressHandPopup.new()
+var _target_panel := ProgressTargetPanel.new()
+var _choice_panel := TideChoicePanel.new()
+var _arrival_panel := TideArrivalPanel.new()
 var _uncharted_chip := UnchartedChip.new()
 var _deck_chip := DiceDeckChip.new()
 var _board := Board3D.new()
@@ -46,8 +53,15 @@ func _ready() -> void:
 	add_child(_ledger_popup)
 	_dice_popup = HudDiceStatsPopup.new()
 	add_child(_dice_popup)
-	for part: Control in [_status_cards, _turn_button, _ship_buttons, _deck_chip, _uncharted_chip, _lode_panel, _status_bar, _corner]:
+	for part: Control in [_status_cards, _turn_button, _ship_buttons, _tide_buttons, _deck_chip, _uncharted_chip, _lode_panel, _choice_panel, _target_panel, _arrival_panel, _tracks_popup, _hand_popup, _status_bar, _corner]:
 		add_child(part)
+	_hud.attach_progress(_target_panel)
+	_hud.armed_changed.connect(_tide_buttons.set_armed)
+	_tide_buttons.arm_requested.connect(_hud.toggle_build)
+	_tide_buttons.tracks_requested.connect(_tracks_popup.open_centered)
+	_tide_buttons.cards_requested.connect(_hand_popup.open_centered)
+	_hand_popup.play_requested.connect(_target_panel.begin)
+	_choice_panel.tray_top = _board.tray_top
 	_hud.target_filter_changed.connect(_board.set_target_filter)
 	_hud.armed_changed.connect(_board.table_hud.set_armed)
 	_hud.armed_changed.connect(_status_bar.set_armed)
@@ -76,6 +90,7 @@ func _process(_delta: float) -> void:
 	_deck_chip.dock(_board.tray_front_pixel() + _board.position)
 	_uncharted_chip.dock(_board.tray_front_pixel() + _board.position, _deck_chip.visible)
 	_ship_buttons.dock(_turn_button)
+	_tide_buttons.dock(_board.tray_front_pixel() + _board.position)
 
 
 func board_3d() -> Board3D:
@@ -104,6 +119,12 @@ func begin(started: SiServerMessageGameStarted) -> void:
 	_deck_chip.bind(player)
 	_uncharted_chip.bind(player)
 	_ship_buttons.bind(player)
+	_tide_buttons.bind(player)
+	_tracks_popup.bind(player, seat_names)
+	_hand_popup.bind(player)
+	_target_panel.bind(player, seat_names)
+	_choice_panel.bind(player, seat_names)
+	_arrival_panel.bind(player, seat_names)
 	_lode_panel.bind(player)
 	player.turn_cue.connect(_on_turn_cue)
 	_status_bar.bind(player, seat_names)
@@ -119,6 +140,10 @@ func _on_lobby_state(message: SiServerMessageLobbyState) -> void:
 	_board.table_hud.menus.show_names(seat_names)
 	_status_cards.show_names(seat_names)
 	_status_bar.show_names(seat_names)
+	_tracks_popup.show_names(seat_names)
+	_target_panel.show_names(seat_names)
+	_choice_panel.show_names(seat_names)
+	_arrival_panel.show_names(seat_names)
 
 
 ## The board fills the window; its island fits the area the status bar and the status cards leave free.
@@ -134,6 +159,8 @@ func _fit_board() -> void:
 	var table_area := Rect2(Vector2(covered, top), size - Vector2(covered, top))
 	_board.set_fit_rect(table_area)
 	_lode_panel.dock(Rect2(table_area.position, table_area.size))
+	_choice_panel.dock(Rect2(table_area.position, table_area.size))
+	_target_panel.dock(Rect2(table_area.position, table_area.size))
 	_hud.dock_steal(Rect2(table_area.position + global_position, table_area.size), _steal_bottom)
 
 

@@ -1,0 +1,111 @@
+class_name TideButtons
+extends VBoxContainer
+## The buttons of the Tide and Watchfires mode beside the turn button: "Tracks" and "Cards" (with the hand count) always,
+## and the four piece actions (watchfire, light, promote, wall) each only while its action is legal. The piece buttons only
+## arm their kind (`arm_requested`); the `Hud` owns the armed kind and the board picks the corner, as for the rack rows.
+
+signal tracks_requested
+signal cards_requested
+signal arm_requested(kind: Script)
+
+const GAP := 8.0
+const BUTTON_SIZE := Vector2(104.0, 40.0)
+static var _piece_kinds: Array = [
+	[SiActionBuildWatchfire, "Watchfire", "Build a torch on a free corner next to your road: 1 sheep and 1 ore"],
+	[SiActionLightWatchfire, "Light", "Light a watchfire for 1 wheat; a lit one defends and can act next turn"],
+	[SiActionRaiseWatchfire, "Promote", "Raise a watchfire one rank: 1 sheep and 1 ore (rank 3 needs Lamplighters 3)"],
+	[SiActionBuildWall, "Wall", "Wall one of your cities for 2 clay: +2 to your discard limit"],
+]
+
+var _player: EventPlayer = null
+var _legal: HudLegal = null
+var _armed: Script = null
+var _tracks := HudUi.button("Tracks", tracks_requested.emit, &"SecondaryButton")
+var _cards := HudUi.button("Cards", cards_requested.emit, &"SecondaryButton")
+var _pieces := HBoxContainer.new()
+var _piece_buttons: Array[Button] = []
+
+
+func _init() -> void:
+	name = &"TideButtons"
+	add_theme_constant_override("separation", int(GAP))
+	visible = false
+	var top := HudUi.hbox(int(GAP))
+	for button: Button in [_tracks, _cards]:
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = BUTTON_SIZE
+		top.add_child(button)
+	_tracks.name = "TracksButton"
+	_cards.name = "CardsButton"
+	_tracks.tooltip_text = "The three city tracks and their landmarks"
+	_pieces.add_theme_constant_override("separation", int(GAP))
+	for piece: Array in _piece_kinds:
+		var button := HudUi.button(piece[1], _arm.bind(piece[0]), &"SecondaryButton")
+		button.name = "%sButton" % piece[1]
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(80.0, 40.0)
+		button.tooltip_text = piece[2]
+		button.set_meta(&"kind", piece[0])
+		_piece_buttons.append(button)
+		_pieces.add_child(button)
+	add_child(top)
+	add_child(_pieces)
+
+
+func bind(event_player: EventPlayer) -> void:
+	_player = event_player
+	_legal = HudLegal.new(_player)
+	_player.committed.connect(refresh)
+	refresh()
+
+
+## The kind the `Hud` armed (an action variant), null when none: its button shows pressed.
+func set_armed(script: Script) -> void:
+	_armed = script
+	refresh()
+
+
+func refresh() -> void:
+	var view := _player.shown_view
+	visible = TideText.is_tide(view)
+	if not visible:
+		return
+	var count := TideText.own_progress_cards(view).size()
+	_cards.text = "Cards %d" % count if count > 0 else "Cards"
+	_cards.tooltip_text = "Your progress cards: %d of %d" % [count, TideText.MAX_CARDS_IN_HAND]
+	var main := view.phase is SiPhaseMain
+	var any := false
+	for button in _piece_buttons:
+		var kind: Script = button.get_meta(&"kind")
+		button.visible = main and _legal.has(kind)
+		button.set_pressed_no_signal(button.visible and kind == _armed)
+		any = any or button.visible
+	_pieces.visible = any
+	reset_size()
+
+
+func tracks_button() -> Button:
+	return _tracks
+
+
+func cards_button() -> Button:
+	return _cards
+
+
+func piece_button(kind: Script) -> Button:
+	for button in _piece_buttons:
+		if button.get_meta(&"kind") == kind:
+			return button
+	return null
+
+
+## Stands the column right of the turn button, level with its middle; `tray_pixel` is the tray's front edge.
+func dock(tray_pixel: Vector2) -> void:
+	if visible and is_finite(tray_pixel.x) and is_finite(tray_pixel.y):
+		position = (tray_pixel + Vector2(TableTurnButton.ROLL_SIZE.x / 2.0 + GAP, TableTurnButton.GAP)).round()
+
+
+func _arm(kind: Script) -> void:
+	arm_requested.emit(kind)
+	refresh.call_deferred()

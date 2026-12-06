@@ -14,11 +14,16 @@ signal pick_requested(script: Script)
 signal notified(text: String, kind: StringName)
 ## A log line of an event that just started; the 3D table keeps them in its ledger.
 signal line_logged(text: String, seat: int)
+## A progress card asks for a target on the board (a tile, a corner or an edge): the card and the legal targets of that
+## step. The 3D table marks them and answers a click with `choose_progress_target`; `progress_pick_ended` drops the marks.
+signal progress_pick_requested(card: String, options: Array[SiProgressTarget])
+signal progress_pick_ended
 
 var player: EventPlayer = null
 var _build_keys := {KEY_1: SiActionBuildRoad, KEY_2: SiActionBuildSettlement, KEY_3: SiActionBuildCity, KEY_4: SiActionBuildShip}
 var names := SeatNames.new()
 var _legal: HudLegal = null
+var _progress: ProgressTargetPanel = null
 var _steal_list := HudActionList.new()
 ## The build kind (an action variant) that board clicks place, or null.
 var _armed: Script = null
@@ -48,6 +53,19 @@ func bind(event_player: EventPlayer, seat_names: SeatNames = null) -> void:
 	player.toast_requested.connect(notify)
 	player.clocks().ran_out.connect(_on_time_ran_out)
 	_refresh()
+
+
+## Takes the panel that plays progress cards; its board steps and its end are passed on through the signals above.
+func attach_progress(panel: ProgressTargetPanel) -> void:
+	_progress = panel
+	panel.board_pick_requested.connect(progress_pick_requested.emit)
+	panel.ended.connect(progress_pick_ended.emit)
+
+
+## The board picked `target` for the progress card being played (a legal one; anything else is ignored).
+func choose_progress_target(target: SiProgressTarget) -> void:
+	if _progress != null:
+		_progress.choose(target)
 
 
 ## Passes `text` to the table's status bar.
@@ -128,6 +146,7 @@ func _built_by_own_seat(events: Array[SiEvent]) -> bool:
 	for event in events:
 		var built := event is SiEventSettlementPlaced or event is SiEventRoadPlaced or event is SiEventCityBuilt
 		built = built or event is SiEventShipBuilt or event is SiEventShipMoved
+		built = built or event is SiEventWallBuilt or event is SiEventWatchfireBuilt or event is SiEventWatchfireLit or event is SiEventWatchfireRaised
 		if built and int(event.get("seat")) == names.own_seat:
 			return true
 	return false

@@ -3,7 +3,8 @@ extends Control
 ## The owed discard as a docked panel above the own hand tray, built like the trade panel: the five resource cards of
 ## the "You discard" well with "chosen/held" under each (a click on a card chooses one more, the minus takes one
 ## back), "Put all back" and the confirm button, which waits for the owed count. It only shows what `show_choice` gets
-## and says what was clicked; the cards are chosen on the `OwnHand`.
+## and says what was clicked; the cards are chosen on the `OwnHand`. In the Tide and Watchfires mode the lists are eight
+## long, the five resources then the three commodities (`SiCommodity.VALUES` order), and a second row of commodity cards shows.
 
 signal choose_requested(slot: int)
 signal unchoose_requested(slot: int)
@@ -20,6 +21,7 @@ var _progress := ""
 var _frame := UiFrame.create("Discard")
 var _well := HudUi.well("You discard")
 var _slots: Array[TradeSlot] = []
+var _commodity_row := HudUi.hbox(8)
 var _clear := HudUi.button("Put all back", put_all_back_requested.emit, &"SecondaryButton")
 var _confirm := HudUi.button("", confirm_requested.emit, &"PrimaryButton")
 
@@ -32,11 +34,11 @@ func _init() -> void:
 	var cards := HudUi.hbox(8)
 	_well.content.add_child(cards)
 	for slot in SiResource.VALUES.size():
-		var card := TradeSlot.new(SiResource.VALUES[slot])
-		card.added.connect(func() -> void: choose_requested.emit(slot))
-		card.removed.connect(func() -> void: unchoose_requested.emit(slot))
-		_slots.append(card)
-		cards.add_child(card)
+		_add_slot(cards, slot, SiResource.VALUES[slot])
+	_commodity_row.visible = false
+	_well.content.add_child(_commodity_row)
+	for index in SiCommodity.VALUES.size():
+		_add_slot(_commodity_row, SiResource.VALUES.size() + index, SiCommodity.VALUES[index])
 	var buttons := HudUi.hbox(8)
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 	buttons.add_child(_clear)
@@ -46,6 +48,14 @@ func _init() -> void:
 	_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_frame)
 	resized.connect(_place)
+
+
+func _add_slot(row: HBoxContainer, slot: int, kind: String) -> void:
+	var card := TradeSlot.new(kind)
+	card.added.connect(func() -> void: choose_requested.emit(slot))
+	card.removed.connect(func() -> void: unchoose_requested.emit(slot))
+	_slots.append(card)
+	row.add_child(card)
 
 
 ## Adds the time left on the own side clock to the note.
@@ -75,7 +85,7 @@ func confirm_button() -> Button:
 ## The "chosen/held" texts under the five cards, for tests.
 func count_texts() -> Array[String]:
 	var texts: Array[String] = []
-	for card in _slots:
+	for card in _slots.slice(0, _slots.size() if _commodity_row.visible else SiResource.VALUES.size()):
 		texts.append("%d%s" % [card.count, card.held_text()])
 	return texts
 
@@ -91,7 +101,8 @@ func show_choice(required: int, chosen: Array[int], held: Array[int], complete: 
 	_frame.set_title("Discard %s" % cards)
 	_progress = "[b]%d of %d[/b] chosen" % [count, required]
 	_show_note()
-	for slot in _slots.size():
+	_commodity_row.visible = held.size() > SiResource.VALUES.size()
+	for slot in mini(_slots.size(), held.size()):
 		var may_add := count < required and chosen[slot] < held[slot]
 		_slots[slot].show_counts(chosen[slot], held[slot], "", false, may_add, chosen[slot] > 0)
 	_clear.disabled = count == 0

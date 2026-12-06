@@ -40,6 +40,15 @@ var _banner := UiCard.new()
 var _banner_title := HudUi.label("", &"SubheadingLabel")
 var _banner_line := HudUi.label("", &"SmallLabel")
 var _sweep := TableTurnSweep.new()
+## The tide gauge above the messages, shown only in the Tide and Watchfires mode.
+var tide_strip := TideStrip.new()
+## The roll toast of the mode (two dice and the event die) and the pieces of its outcome line, which later events of the
+## same roll (the tide rising, cards drawn) add to; empty outside the roll.
+var _roll_label: Label = null
+var _roll_face := ""
+var _roll_dice: Array[int] = [0, 0]
+var _roll_parts: Array[String] = []
+var _roll_drawers: Array[String] = []
 ## The clock of a build turn under the prompt: bar, time and hourglass. At 5 and 6 seats its row is always reserved
 ## (transparent when idle), so the status cards under the turn card never move.
 var _clock_row := HudUi.hbox(8)
@@ -86,6 +95,8 @@ func _init() -> void:
 	top.offset_left = PlayerStatusCard.WIDTH + MARGIN * 2.0
 	top.offset_right = -(TableCornerButtons.WIDTH + MARGIN * 2.0)
 	top.offset_top = MARGIN
+	tide_strip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	top.add_child(tide_strip)
 	top.add_child(_banner)
 	top.add_child(_messages)
 	add_child(top)
@@ -179,6 +190,7 @@ func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
 	_player.committed.connect(_queue_refresh)
 	_player.event_started.connect(_on_event_started)
 	_player.turn_cue.connect(_on_turn_cue)
+	tide_strip.bind(_player, _names)
 	_refresh()
 
 
@@ -195,6 +207,7 @@ func sweeps() -> int:
 
 func show_names(seat_names: SeatNames) -> void:
 	_names = seat_names
+	tide_strip.show_names(seat_names)
 	_queue_refresh()
 
 
@@ -227,14 +240,75 @@ func message_texts() -> Array[String]:
 		return texts
 	for message in _messages.get_children():
 		if not message.is_queued_for_deletion():
-			texts.append((message.find_children("*", "Label", true, false)[0] as Label).text)
+			var parts: Array[String] = []
+			for label in message.find_children("*", "Label", true, false):
+				parts.append((label as Label).text)
+			texts.append(" ".join(parts))
 	return texts
 
 
 func _on_event_started(event: SiEvent) -> void:
+	if TideText.is_tide(_player.shown_view) and _take_tide_roll_event(event):
+		return
 	var text := HudText.event_message(event, _player.shown_view, _names)
 	if not text.is_empty():
 		_push(text, &"info")
+
+
+## In the mode the roll is one toast: the dice, the event die and what the event die did. The dice wait for the event die
+## that follows them; the later events of the roll fill in the outcome. True when the event was part of that toast.
+func _take_tide_roll_event(event: SiEvent) -> bool:
+	if event is SiEventDiceRolled:
+		var rolled := event as SiEventDiceRolled
+		_roll_dice = [rolled.first, rolled.second]
+		_roll_parts = [_seven_part(rolled)]
+		_roll_label = null
+		return true
+	if event is SiEventEventDieRolled:
+		_push_roll(event as SiEventEventDieRolled)
+		return true
+	if not is_instance_valid(_roll_label):
+		return false
+	if event is SiEventTideRose:
+		_roll_parts[1] = "Tide rises to %d" % (event as SiEventTideRose).gauge
+	elif event is SiEventProgressCardDrawn:
+		_roll_drawers.append(_names.subject((event as SiEventProgressCardDrawn).seat))
+		_roll_parts[1] = "%s: %s draw%s a card" % [_roll_face, " and ".join(_roll_drawers), "s" if _roll_drawers.size() == 1 and _roll_drawers[0] != "You" else ""]
+	else:
+		_roll_label = null
+		return false
+	_roll_label.text = "  |  ".join(_roll_parts.filter(func(part: String) -> bool: return not part.is_empty()))
+	return true
+
+
+func _seven_part(rolled: SiEventDiceRolled) -> String:
+	return HudText.event_message(rolled, _player.shown_view, _names) if rolled.first + rolled.second == 7 else ""
+
+
+func _push_roll(rolled: SiEventEventDieRolled) -> void:
+	_roll_face = rolled.face
+	_roll_drawers = []
+	var outcome := "Tide rises" if rolled.face == SiDieFace.TIDE else "%s: nobody qualifies" % rolled.face
+	_roll_parts.append(outcome)
+	var card := UiCard.new(Vector4(14.0, 8.0, 14.0, 9.0))
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HudUi.hbox(8)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var who := HudUi.label("%s rolled" % _names.subject(rolled.seat), &"SmallLabel")
+	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(who)
+	row.add_child(TideCanvas.new(Vector2(104.0, 30.0), func(item: TideCanvas) -> void:
+		TideCanvas.die_face(item, Rect2(0.0, 0.0, 28.0, 28.0), _roll_dice[0])
+		TideCanvas.die_face(item, Rect2(34.0, 0.0, 28.0, 28.0), _roll_dice[1])
+		TideCanvas.event_face(item, Rect2(68.0, -3.0, 34.0, 34.0), _roll_face)))
+	_roll_label = HudUi.label("  |  ".join(_roll_parts.filter(func(part: String) -> bool: return not part.is_empty())), &"SmallLabel")
+	_roll_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_roll_label.custom_minimum_size = Vector2(MESSAGE_WIDTH - 120.0, 0.0)
+	_roll_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_roll_label)
+	card.add_content(row)
+	_show(card)
 
 
 func _queue_refresh() -> void:
@@ -292,7 +366,10 @@ func _result_line(view: SiPlayerView) -> String:
 
 
 func _push(text: String, kind: StringName) -> void:
-	var message := _build(text, kind)
+	_show(_build(text, kind))
+
+
+func _show(message: Control) -> void:
 	_messages.add_child(message)
 	# Dropped at once: a message that only fades stays a child, and the limit must hold within this call.
 	while _messages.get_child_count() > MAX_VISIBLE:
