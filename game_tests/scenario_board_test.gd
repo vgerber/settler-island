@@ -9,8 +9,17 @@ extends SceneTree
 ## The board slot at 1600x900 and 1280x720.
 const SLOT_SIZES: Array[Vector2] = [Vector2(1260.0, 676.0), Vector2(1008.0, 541.0)]
 ## Every ship spans at least this many pixels along its hull in the 1280x720 slot at the default camera, the ones on
-## edges running into the view included (a ship across the view spans about 50).
-const MIN_SHIP_PIXELS := 32.0
+## edges running into the view included; below about 18 a boat stops reading as a boat.
+const MIN_SHIP_PIXELS := 20.0
+## The hulls of ships on neighbouring edges stay at least this many pixels apart on the screen.
+const MIN_SHIP_GAP_PIXELS := 3.0
+## The windows of the game screen: the board fills the window and the island fits beside the status cards.
+const WINDOW_SIZES: Array[Vector2] = [Vector2(1600.0, 900.0), Vector2(1280.0, 720.0)]
+const VIEW_MARGIN := 4.0
+const TOAST_GAP := 4.0
+## `GameScreen.CARDS_MARGIN`, which the test cannot load (it needs the autoloads).
+const CARDS_MARGIN := 12.0
+const TOKEN_HALF := Vector2(0.4, 0.4)
 const MAPS: Array[String] = ["outer_reefs", "misty_reach", "scattered_isles"]
 
 var _fixtures: Dictionary = {}
@@ -37,6 +46,10 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := _maps_failure()
+	for map in MAPS:
+		if failure.is_empty():
+			failure = await _stations_failure(_fixtures["maps"][map]["middle"])
+			failure = "" if failure.is_empty() else "%s: %s" % [map, failure]
 	if failure.is_empty():
 		failure = await _rack_failure()
 	_finish(failure)
@@ -160,16 +173,110 @@ func _fit_failure(message: Dictionary) -> String:
 		if slot != SLOT_SIZES[1]:
 			continue
 		var shortest := INF
-		var ships := ShipPlacement.ships_of(board.player.shown_view.board)
+		var hulls := {}
+		var view_board := board.player.shown_view.board
+		var ships := ShipPlacement.ships_of(view_board)
 		for edge in ships.size():
 			if ships[edge] == null:
 				continue
-			var pose := ShipPlacement.pose(board.player.shown_view.board, board.geometry, edge, ships[edge])
+			var pose := ShipPlacement.pose(view_board, board.geometry, edge, ships[edge])
 			var along := pose.basis.x.normalized() * ShipArt.HULL_HALF_LENGTH
-			shortest = minf(shortest, rig.project(pose.origin + along).distance_to(rig.project(pose.origin - along)))
+			var bow := rig.project(pose.origin + along)
+			var stern := rig.project(pose.origin - along)
+			hulls[edge] = [bow, stern]
+			shortest = minf(shortest, bow.distance_to(stern))
 		if shortest < MIN_SHIP_PIXELS:
 			return "a ship is only %.1f pixels long at 1280x720" % shortest
+		var crowded := _crowded_ships(view_board, hulls)
+		if not crowded.is_empty():
+			return "ships on edges %s are less than %.0f pixels apart at 1280x720" % [crowded, MIN_SHIP_GAP_PIXELS]
 	return ""
+
+
+## The first pair of ships on edges that share a corner whose hulls touch on the screen, empty when all are apart.
+func _crowded_ships(board: SiBoard, hulls: Dictionary) -> Array:
+	for first: int in hulls:
+		for second: int in hulls:
+			if second <= first or not _share_corner(board, first, second):
+				continue
+			var a: Array = hulls[first]
+			var b: Array = hulls[second]
+			var closest := Geometry3D.get_closest_points_between_segments(Vector3(a[0].x, a[0].y, 0.0), Vector3(a[1].x, a[1].y, 0.0), Vector3(b[0].x, b[0].y, 0.0), Vector3(b[1].x, b[1].y, 0.0))
+			if closest[0].distance_to(closest[1]) < MIN_SHIP_GAP_PIXELS:
+				return [first, second]
+	return []
+
+
+func _share_corner(board: SiBoard, first: int, second: int) -> bool:
+	for corner in board.edges[first].corners:
+		if board.edges[second].corners.has(corner):
+			return true
+	return false
+
+
+## In a full window every opponent's stand, rack, token and name tag is on the screen, right of the status cards, under
+## the toast strip, and clear of the dice tray, the bank, the hand and the supply.
+func _stations_failure(message: Dictionary) -> String:
+	for window in WINDOW_SIZES:
+		var board := _bound_board(message, window)[0] as Board3D
+		var covered := CARDS_MARGIN * 2.0 + PlayerStatusCard.WIDTH
+		var top := TableStatusBar.RESERVED_HEIGHT
+		board.set_fit_rect(Rect2(Vector2(covered, top), window - Vector2(covered, top)))
+		board.table_hud.bind(board.player, SeatNames.new())
+		for _frame in 3:
+			await process_frame
+		var visible_area := Rect2(Vector2(covered, top + TOAST_GAP), window - Vector2(covered, top + TOAST_GAP)).grow(-VIEW_MARGIN)
+		var fixed: Array[PackedVector2Array] = []
+		for rect in board._anchors.footprints():
+			fixed.append(_rect_polygon(rect))
+		var tray := board.motion._layout.tray_center()
+		fixed.append(_rect_polygon(TableLayout.tray_footprint(Vector2(tray.x, tray.z))))
+		var anchors := board.seat_anchors
+		for seat in board.scene.seat_count:
+			if seat == board.scene.own_seat:
+				continue
+			var failure := _station_failure(board, anchors, seat, visible_area, fixed)
+			if not failure.is_empty():
+				return "at %s: %s" % [window, failure]
+	return ""
+
+
+func _station_failure(board: Board3D, anchors: SeatAnchors, seat: int, visible_area: Rect2, fixed: Array[PackedVector2Array]) -> String:
+	var stand := _box(anchors.ground_frame(seat), Vector2(TableArt.STAND_HALF_WIDTH, TableArt.STAND_HALF_DEPTH))
+	var rack := _box(anchors.rack(seat), Vector2(OwnSideArt.RACK_HALF_WIDTH, OwnSideArt.RACK_HALF_DEPTH))
+	var token := anchors.plate_origin(seat) + SeatStationArt.PLATE_OFFSET * SeatAnchors.PLATE_SCALE
+	var token_box := _rect_polygon(Rect2(Vector2(token.x, token.z) - TOKEN_HALF, TOKEN_HALF * 2.0))
+	var points: Array[Vector3] = []
+	for polygon in [stand, rack, token_box]:
+		for corner: Vector2 in polygon:
+			points.append(Vector3(corner.x, 0.0, corner.y))
+	var tag_root := board.table_hud.stations.station(seat).get_node_or_null("Tag") as Node3D
+	var edge := SeatTag.PAPER_HEIGHT / 2.0 + SeatTag.BORDER * 1.5
+	var tag_width := SeatTag.MAX_WIDTH / 2.0
+	if tag_root != null:
+		for corner in [Vector3(-tag_width, edge, 0.0), Vector3(tag_width, edge, 0.0), Vector3(-tag_width, -edge, 0.0), Vector3(tag_width, -edge, 0.0)]:
+			points.append(tag_root.global_transform * corner)
+	for point in points:
+		var pixel := board.camera_rig.project(point)
+		if not visible_area.has_point(pixel):
+			return "a station of seat %d reaches %s, outside %s" % [seat, pixel, visible_area]
+	for polygon in [stand, rack, token_box]:
+		for other in fixed:
+			if not Geometry2D.intersect_polygons(polygon, other).is_empty():
+				return "a station of seat %d overlaps a table fixture" % seat
+	return ""
+
+
+func _box(transform: Transform3D, half: Vector2) -> PackedVector2Array:
+	var corners := PackedVector2Array()
+	for sign in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+		var point := transform * Vector3(sign.x * half.x, 0.0, sign.y * half.y)
+		corners.append(Vector2(point.x, point.z))
+	return corners
+
+
+func _rect_polygon(rect: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])
 
 
 ## Every build-ship target picks its own action and draws a ghost ship.

@@ -55,7 +55,7 @@ func _ready() -> void:
 
 
 ## Frames the island of `geometry`: the points that must stay in view are its fit corners (the land of a map with sea)
-## at table and piece height and the port badges.
+## at table and piece height, the port badges and, on a map with sea, the three opponent stations around the land.
 func frame(geometry: BoardGeometry) -> void:
 	_cloud.clear()
 	for corner in geometry.fit_corners:
@@ -64,6 +64,8 @@ func frame(geometry: BoardGeometry) -> void:
 		var marker: Vector2 = port["marker"]
 		for corner in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 			_add_column(marker + corner * PORT_FIT_RADIUS)
+	if geometry.has_sea():
+		_cloud.append_array(BoardArt.station_fit_points(geometry.bounds))
 	var center := geometry.bounds.get_center()
 	_island_center = Vector3(center.x, 0.0, center.y)
 	_refit()

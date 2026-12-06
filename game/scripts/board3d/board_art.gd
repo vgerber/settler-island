@@ -216,6 +216,21 @@ static func stand_placement(seat: int, bounds: Rect2, own_seat := 0, seat_count 
 	return {"position": placement[0], "yaw": placement[1], "facing": [0.0, PI / 2.0, 0.0, -PI / 2.0][slot], "scale": 1.0}
 
 
+## The ground and tag points the three opponent stations of a four-seat table need on the screen (stand, rack, token and
+## name tag), around land of `bounds`; a sea map fits them with its land because its land fills the window's width.
+static func station_fit_points(bounds: Rect2) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	for slot in [1, 2, 3]:
+		var position: Vector3 = stand_placement(slot, bounds)["position"]
+		var reach := Vector2(3.7, 0.8) if slot == 2 else Vector2(2.1, 1.7)
+		var tag_height := SeatTag.BACK_HEIGHT if slot == 2 else SeatTag.HEIGHT
+		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+			var offset: Vector2 = corner * reach
+			points.append(position + Vector3(offset.x, 0.0, offset.y))
+		points.append(position + Vector3(0.0, tag_height + SeatTag.PAPER_HEIGHT, 0.0))
+	return points
+
+
 ## The side of the table of a slot: "front", "left", "back" or "right". Four seats have one station on each side; five
 ## and six have two on each long side and, at six, one at the far end.
 static func side_of(slot: int, seat_count: int) -> String:
