@@ -110,13 +110,19 @@ fn pool_settings() -> PoolSettings {
 
 /// Starts a `WaitForPlayer` game on one server, stops it, and checks the restored game still waits for seat 0.
 /// `identities` gives each server its identity store.
-fn restart_keeps_waiting_for_the_player<I: IdentityStore>(
-    store: impl GameStore + Clone,
+/// `connect_store` gives each server its store on that server's own runtime: a pooled connection is bound to the
+/// runtime that opened it and fails once that runtime, the crashed server, is gone.
+fn restart_keeps_waiting_for_the_player<I: IdentityStore, S: GameStore>(
+    connect_store: impl Fn(&tokio::runtime::Runtime) -> S,
     identities: impl Fn() -> I,
 ) {
     let client_runtime = server_runtime();
     let server_a = server_runtime();
-    let address_a = server_a.block_on(start_with(test_config(), store.clone(), identities()));
+    let address_a = server_a.block_on(start_with(
+        test_config(),
+        connect_store(&server_a),
+        identities(),
+    ));
     let (owner_token, guest_token, lobby) = client_runtime.block_on(async {
         let owner_session = guest_session(address_a, "Owner").await;
         let guest_session = guest_session(address_a, "Guest").await;
@@ -129,7 +135,11 @@ fn restart_keeps_waiting_for_the_player<I: IdentityStore>(
 
     let server_b = server_runtime();
     // Guest tokens are signed, so a fresh identity store accepts them.
-    let address_b = server_b.block_on(start_with(test_config(), store, identities()));
+    let address_b = server_b.block_on(start_with(
+        test_config(),
+        connect_store(&server_b),
+        identities(),
+    ));
     client_runtime.block_on(async {
         let (mut guest, _) = Client::authenticated(address_b, &guest_token).await;
         let details = guest.try_join(lobby, None).await.unwrap();
@@ -150,17 +160,22 @@ fn restart_keeps_waiting_for_the_player<I: IdentityStore>(
 
 #[test]
 fn a_restored_game_keeps_waiting_for_its_away_player() {
-    restart_keeps_waiting_for_the_player(SharedStore::default(), MemoryIdentityStore::default);
+    let store = SharedStore::default();
+    restart_keeps_waiting_for_the_player(|_| store.clone(), MemoryIdentityStore::default);
 }
 
 #[test]
 fn postgres_a_restored_game_keeps_waiting_for_its_away_player() {
-    let client_runtime = server_runtime();
-    let Some(database) = client_runtime.block_on(test_database()) else {
+    let setup_runtime = server_runtime();
+    let Some(database) = setup_runtime.block_on(test_database()) else {
         return;
     };
-    let store = client_runtime
-        .block_on(PostgresStore::connect(database.options(), pool_settings()))
-        .unwrap();
-    restart_keeps_waiting_for_the_player(store.clone(), || store.clone());
+    restart_keeps_waiting_for_the_player(
+        |runtime| {
+            runtime
+                .block_on(PostgresStore::connect(database.options(), pool_settings()))
+                .unwrap()
+        },
+        MemoryIdentityStore::default,
+    );
 }
