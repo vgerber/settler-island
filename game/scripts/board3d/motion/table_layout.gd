@@ -18,6 +18,12 @@ const TRAY_SEARCH_STEP := 0.25
 const TRAY_WISH := Vector2(-0.5, -1.0)
 ## Half size of a land hex (apothem along x, circumradius along z) plus a seam.
 const HEX_HALF := Vector2(0.9, 1.05)
+## The tide gauge rack's footprint with a margin, and the spot it is searched near: the far left corner of the island,
+## in hex units from its bounds position (Tide and Watchfires only).
+const GAUGE_SIZE := Vector2(2.8, 0.55)
+const GAUGE_WISH := Vector2(0.4, 0.2)
+## Stations stand out from their stand by their rack and token; the gauge keeps this far from every stand.
+const GAUGE_STAND_CLEARANCE := 1.9
 
 var geometry: BoardGeometry
 ## Ground (x and z) of the other table fixtures that the tray keeps clear of; they follow the window, the tray follows them.
@@ -26,6 +32,7 @@ var keep_clear: Array[Rect2] = []
 var keep_inside := Rect2()
 var _scene: BoardScene
 var _tray := Vector3.INF
+var _gauge := Vector3.INF
 
 
 func _init(scene: BoardScene, board_geometry: BoardGeometry) -> void:
@@ -68,9 +75,37 @@ static func tray_footprint(center: Vector2) -> Rect2:
 	return Rect2(center - TRAY_SIZE / 2.0, TRAY_SIZE)
 
 
-## Where die `index` rests inside the tray, on its floor.
-func dice_rest(index: int) -> Vector3:
-	return tray_center() + Vector3((index - 0.5) * DIE_SPACING, TableArt.TRAY_FLOOR + DieArt.HALF, 0.0)
+## Where die `index` of `count` rests inside the tray, on its floor; the event die makes three.
+func dice_rest(index: int, count := 2) -> Vector3:
+	return tray_center() + Vector3((index - (count - 1) / 2.0) * DIE_SPACING, TableArt.TRAY_FLOOR + DieArt.HALF, 0.0)
+
+
+## The tide gauge's centre: on the water at the free spot nearest the island's far left corner, clear of the tray and
+## its button, the other fixtures, piers, land and every station; INF when the table has no such spot.
+func gauge_center() -> Vector3:
+	if _gauge == Vector3.INF:
+		_gauge = _find_gauge()
+	return _gauge
+
+
+## The ground footprint of the gauge centred at `center`, in hex units.
+static func gauge_footprint(center: Vector2) -> Rect2:
+	return Rect2(center - GAUGE_SIZE / 2.0, GAUGE_SIZE)
+
+
+func _find_gauge() -> Vector3:
+	var tray := tray_center()
+	var fixtures := keep_clear.duplicate()
+	if tray.is_finite():
+		var footprint := tray_footprint(Vector2(tray.x, tray.z))
+		fixtures.append(Rect2(footprint.position, footprint.size + Vector2(0.0, BUTTON_DEPTH)))
+	var obstacles := _obstacles(fixtures, GAUGE_STAND_CLEARANCE)
+	var wish := geometry.bounds.position + GAUGE_WISH
+	var water := WaterArt.frame_half(geometry)
+	var spot := _search(GAUGE_SIZE, wish, obstacles, keep_inside, water, false)
+	if spot.is_finite() or not keep_inside.has_area():
+		return spot
+	return _search(GAUGE_SIZE, wish, obstacles, Rect2(), water, false)
 
 
 ## Sets the fixtures to keep clear of and the ground to stay in, and lets the tray find its spot again.
@@ -78,6 +113,7 @@ func set_keep_clear(rects: Array[Rect2], inside: Rect2) -> void:
 	keep_clear = rects
 	keep_inside = inside
 	_tray = Vector3.INF
+	_gauge = Vector3.INF
 
 
 func _find_tray() -> Vector3:
@@ -92,9 +128,14 @@ func _find_tray() -> Vector3:
 
 
 func _search_tray(obstacles: Dictionary, inside: Rect2, reach: Vector2) -> Vector3:
-	var wish := geometry.bounds.end + TRAY_WISH
+	return _search(TRAY_SIZE, geometry.bounds.end + TRAY_WISH, obstacles, inside, reach, true)
+
+
+## The free spot for a footprint of `size` nearest `wish`, on a grid within `reach` of the centre; `button` keeps the
+## Roll button's depth below it clear of the fixtures.
+func _search(size: Vector2, wish: Vector2, obstacles: Dictionary, inside: Rect2, reach: Vector2, button: bool) -> Vector3:
 	var best := Vector2(INF, INF)
-	var limit := reach - TRAY_SIZE / 2.0
+	var limit := reach - size / 2.0
 	var steps := Vector2i(ceili(limit.x / TRAY_SEARCH_STEP), ceili(limit.y / TRAY_SEARCH_STEP))
 	for column in range(-steps.x, steps.x + 1):
 		for row in range(-steps.y, steps.y + 1):
@@ -103,15 +144,15 @@ func _search_tray(obstacles: Dictionary, inside: Rect2, reach: Vector2) -> Vecto
 				continue
 			if absf(candidate.x) > limit.x or absf(candidate.y) > limit.y:
 				continue
-			var footprint := tray_footprint(candidate)
-			if (inside.has_area() and not inside.encloses(footprint)) or not _is_free(footprint, obstacles):
+			var footprint := Rect2(candidate - size / 2.0, size)
+			if (inside.has_area() and not inside.encloses(footprint)) or not _is_free(footprint, obstacles, button):
 				continue
 			best = candidate
 	return Vector3(best.x, WaterArt.HEIGHT, best.y) if best.is_finite() else Vector3.INF
 
 
 ## Everything on the water the tray must keep clear of: pier points with their clearance, land and stand rects, apart from the fixtures.
-func _obstacles(fixtures: Array[Rect2]) -> Dictionary:
+func _obstacles(fixtures: Array[Rect2], stand_clearance := -1.0) -> Dictionary:
 	var pier_points: Array[Vector2] = []
 	for port in geometry.ports:
 		var corners: Array = port["corners"]
@@ -129,6 +170,7 @@ func _obstacles(fixtures: Array[Rect2]) -> Dictionary:
 		var position: Vector3 = placement["position"]
 		var half := _stand_reach(float(placement["yaw"]), float(placement["scale"]))
 		var clearance := LARGE_STAND_CLEARANCE if _scene.seat_count > 4 else STAND_CLEARANCE
+		clearance = maxf(clearance, stand_clearance)
 		blocked.append(Rect2(Vector2(position.x, position.z) - half, half * 2.0).grow(clearance))
 	return {"piers": pier_points, "rects": blocked, "fixtures": fixtures}
 
@@ -142,8 +184,8 @@ static func _stand_reach(yaw: float, scale: float) -> Vector2:
 	return Vector2(width * along + depth * across, width * across + depth * along) * scale
 
 
-static func _is_free(footprint: Rect2, obstacles: Dictionary) -> bool:
-	var with_button := Rect2(footprint.position, footprint.size + Vector2(0.0, BUTTON_DEPTH))
+static func _is_free(footprint: Rect2, obstacles: Dictionary, button := true) -> bool:
+	var with_button := Rect2(footprint.position, footprint.size + Vector2(0.0, BUTTON_DEPTH if button else 0.0))
 	for rect: Rect2 in obstacles["fixtures"]:
 		if with_button.intersects(rect):
 			return false

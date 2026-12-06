@@ -23,6 +23,8 @@ const CANCEL_OFFSET := Vector3(0.0, 0.0, 1.45)
 
 ## Whether the island is the large one (five and six seats).
 var large := false
+## Whether the bank keeps the Tide and Watchfires rows behind its rack.
+var tide := false
 
 
 func bank_origin() -> Vector3:
@@ -43,7 +45,10 @@ func footprints() -> Array[Rect2]:
 	var origin := bank_origin()
 	var half := Vector2(BankArt.RACK_HALF_WIDTH, BankArt.RACK_HALF_DEPTH) * BANK_SCALE + Vector2.ONE * BANK_CLEAR_MARGIN
 	var found := tray_footprints()
-	found.append(Rect2(Vector2(origin.x, origin.z) - half, half * 2.0))
+	var rack := Rect2(Vector2(origin.x, origin.z) - half, half * 2.0)
+	if tide:
+		rack = rack.expand(Vector2(origin.x, origin.z - (BankArt.RACK_HALF_DEPTH + BankRack.tide_rows_depth()) * BANK_SCALE))
+	found.append(rack)
 	return found
 
 

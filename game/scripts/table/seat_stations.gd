@@ -143,6 +143,7 @@ func _build_station(seat: int) -> Node3D:
 	_add_mesh(tray, OwnSideArt.hand_tray(), ClayMaterials.terrain())
 	_add_holder(tray, "Hand")
 	_add_holder(tray, "Development")
+	_add_holder(tray, "Commodities")
 	root.add_child(_build_supply(seat))
 	if anchors.slot_of(seat) != 0:
 		root.add_child(_build_token_spot(seat))
@@ -153,7 +154,17 @@ func _build_station(seat: int) -> Node3D:
 func _update_station(seat: int) -> void:
 	var player := _player_of(seat)
 	_fit_cards(_holder(seat, "Hand"), player.resource_count, CardArt.card_back(), func(index: int) -> Transform3D: return anchors.hand_card_local(seat, index))
-	_fit_cards(_holder(seat, "Development"), player.development_card_count, CardArt.dev_back(), func(index: int) -> Transform3D: return anchors.dev_card_local(seat, index))
+	var works := player.city_works
+	# In Tide and Watchfires the dev spots hold the progress cards and the commodities follow the resource cards.
+	var cards := player.development_card_count if works == null else works.progress_card_count
+	var back := CardArt.dev_back() if works == null else CardArt.progress_back("")
+	_fit_cards(_holder(seat, "Development"), cards, back, func(index: int) -> Transform3D: return anchors.dev_card_local(seat, index))
+	var resources := player.resource_count
+	var commodities := _holder(seat, "Commodities")
+	if commodities.get_meta(&"after", -1) != resources:
+		commodities.set_meta(&"after", resources)
+		_fit_cards(commodities, 0, null, Callable())
+	_fit_cards(commodities, 0 if works == null else works.commodity_count, CardArt.commodity_back(), func(index: int) -> Transform3D: return anchors.hand_card_local(seat, resources + index))
 	var left := [player.roads_left, player.settlements_left, player.cities_left]
 	var meshes := [PieceArt.road(), PieceArt.settlement(), PieceArt.city()]
 	for kind_index in KINDS.size():

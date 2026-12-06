@@ -112,6 +112,8 @@ func _refresh_own_side() -> void:
 	var playable: Dictionary[String, bool] = {}
 	for card: String in HudLegal.play_actions:
 		playable[card] = _legal.has(HudLegal.play_actions[card])
+	for action in _player.legal_of(SiActionPlayProgress):
+		playable[(action as SiActionPlayProgress).card] = true
 	var own := holds.shown_own(view.own, view)
 	hand.show_hand(own, _player.legal_of(SiActionDiscard), playable)
 	var buildable: Dictionary[String, bool] = {}

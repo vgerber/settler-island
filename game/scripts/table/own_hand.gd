@@ -7,6 +7,8 @@ extends Node3D
 ## where the card lies.
 
 signal play_requested(card: String)
+## A progress card in the hand was clicked (Tide and Watchfires); the HUD plays it or asks for its targets.
+signal progress_requested(card: String)
 signal discard_chosen(action: SiAction)
 ## The owed discard or the cards chosen for it changed (also when the discard ended).
 signal choice_changed
@@ -60,6 +62,13 @@ var _giving: Array[bool] = [false, false, false, false, false]
 ## one is blank for a frame and the whole tray blinked on every refresh.
 var _stack_built: Array[Array] = [[], [], [], [], []]
 var _development_built := 0
+## Tide and Watchfires: the back shelf with the three commodity stacks (track order) and the progress cards fanned
+## where the development cards lie in the classic game.
+var _shelf := Node3D.new()
+var _commodity_stacks: Array[Node3D] = []
+var _commodity_chips: Array[Node3D] = []
+var _progress_controls: Dictionary[String, TableControl] = {}
+var _tide_built := 0
 
 
 func _init(controls: TableControls, card_life := CardLife.new()) -> void:
@@ -85,6 +94,7 @@ func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 	_life.watch(_fresh, SWAY_TILT)
 	_life.watch_chip(_dev_chip)
 	_build_trade_token()
+	_build_shelf()
 
 
 ## The pose of card number `layer` (0 the lowest) of tray slot `slot`, in tray space.
@@ -103,6 +113,7 @@ func show_hand(own: SiOwnView, discards: Array[SiAction], playable: Dictionary[S
 	_required = 0 if discards.is_empty() else HudText.total((discards[0] as SiActionDiscard).resources)
 	_show_stacks()
 	_show_development(own, playable)
+	_show_tide(own, playable)
 	choice_changed.emit()
 
 
@@ -208,6 +219,92 @@ func _build_dev_control(card: String) -> void:
 	_dev_controls[card] = control
 	_life.watch(control.visual, SWAY_TILT, control)
 	_life.glow(control)
+
+
+func _build_shelf() -> void:
+	_shelf.name = "CommodityShelf"
+	_shelf.visible = false
+	add_child(_shelf)
+	var ledge := MeshInstance3D.new()
+	ledge.mesh = OwnSideArt.commodity_shelf()
+	ledge.material_override = ClayMaterials.terrain()
+	_shelf.add_child(ledge)
+	for index in Palette.COMMODITY_TRACKS.size():
+		var stack := Node3D.new()
+		stack.name = "Stack%s" % Palette.COMMODITY_TRACKS.keys()[index]
+		_shelf.add_child(stack)
+		_commodity_stacks.append(stack)
+		_life.watch(stack, SWAY_TILT)
+		var chip := Node3D.new()
+		_shelf.add_child(chip)
+		_life.watch_chip(chip)
+		_commodity_chips.append(chip)
+
+
+## The commodity stacks on the shelf and the progress cards in the right section; nothing outside the mode.
+func _show_tide(own: SiOwnView, playable: Dictionary[String, bool]) -> void:
+	var commodities: Array = [] if own == null or own.commodities == null else own.commodities
+	var cards: Array = [] if own == null or own.progress_cards == null else own.progress_cards
+	var built := hash([commodities, cards, playable])
+	if built == _tide_built:
+		return
+	_tide_built = built
+	_shelf.visible = not commodities.is_empty()
+	for index in _commodity_stacks.size():
+		var commodity: String = Palette.COMMODITY_TRACKS.keys()[index]
+		var count: int = commodities[SiCommodity.VALUES.find(commodity)] if not commodities.is_empty() else 0
+		_clear_children(_commodity_stacks[index])
+		for layer in mini(count, MAX_LAYERS):
+			_commodity_stacks[index].add_child(_card(CardArt.commodity_card(commodity), OwnSideArt.shelf_slot(index) * _layer_pose(layer)))
+		_show_chip(_commodity_chips[index], OwnSideArt.shelf_slot(index), count, SeatStationArt.count_chip())
+	_show_progress(cards, playable)
+
+
+## Up to five progress cards fanned in the right section, one control per card kind (a pair lies stacked).
+func _show_progress(cards: Array, playable: Dictionary[String, bool]) -> void:
+	for control in _progress_controls.values():
+		control.visible = false
+	var kinds: Array[String] = []
+	for card: String in cards:
+		if not kinds.has(card):
+			kinds.append(card)
+	var lifted := 0
+	for index in kinds.size():
+		var card := kinds[index]
+		var control := _progress_control(card)
+		var pitch := minf(FAN_PITCH, FAN_REACH / maxf(1.0, kinds.size() - 1.0))
+		control.transform = OwnSideArt.hand_slot(DEV_SLOT) * Transform3D(Basis.IDENTITY, Vector3((index - (kinds.size() - 1) * 0.5) * pitch, lifted * CardArt.STACK_STEP, 0.0))
+		control.visible = true
+		control.enabled = playable.get(card, false)
+		_clear_children(control.visual)
+		var count := cards.count(card)
+		for layer in mini(count, MAX_LAYERS):
+			control.visual.add_child(_card(CardArt.progress_card(card), _layer_pose(layer)))
+		lifted += mini(count, MAX_LAYERS)
+
+
+func _progress_control(card: String) -> TableControl:
+	if _progress_controls.has(card):
+		return _progress_controls[card]
+	var control := TableControl.new()
+	control.name = "Progress%s" % card
+	control.label = "Play %s" % card
+	control.sends_action = false
+	control.pick_radius = STACK_PICK_RADIUS * scale.x
+	control.set_lid(Node3D.new())
+	control.set_rim_radius(0.2)
+	control.activated.connect(progress_requested.emit.bind(card))
+	_controls.add(control)
+	add_child(control)
+	_progress_controls[card] = control
+	_life.watch(control.visual, SWAY_TILT, control)
+	_life.glow(control)
+	return control
+
+
+## The control of a progress card kind in the hand, null when none was shown yet (for the HUD and tests).
+func progress_control(card: String) -> TableControl:
+	return _progress_controls.get(card)
 
 
 func _build_trade_token() -> void:

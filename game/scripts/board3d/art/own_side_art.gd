@@ -94,6 +94,36 @@ static func hand_slot(slot: int) -> Transform3D:
 	return Transform3D(basis, Vector3(slot_x, origin.y, origin.z))
 
 
+## The raised back shelf of the Tide and Watchfires hand: its height above the tray's slope and how far it stands
+## behind the resource slots.
+const SHELF_RISE := 0.16
+const SHELF_SETBACK := 0.62
+
+
+## Where commodity `index` (0 to 2, track order) lies on the back shelf, left above the resources, in tray space.
+static func shelf_slot(index: int) -> Transform3D:
+	var front := hand_slot(index)
+	return Transform3D(front.basis, front.origin + front.basis * Vector3(0.0, SHELF_RISE, -SHELF_SETBACK))
+
+
+## The walnut ledge the commodity cards lean on, behind the left half of the tray.
+static func commodity_shelf() -> ArrayMesh:
+	return _mesh("commodity_shelf", _build_commodity_shelf)
+
+
+static func _build_commodity_shelf(result: ClayBuilder) -> void:
+	var first := shelf_slot(0)
+	var last := shelf_slot(2)
+	var slope := first.basis
+	var centre := (first.origin + last.origin) * 0.5 + slope * Vector3(0.0, -0.03, 0.0)
+	var half_width := (last.origin.x - first.origin.x) * 0.5 + CardArt.HALF.x + 0.06
+	_bar(result, centre, Vector3(half_width, 0.025, CardArt.HALF.y + 0.05), WALNUT, BEVEL, slope)
+	_bar(result, centre + slope * Vector3(0.0, 0.01, CardArt.HALF.y + 0.05), Vector3(half_width, 0.035, 0.016), WALNUT_TOP, 0.007, slope)
+	for side in [-1.0, 1.0]:
+		var post := Vector3(centre.x + side * (half_width - 0.05), centre.y * 0.5, centre.z)
+		_bar(result, post, Vector3(0.04, centre.y * 0.5, 0.04), WALNUT_GROOVE, 0.006)
+
+
 ## The block of `kind`: a rack row, or the ship dock's for "ship".
 static func row_of(kind: String) -> Dictionary:
 	return SHIP_ROW if kind == "ship" else RACK_ROWS[kind]

@@ -2308,3 +2308,110 @@ fn error_codes_read_as_plain_sentences_and_connection_trouble_shows_a_notice() {
     let output = run_godot(&godot, root, &home, &["-s", "error_notice_test.gd"]);
     assert!(output.contains("NOTICE_TEST_OK"), "{output}");
 }
+
+fn tide_settings(seats: u8, seed: u64) -> GameSettings {
+    GameSettings {
+        seats,
+        points_to_win: Ruleset::TideAndWatchfires.default_points_to_win(),
+        seed,
+        rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::TideAndWatchfires,
+    }
+}
+
+fn tide_bot_game(seats: u8, seed: u64) -> (GameSettings, Vec<settler_island_game::RecordEntry>) {
+    let settings = tide_settings(seats, seed);
+    let bots = (0..seats)
+        .map(|seat| create_bot(Difficulty::Heuristic, u64::from(seat)))
+        .collect();
+    let outcome = play_game(settings.clone(), bots, 6000).unwrap();
+    (settings, outcome.record.entries)
+}
+
+/// The first state of a heuristic Tide and Watchfires game (seeds tried in turn) where a seat may act as `wanted`.
+fn tide_state_offering(seats: u8, wanted: impl Fn(&Action) -> bool) -> Value {
+    for seed in 1..40 {
+        let (settings, entries) = tide_bot_game(seats, seed);
+        let mut game = Game::new(settings).unwrap();
+        for entry in &entries {
+            for seat in game.pending_seats() {
+                if game.legal_actions(seat).iter().any(&wanted) {
+                    return game_started(&game, seat);
+                }
+            }
+            game.apply(entry.seat, entry.action.clone()).unwrap();
+        }
+    }
+    panic!("no Tide and Watchfires game offered the action");
+}
+
+/// A Tide and Watchfires game two thirds through, as the seat on the move sees it.
+fn tide_middle(seats: u8) -> Value {
+    let (settings, entries) = tide_bot_game(seats, 5);
+    let middle = replay(
+        Game::new(settings).unwrap(),
+        &entries[..entries.len() * 2 / 3],
+    )
+    .unwrap();
+    game_started(&middle, middle.pending_seats()[0])
+}
+
+/// Mid-game Tide and Watchfires tables at 3 to 6 seats, the first states offering each board-picked action of the
+/// mode, and a fresh classic game that must look as it always did.
+fn tide_fixtures() -> Value {
+    let board_target = |targets: &[ProgressTarget]| {
+        !targets.is_empty()
+            && targets.iter().all(|target| {
+                matches!(
+                    target,
+                    ProgressTarget::Tile { .. }
+                        | ProgressTarget::Corner { .. }
+                        | ProgressTarget::Edge { .. }
+                )
+            })
+    };
+    let classic = Game::new(GameSettings {
+        seats: 4,
+        points_to_win: 10,
+        seed: 23,
+        rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
+    })
+    .unwrap();
+    json!({
+        "middle": {
+            "3": tide_middle(3), "4": tide_middle(4), "5": tide_middle(5), "6": tide_middle(6),
+        },
+        "offers": {
+            "BuildWatchfire": tide_state_offering(4, |action| matches!(action, Action::BuildWatchfire { .. })),
+            "RaiseWatchfire": tide_state_offering(4, |action| matches!(action, Action::RaiseWatchfire { .. })),
+            "LightWatchfire": tide_state_offering(4, |action| matches!(action, Action::LightWatchfire { .. })),
+            "MoveWatchfire": tide_state_offering(4, |action| matches!(action, Action::MoveWatchfire { .. })),
+            "ChaseRobber": tide_state_offering(4, |action| matches!(action, Action::ChaseRobber { .. })),
+            "BuildWall": tide_state_offering(4, |action| matches!(action, Action::BuildWall { .. })),
+            "PlaceLandmark": tide_state_offering(4, |action| matches!(action, Action::PlaceLandmark { .. })),
+            "FloodCity": tide_state_offering(4, |action| matches!(action, Action::FloodCity { .. })),
+            "PlayProgress": tide_state_offering(4, |action| matches!(action, Action::PlayProgress { targets, .. } if board_target(targets))),
+        },
+        "classic": game_started(&classic, classic.pending_seats()[0]),
+    })
+}
+
+#[test]
+fn tide_table_renders_its_pieces_places_the_gauge_clear_and_picks_its_actions() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-tide-fixtures.json");
+    fs::write(&fixtures_path, tide_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "tide_table_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "TIDE_TABLE_OK",
+    );
+}

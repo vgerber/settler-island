@@ -82,18 +82,34 @@ func build(board: SiBoard, geometry: BoardGeometry, flat := false) -> bool:
 	return new_layout
 
 
-## Adds, replaces and removes pieces until they equal `board`; a tile that was charted since is rebuilt face up.
-func sync(board: SiBoard, geometry: BoardGeometry) -> void:
+## Adds, replaces and removes pieces until they equal `board`; a tile that was charted since is rebuilt face up. `tide`
+## (the Tide and Watchfires mode, else null) adds walls, watchfires, landmarks and the Pedlar, and lays the robber down
+## while the sea is calm.
+func sync(board: SiBoard, geometry: BoardGeometry, tide: SiTideView = null) -> void:
 	for index in board.tiles.size():
 		if _tile_signature(board.tiles[index]) != _tile_signatures[index]:
 			_build_tile(board, geometry, index)
-	_sync_buildings(board, geometry)
+	_sync_buildings(board, geometry, TidePieces.landmark_corners(tide))
 	_sync_roads(board, geometry)
 	_sync_ships(board, geometry)
 	_dim_tile(board.robber)
 	var center := geometry.tile_centers[board.robber]
-	_show("robber", "tile %d" % board.robber, func() -> Node3D: return BoardArt.robber(center, _terrains[board.robber], true, flat_tiles))
+	var terrain := _terrains[board.robber]
+	var calm := tide != null and tide.calm
+	_show("robber", "tile %d %s" % [board.robber, calm], func() -> Node3D: return TidePieces.robber(center, terrain, flat_tiles, calm))
 	_sync_corsair(board, geometry)
+	_sync_tide(board, geometry, tide)
+
+
+## Walls (`w<corner>`), watchfires (`f<corner>`), landmarks (`m<track>`) and the Pedlar (`pedlar`).
+func _sync_tide(board: SiBoard, geometry: BoardGeometry, tide: SiTideView) -> void:
+	var wanted := TidePieces.wanted(board, geometry, tide)
+	for key: String in _shown.keys():
+		if TidePieces.is_tide_key(key) and not wanted.has(key):
+			_remove(key)
+	for key: String in wanted:
+		var entry: Dictionary = wanted[key]
+		_show(key, entry["signature"], entry["make"])
 
 
 ## One landfall marker per seat on every island it earned (`SiPublicPlayerView.landfalls`), on the island's first tile.
@@ -293,13 +309,16 @@ func _sync_corsair(board: SiBoard, geometry: BoardGeometry) -> void:
 	_show("blocked", "tile %d" % tile, func() -> Node3D: return BoardArt.blocked_edges(geometry.tile_centers[tile]))
 
 
-func _sync_buildings(board: SiBoard, geometry: BoardGeometry) -> void:
+## A city on a landmark corner stands on the landmark's plinth.
+func _sync_buildings(board: SiBoard, geometry: BoardGeometry, landmark_corners: Dictionary) -> void:
 	for corner in board.buildings.size():
 		var building := board.buildings[corner]
 		var point := geometry.corner_points[corner]
 		var key := "c%d" % corner
 		if building == null:
 			_remove(key)
+		elif building.kind == SiBuildingKind.CITY and landmark_corners.has(corner):
+			_show(key, "city %d raised" % building.seat, func() -> Node3D: return TidePieces.raised_city(building.seat, point))
 		elif building.kind == SiBuildingKind.CITY:
 			_show(key, "city %d" % building.seat, func() -> Node3D: return BoardArt.city(building.seat, point))
 		else:

@@ -77,7 +77,10 @@ func refresh() -> void:
 	var bank: Array[int] = []
 	for index in view.bank.size():
 		bank.append(holds.shown(CountHolds.bank_key(SiResource.VALUES[index]), view.bank[index], view))
-	rack.show_counts(bank, holds.shown(CountHolds.DECK_KEY, view.development_cards_left, view))
+	# The mode has no development cards: its decks are the progress decks behind the rack.
+	var deck := 0 if view.tide != null else holds.shown(CountHolds.DECK_KEY, view.development_cards_left, view)
+	rack.show_counts(bank, deck)
+	rack.show_tide(view.tide)
 	if _pick != null and not _legal.has(_pick):
 		_pick = null
 	var offered := view.phase is SiPhaseTradeOffered

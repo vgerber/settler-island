@@ -83,6 +83,70 @@ static func development_builder(kind: String) -> ClayBuilder:
 	return result
 
 
+## A commodity card (Tide and Watchfires): a pale tint of its track colour, a brass inner frame and the ink glyph; no
+## side bands, so it never reads as a resource.
+static func commodity_card(commodity: String) -> ArrayMesh:
+	return _mesh("commodity_" + commodity, func() -> ClayBuilder: return _commodity_builder(commodity))
+
+
+## A progress card face up: the dev-card shape (cut corner), deck-colour bands and the card's glyph.
+static func progress_card(card: String) -> ArrayMesh:
+	return _mesh("progress_" + card, func() -> ClayBuilder: return _progress_builder(card))
+
+
+## A progress card's back: walnut with the deck-colour inlay, a brass frame and the deck glyph ("" for an unknown deck).
+static func progress_back(track: String) -> ArrayMesh:
+	return _mesh("progress_back_" + track, func() -> ClayBuilder: return _progress_back_builder(track))
+
+
+## A commodity card face down in another seat's hand: walnut with a pale field and the bale glyph, never the resource back.
+static func commodity_back() -> ArrayMesh:
+	return _mesh("commodity_back", _commodity_back_builder)
+
+
+static func _commodity_back_builder() -> ClayBuilder:
+	var result := ClayBuilder.new()
+	result.add_prism(Transform3D.IDENTITY, _outline(false), THICKNESS, ClayPalette.mute(WALNUT), 0.8)
+	var field := _field_outline(false)
+	_sheet(result, field, THICKNESS + FIELD_LIFT, ClayPalette.mute(Palette.PARCHMENT_DEEP))
+	_add_frame(result, field, ClayPalette.mute(BRASS))
+	TideArt.add_glyph(result, "bale", Transform3D.IDENTITY, 0.2, _top(), ClayPalette.mute(Palette.INK))
+	return result
+
+
+static func _commodity_builder(commodity: String) -> ClayBuilder:
+	var result := ClayBuilder.new()
+	_add_underside(result)
+	_add_body(result, _outline(false), ClayPalette.mute(ClayPalette.CHIP_FACE))
+	var colour := Palette.commodity_color(commodity)
+	_sheet(result, _field_outline(false), THICKNESS + FIELD_LIFT, ClayPalette.mute(TideGlyphs.pale(colour, 0.55)))
+	_add_frame(result, _field_outline(false), ClayPalette.mute(BRASS))
+	TideArt.add_glyph(result, TideGlyphs.COMMODITY_GLYPHS.get(commodity, "bale"), Transform3D.IDENTITY, 0.19, _top(), ClayPalette.mute(Palette.INK))
+	return result
+
+
+static func _progress_builder(card: String) -> ClayBuilder:
+	var result := ClayBuilder.new()
+	var colour := Palette.track_color(TideGlyphs.progress_deck(card))
+	_add_underside(result)
+	_add_body(result, _outline(true), ClayPalette.mute(ClayPalette.CHIP_FACE))
+	_add_face(result, true, ClayPalette.mute(TideGlyphs.pale(colour, 0.6)), ClayPalette.mute(colour))
+	TideArt.add_glyph(result, TideGlyphs.progress_glyph(card), Transform3D.IDENTITY, 0.2, _top(), ClayPalette.mute(Palette.INK))
+	return result
+
+
+static func _progress_back_builder(track: String) -> ClayBuilder:
+	var result := ClayBuilder.new()
+	# Another seat's card of an unknown deck has a walnut inlay and the plain card glyph.
+	var colour := Palette.track_color(track) if Palette.TRACK_COLORS.has(track) else WALNUT_TOP
+	result.add_prism(Transform3D.IDENTITY, _outline(true), THICKNESS, ClayPalette.mute(WALNUT), 0.8)
+	var field := _field_outline(true)
+	_sheet(result, field, THICKNESS + FIELD_LIFT, ClayPalette.mute(colour))
+	_add_frame(result, field, ClayPalette.mute(BRASS))
+	TideArt.add_glyph(result, TideGlyphs.TRACK_GLYPHS.get(track, "pcard"), Transform3D.IDENTITY, 0.2, _top(), ClayPalette.mute(TideGlyphs.pale(colour, 0.85)))
+	return result
+
+
 static func _mesh(key: String, build: Callable) -> ArrayMesh:
 	if not _cache.has(key):
 		var builder: ClayBuilder = build.call()

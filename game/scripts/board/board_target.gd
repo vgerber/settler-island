@@ -10,6 +10,13 @@ static var all_scripts: Array[Script] = [
 	SiActionPlaceSettlement, SiActionBuildSettlement, SiActionBuildCity,
 	SiActionPlaceRoad, SiActionBuildRoad, SiActionMoveRobber,
 	SiActionBuildShip, SiActionMoveShip, SiActionMoveCorsair,
+	SiActionPlaceLandmark, SiActionFloodCity, SiActionMoveWatchfire,
+]
+## The Tide and Watchfires actions the HUD arms in the Main phase, one kind at a time (`SiActionPlayProgress` with the
+## card given to `Board3D.arm_progress`).
+static var armed_tide_scripts: Array[Script] = [
+	SiActionBuildWatchfire, SiActionRaiseWatchfire, SiActionLightWatchfire, SiActionMoveWatchfire,
+	SiActionChaseRobber, SiActionBuildWall, SiActionPlayProgress,
 ]
 
 var action: SiAction
@@ -17,6 +24,10 @@ var kind: Kind
 var point: Vector2
 ## Every legal action of this spot: the corsair's tile lists one move per possible victim.
 var choices: Array[SiAction] = []
+## The step of a pick in several clicks (`SteppedPicks`), `[kind, id]`; empty for a one-click target.
+var step: Array = []
+## Whether a click sends `choices[0]`; a step that does not finish its action only picks.
+var sends := true
 
 
 func _init(target_action: SiAction, target_kind: Kind, target_point: Vector2) -> void:
