@@ -242,6 +242,7 @@ impl Game {
         if self.is_finished() {
             return Err(GameError::GameFinished);
         }
+        let routes_changed = scoring::changes_routes(&action);
         let mut events = match action {
             Action::PlaceSettlement { corner } => setup::place_settlement(self, seat, corner),
             Action::PlaceRoad { edge } => setup::place_road(self, seat, edge),
@@ -280,7 +281,7 @@ impl Game {
             Action::PlayMonopoly { resource } => development::play_monopoly(self, seat, resource),
         }?;
         events.extend(charting::after_action(self, seat));
-        events.extend(scoring::after_action(self));
+        events.extend(scoring::after_action(self, routes_changed));
         Ok(events)
     }
 
