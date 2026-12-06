@@ -154,7 +154,7 @@ instead of adding a parallel board description.
    games per scenario.
 7. **Design pass** (design agent, read-only drafts, then the user decides): low-poly clay ship per seat colour, sea
    tiles as board tiles next to the outer decorative water, uncharted tile look (mist slab), the corsair piece, lode tile, landfall marker, ship move interaction (pick ship, then target edges), scenario picker in
-   the create-lobby form. Drafts in `~/table-ui-drafts/ships/`.
+   the create-lobby form. Drafts in `.build/drafts/ships/`.
 8. **3D client** (one agent per area, file-disjoint): sea and uncharted tiles in `board_scene.gd` / `water_art.gd`
    (water decoration skips cells that are sea tiles), ship model and picking, corsair and lode art, charting reveal
    animation, HUD (ships left, landfalls, lode choice dialog), lobby scenario picker. Then `scenarios_enabled` true.

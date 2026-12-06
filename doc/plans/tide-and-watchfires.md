@@ -204,7 +204,7 @@ promotion effects.
 5. **Design pass** (design agent, read-only drafts, then the user decides): commodity icons and colours next to the
    five resources, the three track boards, landmark and wall pieces, torch/brazier/beacon in clay, the Pedlar token, the
    tide gauge (7 steps) around the board edge and the rising-water look, the event die, progress-card faces per deck
-   (54), the Flooding HUD state and the build-turn state with the mode. Drafts in `~/table-ui-drafts/tide/`.
+   (54), the Flooding HUD state and the build-turn state with the mode. Drafts in `.build/drafts/tide/`.
 6. **3D client and HUD** (Sonnet, one agent per area, file-disjoint): pieces and tide on the table, HUD (commodities,
    tracks, cards in hand, Flooding, landmark choice, Pedlar), trade and discard panels with commodities, create
    lobby mode choice. Then `tide_mode_enabled` default true. Screenshots to the user before merge.

@@ -2,7 +2,7 @@
 
 Read-only audit of the Godot 2D surfaces at `feature/expansions` (bd391e8). Shots and per-control measurement dumps
 (`*.jsonl`: global rect, minimum size, theme variation, stylebox margins, font size, overrides) are in
-`~/table-ui-drafts/hud-audit/`, named `<seats>p-<nn>-<surface>-<width>x<height>.png`. Layout is in base units
+`.build/drafts/hud-audit/`, named `<seats>p-<nn>-<surface>-<width>x<height>.png`. Layout is in base units
 (1600x900 canvas, `canvas_items` stretch): the 1280x720 run is the same layout at 0.8x, the 1600x900 run at 1:1, so
 every number below holds at both sizes (checked on 4 and 6 seats, both sizes; 3 and 5 seats at 1280x720).
 Captured live against a local server in Tide mode through the real main scene, each surface opened by script.

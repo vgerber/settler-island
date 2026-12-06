@@ -45,7 +45,7 @@ players until the 3D table can show six seats.
 - **Seat colours** 5 and 6: two new clay colours chosen in the design wave (readable next to Crimson, Cobalt, Rose,
   Plum and every terrain, distinguishable for the common colour-vision deficiencies, with a keyline rule like Plum).
 
-- **Design (wave 5, approved by the user 2026-12-05;** drafts in `~/table-ui-drafts/six-seats/`): layout A, two
+- **Design (wave 5, approved by the user 2026-12-05;** drafts in `.build/drafts/six-seats/`): layout A, two
   stations on each long side and one at the far end (5 seats drop the far one), side stations 1.25 outside the coast
   at the island centre ±2.6 in depth, turned 15° more toward the camera and scaled 1.15; table mesh scaled 1.25 for
   the large island. Seat colours Jade `#2D9678` and Glacier `#60E4FC` (dark outline), seat shapes star and crescent.
@@ -82,7 +82,7 @@ players until the 3D table can show six seats.
    benchmark 2000 games each at 5 and 6 seats.
 5. **Design pass** (design agent, read-only drafts, then the user decides): 6-seat table layout (where the stations
    sit, table size, camera fit, opponent scale), the two seat colours, HUD with six status cards, trade panel partner
-   row, the build-turn state ("Your build turn" plus the clock, and a marker on the partner seat during A's turn). Drafts in `~/table-ui-drafts/six-seats/`.
+   row, the build-turn state ("Your build turn" plus the clock, and a marker on the partner seat during A's turn). Drafts in `.build/drafts/six-seats/`.
 6. **3D client** (one agent per area, file-disjoint): table and seat stations (`board_art.gd`, `seat_anchors.gd`,
    `table_art.gd`), palette and clay materials, HUD/status cards/trade panel, build-turn HUD state, lobby seat
    choice up to 6. Then `max_seats` default 6. Screenshots to the user before merge.
