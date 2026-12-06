@@ -85,7 +85,7 @@ func _ready() -> void:
 	_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_container)
 	_viewport.own_world_3d = true
-	_viewport.msaa_3d = Viewport.MSAA_2X
+	_viewport.msaa_3d = RenderSize.MSAA
 	_container.add_child(_viewport)
 	_viewport.size_2d_override_stretch = true
 	_viewport.add_child(scene)

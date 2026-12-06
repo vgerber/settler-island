@@ -1,7 +1,8 @@
 extends SceneTree
 ## Runs inside a copy of the game project: the welcome backdrop renders at the window's pixel size after every resize,
 ## also when the window keeps the design aspect (the control then keeps its size and only the stretch factor changes),
-## render sizes cap the device pixel ratio at 2, and the settings popup asks inside itself before it leaves the game.
+## renders with at least 4x MSAA, render sizes cap the device pixel ratio at 2, and the settings popup asks inside
+## itself before it leaves the game.
 ## Usage: godot --headless --path <copy of game> -s welcome_backdrop_test.gd
 
 const SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(2560, 1440), Vector2i(800, 450), Vector2i(1000, 700)]
@@ -23,6 +24,9 @@ func _resize_failure(backdrop: Control) -> String:
 	var viewport: SubViewport = backdrop.get("_viewport")
 	# The headless window sets its own size once in the first frame.
 	await process_frame
+	# Fewer samples left stair steps on the hex rims and chips (the "pixelated" table).
+	if viewport.msaa_3d < Viewport.MSAA_4X:
+		return "msaa %d below 4x" % viewport.msaa_3d
 	for window_size in SIZES:
 		root.size = window_size
 		await process_frame
