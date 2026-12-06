@@ -309,12 +309,20 @@ func _progress_pick_failure(board: Board3D, legal: Array[SiAction]) -> String:
 	board.show_progress_options(card, options)
 	if board.targets().size() != _distinct(options):
 		return "%d targets marked for %d options" % [board.targets().size(), _distinct(options)]
+	_hover_all(board)
 	var target: BoardTarget = board.targets()[0]
 	board._click(board.camera_rig.project(Picking.surface_point(target.point)))
 	if chosen.size() != 1 or JSON.stringify(chosen[0].to_dict()) != JSON.stringify(target.progress_target.to_dict()):
 		return "the click chose %s" % [chosen]
 	board.end_progress_pick()
 	return "" if board.targets().all(func(other: BoardTarget) -> bool: return other.progress_target == null) else "the marks stayed after the pick ended"
+
+
+## Hovering a target draws its ghost; a tile target of the mode (chasing the robber, a card's tile) must have one too.
+func _hover_all(board: Board3D) -> void:
+	for target in board.targets():
+		board.markers.show_hover(target, board.player.seat)
+	board.markers.show_hover(null, board.player.seat)
 
 
 static func _distinct(options: Array[SiProgressTarget]) -> int:
@@ -326,6 +334,7 @@ static func _distinct(options: Array[SiProgressTarget]) -> int:
 
 ## Clicks the first target of each step until an action goes out; it has to be one of `legal`.
 func _click_through(board: Board3D, client: SiRecordingClient, legal: Array[SiAction]) -> String:
+	_hover_all(board)
 	for click in 4:
 		var targets := board.targets().filter(func(target: BoardTarget) -> bool: return board.picked_steps().is_empty() or target.step != board.picked_steps()[-1])
 		if targets.is_empty():

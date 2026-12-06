@@ -162,7 +162,7 @@ func _ghost_for(target: BoardTarget, seat: int) -> Node3D:
 		BoardTarget.Kind.TILE:
 			if target.action is SiActionMoveCorsair:
 				return BoardArt.corsair(ShipPlacement.corsair_pose(_geometry, int(target.action.get("tile"))), false)
-			var terrain := HexSlabArt.terrain_of(_board.tiles[(target.action as SiActionMoveRobber).tile].resource)
+			var terrain := HexSlabArt.terrain_of(_board.tiles[_tile_of(target)].resource)
 			return BoardArt.robber(target.point, terrain, false, flat_tiles)
 		BoardTarget.Kind.EDGE:
 			var corners := _board.edges[target.action.get("edge")].corners
@@ -171,6 +171,19 @@ func _ghost_for(target: BoardTarget, seat: int) -> Node3D:
 			if target.action is SiActionBuildCity:
 				return BoardArt.city(seat, target.point, false)
 			return BoardArt.settlement(seat, target.point, false)
+
+
+## The tile of a tile target: the action's own (the robber's or the chase's), else the tile that stands at the target's point,
+## as for a progress card's pick.
+func _tile_of(target: BoardTarget) -> int:
+	var named: Variant = target.action.get("tile")
+	if named != null:
+		return int(named)
+	var nearest := 0
+	for index in _geometry.tile_centers.size():
+		if _geometry.tile_centers[index].distance_squared_to(target.point) < _geometry.tile_centers[nearest].distance_squared_to(target.point):
+			nearest = index
+	return nearest
 
 
 ## The lantern ring under a ship that may move and the brass chevron ahead of its open bow.
