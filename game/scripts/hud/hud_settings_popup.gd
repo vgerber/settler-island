@@ -1,12 +1,12 @@
 class_name HudSettingsPopup
 extends HudCardPopup
 ## The small settings panel behind the gear button: animation speed, tile style, graphics quality, skipping while unfocused, sound on or off
-## and three volumes. Writes through the `Settings` autoload, which saves and applies them.
+## a master volume and three volumes below it. Writes through the `Settings` autoload, which saves and applies them.
 
 ## `quit_afterwards` is true for "Quit game", which leaves the game and then closes the program.
 signal leave_requested(quit_afterwards: bool)
 
-const VOLUMES := {"sfx_volume": "Effects", "ambience_volume": "Ambience", "music_volume": "Music"}
+const VOLUMES := {"master_volume": "Volume", "sfx_volume": "Effects", "ambience_volume": "Ambience", "music_volume": "Music"}
 
 
 var _leave_box := HudUi.vbox(8)

@@ -1,6 +1,7 @@
 extends Node
 ## Player settings in user://settings.cfg next to session.cfg: animation speed, skipping while unfocused and
-## the sound volumes. Volumes go to the AudioServer buses "Sfx", "Ambience" and "Music"; a missing bus is skipped.
+## the sound volumes. Volumes go to the AudioServer buses "Master", "Sfx", "Ambience" and "Music"; a missing bus is skipped.
+## On the web `user://` lives in the browser's IndexedDB, so the file persists there too.
 
 signal changed
 
@@ -14,14 +15,16 @@ const GRAPHICS_NAMES := ["Standard", "High"]
 const TILE_STYLE_NAMES := ["Detailed", "Flat"]
 ## Godot reads this file from the executable's directory at start-up; it can switch the renderer.
 const OVERRIDE_FILE := "override.cfg"
-const BUSES := {"sfx_volume": "Sfx", "ambience_volume": "Ambience", "music_volume": "Music"}
+const BUSES := {"master_volume": "Master", "sfx_volume": "Sfx", "ambience_volume": "Ambience", "music_volume": "Music"}
 
 var animation_speed := AnimationSpeed.NORMAL
 var skip_when_unfocused := true
 var sound_enabled := true
+## Scales every other volume; the default leaves headroom so the sliders below can stay where they sound balanced.
+var master_volume := 0.7
 var sfx_volume := 0.8
 var ambience_volume := 0.4
-var music_volume := 0.0
+var music_volume := 0.5
 ## Answer every trade offer addressed to the own seat with a refusal, so nobody can spam it with offers.
 var auto_decline_trades := false
 ## `GRAPHICS_NAMES` entry; `High` runs Forward+ after a restart and is not offered on the web.
@@ -100,7 +103,11 @@ func _load() -> void:
 	tile_style = style if TILE_STYLE_NAMES.has(style) else "Detailed"
 	auto_decline_trades = bool(file.get_value("table", "auto_decline_trades", auto_decline_trades))
 	sound_enabled = bool(file.get_value("sound", "sound_enabled", sound_enabled))
+	# Files saved before the master volume existed stored the old default of music off; those get the music back.
+	var before_master := not file.has_section_key("sound", "master_volume")
 	for key: String in BUSES:
+		if before_master and key == "music_volume":
+			continue
 		set(key, clampf(float(file.get_value("sound", key, get(key))), 0.0, 1.0))
 
 
