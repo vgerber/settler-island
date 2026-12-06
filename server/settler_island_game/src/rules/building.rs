@@ -58,7 +58,7 @@ pub(crate) fn place_city(
         },
     );
     let mut events = vec![Event::CityBuilt { seat, corner }];
-    events.extend(improvements::after_city_built(game, seat, corner));
+    events.extend(improvements::place_waiting_claim(game, seat, corner));
     Ok(events)
 }
 

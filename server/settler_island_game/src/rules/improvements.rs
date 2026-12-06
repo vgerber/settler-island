@@ -113,7 +113,7 @@ fn takes_landmark(game: &Game, seat: Seat, track: Track, level: u8) -> bool {
 }
 
 /// Gives the landmark to `seat`: on its only free city at once, by choice in `PlaceLandmark` when it has several,
-/// and as a kept claim when it has none.
+/// and as a kept claim when it has none. The city it leaves takes a claim its former holder keeps.
 fn claim_landmark(game: &mut Game, seat: Seat, track: Track) -> Vec<Event> {
     let free = free_cities(game, seat);
     let corner = match free.as_slice() {
@@ -123,12 +123,19 @@ fn claim_landmark(game: &mut Game, seat: Seat, track: Track) -> Vec<Event> {
     let Some(tide) = game.tide.as_mut() else {
         return Vec::new();
     };
-    tide.landmarks[track.index()] = Some(Landmark { seat, corner });
+    let previous = tide.landmarks[track.index()].replace(Landmark { seat, corner });
     let mut events = vec![Event::LandmarkChanged {
         track,
         seat,
         corner,
     }];
+    if let Some(Landmark {
+        seat: former,
+        corner: Some(freed),
+    }) = previous
+    {
+        events.extend(place_waiting_claim(game, former, freed));
+    }
     if free.len() > 1 {
         let resume = Resume::from_phase(&game.phase);
         events.push(game.enter(Phase::PlaceLandmark {
@@ -188,8 +195,8 @@ pub(crate) fn legal_landmarks(game: &Game, seat: Seat) -> Vec<Action> {
         .collect()
 }
 
-/// A new city takes a landmark the seat holds without a city, the first such track in track order.
-pub(crate) fn after_city_built(game: &mut Game, seat: Seat, corner: CornerId) -> Vec<Event> {
+/// A new or freed city takes a landmark the seat holds without a city, the first such track in track order.
+pub(crate) fn place_waiting_claim(game: &mut Game, seat: Seat, corner: CornerId) -> Vec<Event> {
     let Some(tide) = game.tide.as_mut() else {
         return Vec::new();
     };
@@ -636,7 +643,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "bug: a kept landmark claim stays unplaced when a landmark taken away frees one of the seat's cities"]
     fn a_kept_claim_takes_the_city_freed_when_another_landmark_is_taken_away() {
         // Seat 0 holds the Lamplighters landmark on its only city, then earns Harbour and keeps the claim.
         let mut game = landmark_race();
@@ -677,7 +683,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(holder(&game, Track::Lamplighters).unwrap().seat, 1);
-        assert_eq!(free_cities(&game, 0), vec![city]);
 
         // The plan: "A seat with no free city when it earns a landmark gets it as soon as it has one".
         assert_eq!(
