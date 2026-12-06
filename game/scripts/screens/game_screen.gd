@@ -90,12 +90,33 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
-	_turn_button.dock(_board.tray_front_pixel() + _board.position)
-	_deck_chip.dock(_board.tray_front_pixel() + _board.position)
-	_uncharted_chip.dock(_board.tray_front_pixel() + _board.position, _deck_chip.visible)
+	var tray := _docking_pixel()
+	_turn_button.dock(tray)
+	_deck_chip.dock(tray)
+	_uncharted_chip.dock(tray, _deck_chip.visible)
 	_ship_buttons.dock(_turn_button)
-	_tide_buttons.dock(_board.tray_front_pixel() + _board.position, _board.fixture_pixels(_board.position))
+	_tide_buttons.dock(tray, _board.fixture_pixels(_board.position))
 	_tide_buttons.hide_under([_board.trade_panel, _board.discard_panel, _arrival_panel, _choice_panel, _lode_panel, _target_panel])
+
+
+## The tray's front pixel, moved just far enough that the buttons and chips docked to it stay inside the window when the camera is panned.
+func _docking_pixel() -> Vector2:
+	var tray := _board.tray_front_pixel() + _board.position
+	if not is_finite(tray.x) or not is_finite(tray.y):
+		return tray
+	var margin := float(UiSpacing.SCREEN_MARGIN)
+	var half := _turn_button.size.x / 2.0
+	var left := half + (TableShipButtons.GAP + _ship_buttons.size.x if _ship_buttons.visible else 0.0)
+	var right := half
+	var bottom := TableTurnButton.GAP + _turn_button.size.y
+	if _deck_chip.visible or _uncharted_chip.visible:
+		right = maxf(right, DiceDeckChip.GAP.x + maxf(_deck_chip.size.x, _uncharted_chip.size.x))
+		var rows := (1 if _deck_chip.visible else 0) + (1 if _uncharted_chip.visible else 0)
+		bottom = maxf(bottom, DiceDeckChip.GAP.y + UnchartedChip.ROW * rows)
+	var window := size
+	return Vector2(
+		clampf(tray.x, margin + left, maxf(window.x - margin - right, margin + left)),
+		clampf(tray.y, margin, maxf(window.y - margin - bottom, margin)))
 
 
 func board_3d() -> Board3D:

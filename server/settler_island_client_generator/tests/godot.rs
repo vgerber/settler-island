@@ -1859,7 +1859,6 @@ fn table_corner_buttons_open_settings_and_history_clear_of_the_board() {
 /// The camera pans freely with the mouse, and the Roll dice / End turn button is docked to the projected dice tray,
 /// so a panned table carries the button out of the window and the turn can only go on with a key or a camera reset.
 #[test]
-#[ignore = "bug: panning the camera moves the End turn button out of the window"]
 fn turn_button_stays_inside_the_window_when_the_camera_is_panned() {
     let Some(godot) = godot_binary() else {
         return;

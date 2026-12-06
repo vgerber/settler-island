@@ -36,13 +36,19 @@ func _run() -> void:
 		await process_frame
 	var rig: Node = screen.get_node("%Board").get("camera_rig")
 	var button := screen.find_child("TurnButton", true, false) as Control
+	var docked_parts: Array[Control] = []
+	for part_name in ["TurnButton", "DiceDeck", "UnchartedChip", "ShipButtons", "TideButtons"]:
+		var part := screen.find_child(part_name, true, false) as Control
+		if part != null:
+			docked_parts.append(part)
 	var window := Rect2(Vector2.ZERO, WINDOW)
 	for pan: Vector2 in [Vector2(0, 2000), Vector2(0, -2000), Vector2(2000, 0), Vector2(-2000, 0)]:
 		rig.reset(false)
 		rig.pan_by(pan)
 		for _frame in 3:
 			await process_frame
-		if not window.encloses(button.get_global_rect()):
-			SiTestSupport.finish(self, 1, "CAMERA_BUTTON_FAILED panning by %s puts the End turn button at %s outside %s" % [pan, button.get_global_rect(), window])
-			return
+		for docked: Control in docked_parts:
+			if docked.visible and not window.encloses(docked.get_global_rect()):
+				SiTestSupport.finish(self, 1, "CAMERA_BUTTON_FAILED panning by %s puts %s at %s outside %s" % [pan, docked.name, docked.get_global_rect(), window])
+				return
 	SiTestSupport.finish(self, 0, "CAMERA_BUTTON_OK")
