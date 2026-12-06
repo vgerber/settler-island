@@ -362,7 +362,11 @@ fn read_external_variant(
     })
 }
 
-/// Fields of an object schema, required ones in declaration order first, then the rest sorted.
+/// Marks an optional field added after callers passed the others by position (`x-appended` in the protocol), so the
+/// generated `send_*` parameters keep their places.
+const APPENDED: &str = "x-appended";
+
+/// Fields of an object schema, required ones in declaration order first, then the rest sorted, appended ones last.
 fn read_fields(
     node: &Value,
     definitions: &Map<String, Value>,
@@ -393,7 +397,10 @@ fn read_fields(
         .keys()
         .filter(|name| !required.contains(name))
         .collect();
-    optional.sort();
+    optional.sort_by_key(|name| {
+        let appended = properties[name.as_str()].get(APPENDED) == Some(&Value::Bool(true));
+        (appended, *name)
+    });
     let mut seen = HashSet::new();
     names.retain(|name| seen.insert(*name));
     names.extend(optional);
@@ -560,6 +567,28 @@ mod tests {
                 target: TypeRef::Array(Box::new(TypeRef::Integer))
             })
         );
+    }
+
+    #[test]
+    fn optional_fields_marked_appended_follow_the_sorted_ones() {
+        let model = model(json!({
+            "Create": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "zone": {"type": ["integer", "null"]},
+                    "mode": {"type": ["string", "null"], "x-appended": true},
+                    "colour": {"type": ["string", "null"]},
+                },
+                "required": ["name"],
+            },
+        }));
+        let Some(Definition::Struct { fields }) = model.get("Create") else {
+            panic!("expected a struct");
+        };
+        let names: Vec<&str> = fields.iter().map(|field| field.name.as_str()).collect();
+
+        assert_eq!(names, vec!["name", "colour", "zone", "mode"]);
     }
 
     #[test]
