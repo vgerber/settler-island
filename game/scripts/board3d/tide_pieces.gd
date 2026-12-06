@@ -6,8 +6,13 @@ extends RefCounted
 ## The Pedlar stands on its tile's far side from the robber's spot, clear of the number chip.
 const PEDLAR_OFFSET := Vector2(0.42, -0.3)
 const PEDLAR_SCALE := 1.25
-## The robber lies on its side this far from upright while the sea is calm.
-const LYING_ANGLE := deg_to_rad(84.0)
+## While the sea is calm the robber lies on its side, head toward the chip: tipped this far past upright so it rests
+## on its base and on the staff beneath it, spun about its own axis so the face turns up toward the camera, and shrunk
+## to lie between the number chip and the slab edge with its middle at `LYING_CENTRE` of the tile.
+const LYING_ANGLE := deg_to_rad(-96.0)
+const LYING_SPIN := -0.6
+const LYING_SCALE := 0.7
+const LYING_CENTRE := Vector2(-0.556, 0.05)
 
 
 static func is_tide_key(key: String) -> bool:
@@ -111,12 +116,24 @@ static func robber(center: Vector2, terrain: String, flat: bool, calm: bool) -> 
 	var holder := BoardArt.robber(center, terrain, false, flat)
 	var lying := _mesh(holder.mesh, holder.material_override)
 	lying.name = "Lying"
-	var lift := RobberArt.robber().get_aabb().size.x * 0.5 - 0.01
-	lying.transform = Transform3D(Basis(Vector3.BACK, LYING_ANGLE) * Basis(Vector3.UP, 0.6), Vector3(0.12, lift, 0.0))
+	lying.transform = lying_pose()
 	holder.mesh = null
 	holder.add_child(lying)
 	holder.add_child(BlobShadow.create(0.3, 0.45))
 	return holder
+
+
+## The lying robber within its standing holder (at `BoardArt.ROBBER_OFFSET` on the ground): turned and shrunk, its
+## lowest point on the ground and the middle of its outline at `LYING_CENTRE`.
+static func lying_pose() -> Transform3D:
+	var basis := (Basis(Vector3.BACK, LYING_ANGLE) * Basis(Vector3.UP, LYING_SPIN)).scaled(Vector3.ONE * LYING_SCALE)
+	var low := Vector3.INF
+	var high := -Vector3.INF
+	for point in ModelLibrary.triangles(RobberArt.LIBRARY, "robber"):
+		low = low.min(basis * point)
+		high = high.max(basis * point)
+	var middle := LYING_CENTRE - BoardArt.ROBBER_OFFSET
+	return Transform3D(basis, Vector3(middle.x - (low.x + high.x) * 0.5, -low.y, middle.y - (low.z + high.z) * 0.5))
 
 
 static func _mesh(mesh: Mesh, material: Material) -> MeshInstance3D:
