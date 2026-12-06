@@ -26,9 +26,6 @@ use crate::password::{self, GuessLimiter, Guesser};
 use crate::rate_limit::TokenBucket;
 use crate::registry::{LobbyEntry, NewLobby, RegistryHandle};
 
-/// How long one message may wait for the client to accept it before the connection is closed.
-const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
-
 /// The unvalidated settings of a `CreateLobby` request.
 struct LobbyOptions {
     seats: u8,
@@ -88,7 +85,12 @@ pub(crate) async fn run<I: IdentityStore>(
     let kick = Arc::new(Notify::new());
     let (outbox, receiver) = Outbox::channel(kick.clone());
     let stalled = outbox.stalled_flag();
-    let mut writer = tokio::spawn(write_loop(sink, receiver, stalled.clone()));
+    let mut writer = tokio::spawn(write_loop(
+        sink,
+        receiver,
+        stalled.clone(),
+        config.write_timeout,
+    ));
     let mut connection = Connection {
         outbox,
         registry,
@@ -132,19 +134,20 @@ pub(crate) async fn run<I: IdentityStore>(
     }
 }
 
-/// Stops the connection when a write fails or the client takes longer than `WRITE_TIMEOUT` to
+/// Stops the connection when a write fails or the client takes longer than `write_timeout` to
 /// accept one message.
 async fn write_loop(
     mut sink: SplitSink<WebSocket, Message>,
     mut outbox: OutboxReceiver,
     stalled: Arc<AtomicBool>,
+    write_timeout: Duration,
 ) {
     while let Some(text) = outbox.recv().await {
         if stalled.load(Ordering::Relaxed) {
             break;
         }
         let bytes = text.len();
-        let sent = tokio::time::timeout(WRITE_TIMEOUT, sink.send(Message::Text(text.into()))).await;
+        let sent = tokio::time::timeout(write_timeout, sink.send(Message::Text(text.into()))).await;
         if !matches!(sent, Ok(Ok(()))) {
             debug!("write failed or stalled, disconnecting the client");
             outbox.disconnect();

@@ -16,6 +16,9 @@ const DEFAULT_TRADE_ANSWER_SECONDS: u64 = 20;
 const DEFAULT_READY_WAIT: Duration = Duration::from_secs(20);
 const DEFAULT_MESSAGES_PER_SECOND: u32 = 20;
 const DEFAULT_STALLED_CLOSE_TIMEOUT: Duration = Duration::from_millis(250);
+/// A client building its table or on a slow machine may stop reading for seconds; its outbox keeps only the newest
+/// state meanwhile, so it is dropped only once it has accepted nothing for this long.
+const DEFAULT_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_SESSION_REQUESTS_PER_MINUTE: u32 = 10;
 const DEFAULT_SESSION_BURST: u32 = 5;
 /// The planning numbers of the load review: a few hundred concurrent players with large headroom.
@@ -87,6 +90,8 @@ pub struct Config {
     pub messages_per_second: u32,
     /// How long a client that fell behind gets to read up to the close frame before its socket is dropped.
     pub stalled_close_timeout: Duration,
+    /// How long one message may wait for the client to accept it before the connection is closed.
+    pub write_timeout: Duration,
     /// A running game whose lobby had no connected human for this long is closed and never restored.
     pub abandon_after: Duration,
     /// Like `abandon_after` (and never longer), for a running game in which no human seat has moved yet.
@@ -286,6 +291,7 @@ impl Config {
             idle_timeout: DEFAULT_IDLE_TIMEOUT,
             messages_per_second: DEFAULT_MESSAGES_PER_SECOND,
             stalled_close_timeout: DEFAULT_STALLED_CLOSE_TIMEOUT,
+            write_timeout: DEFAULT_WRITE_TIMEOUT,
             abandon_after: Duration::from_secs(DEFAULT_ABANDON_AFTER_HOURS * 3600),
             unattended_abandon_after: Duration::from_secs(DEFAULT_UNATTENDED_ABANDON_MINUTES * 60),
             max_connections: DEFAULT_MAX_CONNECTIONS,
