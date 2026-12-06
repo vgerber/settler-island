@@ -750,6 +750,19 @@ func _cover_failure() -> String:
 	buttons.covered = false
 	if not buttons.visible or not buttons.column_rect().has_area():
 		return "the tide buttons do not return when the panel closes"
+	var holder := _add(Control.new()) as Control
+	var over := UiFrame.new()
+	holder.add_child(over)
+	over.position = buttons.column_rect().position + Vector2(10.0, 10.0)
+	over.size = Vector2(200.0, 120.0)
+	var panels: Array[Control] = [holder]
+	buttons.hide_under(panels)
+	if buttons.visible:
+		return "the tide buttons stay shown under an open panel's frame"
+	over.position = buttons.column_rect().end + Vector2(40.0, 40.0)
+	buttons.hide_under(panels)
+	if not buttons.visible:
+		return "the tide buttons stay hidden after the panel's frame moved away"
 	var area := Rect2(Vector2(256.0, 80.0), Vector2(1344.0, 820.0))
 	if not is_equal_approx(PanelDock.left(400.0, 1600.0, area), 600.0) or not is_equal_approx(PanelDock.left(1200.0, 1600.0, area), 256.0):
 		return "the panel dock does not centre on the window and keep inside the table area"
