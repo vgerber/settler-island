@@ -7,11 +7,11 @@ use common::{
 };
 use settler_island_bot::create_bot;
 use settler_island_game::{
-    replay, Action, Game, GameRecord, GameSettings, Phase, RecordEntry, Resource, ResourceCounts,
-    RuleOptions, Scenario, Seat,
+    replay, Action, Game, GameRecord, GameSettings, Phase, PlayerView, RecordEntry, Resource,
+    ResourceCounts, RuleOptions, Ruleset, Scenario, Seat,
 };
 use settler_island_protocol::{
-    AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, PublicId, SeatOccupant,
+    AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, LobbyInfo, PublicId, SeatOccupant,
     ServerMessage, User, UserKind,
 };
 use settler_island_server::{
@@ -49,6 +49,7 @@ fn new_game() -> NewGame {
             rules: STORED_RULES,
             // Not classic, so a reload proves the map is stored.
             scenario: Scenario::OuterReefs,
+            ruleset: Ruleset::Classic,
         },
         seats: vec![
             SeatPlayer::Bot(Difficulty::Random),
@@ -504,6 +505,7 @@ fn a_game_survives_a_server_restart_and_finishes_like_an_uninterrupted_replay() 
         seed: SEED,
         rules: RuleOptions::default(),
         scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
     };
     let replayed = replay(Game::new(settings).unwrap(), &record.entries).unwrap();
     assert!(matches!(replayed.phase(), Phase::Finished { .. }));
@@ -554,12 +556,14 @@ fn a_game_its_last_human_left_is_not_restored_after_a_restart() {
     });
 }
 
-#[test]
-fn rule_options_and_the_scenario_survive_a_server_restart() {
+/// Creates a 3-seat lobby with `STORED_RULES` and the given map and ruleset on one server, starts a bot game, restarts
+/// on a second server and returns what the rejoining owner sees; `None` without a test database.
+fn rejoin_after_restart(
+    scenario: Option<Scenario>,
+    ruleset: Option<Ruleset>,
+) -> Option<(LobbyInfo, PlayerView)> {
     let client_runtime = server_runtime();
-    let Some(database) = client_runtime.block_on(test_database()) else {
-        return;
-    };
+    let database = client_runtime.block_on(test_database())?;
     let options = database.options();
     let start_server = |runtime: &tokio::runtime::Runtime| {
         runtime.block_on(async {
@@ -568,6 +572,7 @@ fn rule_options_and_the_scenario_survive_a_server_restart() {
                 .unwrap();
             let config = Config {
                 scenarios_enabled: true,
+                tide_mode_enabled: true,
                 ..test_config()
             };
             start_with(config, store.clone(), store).await
@@ -588,7 +593,8 @@ fn rule_options_and_the_scenario_survive_a_server_restart() {
             away_policy: None,
             turn_seconds: None,
             rules: Some(STORED_RULES),
-            scenario: Some(Scenario::OuterReefs),
+            scenario,
+            ruleset,
         };
         let lobby = client.expect_lobby(create).await.info.id;
         for _ in 0..2 {
@@ -609,17 +615,36 @@ fn rule_options_and_the_scenario_survive_a_server_restart() {
 
     let server_b = server_runtime();
     let address_b = start_server(&server_b);
-    client_runtime.block_on(async {
+    Some(client_runtime.block_on(async {
         let (mut client, _) = Client::authenticated(address_b, &token).await;
         let details = client.try_join(lobby, None).await.unwrap();
-        assert_eq!(details.info.rules, STORED_RULES);
-        assert_eq!(details.info.scenario, Scenario::OuterReefs);
-        assert_eq!(details.info.points_to_win, 13);
         let view = client.next_game_started().await.view;
-        assert_eq!(view.rules, STORED_RULES);
-        assert_eq!(view.scenario, Scenario::OuterReefs);
-        assert_eq!(view.board.tiles().len(), 99);
-    });
+        (details.info, view)
+    }))
+}
+
+#[test]
+fn rule_options_and_the_scenario_survive_a_server_restart() {
+    let Some((info, view)) = rejoin_after_restart(Some(Scenario::OuterReefs), None) else {
+        return;
+    };
+    assert_eq!(info.rules, STORED_RULES);
+    assert_eq!(info.scenario, Scenario::OuterReefs);
+    assert_eq!(info.points_to_win, 13);
+    assert_eq!(view.rules, STORED_RULES);
+    assert_eq!(view.scenario, Scenario::OuterReefs);
+    assert_eq!(view.board.tiles().len(), 99);
+}
+
+#[test]
+fn the_tide_mode_survives_a_server_restart() {
+    let Some((info, view)) = rejoin_after_restart(None, Some(Ruleset::TideAndWatchfires)) else {
+        return;
+    };
+    assert_eq!(info.ruleset, Ruleset::TideAndWatchfires);
+    assert_eq!(info.points_to_win, 13);
+    assert_eq!(view.ruleset, Ruleset::TideAndWatchfires);
+    assert_eq!(view.rules, STORED_RULES);
 }
 
 #[tokio::test]

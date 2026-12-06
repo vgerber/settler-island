@@ -413,7 +413,7 @@ mod tests {
     use evaluation::corner_production;
     use settler_island_game::{
         BuildingKind, CornerId, Game, GameSettings, OwedDiscard, OwedLode, Resume, RuleOptions,
-        Scenario, TileId,
+        Ruleset, Scenario, TileId,
     };
 
     /// A real board after four heuristic bots placed their setup pieces.
@@ -424,6 +424,7 @@ mod tests {
             seed,
             rules: RuleOptions::default(),
             scenario: Scenario::Classic,
+            ruleset: Ruleset::Classic,
         };
         let mut game = Game::new(settings).unwrap();
         let mut bots: Vec<HeuristicBot> = (0..4).map(|_| HeuristicBot::new()).collect();
@@ -479,6 +480,7 @@ mod tests {
                 seed,
                 rules: RuleOptions::default(),
                 scenario: Scenario::Classic,
+                ruleset: Ruleset::Classic,
             })
             .unwrap();
             let view = game.view(Some(0));
@@ -538,6 +540,7 @@ mod tests {
                     seed,
                     rules: RuleOptions::default(),
                     scenario: Scenario::Classic,
+                    ruleset: Ruleset::Classic,
                 })
                 .unwrap();
                 let view = game.view(Some(0));

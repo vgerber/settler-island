@@ -342,7 +342,7 @@ mod tests {
     use super::*;
     use crate::board::{Building, Scenario};
     use crate::coordinates::CubeCoordinates;
-    use crate::game::{GameSettings, RuleOptions};
+    use crate::game::{GameSettings, RuleOptions, Ruleset};
     use crate::rules::test_support::{
         coast_corner, land_edge, new_game, outer_reefs_main, put_road, put_settlement, put_ship,
         sea_edge, walk, wide_board,
@@ -772,6 +772,7 @@ mod tests {
             seed,
             rules: RuleOptions::default(),
             scenario,
+            ruleset: Ruleset::Classic,
         })
         .unwrap();
         let mut rng = ChaCha8Rng::seed_from_u64(seed);

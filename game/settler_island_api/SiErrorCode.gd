@@ -38,6 +38,8 @@ static func from_dict(data: Variant) -> SiErrorCode:
 				return SiErrorCodeInvalidTurnSeconds.from_dict(data)
 			"ScenariosDisabled":
 				return SiErrorCodeScenariosDisabled.from_dict(data)
+			"TideModeDisabled":
+				return SiErrorCodeTideModeDisabled.from_dict(data)
 			"InvalidPage":
 				return SiErrorCodeInvalidPage.from_dict(data)
 			"LobbyNotFound":

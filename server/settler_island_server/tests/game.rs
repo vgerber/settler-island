@@ -5,7 +5,8 @@ use std::time::Duration;
 use common::{play_as, start, test_config, Client, Play};
 use settler_island_bot::create_bot;
 use settler_island_game::{
-    replay, Action, Game, GameSettings, Phase, PlayerView, RecordEntry, RuleOptions, Scenario, Seat,
+    replay, Action, Game, GameSettings, Phase, PlayerView, RecordEntry, RuleOptions, Ruleset,
+    Scenario, Seat,
 };
 use settler_island_protocol::{ClientMessage, Difficulty, ServerMessage};
 use settler_island_server::Config;
@@ -53,6 +54,7 @@ async fn one_human_and_three_bots_play_a_seeded_game_to_a_win() {
         seed: SEED,
         rules: RuleOptions::default(),
         scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
     };
     let replayed =
         replay(Game::new(settings).unwrap(), &finished.actions).expect("the record replays");

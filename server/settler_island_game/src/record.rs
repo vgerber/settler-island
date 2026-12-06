@@ -5,7 +5,7 @@ use crate::action::Action;
 use crate::board::{Board, Scenario};
 use crate::error::GameError;
 use crate::event::Event;
-use crate::game::{Game, RuleOptions, Seat};
+use crate::game::{Game, RuleOptions, Ruleset, Seat};
 
 // 2: the open trade moved into `Phase::TradeOffered { offer }`, so phase events carry the offer.
 // 3: setup rounds are `First`/`Second`, discard entries are `{ seat, cards }`, and the first turn starts with
@@ -46,6 +46,9 @@ pub struct RecordSettings {
     /// Absent in records and rows from before scenarios, which were all classic.
     #[serde(default)]
     pub scenario: Scenario,
+    /// Absent in records and rows from before rulesets, which were all classic.
+    #[serde(default)]
+    pub ruleset: Ruleset,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -68,6 +71,7 @@ impl GameRecord {
                     points_to_win: game.settings.points_to_win,
                     rules: game.settings.rules,
                     scenario: game.settings.scenario,
+                    ruleset: game.settings.ruleset,
                 },
                 board: game.board.clone(),
             },
@@ -111,6 +115,7 @@ mod tests {
             seed: 99,
             rules: RuleOptions::default(),
             scenario: Scenario::Classic,
+            ruleset: Ruleset::Classic,
         }
     }
 
@@ -216,6 +221,7 @@ mod tests {
             seed: fixture["seed"].as_u64().unwrap(),
             rules: header_settings.rules,
             scenario: header_settings.scenario,
+            ruleset: header_settings.ruleset,
         })
         .unwrap();
         assert_eq!(record.header.board, fresh.board);
@@ -239,6 +245,7 @@ mod tests {
             seed: fixture["seed"].as_u64().unwrap(),
             rules: header_settings.rules,
             scenario: header_settings.scenario,
+            ruleset: header_settings.ruleset,
         })
         .unwrap();
         assert_eq!(record.header.board, fresh.board);
@@ -266,6 +273,7 @@ mod tests {
                 seed: fields[1].parse().unwrap(),
                 rules: RuleOptions::default(),
                 scenario: Scenario::Classic,
+                ruleset: Ruleset::Classic,
             })
             .unwrap();
             let start = (&game.board, &game.deck, &game.bank, &game.rng);
@@ -304,6 +312,20 @@ mod tests {
         assert_eq!(restored.scenario, Scenario::Classic);
     }
 
+    #[test]
+    fn settings_and_records_stored_before_rulesets_load_as_classic() {
+        let (game, record) = play(40);
+        let mut value = serde_json::to_value(&game).unwrap();
+        value["settings"].as_object_mut().unwrap().remove("ruleset");
+        let restored: Game = serde_json::from_value(value).unwrap();
+        assert_eq!(restored, game);
+
+        let mut value = serde_json::to_value(&record.header.settings_without_seed).unwrap();
+        value.as_object_mut().unwrap().remove("ruleset");
+        let restored: RecordSettings = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.ruleset, Ruleset::Classic);
+    }
+
     /// A scenario game's record names its map and replays from the header's settings and the same seed.
     #[test]
     fn a_scenario_record_names_its_map_and_replays() {
@@ -322,6 +344,7 @@ mod tests {
             seed: settings.seed,
             rules: header.rules,
             scenario: header.scenario,
+            ruleset: header.ruleset,
         })
         .unwrap();
         assert_eq!(record.header.board, fresh.board);

@@ -28,6 +28,7 @@ fn create_waiting(request_id: u32) -> ClientMessage {
         turn_seconds: None,
         rules: None,
         scenario: None,
+        ruleset: None,
     }
 }
 

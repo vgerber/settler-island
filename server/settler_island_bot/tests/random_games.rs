@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use settler_island_bot::{bot_seed, create_bot, play_game, Bot, Difficulty};
 use settler_island_game::{
-    replay, Event, Game, GameSettings, Resource, RuleOptions, Scenario, TileKind,
+    replay, Event, Game, GameSettings, Resource, RuleOptions, Ruleset, Scenario, TileKind,
 };
 
 /// 19 cards per resource on the small island, 24 on the large one.
@@ -30,6 +30,7 @@ fn scenario_settings(seats: u8, seed: u64, scenario: Scenario) -> GameSettings {
         seed,
         rules: RuleOptions::default(),
         scenario,
+        ruleset: Ruleset::Classic,
     }
 }
 

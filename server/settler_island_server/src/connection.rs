@@ -8,10 +8,10 @@ use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use settler_island_protocol::{
-    AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, RuleOptions, Scenario, ServerLimit,
-    ServerMessage, DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY, DEFAULT_TURN_SECONDS,
-    MAX_LOBBIES_PER_PAGE, MAX_LOBBY_NAME_CHARS, MAX_MESSAGE_BYTES, MAX_POINTS_TO_WIN,
-    MIN_POINTS_TO_WIN, TURN_SECONDS_CHOICES,
+    AwayPolicy, ClientMessage, Difficulty, ErrorCode, GameError, LobbyId, RuleOptions, Ruleset,
+    Scenario, ServerLimit, ServerMessage, DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY,
+    DEFAULT_TURN_SECONDS, MAX_LOBBIES_PER_PAGE, MAX_LOBBY_NAME_CHARS, MAX_MESSAGE_BYTES,
+    MAX_POINTS_TO_WIN, MIN_POINTS_TO_WIN, TURN_SECONDS_CHOICES,
 };
 use tokio::sync::Notify;
 use tracing::{debug, error};
@@ -38,6 +38,7 @@ struct LobbyOptions {
     turn_seconds: Option<u16>,
     rules: Option<RuleOptions>,
     scenario: Option<Scenario>,
+    ruleset: Option<Ruleset>,
 }
 
 /// The one field `probe_request_id` reads.
@@ -62,6 +63,8 @@ struct Connection<I> {
     max_seats: u8,
     /// The configured `scenarios_enabled`: whether this connection may create a lobby on a scenario map.
     scenarios_enabled: bool,
+    /// The configured `tide_mode_enabled`: whether this connection may create a lobby with the Tide and Watchfires rules.
+    tide_mode_enabled: bool,
 }
 
 /// How long a closing connection may take to write its queued messages.
@@ -102,6 +105,7 @@ pub(crate) async fn run<I: IdentityStore>(
         metrics: metrics.clone(),
         max_seats: config.max_seats,
         scenarios_enabled: config.scenarios_enabled,
+        tide_mode_enabled: config.tide_mode_enabled,
     };
     connection.read_loop(stream, &kick, &config).await;
     if let (Some(lobby), Some(user)) = (connection.lobby.take(), &connection.user) {
@@ -265,6 +269,7 @@ impl<I: IdentityStore> Connection<I> {
                 turn_seconds,
                 rules,
                 scenario,
+                ruleset,
             } => {
                 let options = LobbyOptions {
                     seats,
@@ -274,6 +279,7 @@ impl<I: IdentityStore> Connection<I> {
                     turn_seconds,
                     rules,
                     scenario,
+                    ruleset,
                 };
                 self.create(user, request_id, &name, password, options)
                     .await
@@ -377,7 +383,21 @@ impl<I: IdentityStore> Connection<I> {
         if !scenario.supports_seats(options.seats) {
             return Err(ErrorCode::InvalidSeatCount);
         }
-        let points_to_win = options.points_to_win.unwrap_or(scenario.points_to_win());
+        let ruleset = options.ruleset.unwrap_or_default();
+        if ruleset != Ruleset::Classic && !self.tide_mode_enabled {
+            return Err(ErrorCode::TideModeDisabled);
+        }
+        // No scenario map is designed for another ruleset yet; `Game::new` would refuse the first game.
+        if ruleset != Ruleset::Classic && scenario != Scenario::Classic {
+            return Err(ErrorCode::Game {
+                error: GameError::InvalidSettings,
+            });
+        }
+        let default_points = match ruleset {
+            Ruleset::Classic => scenario.points_to_win(),
+            _ => ruleset.default_points_to_win(),
+        };
+        let points_to_win = options.points_to_win.unwrap_or(default_points);
         if !(MIN_POINTS_TO_WIN..=MAX_POINTS_TO_WIN).contains(&points_to_win) {
             return Err(ErrorCode::InvalidPointsToWin);
         }
@@ -402,6 +422,7 @@ impl<I: IdentityStore> Connection<I> {
             turn_seconds,
             rules: options.rules.unwrap_or_default(),
             scenario,
+            ruleset,
         };
         self.lobby = Some(self.registry.create(lobby).await?);
         Ok(())

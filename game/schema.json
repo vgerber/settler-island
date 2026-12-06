@@ -676,6 +676,19 @@
               "default": null,
               "description": "Fixed for the lobby's games; `None` means every option off."
             },
+            "ruleset": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Ruleset"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The rules; `None` means `Classic`. Other rulesets need a server with them enabled, take the classic map\nonly, and set the default of `points_to_win` to `Ruleset::default_points_to_win`. The last parameter of\nthe generated `send_create_lobby`, so older positional callers keep working.",
+              "x-appended": true
+            },
             "scenario": {
               "anyOf": [
                 {
@@ -1234,6 +1247,19 @@
           "properties": {
             "type": {
               "const": "ScenariosDisabled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The Tide and Watchfires ruleset is turned off on this server.",
+          "properties": {
+            "type": {
+              "const": "TideModeDisabled",
               "type": "string"
             }
           },
@@ -2634,6 +2660,9 @@
         "rules": {
           "$ref": "#/$defs/RuleOptions"
         },
+        "ruleset": {
+          "$ref": "#/$defs/Ruleset"
+        },
         "scenario": {
           "$ref": "#/$defs/Scenario"
         },
@@ -2659,7 +2688,8 @@
         "away_policy",
         "turn_seconds",
         "rules",
-        "scenario"
+        "scenario",
+        "ruleset"
       ],
       "type": "object"
     },
@@ -3077,6 +3107,10 @@
           "$ref": "#/$defs/RuleOptions",
           "description": "The variants this game plays with."
         },
+        "ruleset": {
+          "$ref": "#/$defs/Ruleset",
+          "description": "The rules this game plays by."
+        },
         "scenario": {
           "$ref": "#/$defs/Scenario",
           "description": "The map this game plays on."
@@ -3103,6 +3137,7 @@
         "points_to_win",
         "rules",
         "scenario",
+        "ruleset",
         "bank",
         "development_cards_left",
         "uncharted_left",
@@ -3306,6 +3341,11 @@
           },
           "description": "Absent in records and rows from before rule options, which were all off."
         },
+        "ruleset": {
+          "$ref": "#/$defs/Ruleset",
+          "default": "Classic",
+          "description": "Absent in records and rows from before rulesets, which were all classic."
+        },
         "scenario": {
           "$ref": "#/$defs/Scenario",
           "default": "Classic",
@@ -3374,6 +3414,22 @@
         }
       },
       "type": "object"
+    },
+    "Ruleset": {
+      "description": "The rules a lobby plays by. `Classic` is the base game; the others replace whole subsystems, so they are not options.",
+      "oneOf": [
+        {
+          "enum": [
+            "Classic"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "TideAndWatchfires",
+          "description": "Commodities, city-improvement tracks and landmarks; the storm tide and watchfires follow.",
+          "type": "string"
+        }
+      ]
     },
     "Scenario": {
       "description": "The map a game is played on. `Classic` is the generated island without sea; the others are hand-made maps with\nsea, ships and landfall, for 3 and 4 seats.",

@@ -21,6 +21,10 @@ var rules: SiRuleOptions = null
 var scenario: Variant = null
 ## One of `TURN_SECONDS_CHOICES`, 0 for no limit; `None` means `DEFAULT_TURN_SECONDS`.
 var turn_seconds: Variant = null
+## The rules; `None` means `Classic`. Other rulesets need a server with them enabled, take the classic map
+## only, and set the default of `points_to_win` to `Ruleset::default_points_to_win`. The last parameter of
+## the generated `send_create_lobby`, so older positional callers keep working.
+var ruleset: Variant = null
 
 static func from_dict(data: Variant) -> SiClientMessageCreateLobby:
 	var decoded := SiClientMessageCreateLobby.new()
@@ -34,6 +38,7 @@ static func from_dict(data: Variant) -> SiClientMessageCreateLobby:
 	decoded.rules = (null if data.get("rules") == null else SiRuleOptions.from_dict(data.get("rules")))
 	decoded.scenario = (null if data.get("scenario") == null else str(data.get("scenario")))
 	decoded.turn_seconds = (null if data.get("turn_seconds") == null else int(data.get("turn_seconds")))
+	decoded.ruleset = (null if data.get("ruleset") == null else str(data.get("ruleset")))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -57,4 +62,6 @@ func to_dict() -> Dictionary:
 		encoded["scenario"] = scenario
 	if turn_seconds != null:
 		encoded["turn_seconds"] = int(turn_seconds)
+	if ruleset != null:
+		encoded["ruleset"] = ruleset
 	return encoded

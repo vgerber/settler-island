@@ -19,7 +19,7 @@ pub use coordinates::CubeCoordinates;
 pub use error::GameError;
 pub use event::Event;
 pub use game::{
-    DevelopmentCard, Game, GameSettings, PlayerState, RuleOptions, Seat, TradeOffer,
+    DevelopmentCard, Game, GameSettings, PlayerState, RuleOptions, Ruleset, Seat, TradeOffer,
     DEFAULT_POINTS_TO_WIN, MAX_POINTS_TO_WIN, MAX_SEATS, MIN_POINTS_TO_WIN, MIN_SEATS,
 };
 pub use phase::{OwedDiscard, OwedLode, Phase, Resume, SetupRound};

@@ -112,7 +112,7 @@ fn victims(game: &Game, thief: Seat, tile: TileId) -> Vec<Seat> {
 mod tests {
     use super::*;
     use crate::board::{CornerId, EdgeId, Scenario};
-    use crate::game::{DevelopmentCard, GameSettings, RuleOptions};
+    use crate::game::{DevelopmentCard, GameSettings, RuleOptions, Ruleset};
     use crate::phase::Resume;
     use crate::resource::{Resource, ResourceCounts};
     use crate::rules::purchase::Purchase;
@@ -228,6 +228,7 @@ mod tests {
                 seed: 4,
                 rules: RuleOptions::default(),
                 scenario,
+                ruleset: Ruleset::Classic,
             })
             .unwrap();
             assert_eq!(game.board.corsair(), None, "{scenario:?}");

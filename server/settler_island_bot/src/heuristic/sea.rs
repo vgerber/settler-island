@@ -340,7 +340,7 @@ mod tests {
     use serde_json::{json, Value};
     use settler_island_game::{
         Action, Board, CornerId, EdgeId, Game, GameSettings, Phase, PlayerView, Resume,
-        RuleOptions, Scenario, Seat, TileKind,
+        RuleOptions, Ruleset, Scenario, Seat, TileKind,
     };
 
     use crate::heuristic::HeuristicBot;
@@ -356,6 +356,7 @@ mod tests {
             seed,
             rules: RuleOptions::default(),
             scenario,
+            ruleset: Ruleset::Classic,
         })
         .unwrap();
         let mut bots: Vec<HeuristicBot> = (0..3).map(|_| HeuristicBot::new()).collect();

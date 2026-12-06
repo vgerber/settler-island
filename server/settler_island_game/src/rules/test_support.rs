@@ -5,7 +5,7 @@ use crate::board::{
     self, Board, BoardLayout, Building, BuildingKind, CornerId, EdgeId, LandPool, Ports, Scenario,
     Shape, Terrain, TileId, TileKind, OUTER_REEFS,
 };
-use crate::game::{starting_ships, Game, GameSettings, RuleOptions, Seat};
+use crate::game::{starting_ships, Game, GameSettings, RuleOptions, Ruleset, Seat};
 use crate::phase::Phase;
 use crate::resource::{Resource, ResourceCounts};
 
@@ -61,6 +61,7 @@ pub(crate) fn new_game(seats: u8, seed: u64) -> Game {
         seed,
         rules: RuleOptions::default(),
         scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
     })
     .unwrap()
 }

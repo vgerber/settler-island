@@ -62,6 +62,7 @@ async fn create(client: &mut Client, table: &Table) -> LobbyId {
             turn_seconds: Some(turn_seconds),
             rules: None,
             scenario: None,
+            ruleset: None,
         })
         .await;
     lobby.info.id

@@ -14,6 +14,8 @@ var points_to_win: int = 0
 var rules: SiRuleOptions = null
 ## The map this game plays on.
 var scenario: String = ""
+## The rules this game plays by.
+var ruleset: String = ""
 var bank: Array[int] = []
 var development_cards_left: int = 0
 ## Tiles left in the hidden stack of the mist; what they are and their order stay hidden.
@@ -38,6 +40,7 @@ static func from_dict(data: Dictionary) -> SiPlayerView:
 	decoded.points_to_win = int(data.get("points_to_win"))
 	decoded.rules = SiRuleOptions.from_dict(data.get("rules"))
 	decoded.scenario = str(data.get("scenario"))
+	decoded.ruleset = str(data.get("ruleset"))
 	decoded.bank.assign((data.get("bank") as Array).map(func(item0): return int(item0)))
 	decoded.development_cards_left = int(data.get("development_cards_left"))
 	decoded.uncharted_left = int(data.get("uncharted_left"))
@@ -59,6 +62,7 @@ func to_dict() -> Dictionary:
 		"points_to_win": points_to_win,
 		"rules": rules.to_dict(),
 		"scenario": scenario,
+		"ruleset": ruleset,
 		"bank": bank.duplicate(),
 		"development_cards_left": development_cards_left,
 		"uncharted_left": uncharted_left,

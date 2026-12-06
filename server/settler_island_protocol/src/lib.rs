@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 
 pub use settler_island_bot::Difficulty;
 pub use settler_island_game::{
-    Action, Event, GameError, GameRecord, PlayerView, Purchase, Resource, RuleOptions, Scenario,
-    Seat, DEFAULT_POINTS_TO_WIN, MAX_POINTS_TO_WIN, MAX_SEATS, MIN_POINTS_TO_WIN, MIN_SEATS,
+    Action, Event, GameError, GameRecord, PlayerView, Purchase, Resource, RuleOptions, Ruleset,
+    Scenario, Seat, DEFAULT_POINTS_TO_WIN, MAX_POINTS_TO_WIN, MAX_SEATS, MIN_POINTS_TO_WIN,
+    MIN_SEATS,
 };
 
 /// Larger text frames are answered with `ErrorCode::MessageTooLarge`.
@@ -161,6 +162,12 @@ pub enum ClientMessage {
         /// set the default of `points_to_win` to `Scenario::points_to_win`.
         #[serde(default)]
         scenario: Option<Scenario>,
+        /// The rules; `None` means `Classic`. Other rulesets need a server with them enabled, take the classic map
+        /// only, and set the default of `points_to_win` to `Ruleset::default_points_to_win`. The last parameter of
+        /// the generated `send_create_lobby`, so older positional callers keep working.
+        #[serde(default)]
+        #[schemars(extend("x-appended" = true))]
+        ruleset: Option<Ruleset>,
     },
     JoinLobby {
         request_id: u32,
@@ -296,6 +303,7 @@ pub struct LobbyInfo {
     pub turn_seconds: u16,
     pub rules: RuleOptions,
     pub scenario: Scenario,
+    pub ruleset: Ruleset,
 }
 
 /// Which obligation a seat's clock times.
@@ -373,6 +381,8 @@ pub enum ErrorCode {
     InvalidTurnSeconds,
     /// Scenario maps are turned off on this server.
     ScenariosDisabled,
+    /// The Tide and Watchfires ruleset is turned off on this server.
+    TideModeDisabled,
     InvalidPage,
     LobbyNotFound,
     LobbyFull,
@@ -451,6 +461,7 @@ impl ErrorCode {
                 );
             }
             ErrorCode::ScenariosDisabled => "this server does not offer scenario maps yet",
+            ErrorCode::TideModeDisabled => "this server does not offer the Tide and Watchfires rules yet",
             ErrorCode::InvalidPage => {
                 return format!("per_page must be between 1 and {MAX_LOBBIES_PER_PAGE}")
             }
@@ -610,6 +621,7 @@ mod tests {
                 turn_seconds: None,
                 rules: None,
                 scenario: None,
+                ruleset: None,
             }
         );
     }
@@ -622,6 +634,7 @@ mod tests {
             seed: 4,
             rules: RuleOptions::default(),
             scenario: settler_island_game::Scenario::Classic,
+            ruleset: Ruleset::Classic,
         })
         .unwrap();
         let rolls = |game: &settler_island_game::Game| -> u32 {

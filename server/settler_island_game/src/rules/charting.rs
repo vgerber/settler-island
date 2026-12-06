@@ -89,7 +89,7 @@ mod tests {
     use crate::action::Action;
     use crate::board::{CornerId, EdgeId, Scenario, TileId, TileKind};
     use crate::error::GameError;
-    use crate::game::{GameSettings, RuleOptions};
+    use crate::game::{GameSettings, RuleOptions, Ruleset};
     use crate::phase::Phase;
     use crate::record::GameRecord;
     use crate::resource::{Resource, ResourceCounts};
@@ -103,6 +103,7 @@ mod tests {
             seed,
             rules: RuleOptions::default(),
             scenario: Scenario::MistyReach,
+            ruleset: Ruleset::Classic,
         }
     }
 

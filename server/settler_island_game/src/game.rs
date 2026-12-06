@@ -33,6 +33,7 @@ pub const MAX_SEATS: u8 = 6;
 pub const MIN_POINTS_TO_WIN: u8 = 3;
 pub const MAX_POINTS_TO_WIN: u8 = 15;
 pub const DEFAULT_POINTS_TO_WIN: u8 = 10;
+const TIDE_POINTS_TO_WIN: u8 = 13;
 /// From this many seats every turn is paired: the active seat's turn, then its partner's build turn.
 pub(crate) const PAIRED_TURN_SEATS: u8 = 5;
 pub(crate) const PARTNER_OFFSET: u8 = 3;
@@ -64,6 +65,25 @@ pub struct RuleOptions {
     pub harbour_master: bool,
 }
 
+/// The rules a lobby plays by. `Classic` is the base game; the others replace whole subsystems, so they are not options.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub enum Ruleset {
+    #[default]
+    Classic,
+    /// Commodities, city-improvement tracks and landmarks; the storm tide and watchfires follow.
+    TideAndWatchfires,
+}
+
+impl Ruleset {
+    /// The goal a lobby starts from; it may still be changed within the usual limits.
+    pub fn default_points_to_win(self) -> u8 {
+        match self {
+            Ruleset::Classic => DEFAULT_POINTS_TO_WIN,
+            Ruleset::TideAndWatchfires => TIDE_POINTS_TO_WIN,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GameSettings {
     pub seats: u8,
@@ -75,6 +95,9 @@ pub struct GameSettings {
     /// Absent in snapshots and rows from before scenarios, which were all classic.
     #[serde(default)]
     pub scenario: Scenario,
+    /// Absent in snapshots and rows from before rulesets, which were all classic.
+    #[serde(default)]
+    pub ruleset: Ruleset,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -183,7 +206,10 @@ impl Game {
         if !seats_supported || !points_supported {
             return Err(GameError::InvalidSettings);
         }
-        // A non-classic ruleset on a scenario map is rejected here too, once rulesets exist.
+        // No scenario map is designed for another ruleset yet.
+        if settings.scenario != Scenario::Classic && settings.ruleset != Ruleset::Classic {
+            return Err(GameError::InvalidSettings);
+        }
         let layout = settings
             .scenario
             .layout(settings.seats)
@@ -538,6 +564,7 @@ mod tests {
                 seed: 1,
                 rules: RuleOptions::default(),
                 scenario: Scenario::Classic,
+                ruleset: Ruleset::Classic,
             };
             assert_eq!(Game::new(settings), Err(GameError::InvalidSettings));
         }
@@ -556,7 +583,24 @@ mod tests {
             seed: 3,
             rules: RuleOptions::default(),
             scenario,
+            ruleset: Ruleset::Classic,
         }
+    }
+
+    #[test]
+    fn new_rejects_the_tide_mode_on_a_scenario_map() {
+        for (scenario, _) in SCENARIO_MAPS {
+            let settings = GameSettings {
+                ruleset: Ruleset::TideAndWatchfires,
+                ..scenario_settings(3, scenario)
+            };
+            assert_eq!(Game::new(settings), Err(GameError::InvalidSettings));
+        }
+        let classic_map = GameSettings {
+            ruleset: Ruleset::TideAndWatchfires,
+            ..scenario_settings(3, Scenario::Classic)
+        };
+        assert!(Game::new(classic_map).is_ok());
     }
 
     #[test]
@@ -748,6 +792,7 @@ mod tests {
                 seed: 2024,
                 rules: RuleOptions::default(),
                 scenario: Scenario::Classic,
+                ruleset: Ruleset::Classic,
             })
             .unwrap();
             let mut log = Vec::new();
@@ -781,6 +826,7 @@ mod tests {
                 seed,
                 rules: RuleOptions::default(),
                 scenario: Scenario::Classic,
+                ruleset: Ruleset::Classic,
             }).unwrap();
             let cards_in_play = u32::from(BoardSize::for_seats(seats).layout().bank_per_resource) * 5;
             for choice in choices {

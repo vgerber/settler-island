@@ -15,6 +15,7 @@ var away_policy: String = ""
 var turn_seconds: int = 0
 var rules: SiRuleOptions = null
 var scenario: String = ""
+var ruleset: String = ""
 
 static func from_dict(data: Dictionary) -> SiLobbyInfo:
 	var decoded := SiLobbyInfo.new()
@@ -29,6 +30,7 @@ static func from_dict(data: Dictionary) -> SiLobbyInfo:
 	decoded.turn_seconds = int(data.get("turn_seconds"))
 	decoded.rules = SiRuleOptions.from_dict(data.get("rules"))
 	decoded.scenario = str(data.get("scenario"))
+	decoded.ruleset = str(data.get("ruleset"))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -44,5 +46,6 @@ func to_dict() -> Dictionary:
 		"turn_seconds": turn_seconds,
 		"rules": rules.to_dict(),
 		"scenario": scenario,
+		"ruleset": ruleset,
 	}
 	return encoded
