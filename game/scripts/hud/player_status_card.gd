@@ -37,7 +37,8 @@ var _clock_bar := HudClockBar.new()
 var _clocks: TurnClocks = null
 ## Only the compact card has one: the tag appears only at 5 and 6 seats.
 var _builds_next: BuildsNextTag = null
-var _edge_tab := BrassEdgeTab.new()
+## Only compact cards get the tab; a node made for a full card would never enter the tree and leak.
+var _edge_tab: BrassEdgeTab = null
 var _answer_badge := PanelContainer.new()
 var _answer_label := HudUi.label("", &"SmallLabel")
 ## The pieces left, shown beside the card only while the mouse is over it (an always-visible row was noise).
@@ -63,6 +64,7 @@ func _init(card_seat: int, slim := false) -> void:
 	_build_pieces_popup()
 	if compact:
 		# A panel container stretches its direct children over the card, so the tab sits in a holder.
+		_edge_tab = BrassEdgeTab.new()
 		var holder := Control.new()
 		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_edge_tab.position = Vector2(-BrassEdgeTab.OVERHANG, (COMPACT_HEIGHT - BrassEdgeTab.HEIGHT) / 2.0)
@@ -131,7 +133,8 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 func show_builds_next(builds_next: bool) -> void:
 	if _builds_next != null:
 		_builds_next.visible = builds_next
-		_edge_tab.visible = builds_next
+		if _edge_tab != null:
+			_edge_tab.visible = builds_next
 
 
 func _show_clock() -> void:
