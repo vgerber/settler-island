@@ -81,7 +81,7 @@ pub(crate) async fn run<I: IdentityStore>(
     guesses: Arc<GuessLimiter>,
 ) {
     metrics.connections.inc();
-    let (sink, stream) = socket.split();
+    let (sink, mut stream) = socket.split();
     let kick = Arc::new(Notify::new());
     let (outbox, receiver) = Outbox::channel(kick.clone());
     let stalled = outbox.stalled_flag();
@@ -109,7 +109,7 @@ pub(crate) async fn run<I: IdentityStore>(
         scenarios_enabled: config.scenarios_enabled,
         tide_mode_enabled: config.tide_mode_enabled,
     };
-    connection.read_loop(stream, &kick, &config).await;
+    connection.read_loop(&mut stream, &kick, &config).await;
     if let (Some(lobby), Some(user)) = (connection.lobby.take(), &connection.user) {
         lobby
             .leave(user.id.clone(), connection.outbox.clone())
@@ -128,9 +128,21 @@ pub(crate) async fn run<I: IdentityStore>(
     if !flushed {
         writer.abort();
     }
+    drain(&mut stream).await;
     metrics.connections.dec();
     if authenticated {
         metrics.authenticated_connections.dec();
+    }
+}
+
+/// Reads and drops what the client still sends until it answers the close frame: closing a socket with unread data
+/// resets it, and the client then loses what it had not read yet, e.g. a takeover notice.
+async fn drain(stream: &mut SplitStream<WebSocket>) {
+    let deadline = tokio::time::Instant::now() + WRITER_FLUSH_TIMEOUT;
+    while let Ok(Some(Ok(message))) = tokio::time::timeout_at(deadline, stream.next()).await {
+        if matches!(message, Message::Close(_)) {
+            return;
+        }
     }
 }
 
@@ -155,25 +167,30 @@ async fn write_loop(
         }
         outbox.written(bytes);
     }
-    if stalled.load(Ordering::Relaxed) {
-        let frame = CloseFrame {
-            code: CLOSE_CODE_TOO_SLOW,
-            reason: "outbox over its budget".into(),
-        };
-        // The caller aborts this task after the close timeout, so no timeout of its own here.
-        if sink.send(Message::Close(Some(frame))).await.is_err() {
-            debug!("close frame not delivered to the stalled client");
-            return;
+    if !stalled.load(Ordering::Relaxed) {
+        // The client answers with its own close frame, which ends `drain`; without one it waits out its timeout.
+        if sink.send(Message::Close(None)).await.is_err() {
+            debug!("close frame not delivered");
         }
-        // Dropping the socket now would reset it and discard the frame before the client reads it.
-        std::future::pending::<()>().await;
+        return;
     }
+    let frame = CloseFrame {
+        code: CLOSE_CODE_TOO_SLOW,
+        reason: "outbox over its budget".into(),
+    };
+    // The caller aborts this task after the close timeout, so no timeout of its own here.
+    if sink.send(Message::Close(Some(frame))).await.is_err() {
+        debug!("close frame not delivered to the stalled client");
+        return;
+    }
+    // Dropping the socket now would reset it and discard the frame before the client reads it.
+    std::future::pending::<()>().await;
 }
 
 impl<I: IdentityStore> Connection<I> {
     async fn read_loop(
         &mut self,
-        mut stream: SplitStream<WebSocket>,
+        stream: &mut SplitStream<WebSocket>,
         kick: &Notify,
         config: &Config,
     ) {

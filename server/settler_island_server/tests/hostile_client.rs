@@ -281,7 +281,6 @@ async fn a_replaced_connection_cannot_act_after_the_takeover() {
 /// another window"). When that connection has sent anything the server never read, closing the socket resets it and
 /// the notice is lost, so the client reports a lost connection instead.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "bug: the TakenOver notice is lost to a reset when the replaced connection had sent more"]
 async fn a_replaced_connection_with_unread_requests_still_gets_the_takeover_notice() {
     let address = slow_store_server().await;
     let pending: Vec<ClientMessage> = (0..PENDING_REQUESTS)
