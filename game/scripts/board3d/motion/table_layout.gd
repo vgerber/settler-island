@@ -82,7 +82,7 @@ func set_keep_clear(rects: Array[Rect2], inside: Rect2) -> void:
 
 func _find_tray() -> Vector3:
 	var crowded := _obstacles(keep_clear)
-	var water := WaterArt.half_extent(geometry.tile_centers.size())
+	var water := WaterArt.frame_half(geometry)
 	var spot := _search_tray(crowded, keep_inside, water)
 	if spot.is_finite() or not keep_inside.has_area():
 		return spot if spot.is_finite() else _search_tray(_obstacles([]), Rect2(), water)
@@ -120,8 +120,10 @@ func _obstacles(fixtures: Array[Rect2]) -> Dictionary:
 		for step in 9:
 			pier_points.append(edge + outward * PortArt.PIER_LENGTH * step / 8.0)
 	var blocked: Array[Rect2] = []
-	for center in geometry.tile_centers:
-		blocked.append(Rect2(center - HEX_HALF, HEX_HALF * 2.0))
+	# The sea tiles of a scenario map are water the tray may stand on, like the frame water.
+	for index in geometry.tile_centers.size():
+		if not geometry.sea[index]:
+			blocked.append(Rect2(geometry.tile_centers[index] - HEX_HALF, HEX_HALF * 2.0))
 	for seat in maxi(4, _scene.seat_count):
 		var placement := _scene.stand_placement(seat, geometry) if _scene.seat_count > 4 else BoardArt.stand_placement(seat, geometry.bounds)
 		var position: Vector3 = placement["position"]

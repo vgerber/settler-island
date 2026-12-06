@@ -97,9 +97,33 @@ static func half_extent(tile_count: int) -> Vector2:
 	return Vector2(HALF_WIDTH, HALF_DEPTH)
 
 
-## Centres of the water hexes: every lattice cell in the rectangle that is not the centre of a land tile.
-static func cells(land_centres: Array[Vector2]) -> Array[Vector2]:
-	var half := half_extent(land_centres.size())
+## The frame water of a map with sea tiles reaches this far past the map's outermost corners, in hex units.
+const MAP_MARGIN := Vector2(4.0, 3.5)
+
+
+## Half width and depth of the sea of `geometry`: the island's rectangle, or on a map with sea tiles one around the
+## whole map (the frame water then rings the map's own sea).
+static func frame_half(geometry: BoardGeometry) -> Vector2:
+	if not geometry.has_sea():
+		return half_extent(geometry.tile_centers.size())
+	var bounds := geometry.map_bounds
+	var reach := Vector2(maxf(absf(bounds.position.x), absf(bounds.end.x)), maxf(absf(bounds.position.y), absf(bounds.end.y)))
+	return reach + MAP_MARGIN
+
+
+## The centres of the sea tiles in play of `geometry`, which are water to the coast mask but get no frame hex.
+static func sea_tile_centres(geometry: BoardGeometry) -> Array[Vector2]:
+	var result: Array[Vector2] = []
+	for index in geometry.tile_centers.size():
+		if geometry.sea[index]:
+			result.append(geometry.tile_centers[index])
+	return result
+
+
+## Centres of the water hexes: every lattice cell in the rectangle that is not the centre of a tile (land or sea).
+static func cells(land_centres: Array[Vector2], half := Vector2.ZERO) -> Array[Vector2]:
+	if half == Vector2.ZERO:
+		half = half_extent(land_centres.size())
 	var result: Array[Vector2] = []
 	var rows := int(half.y / 1.5)
 	for row in range(-rows, rows + 1):
@@ -119,13 +143,16 @@ static func _is_free(centre: Vector2, land_centres: Array[Vector2]) -> bool:
 	return true
 
 
-## Per water cell, parallel to `cells`: x is a bitmask of the hex edges that touch land (bit k is the edge
+## Per water cell, parallel to `cells` (`sea_tiles` are water too): x is a bitmask of the hex edges that touch land (bit k is the edge
 ## toward angle 60 k degrees, the way `HexSlabArt` faces), y the shoal level (`SHOAL_NEAR` beside land,
 ## `SHOAL_FAR` one hex further out, 0 in open sea). Lattice cells inside the rectangle that are not water are land.
-static func coast(cells: Array[Vector2], half := Vector2(HALF_WIDTH, HALF_DEPTH)) -> Array[Vector2]:
+static func coast(cells: Array[Vector2], half := Vector2(HALF_WIDTH, HALF_DEPTH), sea_tiles: Array[Vector2] = []) -> Array[Vector2]:
 	var index_of := {}
 	for index in cells.size():
 		index_of[_key(cells[index])] = index
+	# Sea tiles count as water for the mask (key present) but never as a coastal neighbour (index past the cells).
+	for centre in sea_tiles:
+		index_of[_key(centre)] = cells.size()
 	var masks: Array[int] = []
 	for cell in cells:
 		masks.append(_land_mask(cell, index_of, half))
@@ -151,7 +178,7 @@ static func _land_mask(cell: Vector2, index_of: Dictionary, half: Vector2) -> in
 static func _has_coastal_neighbour(cell: Vector2, index_of: Dictionary, masks: Array[int]) -> bool:
 	for direction in 6:
 		var found: Variant = index_of.get(_key(cell + _step(direction)))
-		if found != null and masks[found] != 0:
+		if found != null and found < masks.size() and masks[found] != 0:
 			return true
 	return false
 

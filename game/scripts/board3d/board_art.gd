@@ -36,8 +36,9 @@ static func table(scale := 1.0) -> Node3D:
 	return node
 
 
-## One MultiMesh of water hexes at `cells`, the sea of rectangle `half` (see `WaterArt.half_extent`).
-static func water(cells: Array[Vector2], half := Vector2(WaterArt.HALF_WIDTH, WaterArt.HALF_DEPTH)) -> MultiMeshInstance3D:
+## One MultiMesh of water hexes at `cells`, the sea of rectangle `half` (see `WaterArt.frame_half`); `sea_tiles` are
+## the map's own sea tiles, water to the coast mask.
+static func water(cells: Array[Vector2], half := Vector2(WaterArt.HALF_WIDTH, WaterArt.HALF_DEPTH), sea_tiles: Array[Vector2] = []) -> MultiMeshInstance3D:
 	var multi := MultiMesh.new()
 	multi.transform_format = MultiMesh.TRANSFORM_3D
 	# Colours are on too (all white): without them Compatibility feeds the custom data in place of the vertex colour.
@@ -45,7 +46,7 @@ static func water(cells: Array[Vector2], half := Vector2(WaterArt.HALF_WIDTH, Wa
 	multi.use_custom_data = true
 	multi.mesh = WaterArt.hex()
 	multi.instance_count = cells.size()
-	var coast := WaterArt.coast(cells, half)
+	var coast := WaterArt.coast(cells, half, sea_tiles)
 	for index in cells.size():
 		multi.set_instance_transform(index, Transform3D(Basis.IDENTITY, _world(cells[index], 0.0)))
 		# Custom data: land-edge bitmask and shoal level, read by water.gdshader.
@@ -59,8 +60,16 @@ static func water(cells: Array[Vector2], half := Vector2(WaterArt.HALF_WIDTH, Wa
 	return instance
 
 
-## A flat tile has a slab and a printed icon in place of the relief and props; both keep the child "Props".
-static func tile(coordinates: SiCubeCoordinates, center: Vector2, resource: Variant, number: Variant, flat := false) -> Node3D:
+## A flat tile has a slab and a printed icon in place of the relief and props; both keep the child "Props". `kind`
+## (`SiTileKind`, null for land) picks the sea, uncharted and lode tiles of the scenario maps.
+static func tile(coordinates: SiCubeCoordinates, center: Vector2, resource: Variant, number: Variant, flat := false, kind: Variant = null) -> Node3D:
+	var variant := coordinates.q * 7 + coordinates.r * 3
+	if kind == SiTileKind.SEA:
+		return _mesh(SeaTileArt.sea(variant), ClayMaterials.terrain(), _world(center, 0.0))
+	if kind == SiTileKind.UNCHARTED:
+		return _mesh(SeaTileArt.mist(variant), ClayMaterials.terrain(), _world(center, 0.0))
+	if kind == SiTileKind.LODE:
+		return _lode(variant, center, number)
 	var terrain := HexSlabArt.terrain_of(resource)
 	var node := _mesh(HexSlabArt.slab(terrain, flat), ClayMaterials.terrain(), _world(center, 0.0))
 	var top := Vector3(0.0, HexSlabArt.HEIGHT, 0.0)
@@ -72,6 +81,63 @@ static func tile(coordinates: SiCubeCoordinates, center: Vector2, resource: Vari
 		var chip := _mesh(ChipArt.chip(int(number)), ClayMaterials.stock(), top + Vector3(0.0, HexSlabArt.chip_lift(terrain, flat), 0.0))
 		chip.name = "Chip"
 		node.add_child(chip)
+	return node
+
+
+## The lode: umber slab with the nugget heap as its "Props" and the chip off centre.
+static func _lode(variant: int, center: Vector2, number: Variant) -> Node3D:
+	var node := _mesh(SeaTileArt.lode(variant), ClayMaterials.terrain(), _world(center, 0.0))
+	var top := Vector3(0.0, HexSlabArt.HEIGHT, 0.0)
+	var props := _mesh(SeaTileArt.lode_props(), ClayMaterials.terrain(), top)
+	props.name = "Props"
+	node.add_child(props)
+	if number != null:
+		var offset := SeaTileArt.LODE_CHIP_OFFSET
+		var chip := _mesh(ChipArt.chip(int(number)), ClayMaterials.stock(), top + Vector3(offset.x, 0.0, offset.y))
+		chip.name = "Chip"
+		node.add_child(chip)
+	return node
+
+
+## A ship of `seat` at `pose` (see `ShipPlacement.pose`): seat-tinted hull and sails, neutral mast.
+static func ship(seat: int, pose: Transform3D, grounded := true) -> Node3D:
+	var node := Node3D.new()
+	node.transform = pose
+	var hull := _mesh(ShipArt.ship_tinted(), ClayMaterials.piece(seat), Vector3.ZERO)
+	hull.name = "Hull"
+	node.add_child(hull)
+	node.add_child(_mesh(ShipArt.ship_neutral(), ClayMaterials.terrain(), Vector3.ZERO))
+	if grounded:
+		node.add_child(BlobShadow.create(0.3, 0.3))
+	return node
+
+
+static func corsair(pose: Transform3D, grounded := true) -> Node3D:
+	var node := Node3D.new()
+	node.transform = pose
+	node.add_child(_mesh(ShipArt.corsair(), ClayMaterials.robber(), Vector3.ZERO))
+	if grounded:
+		node.add_child(BlobShadow.create(0.4, 0.4))
+	return node
+
+
+## The red dashes along the six edges of the corsair's tile: no ship is built, moved from or moved along there.
+static func blocked_edges(center: Vector2) -> Node3D:
+	return _mesh(ShipArt.blocked_dashes(), ClayMaterials.terrain(), _world(center, SeaTileArt.HEIGHT + 0.004))
+
+
+## The landfall marker of `seat` at `point`: post, pennant and the gold "+2" chip tilted toward the camera.
+static func landfall(seat: int, point: Vector2) -> Node3D:
+	var node := Node3D.new()
+	node.position = _world(point, SURFACE_HEIGHT)
+	node.add_child(_mesh(LandfallArt.pennant(), ClayMaterials.piece(seat), Vector3.ZERO))
+	node.add_child(_mesh(LandfallArt.post(), ClayMaterials.terrain(), Vector3.ZERO))
+	node.add_child(BlobShadow.create(0.16, 0.35))
+	var chip := _mesh(LandfallArt.points_chip(), ClayMaterials.terrain(), LandfallArt.CHIP_POSITION)
+	chip.rotation.x = LandfallArt.CHIP_TILT
+	chip.scale = Vector3.ONE * LandfallArt.CHIP_SCALE
+	chip.add_child(LandfallArt.points_label())
+	node.add_child(chip)
 	return node
 
 

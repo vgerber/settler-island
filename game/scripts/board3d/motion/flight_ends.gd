@@ -54,7 +54,7 @@ func _own_dev(fresh: bool, card: String) -> Dictionary:
 
 ## The piece of `kind` that leaves (the lowest filled slot) or comes back to (the next free slot) the supply of `seat`.
 func supply(seat: int, kind: String, arriving: bool) -> Dictionary:
-	var total: int = OwnSideArt.RACK_ROWS[kind]["count"]
+	var total: int = OwnSideArt.row_of(kind)["count"]
 	var key := CountHolds.supply_key(seat, kind)
 	var left := _projected(key, _supply_left(seat, kind))
 	var index := clampi(total - left - (1 if arriving else 0), 0, total - 1)
@@ -114,4 +114,4 @@ func _projected(key: String, count: int) -> int:
 
 func _supply_left(seat: int, kind: String) -> int:
 	var public := player.shown_view.players[seat]
-	return {"road": public.roads_left, "settlement": public.settlements_left, "city": public.cities_left}[kind]
+	return {"road": public.roads_left, "settlement": public.settlements_left, "city": public.cities_left, "ship": public.ships_left}[kind]

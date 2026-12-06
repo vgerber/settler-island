@@ -17,6 +17,10 @@ const HOLD_MILLISECONDS := {
 	&"SettlementPlaced": 600,
 	&"RoadPlaced": 500,
 	&"CityBuilt": 650,
+	&"ShipBuilt": 500,
+	&"ShipMoved": 500,
+	&"CorsairMoved": 500,
+	&"TileCharted": 750,
 }
 
 

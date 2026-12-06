@@ -115,9 +115,10 @@ func _refresh_own_side() -> void:
 	var own := holds.shown_own(view.own, view)
 	hand.show_hand(own, _player.legal_of(SiActionDiscard), playable)
 	var buildable: Dictionary[String, bool] = {}
-	for kind in OwnSupply.KINDS:
+	for kind in OwnSupply.KINDS + [OwnSupply.SHIP]:
 		buildable[kind] = view.phase is SiPhaseMain and _legal.has(OwnSupply.build_actions[kind])
-	supply.show_supply(holds.shown_public(view.players[_player.seat], view), own, buildable, _armed)
+	var with_ships := view.scenario != SiScenario.CLASSIC
+	supply.show_supply(holds.shown_public(view.players[_player.seat], view), own, buildable, _armed, with_ships)
 
 
 ## The own clock ran out: the trade, a pick on the bank piles and the cards lifted for a discard go.

@@ -15,13 +15,21 @@ var corner_points: Array[Vector2] = []
 var edge_midpoints: Array[Vector2] = []
 ## One entry per port: `{port: SiPort, corners: [int, int], marker: Vector2}`.
 var ports: Array[Dictionary] = []
-## Everything that is drawn, ports included.
+## What the camera fits and the table stands around, ports included: the whole island on a map without sea; on a
+## map with sea tiles only the land, lode and uncharted tiles, so the sea frame may run past the view's edge.
 var bounds := Rect2()
+## Every corner of the board, sea tiles included.
+var map_bounds := Rect2()
+## Per tile, whether it is a sea tile in play (`SiTileKind.SEA`).
+var sea: Array[bool] = []
+## The corners the camera keeps in view: all of them without sea, else those of the tiles that are not sea.
+var fit_corners: Array[int] = []
 
 
 func _init(board: SiBoard) -> void:
 	for tile in board.tiles:
 		tile_centers.append(tile_center(tile.coordinates))
+		sea.append(tile.kind == SiTileKind.SEA)
 	corner_points.resize(board.corners.size())
 	var placed: Array[bool] = []
 	placed.resize(board.corners.size())
@@ -30,7 +38,27 @@ func _init(board: SiBoard) -> void:
 	for edge in board.edges:
 		edge_midpoints.append((corner_points[edge.corners[0]] + corner_points[edge.corners[1]]) / 2.0)
 	_find_ports(board)
+	_find_fit_corners(board)
 	_measure()
+
+
+## Whether the board has sea tiles in play (a scenario map); the classic island has none.
+func has_sea() -> bool:
+	return sea.has(true)
+
+
+func _find_fit_corners(board: SiBoard) -> void:
+	if not has_sea():
+		fit_corners.assign(range(corner_points.size()))
+		return
+	var seen := {}
+	for index in board.tiles.size():
+		if sea[index]:
+			continue
+		for corner in board.tiles[index].corners:
+			seen[corner] = true
+	fit_corners.assign(seen.keys())
+	fit_corners.sort()
 
 
 static func tile_center(coordinates: SiCubeCoordinates) -> Vector2:
@@ -61,7 +89,10 @@ func _find_ports(board: SiBoard) -> void:
 
 func _add_port(board: SiBoard, edge: SiEdge) -> void:
 	var first := board.corners[edge.corners[0]]
-	var coast_tile: int = _shared_tiles(first, board.corners[edge.corners[1]])[0]
+	var shared := _shared_tiles(first, board.corners[edge.corners[1]])
+	# On a map with sea the port edge also touches a sea tile; the pier points away from the land one.
+	var land := shared.filter(func(tile: int) -> bool: return not sea[tile])
+	var coast_tile: int = land[0] if not land.is_empty() else shared[0]
 	var midpoint := (corner_points[edge.corners[0]] + corner_points[edge.corners[1]]) / 2.0
 	var outward := (midpoint - tile_centers[coast_tile]).normalized()
 	ports.append({"port": edge.port, "corners": edge.corners, "marker": midpoint + outward * PORT_DISTANCE})
@@ -76,9 +107,12 @@ func _shared_tiles(first: SiCorner, second: SiCorner) -> Array[int]:
 
 
 func _measure() -> void:
-	bounds = Rect2(corner_points[0], Vector2.ZERO)
+	map_bounds = Rect2(corner_points[0], Vector2.ZERO)
 	for point in corner_points:
-		bounds = bounds.expand(point)
+		map_bounds = map_bounds.expand(point)
+	bounds = Rect2(corner_points[fit_corners[0]], Vector2.ZERO)
+	for corner in fit_corners:
+		bounds = bounds.expand(corner_points[corner])
 	for port in ports:
 		var marker: Vector2 = port["marker"]
 		bounds = bounds.merge(Rect2(marker - Vector2.ONE * PORT_RADIUS, Vector2.ONE * PORT_RADIUS * 2.0))

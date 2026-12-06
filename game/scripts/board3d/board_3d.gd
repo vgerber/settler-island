@@ -17,6 +17,12 @@ const TRADE_CHIP_REACH := 28.0
 
 ## Emitted once, when the board is on screen and the opening deal (if one plays) is over or skipped.
 signal board_shown
+## A corsair tile with several seats to rob was clicked: the HUD asks whom (one `SiActionMoveCorsair` per victim).
+## Without a listener the first move is sent.
+signal corsair_victim_wanted(moves: Array[SiAction])
+
+## A picked ship rides this far above its edge while its target edges show.
+const PICKED_SHIP_LIFT := 0.22
 
 var player: EventPlayer = null
 ## Positions in hex units; built from the first view of the game.
@@ -52,6 +58,8 @@ var _targets: Array[BoardTarget] = []
 ## The action variants whose targets are shown; the HUD narrows it in build mode.
 var _filter: Array[Script] = BoardTarget.all_scripts
 var _hovered: BoardTarget = null
+## The edge of the ship picked to move, -1 when none: its moves' target edges show in place of the movable ships.
+var _picked_ship := -1
 var _legal: HudLegal = null
 var _hovered_control: TableControl = null
 var _over_dice := false
@@ -196,15 +204,22 @@ func _sync() -> void:
 	markers.flat_tiles = flat_tiles
 	var built := scene.build(board, geometry, flat_tiles)
 	scene.sync(board, geometry)
+	scene.sync_landfalls(player.shown_view, geometry)
 	motion.commit(geometry)
 	if built:
 		motion.deal.start_if_fresh(player.shown_view)
 	scene.sync_stands(player.shown_view, geometry)
 	_update_dice_glow()
-	_collect_targets()
+	_show_targets()
 	_place_fixtures()
-	markers.show_targets(_targets, board, geometry, player.seat)
 	_update_hover()
+
+
+## Collects and marks the targets again, after a commit or a ship pick.
+func _show_targets() -> void:
+	_collect_targets()
+	_lift_picked_ship()
+	markers.show_targets(_targets, player.shown_view.board, geometry, player.seat)
 	set_process(not _targets.is_empty() or scene.has_pulsing_stands())
 
 
@@ -212,17 +227,82 @@ func _sync() -> void:
 ## the camera, fixtures and picking in the control's own pixels.
 func _collect_targets() -> void:
 	_targets.clear()
+	var corsair_tiles := {}
 	for script: Script in _filter:
+		if script == SiActionMoveShip:
+			continue
 		for action in player.legal_of(script):
-			_targets.append(_target_of(action))
+			if action is SiActionMoveCorsair and corsair_tiles.has(action.get("tile")):
+				(corsair_tiles[action.get("tile")] as BoardTarget).choices.append(action)
+				continue
+			var target := _target_of(action)
+			_targets.append(target)
+			if action is SiActionMoveCorsair:
+				corsair_tiles[action.get("tile")] = target
+	# A movable ship is the move's own control, so it shows whenever no other build kind is armed.
+	if _filter.is_empty() or _filter.has(SiActionMoveShip):
+		_collect_ship_moves(player.legal_of(SiActionMoveShip))
+	else:
+		_picked_ship = -1
+
+
+## Without a picked ship every movable ship is a SHIP target; with one, its target edges and the ship itself (a click
+## on it puts it back).
+func _collect_ship_moves(moves: Array[SiAction]) -> void:
+	var board := player.shown_view.board
+	var froms := {}
+	for move in moves:
+		if not froms.has(move.get("from")):
+			froms[move.get("from")] = move
+	if not froms.has(_picked_ship):
+		_picked_ship = -1
+	if _picked_ship < 0:
+		for edge: int in froms:
+			_targets.append(_ship_target(froms[edge], edge, board))
+		return
+	_targets.append(_ship_target(froms[_picked_ship], _picked_ship, board))
+	for move in moves:
+		if move.get("from") == _picked_ship:
+			_targets.append(_target_of(move))
+
+
+func _ship_target(move: SiAction, edge: int, board: SiBoard) -> BoardTarget:
+	var pose := ShipPlacement.pose(board, geometry, edge, player.seat)
+	return BoardTarget.new(move, BoardTarget.Kind.SHIP, Vector2(pose.origin.x, pose.origin.z))
 
 
 func _target_of(action: SiAction) -> BoardTarget:
-	if action is SiActionMoveRobber:
-		return BoardTarget.new(action, BoardTarget.Kind.TILE, geometry.tile_centers[(action as SiActionMoveRobber).tile])
+	if action is SiActionMoveRobber or action is SiActionMoveCorsair:
+		return BoardTarget.new(action, BoardTarget.Kind.TILE, geometry.tile_centers[action.get("tile")])
 	if action is SiActionPlaceRoad or action is SiActionBuildRoad:
 		return BoardTarget.new(action, BoardTarget.Kind.EDGE, geometry.edge_midpoints[action.get("edge")])
+	if action is SiActionBuildShip or action is SiActionMoveShip:
+		var edge: int = action.get("edge") if action is SiActionBuildShip else action.get("to")
+		var pose := ShipPlacement.pose(player.shown_view.board, geometry, edge, player.seat)
+		return BoardTarget.new(action, BoardTarget.Kind.EDGE, Vector2(pose.origin.x, pose.origin.z))
 	return BoardTarget.new(action, BoardTarget.Kind.CORNER, geometry.corner_points[action.get("corner")])
+
+
+## The edge of the picked ship (-1 when none), for the HUD and tests.
+func picked_ship() -> int:
+	return _picked_ship
+
+
+## Picks the ship on `edge` to move, or puts it back when it is the picked one.
+func pick_ship(edge: int) -> void:
+	_picked_ship = -1 if edge == _picked_ship else edge
+	_show_targets()
+	_update_hover()
+
+
+func _lift_picked_ship() -> void:
+	var board := player.shown_view.board
+	for edge in ShipPlacement.ships_of(board).size():
+		var node := scene.node_of("s%d" % edge)
+		if node == null or board.ships[edge] == null:
+			continue
+		var rest := ShipPlacement.pose(board, geometry, edge, int(board.ships[edge])).origin.y
+		node.position.y = rest + (PICKED_SHIP_LIFT if edge == _picked_ship else 0.0)
 
 
 func _match_render_size() -> void:
@@ -448,10 +528,25 @@ func _click(pixel: Vector2) -> void:
 		_roll_dice()
 		return
 	if target == null:
-		if table_controls.pick_disabled(pixel) != null:
+		if _picked_ship >= 0:
+			pick_ship(_picked_ship)
+		elif table_controls.pick_disabled(pixel) != null:
 			UiSounds.play(&"sfx_ui_disabled")
 		return
 	accept_event()
+	_activate(target)
+
+
+## A movable ship is picked (or put back); a corsair tile with several victims asks whom; anything else is sent.
+func _activate(target: BoardTarget) -> void:
+	if target.kind == BoardTarget.Kind.SHIP:
+		UiSounds.play(&"sfx_ui_click")
+		pick_ship(int(target.action.get("from")))
+		return
+	if target.choices.size() > 1 and not corsair_victim_wanted.get_connections().is_empty():
+		corsair_victim_wanted.emit(target.choices)
+		return
+	_picked_ship = -1
 	player.act(target.action)
 
 

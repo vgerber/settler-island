@@ -1123,6 +1123,104 @@ fn board_fixtures() -> Value {
     })
 }
 
+/// The first state of a heuristic bot game on `scenario` where some seat may take an action that `wanted` accepts,
+/// as that seat sees it; `None` when the game never offers one.
+fn first_state_offering(
+    scenario: Scenario,
+    seed: u64,
+    wanted: impl Fn(&Action) -> bool,
+) -> Option<Value> {
+    let settings = GameSettings {
+        seats: 4,
+        points_to_win: scenario.points_to_win(),
+        seed,
+        rules: RuleOptions::default(),
+        scenario,
+    };
+    let bots = (0..4)
+        .map(|seat| create_bot(Difficulty::Heuristic, seat))
+        .collect();
+    let outcome = play_game(settings.clone(), bots, 4000).unwrap();
+    let mut game = Game::new(settings).unwrap();
+    for entry in &outcome.record.entries {
+        for seat in game.pending_seats() {
+            if game.legal_actions(seat).iter().any(&wanted) {
+                return Some(game_started(&game, seat));
+            }
+        }
+        game.apply(entry.seat, entry.action.clone()).unwrap();
+    }
+    None
+}
+
+/// A state of a scenario game half way through, as the seat on the move sees it: ships, landfalls and charted tiles
+/// on the board.
+fn scenario_middle(scenario: Scenario, seed: u64) -> Value {
+    let settings = GameSettings {
+        seats: 4,
+        points_to_win: scenario.points_to_win(),
+        seed,
+        rules: RuleOptions::default(),
+        scenario,
+    };
+    let bots = (0..4)
+        .map(|seat| create_bot(Difficulty::Heuristic, seat))
+        .collect();
+    let outcome = play_game(settings.clone(), bots, 4000).unwrap();
+    let entries = &outcome.record.entries;
+    let middle = replay(
+        Game::new(settings).unwrap(),
+        &entries[..entries.len() * 2 / 3],
+    )
+    .unwrap();
+    game_started(&middle, middle.pending_seats()[0])
+}
+
+/// Per scenario: the board half way through a bot game, and the first states where a seat may build a ship, move a
+/// ship and (on maps with the corsair) move the corsair; plus a fresh classic game that must look as it always did.
+fn scenario_fixtures() -> Value {
+    let mut maps = serde_json::Map::new();
+    for (name, scenario) in [
+        ("outer_reefs", Scenario::OuterReefs),
+        ("misty_reach", Scenario::MistyReach),
+        ("scattered_isles", Scenario::ScatteredIsles),
+    ] {
+        let fixture = json!({
+            "middle": scenario_middle(scenario, 5),
+            "build_ship": first_state_offering(scenario, 5, |action| matches!(action, Action::BuildShip { .. })),
+            "move_ship": first_state_offering(scenario, 5, |action| matches!(action, Action::MoveShip { .. })),
+            "corsair": first_state_offering(scenario, 5, |action| matches!(action, Action::MoveCorsair { .. })),
+        });
+        maps.insert(name.to_string(), fixture);
+    }
+    let classic = Game::new(GameSettings {
+        seats: 4,
+        points_to_win: 10,
+        seed: 23,
+        rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+    })
+    .unwrap();
+    json!({"maps": maps, "classic": game_started(&classic, classic.pending_seats()[0])})
+}
+
+#[test]
+fn scenario_boards_draw_sea_ships_and_corsair_and_pick_ship_and_corsair_moves() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-scenario-fixtures.json");
+    fs::write(&fixtures_path, scenario_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "scenario_board_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "SCENARIO_BOARD_OK",
+    );
+}
+
 #[test]
 fn board_geometry_places_shared_corners_once_and_ports_apart() {
     let Some(godot) = godot_binary() else {

@@ -1,8 +1,8 @@
 class_name TargetShapes
 extends RefCounted
 ## The exact outlines of what a target marks, as polygons on the table plane (x, z as Vector2): a road is the
-## rectangle it covers along its edge, a settlement or city the base rectangle of its piece, a tile the hex of its
-## slab. Markers draw rings along them and `Picking` hit-tests them, so highlight and click region agree.
+## rectangle it covers along its edge, a ship the hull on its edge (`ShipPlacement.outline`), a settlement or city the
+## base rectangle of its piece, a tile the hex of its slab. Markers draw rings along them and `Picking` hit-tests them, so highlight and click region agree.
 
 ## Width of the coloured rim next to an outline, and of the dark line outside it, in hex units.
 const RIM_WIDTH := 0.04
@@ -15,7 +15,11 @@ const PIECE_PICK_MARGIN := RIM_WIDTH
 
 
 ## The outline a target marks. Edge targets hold only the midpoint, the edge runs between its two corners.
-static func outline_of(target: BoardTarget, board: SiBoard, geometry: BoardGeometry) -> PackedVector2Array:
+## `seat` turns a ship's bow toward its open end.
+static func outline_of(target: BoardTarget, board: SiBoard, geometry: BoardGeometry, seat := 0) -> PackedVector2Array:
+	var ship_edge := ship_edge_of(target)
+	if ship_edge >= 0:
+		return ShipPlacement.outline(ShipPlacement.pose(board, geometry, ship_edge, seat))
 	match target.kind:
 		BoardTarget.Kind.TILE:
 			return tile(target.point)
@@ -24,6 +28,17 @@ static func outline_of(target: BoardTarget, board: SiBoard, geometry: BoardGeome
 			return road(geometry.corner_points[corners[0]], geometry.corner_points[corners[1]])
 		_:
 			return house(target.point, PieceArt.city() if target.action is SiActionBuildCity else PieceArt.settlement())
+
+
+## The edge a ship target stands on: the ship picked to move, or the edge a ship is built or moved to; -1 otherwise.
+static func ship_edge_of(target: BoardTarget) -> int:
+	if target.kind == BoardTarget.Kind.SHIP:
+		return int(target.action.get("from"))
+	if target.action is SiActionBuildShip:
+		return int(target.action.get("edge"))
+	if target.action is SiActionMoveShip:
+		return int(target.action.get("to"))
+	return -1
 
 
 ## The area a pointer hits for a target: the outline, grown by the rim for pieces.
