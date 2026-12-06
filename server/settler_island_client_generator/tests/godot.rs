@@ -2073,6 +2073,15 @@ fn ui_frame_shows_title_note_header_button_and_body() {
 }
 
 #[test]
+fn hud_spacing_foundation_sets_card_padding_band_height_and_control_minimums() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(&godot, Project::Game, "hud_spacing_test.gd", "", "HUD_SPACING_OK");
+}
+
+#[test]
 fn welcome_backdrop_follows_the_window_pixels_and_leaving_asks_first() {
     let Some(godot) = godot_binary() else {
         return;

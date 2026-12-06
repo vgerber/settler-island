@@ -9,6 +9,7 @@ const FONT_OUTPUT := "res://theme/fonts/"
 const THEME_PATH := "res://theme/main_theme.tres"
 
 const Palette := preload("res://scripts/palette.gd")
+const UiSpacing := preload("res://scripts/hud/ui_spacing.gd")
 const ThemeTextures := preload("res://tools/theme_textures.gd")
 const TEXTURE_OUTPUT := "res://theme/textures/"
 
@@ -86,7 +87,7 @@ func _panels() -> void:
 	for color_name in ["font_color", "font_hover_color", "font_accelerator_color"]:
 		theme.set_color(color_name, "PopupMenu", Palette.INK)
 	theme.set_color("font_disabled_color", "PopupMenu", Palette.DISABLED_TEXT)
-	theme.set_stylebox("panel", "TooltipPanel", _style_box(Palette.INK, Palette.INK, 0, 6, [10, 6, 10, 6], 4, Vector2(0, 2), 0.4))
+	theme.set_stylebox("panel", "TooltipPanel", _style_box(Palette.INK, Palette.INK, 0, 6, [16, 8, 16, 8], 4, Vector2(0, 2), 0.4))
 	theme.set_color("font_color", "TooltipLabel", Palette.CREAM)
 	theme.set_font_size("font_size", "TooltipLabel", 16)
 	theme.set_stylebox("panel", "ItemList", _style_box(Palette.WELL, Palette.WELL_BORDER, 2, 10, [6, 6, 6, 6]))
@@ -147,9 +148,10 @@ func _buttons() -> void:
 
 
 func _inputs() -> void:
-	theme.set_stylebox("normal", "LineEdit", _style_box(Palette.PAPER_LIGHT, Palette.WELL_BORDER, 2, 7, [10, 6, 10, 6]))
-	theme.set_stylebox("focus", "LineEdit", _style_box(Palette.PAPER_LIGHT, Palette.BRASS_DARK, 2, 7, [10, 6, 10, 6]))
-	theme.set_stylebox("read_only", "LineEdit", _style_box(Palette.PARCHMENT_DEEP, Palette.BORDER, 1, 6, [10, 6, 10, 6]))
+	theme.set_stylebox("normal", "LineEdit", _style_box(Palette.PAPER_LIGHT, Palette.WELL_BORDER, 2, 7, [16, 8, 16, 8]))
+	theme.set_stylebox("focus", "LineEdit", _style_box(Palette.PAPER_LIGHT, Palette.BRASS_DARK, 2, 7, [16, 8, 16, 8]))
+	theme.set_stylebox("read_only", "LineEdit", _style_box(Palette.PARCHMENT_DEEP, Palette.BORDER, 1, 6, [16, 8, 16, 8]))
+	theme.set_font_size("font_size", "LineEdit", 18)
 	theme.set_color("font_color", "LineEdit", Palette.INK)
 	theme.set_color("font_uneditable_color", "LineEdit", Palette.INK_MUTED)
 	theme.set_color("font_placeholder_color", "LineEdit", Palette.INK_MUTED)
@@ -207,6 +209,10 @@ func _variations() -> void:
 	_label_variation("DangerLabel", bold, 20, Palette.DANGER)
 	_label_variation("CreamMutedLabel", regular, 20, Palette.CREAM_MUTED)
 	_label_variation("DangerLabelDark", bold, 28, Palette.DANGER_ON_DARK)
+	_label_variation("ToastText", regular, 16, Palette.INK)
+	_label_variation("CardName", bold, 20, Palette.INK)
+	_label_variation("CardNameCompact", bold, 18, Palette.INK)
+	_label_variation("CardPoints", bold, 22, Palette.INK)
 	_label_variation("CardLabel", bold, 18, Palette.INK)
 	_label_variation("CardLabelLight", bold, 18, Palette.CREAM)
 	_label_variation("CardCount", bold, 28, Palette.INK)
@@ -230,7 +236,7 @@ func _notice() -> void:
 	_label_variation("DangerNote", bold, 16, Palette.DANGER)
 	_variation("LineEditDanger", "LineEdit")
 	for state in ["normal", "focus"]:
-		theme.set_stylebox(state, "LineEditDanger", _style_box(Palette.PAPER_LIGHT, Palette.DANGER, 2, 7, [10, 6, 10, 6]))
+		theme.set_stylebox(state, "LineEditDanger", _style_box(Palette.PAPER_LIGHT, Palette.DANGER, 2, 7, [16, 8, 16, 8]))
 
 
 func _hud_panels() -> void:
@@ -472,7 +478,7 @@ func _lobby_table() -> void:
 		"LobbyRowHover": [Palette.CARD_STOCK, Palette.BRASS], "LobbyRowOpen": [Palette.PAPER_LIGHT, Palette.BRASS_DARK]}
 	for row: String in rows:
 		_variation(row, "PanelContainer")
-		theme.set_stylebox("panel", row, _style_box(rows[row][0], rows[row][1], 2, 8, [10, 6, 10, 6]))
+		theme.set_stylebox("panel", row, _style_box(rows[row][0], rows[row][1], 2, 8, [16, 8, 16, 8]))
 	_label_variation("RowStatusOpen", bold, 16, Palette.ANSWER_YES_TEXT)
 	_label_variation("RowStatusBusy", regular, 16, Palette.WELL_MUTED)
 	# Bitter for the counts: the Atkinson zero is slashed and reads as a letter in a short number.

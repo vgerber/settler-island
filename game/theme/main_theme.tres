@@ -1089,10 +1089,10 @@ corner_detail = 6
 shadow_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_b7lb7"]
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
 bg_color = Color(1, 0.972549, 0.9019608, 1)
 border_width_left = 2
 border_width_top = 2
@@ -1107,10 +1107,10 @@ corner_detail = 6
 shadow_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_yor0u"]
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
 bg_color = Color(1, 0.972549, 0.9019608, 1)
 border_width_left = 2
 border_width_top = 2
@@ -1125,10 +1125,10 @@ corner_detail = 6
 shadow_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_82uxt"]
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
 bg_color = Color(0.9019608, 0.84705883, 0.7294118, 1)
 border_width_left = 1
 border_width_top = 1
@@ -1143,10 +1143,10 @@ corner_detail = 6
 shadow_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_qyuom"]
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
 bg_color = Color(1, 0.972549, 0.9019608, 1)
 border_width_left = 2
 border_width_top = 2
@@ -1161,10 +1161,10 @@ corner_detail = 6
 shadow_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_ohahq"]
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
 bg_color = Color(1, 0.972549, 0.9019608, 1)
 border_width_left = 2
 border_width_top = 2
@@ -1179,10 +1179,10 @@ corner_detail = 6
 shadow_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_j0ak4"]
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
 bg_color = Color(1, 0.972549, 0.9019608, 1)
 border_width_left = 2
 border_width_top = 2
@@ -1197,10 +1197,10 @@ corner_detail = 6
 shadow_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_x4kk8"]
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
 bg_color = Color(0.94509804, 0.9098039, 0.83137256, 1)
 border_width_left = 2
 border_width_top = 2
@@ -1215,10 +1215,10 @@ corner_detail = 6
 shadow_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_qu4yi"]
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
 bg_color = Color(0.9843137, 0.9607843, 0.9019608, 1)
 border_width_left = 2
 border_width_top = 2
@@ -1233,10 +1233,10 @@ corner_detail = 6
 shadow_color = Color(0, 0, 0, 0)
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_6prce"]
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
 bg_color = Color(1, 0.972549, 0.9019608, 1)
 border_width_left = 2
 border_width_top = 2
@@ -1797,10 +1797,10 @@ texture_margin_bottom = 5.0
 axis_stretch_horizontal = 1
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_wdreg"]
-content_margin_left = 10.0
-content_margin_top = 6.0
-content_margin_right = 10.0
-content_margin_bottom = 6.0
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
 bg_color = Color(0.18039216, 0.14117648, 0.10980392, 1)
 border_color = Color(0.18039216, 0.14117648, 0.10980392, 1)
 corner_radius_top_left = 6
@@ -1988,6 +1988,18 @@ CardLabelLight/base_type = &"Label"
 CardLabelLight/colors/font_color = Color(0.9529412, 0.91764706, 0.85882354, 1)
 CardLabelLight/font_sizes/font_size = 18
 CardLabelLight/fonts/font = ExtResource("1_dut6s")
+CardName/base_type = &"Label"
+CardName/colors/font_color = Color(0.18039216, 0.14117648, 0.10980392, 1)
+CardName/font_sizes/font_size = 20
+CardName/fonts/font = ExtResource("1_dut6s")
+CardNameCompact/base_type = &"Label"
+CardNameCompact/colors/font_color = Color(0.18039216, 0.14117648, 0.10980392, 1)
+CardNameCompact/font_sizes/font_size = 18
+CardNameCompact/fonts/font = ExtResource("1_dut6s")
+CardPoints/base_type = &"Label"
+CardPoints/colors/font_color = Color(0.18039216, 0.14117648, 0.10980392, 1)
+CardPoints/font_sizes/font_size = 22
+CardPoints/fonts/font = ExtResource("1_dut6s")
 CheckBox/styles/disabled = SubResource("StyleBoxEmpty_twywa")
 CheckBox/styles/hover = SubResource("StyleBoxEmpty_twywa")
 CheckBox/styles/hover_pressed = SubResource("StyleBoxEmpty_twywa")
@@ -2172,6 +2184,7 @@ LineEdit/colors/font_placeholder_color = Color(0.41960785, 0.3529412, 0.27058825
 LineEdit/colors/font_selected_color = Color(0.18039216, 0.14117648, 0.10980392, 1)
 LineEdit/colors/font_uneditable_color = Color(0.41960785, 0.3529412, 0.27058825, 1)
 LineEdit/colors/selection_color = Color(0.35686275, 0.24705882, 0.627451, 0.4)
+LineEdit/font_sizes/font_size = 18
 LineEdit/styles/focus = SubResource("StyleBoxFlat_b7lb7")
 LineEdit/styles/normal = SubResource("StyleBoxFlat_yor0u")
 LineEdit/styles/read_only = SubResource("StyleBoxFlat_82uxt")
@@ -2321,6 +2334,10 @@ TitleNote/font_sizes/bold_font_size = 16
 TitleNote/font_sizes/normal_font_size = 16
 TitleNote/fonts/bold_font = ExtResource("1_dut6s")
 TitleNote/fonts/normal_font = ExtResource("2_cibxr")
+ToastText/base_type = &"Label"
+ToastText/colors/font_color = Color(0.18039216, 0.14117648, 0.10980392, 1)
+ToastText/font_sizes/font_size = 16
+ToastText/fonts/font = ExtResource("2_cibxr")
 TooltipLabel/colors/font_color = Color(0.9529412, 0.91764706, 0.85882354, 1)
 TooltipLabel/font_sizes/font_size = 16
 TooltipPanel/styles/panel = SubResource("StyleBoxFlat_wdreg")
