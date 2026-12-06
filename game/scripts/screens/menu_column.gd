@@ -4,8 +4,8 @@ extends MarginContainer
 ## centred, so the animated island of `WelcomeBackdrop` stays free to the right.
 
 const WIDTH := 520.0
-const MARGIN := 40
-const GAP := 16
+const MARGIN := UiSpacing.MENU_MARGIN
+const GAP := UiSpacing.SPACE_L
 
 var column := VBoxContainer.new()
 

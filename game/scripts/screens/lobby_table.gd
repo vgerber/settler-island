@@ -7,7 +7,7 @@ signal join_requested(lobby_id: int, password: Variant)
 
 const EMPTY_TEXT := "No tables yet. Start one with New lobby."
 
-var _rows := HudUi.vbox(3)
+var _rows := HudUi.vbox(UiSpacing.SPACE_XS)
 var _scroll := ScrollContainer.new()
 var _empty := HudUi.label(EMPTY_TEXT, &"MutedLabel")
 var _by_id: Dictionary = {}
@@ -16,7 +16,7 @@ var _open_id := -1
 
 func _init() -> void:
 	theme_type_variation = &"WellPanel"
-	var column := HudUi.vbox(6)
+	var column := HudUi.vbox(UiSpacing.SPACE_S)
 	add_child(column)
 	column.add_child(_header())
 	column.add_child(HSeparator.new())
@@ -39,7 +39,7 @@ func _init() -> void:
 func _header() -> Control:
 	var margin := MarginContainer.new()
 	for side: String in ["left", "right"]:
-		margin.add_theme_constant_override("margin_" + side, 12)
+		margin.add_theme_constant_override("margin_" + side, UiSpacing.SPACE_M)
 	var line := HudUi.hbox(LobbyRow.GAP)
 	margin.add_child(line)
 	for column: Array in [["", LobbyRow.LOCK_WIDTH], ["Table", 0.0], ["Players", LobbyRow.PLAYERS_WIDTH], ["Status", LobbyRow.STATUS_WIDTH],

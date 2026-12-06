@@ -2088,6 +2088,21 @@ fn hud_spacing_foundation_sets_card_padding_band_height_and_control_minimums() {
 }
 
 #[test]
+fn lobby_screens_follow_the_spacing_scale() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "lobby_spacing_test.gd",
+        "",
+        "LOBBY_SPACING_OK",
+    );
+}
+
+#[test]
 fn welcome_backdrop_follows_the_window_pixels_and_leaving_asks_first() {
     let Some(godot) = godot_binary() else {
         return;

@@ -23,7 +23,7 @@ var _turn_time_option := OptionButton.new()
 var _create_password_edit := LineEdit.new()
 var _rule_switches: Dictionary = {}
 var _rules_toggle := HudUi.button("", _toggle_rules, &"SecondaryButton")
-var _rules_box := HudUi.vbox(8)
+var _rules_box := HudUi.vbox(UiSpacing.SPACE_S)
 var _cancel_button := HudUi.button("Cancel", _show_form.bind(false), &"SecondaryButton")
 var _create_button := HudUi.button("Create", _on_create, &"PrimaryButton")
 ## The last join request and its lobby, to put a refusal under that row.
@@ -121,7 +121,7 @@ func _build() -> void:
 func _build_list() -> void:
 	_list_frame.fill_height()
 	_menu.column.add_child(_list_frame)
-	var tools := HudUi.hbox(12)
+	var tools := HudUi.hbox(UiSpacing.SPACE_M)
 	_new_lobby_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tools.add_child(_new_lobby_button)
 	tools.add_child(_refresh_button)
@@ -130,9 +130,9 @@ func _build_list() -> void:
 	_list_frame.body.add_child(_table)
 
 
-## The form sits where the table was, top aligned, and grows only as far as its content.
+## The form sits where the table was, top aligned, and grows only as far as its content, so Quit follows one gap below.
 func _build_create() -> void:
-	_create_frame.size_flags_vertical = Control.SIZE_EXPAND | Control.SIZE_SHRINK_BEGIN
+	_create_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_create_frame.visible = false
 	_create_frame.add_header_button(HudGlyphs.cross(), "Close", _show_form.bind(false))
 	_menu.column.add_child(_create_frame)
@@ -140,8 +140,8 @@ func _build_create() -> void:
 	_create_frame.body.add_child(_lobby_name_edit)
 	var options := GridContainer.new()
 	options.columns = 2
-	options.add_theme_constant_override("h_separation", 12)
-	options.add_theme_constant_override("v_separation", 8)
+	options.add_theme_constant_override("h_separation", UiSpacing.SPACE_M)
+	options.add_theme_constant_override("v_separation", UiSpacing.SPACE_S)
 	_create_frame.body.add_child(options)
 	for entry in [["Mode", _ruleset_option], ["Map", _scenario_option], ["Seats", _seats_option], ["Points to win", _points_spin], ["Bots", _difficulty_option], ["Turn time", _turn_time_option], ["If a player leaves", _away_option]]:
 		options.add_child(HudUi.label(entry[0]))
@@ -155,7 +155,7 @@ func _build_create() -> void:
 	_create_password_edit.placeholder_text = "Password (optional)"
 	_create_password_edit.secret = true
 	_create_frame.body.add_child(_create_password_edit)
-	var buttons := HudUi.hbox(12)
+	var buttons := HudUi.hbox(UiSpacing.SPACE_M)
 	for button: Button in [_cancel_button, _create_button]:
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		buttons.add_child(button)
@@ -180,7 +180,7 @@ func _build_rule_switches() -> void:
 	_rules_box.visibility_changed.connect(func() -> void: well.visible = _rules_box.visible)
 	well.visible = false
 	for key: String in RuleOptionsText.NAMES:
-		var row := HudUi.hbox(12)
+		var row := HudUi.hbox(UiSpacing.SPACE_M)
 		var text := HudUi.vbox(0)
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		text.add_child(HudUi.label(RuleOptionsText.NAMES[key], &"TileName"))

@@ -77,7 +77,7 @@ Cobalt triangle, Rose square, Plum diamond.
 | `accent_hover` | `#26807A` | | white 4.7:1 |
 | `accent_pressed` | `#15524C` | | white 9.0:1 |
 | `button` | `#E2D3B2` | secondary button | ink 10.3:1 |
-| `disabled_fill` / `disabled_text` | `#D9CDB5` / `#7A6E5E` | disabled controls | 3.2:1 (exempt, still legible) |
+| `disabled_fill` / `disabled_text` | `#D9CDB5` / `#61553F` | disabled controls | 4.6:1 |
 | `danger` | `#A3332A` | leave, reject, discard warnings | white 6.9:1 |
 | `focus` | `#E8A93A` on dark, `#8C5A0E` on light | focus ring, target highlight | 7.8:1 / 4.8:1 |
 | `hot_number` | `#B5281F` | 6 and 8 on chips | 5.5:1 on chip |

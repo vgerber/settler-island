@@ -158,6 +158,26 @@ func _inputs() -> void:
 	theme.set_color("caret_color", "LineEdit", Palette.INK)
 	theme.set_color("selection_color", "LineEdit", Palette.PLUM_SELECTION)
 	theme.set_color("font_selected_color", "LineEdit", Palette.INK)
+	_spin_box()
+
+
+## The arrows of a SpinBox are two small plates next to its field, like secondary buttons, with the field keeping the
+## LineEdit look; the control stays as high as a LineEdit.
+func _spin_box() -> void:
+	# The field of a SpinBox is a LineEdit of this variation; it must use the LineEdit text size to be as high.
+	_variation("SpinBoxInnerLineEdit", "LineEdit")
+	theme.set_font_size("font_size", "SpinBoxInnerLineEdit", 18)
+	theme.set_constant("field_and_buttons_separation", "SpinBox", UiSpacing.SPACE_XS)
+	theme.set_constant("buttons_vertical_separation", "SpinBox", UiSpacing.SPACE_XS)
+	theme.set_constant("buttons_width", "SpinBox", UiSpacing.SPACE_XL)
+	for direction in ["up", "down"]:
+		theme.set_stylebox(direction + "_background", "SpinBox", _style_box(Palette.BUTTON, Palette.BORDER, 1, 6, [0, 0, 0, 0]))
+		theme.set_stylebox(direction + "_hover_background", "SpinBox", _style_box(Palette.BUTTON_HOVER, Palette.BUTTON_HOVER_BORDER, 1, 6, [0, 0, 0, 0]))
+		theme.set_stylebox(direction + "_pressed_background", "SpinBox", _style_box(Palette.BUTTON_PRESSED, Palette.BUTTON_HOVER_BORDER, 1, 6, [0, 0, 0, 0]))
+		theme.set_stylebox(direction + "_disabled_background", "SpinBox", _style_box(Palette.DISABLED_FILL, Palette.DISABLED_BORDER, 1, 6, [0, 0, 0, 0]))
+		for state in ["", "hover_", "pressed_"]:
+			theme.set_color(direction + "_" + state + "icon_modulate", "SpinBox", Palette.INK)
+		theme.set_color(direction + "_disabled_icon_modulate", "SpinBox", Palette.DISABLED_TEXT)
 
 
 ## Horizontal sliders (volumes): a walnut groove, a plum fill up to the value and a round brass knob 28 units wide.
@@ -350,13 +370,13 @@ func _workshop_labels() -> void:
 	_label_variation("BandSwitchLabel", bold, 16, Palette.BAND_BOLD)
 	theme.set_color("font_shadow_color", "BandSwitchLabel", Palette.BAND_TEXT_SHADOW)
 	theme.set_constant("shadow_offset_y", "BandSwitchLabel", 1)
-	_label_variation("WellLabel", bitter_bold, 15, Palette.WALNUT)
+	_label_variation("WellLabel", bitter_bold, 14, Palette.WALNUT)
 	_label_variation("WellNote", regular, 14, Palette.WELL_MUTED)
 	_label_variation("TileName", bold, 16, Palette.INK)
-	_label_variation("TileLine", regular, 13, Palette.WELL_MUTED)
-	_label_variation("TileLineYes", bold, 13, Palette.ANSWER_YES_TEXT)
-	_label_variation("TileLineNo", regular, 13, Palette.ANSWER_NO_TEXT)
-	_label_variation("HintTag", bold, 13, Palette.BAND_BOLD)
+	_label_variation("TileLine", regular, 14, Palette.WELL_MUTED)
+	_label_variation("TileLineYes", bold, 14, Palette.ANSWER_YES_TEXT)
+	_label_variation("TileLineNo", regular, 14, Palette.ANSWER_NO_TEXT)
+	_label_variation("HintTag", bold, 14, Palette.BAND_BOLD)
 	theme.set_stylebox("normal", "HintTag", _style_box(Palette.INK, Palette.INK, 0, 6, [9, 3, 9, 3]))
 
 

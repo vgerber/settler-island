@@ -14,7 +14,7 @@ const STATUS_WIDTH := 64.0
 const POINTS_WIDTH := 58.0
 const TURN_WIDTH := 52.0
 const CHEVRON_WIDTH := 14.0
-const GAP := 6
+const GAP := UiSpacing.SPACE_S
 
 var lobby_id := -1
 var _summary := HudUi.hbox(GAP)
@@ -28,7 +28,7 @@ var _points := HudUi.label("", &"RowNumber")
 var _turn := HudUi.label("", &"RowNumber")
 var _chevron := TextureRect.new()
 var _details := MarginContainer.new()
-var _detail_rows := HudUi.vbox(8)
+var _detail_rows := HudUi.vbox(UiSpacing.SPACE_S)
 var _facts := GridContainer.new()
 var _host := HudUi.label("", &"SmallLabel")
 var _map_detail := HudUi.label("", &"SmallLabel")
@@ -49,7 +49,7 @@ var _locked := false
 
 
 func _init() -> void:
-	var rows := HudUi.vbox(6)
+	var rows := HudUi.vbox(UiSpacing.SPACE_S)
 	add_child(rows)
 	rows.add_child(_summary)
 	_build_summary()
@@ -80,7 +80,7 @@ func _build_summary() -> void:
 	_map.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.add_child(_map)
 	_summary.add_child(title)
-	var players := HudUi.hbox(6)
+	var players := HudUi.hbox(UiSpacing.SPACE_S)
 	players.add_child(_players)
 	players.add_child(_bots)
 	_summary.add_child(cell(players, PLAYERS_WIDTH))
@@ -109,8 +109,8 @@ func _build_details(rows: VBoxContainer) -> void:
 	_details.add_child(_detail_rows)
 	rows.add_child(_details)
 	_facts.columns = 2
-	_facts.add_theme_constant_override("h_separation", 14)
-	_facts.add_theme_constant_override("v_separation", 2)
+	_facts.add_theme_constant_override("h_separation", UiSpacing.SPACE_M)
+	_facts.add_theme_constant_override("v_separation", UiSpacing.SPACE_XS)
 	_detail_rows.add_child(_facts)
 	for fact: Array in [["Host", _host], ["Mode", _mode_detail], ["Map", _map_detail], ["Bots", _bot_level], ["If a player leaves", _away], ["Rules", _rules]]:
 		_facts.add_child(HudUi.label(fact[0], &"WellNote"))
@@ -119,7 +119,7 @@ func _build_details(rows: VBoxContainer) -> void:
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_facts.add_child(value)
 	_detail_rows.add_child(_running_note)
-	var join_row := HudUi.hbox(10)
+	var join_row := HudUi.hbox(UiSpacing.SPACE_M)
 	_password.placeholder_text = "Password"
 	_password.secret = true
 	_password.size_flags_horizontal = Control.SIZE_EXPAND_FILL
