@@ -88,12 +88,12 @@ func _turn_failure() -> String:
 ## A build turn says so in the title, the reason in the prompt and shows the clock row; the cards under the card stay put.
 func _build_turn_failure() -> String:
 	var own := await _bar(SiTestSupport.six_seats(_message(1, [{"type": "EndTurn"}]), true))
-	if own.turn_text() != "Your build turn - Build":
+	if own.turn_text() != "Your build turn":
 		return "the own build turn reads '%s'" % own.turn_text()
 	if own.prompt_text() != HudText.BUILD_TURN_REASON:
 		return "the own build turn says '%s'" % own.prompt_text()
 	var other := await _bar(SiTestSupport.six_seats(_message(1, [], 4), true))
-	if other.turn_text() != "Seat 5's build turn - Build":
+	if other.turn_text() != "Seat 5's build turn":
 		return "another seat's build turn reads '%s'" % other.turn_text()
 	var plain := await _bar(SiTestSupport.six_seats(_message(1, [{"type": "EndTurn"}])))
 	if not is_equal_approx(plain.cards_top(), own.cards_top()) or not is_equal_approx(plain.cards_top(), other.cards_top()):

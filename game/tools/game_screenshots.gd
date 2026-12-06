@@ -15,7 +15,7 @@ const THROW_FRAMES := 80
 const TRADE_SLIDE_FRAMES := 60
 const FPS_WARMUP_FRAMES := 120
 const FPS_SECONDS := 5.0
-const OWN_SEAT_NAMES := ["Mira", "Rolf", "Kai", "Lin"]
+const OWN_SEAT_NAMES := ["Mira", "Rolf", "Kai", "Lin", "Ada", "Noor"]
 
 var _fixtures: Dictionary = {}
 var _output_directory := ""
@@ -46,7 +46,7 @@ func _init() -> void:
 	if arguments.size() > 3 and arguments[3] == "fps":
 		_steps = [_fps]
 		return
-	_steps = [_setup, _build, _discard, _discard_chosen, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _clock_own, _clock_urgent, _clock_other, _clock_discard, _trade_answers, _trade_declined, _trade_edit, _trade_incoming, _rule_options]
+	_steps = [_setup, _build, _discard, _discard_chosen, _trade, _table_trade, _table_trade_short, _table_trade_down, _table_steal, _table_robber, _table_roads, _table_card_hover, _table_ledger, _dice_stats, _dice_before_roll, _dice_after_roll, _dice_other_turn, _bank_plain, _bank_hover, _turn_start, _game_over, _feedback_turn, _feedback_waiting, _table_seven, _table_seven_held, _settings, _clock_own, _clock_urgent, _clock_other, _clock_discard, _trade_answers, _trade_declined, _trade_edit, _trade_incoming, _rule_options, _six_build_turn, _six_partner_tag, _six_build_trade]
 	var only := OS.get_environment("SHOT_ONLY")
 	if not only.is_empty():
 		_steps = _steps.filter(func(step: Callable) -> bool: return only.split(",").has(str(step.get_method()).trim_prefix("_")))
@@ -169,6 +169,47 @@ func _rule_options() -> void:
 	view["harbour_master"] = 1
 	message["legal_actions"] = [{"type": "RollDice"}]
 	_show("rule_options", message)
+
+
+## Six seats, the own seat on its build turn: the prompt with its reason and clock, "End build turn".
+func _six_build_turn() -> void:
+	_six_seat_state("six_build_turn", true, true)
+
+
+## Six seats, the seat three places before the own one on the move: the own card says "builds next".
+func _six_partner_tag() -> void:
+	_six_seat_state("six_partner_tag", false, false)
+
+
+## The own build turn with the trade panel open: no partner chips, the bank only.
+func _six_build_trade() -> void:
+	_six_seat_state("six_build_trade", true, true)
+	await process_frame
+	await process_frame
+	var board := _screen.get_node("%Board") as Board3D
+	board.table_hud.hand.trade_control.activated.emit()
+	_frames_left = TRADE_SLIDE_FRAMES
+
+
+## The middle fixture as a six-seat game: two players copied from the last, the own seat on the move or its partner seat.
+func _six_seat_state(key: String, build_turn: bool, own_moves: bool) -> void:
+	var message := _middle_message()
+	var view: Dictionary = message["view"]
+	var players: Array = view["players"]
+	while players.size() < 6:
+		var copy: Dictionary = (players.back() as Dictionary).duplicate(true)
+		copy["seat"] = players.size()
+		players.append(copy)
+	view["partner_turn"] = build_turn
+	view["phase"] = {"type": "Main"}
+	var own: int = message["seat"]
+	var current_seat := own if own_moves else (own + 3) % 6
+	view["current"] = current_seat
+	view["own"]["hand"] = [4, 3, 1, 2, 2]
+	view["own"]["bank_rates"] = [4, 3, 4, 2, 4]
+	message["legal_actions"] = [{"type": "EndTurn"}, {"type": "BankTrade", "give": [4, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1]}] if own_moves else []
+	message["clocks"] = [{"seat": current_seat, "kind": "Turn", "remaining_ms": 41000}]
+	_show(key, message)
 
 
 func _roll_state(key: String, other_turn: bool, legal: Array, clocks: Array = []) -> void:

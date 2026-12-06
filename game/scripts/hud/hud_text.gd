@@ -102,10 +102,10 @@ static func builds_next(view: SiPlayerView) -> int:
 	return (view.current + 3) % seats
 
 
-## The phase word of the turn card: a build turn is "Build" whatever its phase.
+## The phase word of the turn card; a build turn says it in the title already.
 static func turn_phase_name(view: SiPlayerView) -> String:
 	if view.partner_turn and view.phase is SiPhaseMain:
-		return "Build"
+		return ""
 	return phase_name(view.phase)
 
 

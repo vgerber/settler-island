@@ -129,6 +129,9 @@ func _show_clock() -> void:
 	var remaining := _clocks.remaining_ms(seat) if _clocks != null else -1
 	_clock_bar.show_time(remaining, _clocks.total_ms(seat) if remaining >= 0 else 1)
 	_clock_label.visible = remaining >= 0
+	# The compact row has no room for the status beside the clock.
+	if compact:
+		_status_label.visible = remaining < 0 and not _status_label.text.is_empty()
 	if remaining < 0:
 		return
 	_clock_label.text = TurnClocks.format(remaining)
