@@ -4,22 +4,13 @@ extends RefCounted
 
 const SIZE := 16
 
-static var _cross: ImageTexture = null
 static var _dice: ImageTexture = null
 static var _chevrons := {}
 
 
-## An X in ink, for the close button of a `UiFrame`.
-static func cross() -> ImageTexture:
-	if _cross != null:
-		return _cross
-	var image := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-	for step in SIZE:
-		for spread in 2:
-			image.set_pixelv(Vector2i(step, clampi(step + spread - 1, 0, SIZE - 1)), Palette.INK)
-			image.set_pixelv(Vector2i(SIZE - 1 - step, clampi(step + spread - 1, 0, SIZE - 1)), Palette.INK)
-	_cross = ImageTexture.create_from_image(image)
-	return _cross
+## The ink X of a close button, drawn by `tools/theme_textures.gd` next to the theme.
+static func cross() -> Texture2D:
+	return load("res://theme/textures/close_cross.res") as Texture2D
 
 
 ## A walnut chevron, pointing right when closed and down when open, for rows that unfold; the fonts lack the triangles.

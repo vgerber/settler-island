@@ -1,6 +1,6 @@
 class_name TradeIcons
 extends RefCounted
-## The small drawn icons of the trade panel (push down, close, bank), rasterised once: anti-aliased strokes and
+## The small drawn icons of the trade panel (push down, bank), rasterised once: anti-aliased strokes and
 ## fills in an image, because the theme has no icon set for them.
 
 const BUTTON_SIZE := 20
@@ -16,14 +16,6 @@ static func chevron_down() -> Texture2D:
 	return _cached("chevron", func() -> Image:
 		var image := _blank(BUTTON_SIZE)
 		_stroke(image, PackedVector2Array([Vector2(4.5, 7.5), Vector2(10.0, 13.0), Vector2(15.5, 7.5)]), STROKE, Palette.INK)
-		return image)
-
-
-static func cross() -> Texture2D:
-	return _cached("cross", func() -> Image:
-		var image := _blank(BUTTON_SIZE)
-		_stroke(image, PackedVector2Array([Vector2(5.0, 5.0), Vector2(15.0, 15.0)]), STROKE, Palette.INK)
-		_stroke(image, PackedVector2Array([Vector2(15.0, 5.0), Vector2(5.0, 15.0)]), STROKE, Palette.INK)
 		return image)
 
 

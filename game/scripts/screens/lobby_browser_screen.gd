@@ -129,7 +129,7 @@ func _build_list() -> void:
 func _build_create() -> void:
 	_create_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	_create_frame.visible = false
-	_create_frame.add_header_button(HudGlyphs.cross(), "Close", _show_form.bind(false))
+	_create_frame.add_close_button("Close", _show_form.bind(false))
 	_menu.column.add_child(_create_frame)
 	_lobby_name_edit.placeholder_text = "Lobby name"
 	_create_frame.body.add_child(_lobby_name_edit)

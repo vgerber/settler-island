@@ -34,7 +34,7 @@ func _init() -> void:
 	padded.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	padded.add_child(words)
 	row.add_child(padded)
-	var close := HudUi.button("", dismiss, &"IconButton")
+	var close := HudUi.button("", dismiss, &"HeaderButton")
 	close.icon = HudGlyphs.cross()
 	close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	close.tooltip_text = "Close"

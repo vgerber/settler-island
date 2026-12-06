@@ -391,7 +391,7 @@ func _frame_and_band() -> void:
 	_variation("FramePanelCurrent", "FramePanel")
 	theme.set_stylebox("panel", "FramePanelCurrent", _style_box(Palette.PAPER, Palette.FOCUS_ON_DARK, 3, 14, [3, 3, 3, 3]))
 	_variation("TitleBand", "PanelContainer")
-	var band := _nine_patch(_saved_texture(ThemeTextures.band(), "title_band"), [14, 12, 14, 5], [18, 6, 12, 8])
+	var band := _nine_patch(_saved_texture(ThemeTextures.band(), "title_band"), [14, 12, 14, 5], [18, 7, 18, 7])
 	band.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
 	theme.set_stylebox("panel", "TitleBand", band)
 	_variation("WellPanel", "PanelContainer")
@@ -426,6 +426,7 @@ func _workshop_buttons() -> void:
 	_secondary_button("SecondaryButton", Palette.WALNUT, Palette.WALNUT)
 	_secondary_button("DangerButton", Palette.DANGER, Palette.DANGER)
 	_icon_button()
+	_header_button()
 
 
 ## The primary role: the plate in plum with a dark plum edge and white text.
@@ -468,6 +469,13 @@ func _icon_button() -> void:
 	theme.set_color("icon_hover_color", "IconButton", Color.WHITE)
 	theme.set_color("icon_disabled_color", "IconButton", Palette.DISABLED_TEXT)
 	_button_focus("IconButton")
+
+
+## The buttons in the walnut title band (close, push down): the secondary plate with its cross or chevron in ink.
+func _header_button() -> void:
+	_secondary_button("HeaderButton", Palette.INK, Palette.WALNUT_GROOVE)
+	theme.set_color("icon_hover_color", "HeaderButton", Color.WHITE)
+	_saved_texture(ThemeTextures.cross(), "close_cross")
 
 
 func _switch() -> void:

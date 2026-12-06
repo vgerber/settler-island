@@ -120,7 +120,7 @@ func _build_header() -> void:
 	_frame.header.add_child(auto_label)
 	_frame.header.add_child(_auto_decline)
 	_push_down = _frame.add_header_button(TradeIcons.chevron_down(), "Push down", _set_minimised.bind(true))
-	_close = _frame.add_header_button(TradeIcons.cross(), "Close trade", close)
+	_close = _frame.add_close_button("Close trade", close)
 
 
 ## Clicking the words flips the switch, as a label does for a switch of a form.

@@ -21,6 +21,7 @@ const SWITCH_INSET := 2
 const GRABBER_SIZE := Vector2i(20, 28)
 const CHEVRON_SIZE := Vector2i(12, 8)
 const CHEVRON_STROKE := 2.0
+const CROSS_SIZE := 12
 const DASH_SIZE := Vector2i(32, 32)
 const DASH_MARGIN := 8
 
@@ -137,6 +138,20 @@ static func chevron(down: bool) -> ImageTexture:
 		for x in CHEVRON_SIZE.x:
 			var point := Vector2(x + 0.5, y + 0.5)
 			var distance := minf(_segment_distance(point, left, tip), _segment_distance(point, tip, right))
+			image.set_pixel(x, y, _over(Palette.CLEAR, Palette.INK, clampf(half + 0.5 - distance, 0.0, 1.0)))
+	return ImageTexture.create_from_image(image)
+
+
+## The ink cross of the close button, stroked like the chevrons with round ends. Like the down chevron it carries the
+## lip as empty rows below it, so the plate centres it on its face.
+static func cross() -> ImageTexture:
+	var image := Image.create(CROSS_SIZE, CROSS_SIZE + UiPlate.LIP, false, Image.FORMAT_RGBA8)
+	var half := CHEVRON_STROKE / 2.0
+	var far := CROSS_SIZE - half
+	for y in image.get_height():
+		for x in CROSS_SIZE:
+			var point := Vector2(x + 0.5, y + 0.5)
+			var distance := minf(_segment_distance(point, Vector2(half, half), Vector2(far, far)), _segment_distance(point, Vector2(far, half), Vector2(half, far)))
 			image.set_pixel(x, y, _over(Palette.CLEAR, Palette.INK, clampf(half + 0.5 - distance, 0.0, 1.0)))
 	return ImageTexture.create_from_image(image)
 

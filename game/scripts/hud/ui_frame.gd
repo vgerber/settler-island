@@ -53,8 +53,13 @@ func fill_height() -> void:
 	body.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 
+## The close button of the band: the header plate with the ink cross.
+func add_close_button(tooltip: String, on_pressed: Callable) -> Button:
+	return add_header_button(HudGlyphs.cross(), tooltip, on_pressed)
+
+
 func add_header_button(icon: Texture2D, tooltip: String, on_pressed: Callable) -> Button:
-	var created := HudUi.button("", on_pressed, &"IconButton")
+	var created := HudUi.button("", on_pressed, &"HeaderButton")
 	created.icon = icon
 	# The default left alignment parks a small icon at the left of the plate.
 	created.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -13,7 +13,7 @@ func _init(title := "") -> void:
 	_title_label.text = title
 	top_level = true
 	add_to_group(GROUP)
-	add_header_button(HudGlyphs.cross(), "Close", hide)
+	add_close_button("Close", hide)
 	hide()
 
 

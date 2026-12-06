@@ -6,7 +6,7 @@ extends SceneTree
 ## Usage: godot --headless --path <copy of game> -s control_family_test.gd
 
 const ThemeTextures := preload("res://tools/theme_textures.gd")
-const BUTTONS := [&"Button", &"PrimaryButton", &"SecondaryButton", &"DangerButton", &"BuildButton", &"DevCardButton", &"OptionButton"]
+const BUTTONS := [&"Button", &"HeaderButton", &"PrimaryButton", &"SecondaryButton", &"DangerButton", &"BuildButton", &"DevCardButton", &"OptionButton"]
 const RAISED_STATES := ["normal", "hover", "disabled"]
 const PRESSED_STATES := ["pressed", "hover_pressed"]
 const FOCUS_TYPES := [&"Button", &"PrimaryButton", &"SecondaryButton", &"OptionButton", &"LineEdit", &"CheckButton"]
@@ -21,6 +21,8 @@ func _initialize() -> void:
 		failure = _textures_failure()
 	if failure.is_empty():
 		failure = await _heights_failure()
+	if failure.is_empty():
+		failure = await _close_button_failure()
 	SiTestSupport.finish(self, 0 if failure.is_empty() else 1, "CONTROL_FAMILY_OK" if failure.is_empty() else "CONTROL_FAMILY_FAILED " + failure)
 
 
@@ -198,4 +200,29 @@ func _heights_failure() -> String:
 		if height != UiSpacing.MIN_CONTROL_HEIGHT and failure.is_empty():
 			failure = "%s %s is %s high, want %d" % [control.get_class(), control.theme_type_variation, height, UiSpacing.MIN_CONTROL_HEIGHT]
 	box.free()
+	return failure
+
+
+## The close button of a frame is a header-button plate with the ink cross, centred in the 48 px band and as far
+## from the band's right edge as the title is from its left edge.
+func _close_button_failure() -> String:
+	var frame := UiFrame.create("New lobby")
+	var close := frame.add_close_button("Close", func() -> void: pass)
+	root.add_child(frame)
+	await process_frame
+	await process_frame
+	var band := frame.find_children("*", "PanelContainer", true, false)[0] as PanelContainer
+	var title := frame.find_children("*", "Label", true, false)[0] as Label
+	var band_rect := band.get_global_rect()
+	var button_rect := close.get_global_rect()
+	var failure := ""
+	if close.theme_type_variation != &"HeaderButton":
+		failure = "the close button is %s, not a HeaderButton" % close.theme_type_variation
+	elif absf(button_rect.get_center().y - band_rect.get_center().y) > 1.0:
+		failure = "the close button is centred at %s in a band centred at %s" % [button_rect.get_center().y, band_rect.get_center().y]
+	elif not is_equal_approx(band_rect.end.x - button_rect.end.x, title.global_position.x - band_rect.position.x):
+		failure = "the close button is %s from the band's right edge, the title %s from its left" % [band_rect.end.x - button_rect.end.x, title.global_position.x - band_rect.position.x]
+	elif close.icon == null or close.icon.get_image().get_pixel(close.icon.get_width() / 2, close.icon.get_height() / 2 - UiPlate.LIP / 2).a < 0.5:
+		failure = "the close button has no ink cross"
+	frame.free()
 	return failure
