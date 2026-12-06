@@ -1,8 +1,10 @@
 extends RefCounted
-## Small nine-patch textures of the workshop theme (tools/build_theme.gd saves them beside the theme): the walnut title
-## band, the brass icon plate, the switch and the dashed tile border. A StyleBoxFlat cannot draw stripes, gradients or dashes.
+## Small textures of the workshop theme (tools/build_theme.gd saves them beside the theme): the walnut title band, the
+## brass icon plate, the switch with its plate knob, the slider grabber plate, the ink chevrons and the dashed tile
+## border. A StyleBoxFlat cannot draw stripes, gradients, dashes or glyphs, and a theme icon must be a texture.
 
 const Palette := preload("res://scripts/palette.gd")
+const UiPlate := preload("res://scripts/hud/ui_plate.gd")
 
 const BAND_SIZE := Vector2i(48, 50)
 const BAND_CORNER := 11.0
@@ -10,9 +12,15 @@ const BAND_CORNER := 11.0
 const BAND_PERIOD := 20
 const BAND_SIDE := 14
 const PLATE_SIZE := Vector2i(24, 27)
-const PLATE_DROP := 3
-const PLATE_RADIUS := 8.0
-const SWITCH_SIZE := Vector2i(40, 22)
+const PLATE_DROP := UiPlate.LIP
+const PLATE_RADIUS := float(UiPlate.RADIUS)
+const SWITCH_SIZE := Vector2i(48, 26)
+## The knob of the switch: a small plate inside the track, square so it reads as a key, not a ball.
+const SWITCH_KNOB := Vector2i(22, 22)
+const SWITCH_INSET := 2
+const GRABBER_SIZE := Vector2i(20, 28)
+const CHEVRON_SIZE := Vector2i(12, 8)
+const CHEVRON_STROKE := 2.0
 const DASH_SIZE := Vector2i(32, 32)
 const DASH_MARGIN := 8
 
@@ -75,21 +83,66 @@ static func _plate_face(row: int, height: int) -> Color:
 	return Palette.BRASS.lerp(Palette.BRASS_LOW, (ratio - 0.55) / 0.45)
 
 
-## A switch track with the knob left (off) or right and plum (on).
+## A switch: a sunk walnut track (plum when on) with a paper plate knob left (off) or right (on).
 static func switch_track(on: bool, disabled: bool) -> ImageTexture:
 	var image := Image.create(SWITCH_SIZE.x, SWITCH_SIZE.y, false, Image.FORMAT_RGBA8)
 	var radius := SWITCH_SIZE.y / 2.0
-	var knob_center := Vector2(SWITCH_SIZE.x - radius if on else radius, radius)
+	var knob := switch_knob_rect(on)
+	var track := Palette.PLUM if on else Palette.WALNUT_GROOVE
 	for y in SWITCH_SIZE.y:
 		for x in SWITCH_SIZE.x:
-			var color := _over(Palette.CLEAR, Palette.BRASS, _box_coverage(x, y, 0, 0, SWITCH_SIZE.x, SWITCH_SIZE.y, radius))
-			var track := Palette.PLUM if on else Palette.WALNUT_GROOVE
+			var color := _over(Palette.CLEAR, Palette.WALNUT_DARK, _box_coverage(x, y, 0, 0, SWITCH_SIZE.x, SWITCH_SIZE.y, radius))
 			color = _over(color, track, _box_coverage(x, y, 2, 2, SWITCH_SIZE.x - 4, SWITCH_SIZE.y - 4, radius - 2.0))
-			var knob := clampf(7.5 - Vector2(x + 0.5, y + 0.5).distance_to(knob_center), 0.0, 1.0)
-			color = _over(color, Palette.BRASS, knob)
+			color = _plate_pixel(color, x, y, knob, Palette.PAPER_LIGHT, Palette.WALNUT)
 			color.a *= 0.5 if disabled else 1.0
 			image.set_pixel(x, y, color)
 	return ImageTexture.create_from_image(image)
+
+
+static func switch_knob_rect(on: bool) -> Rect2i:
+	var left := SWITCH_SIZE.x - SWITCH_INSET - SWITCH_KNOB.x if on else SWITCH_INSET
+	return Rect2i(Vector2i(left, SWITCH_INSET), SWITCH_KNOB)
+
+
+## The slider grabber: an upright plate in the face colour with the walnut edge and lip.
+static func grabber(face: Color) -> ImageTexture:
+	var image := Image.create(GRABBER_SIZE.x, GRABBER_SIZE.y, false, Image.FORMAT_RGBA8)
+	var plate := Rect2i(Vector2i.ZERO, GRABBER_SIZE)
+	for y in GRABBER_SIZE.y:
+		for x in GRABBER_SIZE.x:
+			image.set_pixel(x, y, _plate_pixel(Palette.CLEAR, x, y, plate, face, Palette.WALNUT))
+	return ImageTexture.create_from_image(image)
+
+
+## One pixel of a `UiPlate` drawn over `below`: the edge colour all round, the bottom edge thickened by the lip.
+static func _plate_pixel(below: Color, x: int, y: int, plate: Rect2i, face: Color, edge: Color) -> Color:
+	var border := UiPlate.BORDER
+	var outer := _box_coverage(x, y, plate.position.x, plate.position.y, plate.size.x, plate.size.y, UiPlate.RADIUS)
+	var inner := _box_coverage(x, y, plate.position.x + border, plate.position.y + border, plate.size.x - 2 * border,
+		plate.size.y - 2 * border - UiPlate.LIP, UiPlate.RADIUS - border)
+	return _over(_over(below, edge, outer), face, inner)
+
+
+## An ink chevron pointing down (dropdowns, the lower stepper half) or up, stroked with round ends. A control centres
+## its icon on its whole height, lip included, so the down chevron carries the lip as empty rows below it to sit in
+## the middle of the plate face.
+static func chevron(down: bool) -> ImageTexture:
+	var image := Image.create(CHEVRON_SIZE.x, CHEVRON_SIZE.y + (UiPlate.LIP if down else 0), false, Image.FORMAT_RGBA8)
+	var half := CHEVRON_STROKE / 2.0
+	var top := half if down else CHEVRON_SIZE.y - half
+	var tip := Vector2(CHEVRON_SIZE.x / 2.0, CHEVRON_SIZE.y - half if down else half)
+	var left := Vector2(half, top)
+	var right := Vector2(CHEVRON_SIZE.x - half, top)
+	for y in image.get_height():
+		for x in CHEVRON_SIZE.x:
+			var point := Vector2(x + 0.5, y + 0.5)
+			var distance := minf(_segment_distance(point, left, tip), _segment_distance(point, tip, right))
+			image.set_pixel(x, y, _over(Palette.CLEAR, Palette.INK, clampf(half + 0.5 - distance, 0.0, 1.0)))
+	return ImageTexture.create_from_image(image)
+
+
+static func _segment_distance(point: Vector2, from: Vector2, to: Vector2) -> float:
+	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, from, to))
 
 
 ## A rounded border whose straight edges are dashed (the middle 16 px of each side repeat every 8 px).

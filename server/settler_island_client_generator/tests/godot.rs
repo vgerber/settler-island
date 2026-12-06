@@ -2088,6 +2088,21 @@ fn hud_spacing_foundation_sets_card_padding_band_height_and_control_minimums() {
 }
 
 #[test]
+fn every_interactive_control_is_one_plate_family_forty_high() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "control_family_test.gd",
+        "",
+        "CONTROL_FAMILY_OK",
+    );
+}
+
+#[test]
 fn lobby_screens_follow_the_spacing_scale() {
     let Some(godot) = godot_binary() else {
         return;
