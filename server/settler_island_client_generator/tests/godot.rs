@@ -1856,6 +1856,26 @@ fn table_corner_buttons_open_settings_and_history_clear_of_the_board() {
     );
 }
 
+/// The camera pans freely with the mouse, and the Roll dice / End turn button is docked to the projected dice tray,
+/// so a panned table carries the button out of the window and the turn can only go on with a key or a camera reset.
+#[test]
+#[ignore = "bug: panning the camera moves the End turn button out of the window"]
+fn turn_button_stays_inside_the_window_when_the_camera_is_panned() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-camera-turn-button-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+    run_script(
+        &godot,
+        Project::Game,
+        "camera_turn_button_bug.gd",
+        fixtures_path.to_str().unwrap(),
+        "CAMERA_BUTTON_OK",
+    );
+}
+
 #[test]
 fn table_own_side_shows_the_supply_the_hand_and_takes_a_discard() {
     let Some(godot) = godot_binary() else {
