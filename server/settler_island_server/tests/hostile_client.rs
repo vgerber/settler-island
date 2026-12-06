@@ -314,7 +314,6 @@ async fn a_replaced_connection_with_unread_requests_still_gets_the_takeover_noti
 /// "letters and marks that render blank"), but a name of combining marks only has nothing to sit on and renders
 /// blank too, so a guest, and a lobby, can still be called nothing visible.
 #[tokio::test]
-#[ignore = "bug: a name of combining marks only renders blank but is accepted"]
 async fn names_of_combining_marks_only_are_refused() {
     let address = start(test_config()).await;
     let blank = "\u{0301}\u{0308}".to_string();

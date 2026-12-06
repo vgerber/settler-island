@@ -34,13 +34,25 @@ fn is_forbidden(character: char) -> bool {
     invisible || in_ranges(character, BLANK_RANGES)
 }
 
+/// A character that renders on its own: combining marks have nothing to sit on without one.
+fn is_base(character: char) -> bool {
+    let mark = matches!(
+        get_general_category(character),
+        GeneralCategory::NonspacingMark
+            | GeneralCategory::SpacingMark
+            | GeneralCategory::EnclosingMark
+    );
+    !mark && !character.is_whitespace()
+}
+
 /// Trims and accepts 1 to `max_chars` characters without forbidden characters (see `is_forbidden`) and
-/// with at least one non-whitespace one (bidi overrides and zero-width characters spoof names).
+/// with at least one base character (bidi overrides, zero-width characters and lone marks spoof names).
 pub(crate) fn clean_name(name: &str, max_chars: usize) -> Option<String> {
     let trimmed = name.trim();
     let length = trimmed.chars().count();
     let clean = !trimmed.chars().any(is_forbidden);
-    (clean && (1..=max_chars).contains(&length)).then(|| trimmed.to_string())
+    let visible = trimmed.chars().any(is_base);
+    (clean && visible && (1..=max_chars).contains(&length)).then(|| trimmed.to_string())
 }
 
 #[cfg(test)]
@@ -74,6 +86,10 @@ mod tests {
             // Private use and unassigned code points render as anything a font chooses.
             "a\u{E000}b",
             "a\u{0378}b",
+            // Combining marks alone have no base to render on.
+            "\u{0301}\u{0308}",
+            "\u{20DD}",
+            " \u{0903} ",
         ] {
             assert_eq!(clean_name(rejected, 24), None, "{rejected:?}");
         }
@@ -81,7 +97,14 @@ mod tests {
 
     #[test]
     fn ordinary_non_latin_names_pass() {
-        for accepted in ["Jürgen Groß", "田中太郎", "محمد", "Ada Lovelace"] {
+        for accepted in [
+            "Jürgen Groß",
+            "田中太郎",
+            "محمد",
+            "Ada Lovelace",
+            "e\u{0301}",
+            "हिन्दी",
+        ] {
             assert_eq!(clean_name(accepted, 24), Some(accepted.to_string()));
         }
     }
