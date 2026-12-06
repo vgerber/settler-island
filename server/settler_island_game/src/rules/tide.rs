@@ -619,6 +619,56 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "bug: the harbour master stays with a seat whose flooded port city left it below 3 port points"]
+    fn a_flooded_port_city_below_three_port_points_gives_up_the_harbour_master() {
+        let mut game = tide_main(3, 5);
+        game.settings.rules.harbour_master = true;
+        let port = game
+            .board
+            .corner_ids()
+            .find(|corner| {
+                game.board.corner(*corner).unwrap().port.is_some()
+                    && game.board.is_settlement_site(*corner)
+            })
+            .unwrap();
+        game.board.set_building(
+            port,
+            Building {
+                seat: 0,
+                kind: BuildingKind::City,
+            },
+        );
+        let second_port = game
+            .board
+            .corner_ids()
+            .find(|corner| {
+                game.board.corner(*corner).unwrap().port.is_some()
+                    && game.board.is_settlement_site(*corner)
+            })
+            .unwrap();
+        game.board.set_building(
+            second_port,
+            Building {
+                seat: 0,
+                kind: BuildingKind::Settlement,
+            },
+        );
+        game.players[0].cities_left -= 1;
+        game.players[0].settlements_left -= 1;
+        game.harbour_master = Some(0);
+
+        // No watchfire is lit, so the tide breaches and seat 0 loses its only city: 2 port points are left.
+        let (game, events) = roll_until_face(&game, 6, DieFace::Tide);
+        assert!(events.contains(&Event::CityFlooded {
+            seat: 0,
+            corner: port,
+            removed: false
+        }));
+        // Like the longest road below 5, the award needs 3 port points to be held.
+        assert_eq!(game.harbour_master, None);
+    }
+
+    #[test]
     fn after_an_arrival_every_watchfire_is_dark_the_gauge_is_zero_and_the_sea_is_free() {
         let mut game = tide_main(3, 5);
         let corners = spare_corners(&game, 2);
