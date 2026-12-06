@@ -12,6 +12,8 @@ const MESSAGE_HEIGHT := 48.0
 const MESSAGE_WIDTH := 300.0
 const GAP := 6.0
 const RESERVED_HEIGHT := MARGIN + MESSAGE_HEIGHT
+## Panels that open over the table stand below this line, under the tide strip and the toast (the longest roll toast, a seven with the draws, ends above it).
+const BELOW_TOASTS := 212.0
 ## One message at a time, the newest replacing the last; the log keeps them all.
 const MAX_VISIBLE := 1
 ## The prompt always has room for two lines, so the cards under the turn card (and the Roll dice and End turn

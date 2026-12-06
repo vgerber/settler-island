@@ -5,8 +5,6 @@ extends Control
 ## draws a card each). Breached: the weakest defenders give up a city. Continue closes it; nothing waits on it.
 
 const WIDTH := 276.0
-## Under the roll toast, so the panel covers neither the stations at the sides nor the trays at the bottom.
-const TOP := 176.0
 ## The panel's centre sits a little right of the window's, clear of the name plates of the left stations.
 const CENTRE := 0.56
 const CHIP_WIDTH := 40.0
@@ -103,7 +101,7 @@ func _seat_list(seats: Array[int]) -> String:
 
 func _place() -> void:
 	_frame.size = _frame.get_combined_minimum_size()
-	_frame.position = Vector2(size.x * CENTRE - _frame.size.x / 2.0, TOP).round()
+	_frame.position = Vector2(size.x * CENTRE - _frame.size.x / 2.0, TableStatusBar.BELOW_TOASTS).round()
 
 
 func _paint_verdict(item: TideCanvas) -> void:

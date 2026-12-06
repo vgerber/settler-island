@@ -31,7 +31,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_strip_failure, _status_card_failure, _prompt_failure, _toast_failure, _trade_failure, _trade_settle_failure, _discard_failure, _tracks_failure, _hand_failure, _target_failure, _board_target_failure,
+	for check: Callable in [_strip_failure, _status_card_failure, _prompt_failure, _toast_failure, _trade_failure, _trade_settle_failure, _discard_failure, _tracks_failure, _hand_failure, _target_failure, _target_toast_failure, _board_target_failure,
 			_choice_failure, _arrival_failure, _buttons_failure, _buttons_fit_failure, _text_failure]:
 		if failure.is_empty():
 			failure = await check.call()
@@ -503,6 +503,35 @@ func _target_failure() -> String:
 	panel.cancel()
 	if panel.visible or not _sent_of(SiActionPlayProgress).is_empty():
 		return "Cancel left the panel open or sent a card"
+	return ""
+
+
+## The panel of a progress card's target never covers the roll toast, even the longest one (a seven with a track face and
+## the draws), at the window sizes of the game.
+func _target_toast_failure() -> String:
+	for window in [Vector2i(1280, 720), Vector2i(1600, 900)]:
+		root.size = window
+		var bell: Array = [{"type": "EndTurn"}]
+		for resource in ["Clay", "Wood", "Sheep", "Wheat", "Ore"]:
+			bell.append(_targets("MarketBell", [{"type": "Resource", "resource": resource}]))
+		var panel := await _target_panel(bell)
+		var bar := _add(TableStatusBar.new()) as TableStatusBar
+		bar.hold_seconds = 5.0
+		bar.bind(_player, _names())
+		bar.size = Vector2(window.x, TableStatusBar.RESERVED_HEIGHT)
+		panel.size = Vector2(window)
+		panel.begin("MarketBell")
+		_player.event_started.emit(_event({"type": "DiceRolled", "seat": 3, "first": 3, "second": 4}))
+		_player.event_started.emit(_event({"type": "EventDieRolled", "seat": 3, "face": "Foundry"}))
+		_player.event_started.emit(_event({"type": "ProgressCardDrawn", "seat": 0, "track": "Foundry"}))
+		_player.event_started.emit(_event({"type": "ProgressCardDrawn", "seat": 1, "track": "Foundry"}))
+		await _frames()
+		var toast := bar._messages.get_global_rect()
+		var card := panel._panel.get_global_rect()
+		root.size = Vector2i(1280, 720)
+		if bar.message_texts().is_empty() or card.intersects(toast):
+			return "at %s the target panel %s meets the roll toast %s (%s)" % [window, card, toast, bar.message_texts()]
+		_free_nodes()
 	return ""
 
 

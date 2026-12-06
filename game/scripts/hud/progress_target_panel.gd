@@ -214,10 +214,10 @@ func _chip_for(option: SiProgressTarget) -> TideChip:
 	return null
 
 
-## Stands the card at the top centre of `area`, under the tide strip.
+## Stands the card at the top centre of `area`, under the tide strip and the roll toast.
 func dock(area: Rect2) -> void:
 	_panel.reset_size()
-	_panel.position = Vector2(area.get_center().x - _panel.size.x / 2.0, 96.0).round()
+	_panel.position = Vector2(area.get_center().x - _panel.size.x / 2.0, TableStatusBar.BELOW_TOASTS).round()
 
 
 func _process(_delta: float) -> void:
