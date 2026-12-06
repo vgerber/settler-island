@@ -1,15 +1,15 @@
 class_name TideGlyphs
 extends RefCounted
 ## Ink glyphs of the tide mode as polygon lists in the unit box (x right, y down, -0.5..0.5), drawn as filled polygons on
-## any `CanvasItem`. Ink only: no colour is part of a glyph. The track colours below are placeholders of this file until
-## `Palette` carries them (the design drafts' values); every use goes through `track_color` and `pale`.
+## any `CanvasItem`. Ink only: no colour is part of a glyph. The track colours are `Palette`'s; every use goes through
+## `track_color` and `pale`.
 
-const HARBOUR := Color("#2F7A8A")
-const LAMPLIGHTERS := Color("#3F4D7A")
-const FOUNDRY := Color("#C98A1E")
+const HARBOUR := Palette.TRACK_HARBOUR
+const LAMPLIGHTERS := Palette.TRACK_LAMPLIGHTERS
+const FOUNDRY := Palette.TRACK_FOUNDRY
 const TRACK_COLORS: Array[Color] = [HARBOUR, LAMPLIGHTERS, FOUNDRY]
 ## The flame of a lit watchfire: flame only, never the lantern rim of the table.
-const FLAME := Color("#F0953A")
+const FLAME := Palette.FLAME_OUTER
 ## The glyph of each track, of each commodity (in `SiCommodity.VALUES` order: resin, sailcloth, ironware) and each deck.
 const TRACK_GLYPHS: Array[String] = ["anchor", "lantern", "bell"]
 const COMMODITY_GLYPHS: Array[String] = ["drop", "sail", "anvil"]

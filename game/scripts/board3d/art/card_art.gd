@@ -121,17 +121,17 @@ static func _commodity_builder(commodity: String) -> ClayBuilder:
 	var colour := Palette.commodity_color(commodity)
 	_sheet(result, _field_outline(false), THICKNESS + FIELD_LIFT, ClayPalette.mute(TideGlyphs.pale(colour, 0.55)))
 	_add_frame(result, _field_outline(false), ClayPalette.mute(BRASS))
-	TideArt.add_glyph(result, TideGlyphs.COMMODITY_GLYPHS.get(commodity, "bale"), Transform3D.IDENTITY, 0.19, _top(), ClayPalette.mute(Palette.INK))
+	TideArt.add_glyph(result, TideGlyphs.COMMODITY_GLYPHS[SiCommodity.VALUES.find(commodity)], Transform3D.IDENTITY, 0.19, _top(), ClayPalette.mute(Palette.INK))
 	return result
 
 
 static func _progress_builder(card: String) -> ClayBuilder:
 	var result := ClayBuilder.new()
-	var colour := Palette.track_color(TideGlyphs.progress_deck(card))
+	var colour := Palette.track_color(ProgressCardText.deck(card))
 	_add_underside(result)
 	_add_body(result, _outline(true), ClayPalette.mute(ClayPalette.CHIP_FACE))
 	_add_face(result, true, ClayPalette.mute(TideGlyphs.pale(colour, 0.6)), ClayPalette.mute(colour))
-	TideArt.add_glyph(result, TideGlyphs.progress_glyph(card), Transform3D.IDENTITY, 0.2, _top(), ClayPalette.mute(Palette.INK))
+	TideArt.add_glyph(result, ProgressCardText.glyph(card), Transform3D.IDENTITY, 0.2, _top(), ClayPalette.mute(Palette.INK))
 	return result
 
 
@@ -143,7 +143,7 @@ static func _progress_back_builder(track: String) -> ClayBuilder:
 	var field := _field_outline(true)
 	_sheet(result, field, THICKNESS + FIELD_LIFT, ClayPalette.mute(colour))
 	_add_frame(result, field, ClayPalette.mute(BRASS))
-	TideArt.add_glyph(result, TideGlyphs.TRACK_GLYPHS.get(track, "pcard"), Transform3D.IDENTITY, 0.2, _top(), ClayPalette.mute(TideGlyphs.pale(colour, 0.85)))
+	TideArt.add_glyph(result, TideGlyphs.TRACK_GLYPHS[SiTrack.VALUES.find(track)] if SiTrack.VALUES.has(track) else "pcard", Transform3D.IDENTITY, 0.2, _top(), ClayPalette.mute(TideGlyphs.pale(colour, 0.85)))
 	return result
 
 

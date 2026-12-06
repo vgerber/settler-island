@@ -12,11 +12,10 @@ static var all_scripts: Array[Script] = [
 	SiActionBuildShip, SiActionMoveShip, SiActionMoveCorsair,
 	SiActionPlaceLandmark, SiActionFloodCity, SiActionMoveWatchfire,
 ]
-## The Tide and Watchfires actions the HUD arms in the Main phase, one kind at a time (`SiActionPlayProgress` with the
-## card given to `Board3D.arm_progress`).
+## The Tide and Watchfires actions the HUD arms in the Main phase, one kind at a time.
 static var armed_tide_scripts: Array[Script] = [
 	SiActionBuildWatchfire, SiActionRaiseWatchfire, SiActionLightWatchfire, SiActionMoveWatchfire,
-	SiActionChaseRobber, SiActionBuildWall, SiActionPlayProgress,
+	SiActionChaseRobber, SiActionBuildWall,
 ]
 
 var action: SiAction
@@ -28,6 +27,8 @@ var choices: Array[SiAction] = []
 var step: Array = []
 ## Whether a click sends `choices[0]`; a step that does not finish its action only picks.
 var sends := true
+## The progress card's target this spot answers for the HUD (`Board3D.show_progress_options`); null otherwise.
+var progress_target: SiProgressTarget = null
 
 
 func _init(target_action: SiAction, target_kind: Kind, target_point: Vector2) -> void:

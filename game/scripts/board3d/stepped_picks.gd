@@ -1,47 +1,42 @@
 class_name SteppedPicks
 extends RefCounted
-## Board actions picked in several clicks: a watchfire move (the watchfire, then the corner), a robber chase (the
-## watchfire, then the tile) and a progress card's board targets (tiles, corners, edges in the card's order). Each
+## Board actions picked in several clicks: a watchfire move (the watchfire, then the corner) and a robber chase (the
+## watchfire, then the tile); a progress card's targets are asked step by step by the HUD instead. Each
 ## action is a list of steps `[kind, id]`; the clicks so far are the prefix. The next targets are the distinct next
 ## steps of the actions that start with the prefix. The last picked spot stays a target: clicking it again sends the
 ## action the prefix already completes, or else takes the pick back.
 
 ## The action kinds picked in steps.
-static var scripts: Array[Script] = [SiActionMoveWatchfire, SiActionChaseRobber, SiActionPlayProgress]
+static var scripts: Array[Script] = [SiActionMoveWatchfire, SiActionChaseRobber]
 
 ## The steps picked so far, each `[BoardTarget.Kind, id]`.
 var prefix: Array = []
-## The progress card whose targets show (`SiProgressCard`), "" for none.
-var progress_card := ""
 
 
-## The steps of `action`, or an empty list when it has a step the board cannot show (a seat, a resource, a die).
+## The steps of `action`; empty for an action not picked in steps.
 static func steps_of(action: SiAction) -> Array:
 	if action is SiActionMoveWatchfire:
 		return [[BoardTarget.Kind.CORNER, action.from], [BoardTarget.Kind.CORNER, action.to]]
 	if action is SiActionChaseRobber:
 		return [[BoardTarget.Kind.CORNER, action.corner], [BoardTarget.Kind.TILE, action.tile]]
-	if not action is SiActionPlayProgress:
-		return []
-	var steps := []
-	for target in (action as SiActionPlayProgress).targets:
-		if target is SiProgressTargetTile:
-			steps.append([BoardTarget.Kind.TILE, target.tile])
-		elif target is SiProgressTargetCorner:
-			steps.append([BoardTarget.Kind.CORNER, target.corner])
-		elif target is SiProgressTargetEdge:
-			steps.append([BoardTarget.Kind.EDGE, target.edge])
-		else:
-			return []
-	return steps
+	return []
+
+
+## The board step of a progress card's target (a tile, a corner or an edge), empty for any other target.
+static func step_of_target(target: SiProgressTarget) -> Array:
+	if target is SiProgressTargetTile:
+		return [BoardTarget.Kind.TILE, target.tile]
+	if target is SiProgressTargetCorner:
+		return [BoardTarget.Kind.CORNER, target.corner]
+	if target is SiProgressTargetEdge:
+		return [BoardTarget.Kind.EDGE, target.edge]
+	return []
 
 
 ## The legal actions of `script` the board can pick, with their steps: `[[action, steps], ...]`.
 func candidates(actions: Array[SiAction]) -> Array:
 	var found := []
 	for action in actions:
-		if action is SiActionPlayProgress and (action as SiActionPlayProgress).card != progress_card:
-			continue
 		var steps := steps_of(action)
 		if steps.is_empty():
 			continue

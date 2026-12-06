@@ -349,7 +349,7 @@ static func _build_event_die() -> ArrayMesh:
 		var colour := Palette.track_color(kind)
 		_quad_sheet(builder, transform, 0.098, DIE_HALF + 0.001, _mute(colour))
 		_quad_sheet(builder, transform, 0.079, DIE_HALF + 0.0016, _mute(TideGlyphs.pale(colour, 0.78)))
-		add_glyph(builder, TideGlyphs.TRACK_GLYPHS[kind], transform, 0.145, DIE_HALF + 0.0022, ink)
+		add_glyph(builder, TideGlyphs.TRACK_GLYPHS[SiTrack.VALUES.find(kind)], transform, 0.145, DIE_HALF + 0.0022, ink)
 	return builder.to_mesh()
 
 

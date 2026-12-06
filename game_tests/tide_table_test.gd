@@ -143,6 +143,8 @@ func _hand_failure(board: Board3D) -> String:
 		var control := hand.progress_control(card)
 		if control == null or not control.visible:
 			return "the progress card %s is not in the hand" % card
+	if hand.held().size() != 8 or hand.held().slice(5) != [2, 1, 3]:
+		return "the discard counts are %s, not the resources then the commodities" % [hand.held()]
 	if hand.progress_control("Pedlar").visual.get_child_count() != 2:
 		return "the pair of Pedlar cards is not stacked"
 	var rack := board.table_hud.bank.rack
@@ -278,20 +280,43 @@ func _picks_failure() -> String:
 		var legal := board.player.legal_of(script)
 		var filter: Array[Script] = [script]
 		board.set_target_filter(filter if board.player.shown_view.phase is SiPhaseMain else BoardTarget.all_scripts)
-		if script == SiActionPlayProgress:
-			board.arm_progress(_board_card(legal))
-		var failure := _click_through(board, client, legal)
+		var failure := _progress_pick_failure(board, legal) if script == SiActionPlayProgress else _click_through(board, client, legal)
 		if not failure.is_empty():
 			return "%s: %s" % [kind, failure]
 	return ""
 
 
-## The first card of `legal` whose targets the board can show.
-func _board_card(legal: Array[SiAction]) -> String:
+## A progress card's board step as the HUD asks it: the first targets of the card's legal plays are marked, a click on
+## one hands that target back, and the end of the pick drops the marks.
+func _progress_pick_failure(board: Board3D, legal: Array[SiAction]) -> String:
+	var card := ""
+	var options: Array[SiProgressTarget] = []
 	for action in legal:
-		if not SteppedPicks.steps_of(action).is_empty():
-			return (action as SiActionPlayProgress).card
-	return ""
+		var play := action as SiActionPlayProgress
+		if play.targets.is_empty() or SteppedPicks.step_of_target(play.targets[0]).is_empty() or (not card.is_empty() and play.card != card):
+			continue
+		card = play.card
+		options.append(play.targets[0])
+	if options.is_empty():
+		return "no board target among %d plays" % legal.size()
+	var chosen: Array[SiProgressTarget] = []
+	board.progress_target_chosen.connect(func(target: SiProgressTarget) -> void: chosen.append(target))
+	board.show_progress_options(card, options)
+	if board.targets().size() != _distinct(options):
+		return "%d targets marked for %d options" % [board.targets().size(), _distinct(options)]
+	var target: BoardTarget = board.targets()[0]
+	board._click(board.camera_rig.project(Picking.surface_point(target.point)))
+	if chosen.size() != 1 or JSON.stringify(chosen[0].to_dict()) != JSON.stringify(target.progress_target.to_dict()):
+		return "the click chose %s" % [chosen]
+	board.end_progress_pick()
+	return "" if board.targets().all(func(other: BoardTarget) -> bool: return other.progress_target == null) else "the marks stayed after the pick ended"
+
+
+static func _distinct(options: Array[SiProgressTarget]) -> int:
+	var keys := {}
+	for option in options:
+		keys[JSON.stringify(option.to_dict())] = true
+	return keys.size()
 
 
 ## Clicks the first target of each step until an action goes out; it has to be one of `legal`.

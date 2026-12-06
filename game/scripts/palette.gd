@@ -127,8 +127,11 @@ const CLEAR := Color(0, 0, 0, 0)
 ## Tide and Watchfires: a track and its commodity share one colour; its glyph (`TideGlyphs`) carries it too. Lamplighters
 ## is iron slate rather than the drafted indigo, which sat at CIEDE2000 14 from the Cobalt seat (now 21 from Plum, the
 ## nearest seat); Foundry amber keeps 16 from wheat, Harbour is the port teal.
+const TRACK_HARBOUR := Color("#2F7A8A")
+const TRACK_LAMPLIGHTERS := Color("#545460")
+const TRACK_FOUNDRY := Color("#C98A1E")
 const TRACK_COLORS := {
-	SiTrack.HARBOUR: Color("#2F7A8A"), SiTrack.LAMPLIGHTERS: Color("#545460"), SiTrack.FOUNDRY: Color("#C98A1E"),
+	SiTrack.HARBOUR: TRACK_HARBOUR, SiTrack.LAMPLIGHTERS: TRACK_LAMPLIGHTERS, SiTrack.FOUNDRY: TRACK_FOUNDRY,
 }
 const COMMODITY_TRACKS := {
 	SiCommodity.SAILCLOTH: SiTrack.HARBOUR, SiCommodity.IRONWARE: SiTrack.LAMPLIGHTERS, SiCommodity.RESIN: SiTrack.FOUNDRY,

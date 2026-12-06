@@ -105,12 +105,15 @@ static func slot_pose(slot: int, layer: int) -> Transform3D:
 ## The cards the hand shows now: the counts of `own`, the discard owed (legal discard actions, none outside a
 ## discard) and which development cards can be played.
 func show_hand(own: SiOwnView, discards: Array[SiAction], playable: Dictionary[String, bool]) -> void:
-	var hand: Array[int] = [0, 0, 0, 0, 0] if own == null else own.hand
+	var hand: Array[int] = [0, 0, 0, 0, 0] if own == null else own.hand.duplicate()
+	# Tide and Watchfires: the discard counts run on over the commodities (slots 5 to 7, `SiCommodity.VALUES` order).
+	if own != null and own.commodities != null:
+		hand.append_array(own.commodities)
 	if hand != _hand or discards.is_empty():
-		_chosen = [0, 0, 0, 0, 0]
-	_hand = hand.duplicate()
+		_chosen = _zeros(hand.size())
+	_hand = hand
 	_owed = discards
-	_required = 0 if discards.is_empty() else HudText.total((discards[0] as SiActionDiscard).resources)
+	_required = 0 if discards.is_empty() else HudText.total(_discard_counts(discards[0] as SiActionDiscard))
 	_show_stacks()
 	_show_development(own, playable)
 	_show_tide(own, playable)
@@ -126,16 +129,32 @@ func set_giving(rooms: Array[bool]) -> void:
 ## The matching legal discard of exactly the chosen cards, or null while the choice is not the owed one.
 func matching() -> SiAction:
 	for action in _owed:
-		if (action as SiActionDiscard).resources == _chosen:
+		if _discard_counts(action as SiActionDiscard) == _chosen:
 			return action
 	return null
+
+
+## The cards of a discard in the hand's slot order: resources, then commodities when the hand has them.
+func _discard_counts(action: SiActionDiscard) -> Array[int]:
+	var counts: Array[int] = action.resources.duplicate()
+	if _hand.size() > counts.size():
+		var commodities: Array = action.commodities if action.commodities != null else [0, 0, 0]
+		counts.append_array(commodities)
+	return counts
+
+
+static func _zeros(count: int) -> Array[int]:
+	var zeros: Array[int] = []
+	zeros.resize(count)
+	zeros.fill(0)
+	return zeros
 
 
 func chosen_cards() -> Array[int]:
 	return _chosen
 
 
-## The held counts per resource, in the order of `SiResource.VALUES`.
+## The held counts per resource, in the order of `SiResource.VALUES`, then per commodity in the Tide and Watchfires mode.
 func held() -> Array[int]:
 	return _hand
 
@@ -155,7 +174,7 @@ func unchoose(slot: int) -> void:
 
 
 func put_back_all() -> void:
-	_chosen = [0, 0, 0, 0, 0]
+	_chosen = _zeros(_hand.size())
 	_show_stacks()
 	choice_changed.emit()
 

@@ -20,6 +20,9 @@ signal board_shown
 ## A corsair tile with several seats to rob was clicked: the HUD asks whom (one `SiActionMoveCorsair` per victim).
 ## Without a listener the first move is sent.
 signal corsair_victim_wanted(moves: Array[SiAction])
+## A spot offered by `show_progress_options` was clicked: the HUD takes it as the progress card's next target
+## (`Hud.choose_progress_target`).
+signal progress_target_chosen(target: SiProgressTarget)
 
 ## A picked ship rides this far above its edge while its target edges show.
 const PICKED_SHIP_LIFT := 0.22
@@ -60,8 +63,11 @@ var _filter: Array[Script] = BoardTarget.all_scripts
 var _hovered: BoardTarget = null
 ## The edge of the ship picked to move, -1 when none: its moves' target edges show in place of the movable ships.
 var _picked_ship := -1
-## Watchfire moves, robber chases and progress-card targets, picked in several clicks.
+## Watchfire moves and robber chases, picked in several clicks.
 var _stepped := SteppedPicks.new()
+## The board targets the HUD asks for while a progress card is played (`Hud.progress_pick_requested`), and its card.
+var _progress_options: Array[SiProgressTarget] = []
+var _progress_card := ""
 var _legal: HudLegal = null
 var _hovered_control: TableControl = null
 var _over_dice := false
@@ -146,10 +152,25 @@ func set_target_filter(kinds: Array[Script]) -> void:
 		_sync()
 
 
-## The progress card whose board targets show while `SiActionPlayProgress` is in the filter ("" for none).
-func arm_progress(card: String) -> void:
-	_stepped.progress_card = card
-	_stepped.clear()
+## Marks `options` (the tiles, corners and edges of a progress card's next target) in place of every other target;
+## a click on one emits `progress_target_chosen`. Connected to `Hud.progress_pick_requested`.
+func show_progress_options(card: String, options: Array[SiProgressTarget]) -> void:
+	_progress_card = card
+	_progress_options.clear()
+	var seen := {}
+	for option in options:
+		var step := SteppedPicks.step_of_target(option)
+		if step.is_empty() or seen.has(step):
+			continue
+		seen[step] = true
+		_progress_options.append(option)
+	if geometry != null:
+		_sync()
+
+
+## Drops the progress card's marks. Connected to `Hud.progress_pick_ended`.
+func end_progress_pick() -> void:
+	_progress_options.clear()
 	if geometry != null:
 		_sync()
 
@@ -207,6 +228,8 @@ func clickables() -> Array[Dictionary]:
 ## A ship pick, a step that does not finish its action and a corsair tile with several victims only arm or ask; every
 ## other target sends its action.
 func _sends(target: BoardTarget) -> bool:
+	if target.progress_target != null:
+		return false
 	if not target.step.is_empty():
 		return target.sends
 	return target.kind != BoardTarget.Kind.SHIP and target.choices.size() <= 1
@@ -252,9 +275,13 @@ func _show_targets() -> void:
 ## the camera, fixtures and picking in the control's own pixels.
 func _collect_targets() -> void:
 	_targets.clear()
+	if not _progress_options.is_empty():
+		_collect_progress_options()
+		return
 	var corsair_tiles := {}
 	for script: Script in _filter:
-		if script == SiActionMoveShip or SteppedPicks.scripts.has(script):
+		# Progress cards are picked step by step through `show_progress_options`.
+		if script == SiActionMoveShip or script == SiActionPlayProgress or SteppedPicks.scripts.has(script):
 			continue
 		for action in player.legal_of(script):
 			if action is SiActionMoveCorsair and corsair_tiles.has(action.get("tile")):
@@ -311,6 +338,19 @@ func _collect_stepped() -> void:
 		target.choices = choices
 		target.step = step
 		target.sends = entry[2]
+		_targets.append(target)
+
+
+## One target per offered progress-card spot; its action is the card played on that spot alone, for the markers.
+func _collect_progress_options() -> void:
+	for option in _progress_options:
+		var step := SteppedPicks.step_of_target(option)
+		var action := SiActionPlayProgress.new()
+		action.card = _progress_card
+		action.targets.append(option)
+		var target := BoardTarget.new(action, step[0], _step_point(step))
+		target.progress_target = option
+		target.sends = false
 		_targets.append(target)
 
 
@@ -597,6 +637,10 @@ func _click(pixel: Vector2) -> void:
 
 ## A movable ship is picked (or put back); a corsair tile with several victims asks whom; anything else is sent.
 func _activate(target: BoardTarget) -> void:
+	if target.progress_target != null:
+		UiSounds.play(&"sfx_ui_click")
+		progress_target_chosen.emit(target.progress_target)
+		return
 	if not target.step.is_empty():
 		_activate_step(target)
 		return
