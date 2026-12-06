@@ -284,3 +284,106 @@ fn play_scenario(scenario: Scenario, seats: u8, seed: u64, max_actions: u32) -> 
     };
     play_game(settings, bots, max_actions).unwrap()
 }
+
+fn tide_settings(seats: u8, seed: u64) -> GameSettings {
+    GameSettings {
+        seats,
+        points_to_win: Ruleset::TideAndWatchfires.default_points_to_win(),
+        ruleset: Ruleset::TideAndWatchfires,
+        ..settings(seed, RuleOptions::default())
+    }
+}
+
+/// `heuristic` lists the seats the heuristic bot plays; the others play random.
+fn play_tide(seats: u8, seed: u64, heuristic: &[Seat]) -> GameOutcome {
+    let bots = (0..seats)
+        .map(|seat| {
+            let difficulty = if heuristic.contains(&seat) {
+                Difficulty::Heuristic
+            } else {
+                Difficulty::Random
+            };
+            create_bot(difficulty, bot_seed(seed, usize::from(seat)))
+        })
+        .collect();
+    play_game(tide_settings(seats, seed), bots, 4 * MAX_ACTIONS).unwrap()
+}
+
+/// What a run of mode games did.
+#[derive(Default)]
+struct TideTally {
+    wins: Vec<u32>,
+    turns: u32,
+    stalls: u32,
+    held: u32,
+    breached: u32,
+    landmarks: u32,
+}
+
+impl TideTally {
+    fn add(&mut self, outcome: &GameOutcome) {
+        match outcome.winner {
+            Some(seat) => self.wins[usize::from(seat)] += 1,
+            None => self.stalls += 1,
+        }
+        self.turns += outcome.final_view.turn_number;
+        for event in outcome
+            .record
+            .entries
+            .iter()
+            .flat_map(|entry| &entry.events)
+        {
+            match event {
+                Event::TideArrived { held: true, .. } => self.held += 1,
+                Event::TideArrived { held: false, .. } => self.breached += 1,
+                Event::LandmarkChanged { .. } => self.landmarks += 1,
+                _ => {}
+            }
+        }
+    }
+}
+
+/// Run with `cargo test --release -p settler_island_bot -- --ignored --nocapture benchmark_tide_mode`.
+#[test]
+#[ignore = "benchmark, reports win rate by seat, game length, tide outcomes and landmarks in the mode"]
+fn benchmark_tide_mode() {
+    // SETTLER_BENCH_GAMES shortens a tuning run; the reported numbers use the default.
+    let games: u64 = std::env::var("SETTLER_BENCH_GAMES")
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(1000);
+    let mut stalls = 0;
+    for seats in [3u8, 4, 6] {
+        let mut tally = TideTally {
+            wins: vec![0; usize::from(seats)],
+            ..TideTally::default()
+        };
+        let every_seat: Vec<Seat> = (0..seats).collect();
+        for seed in 0..games {
+            tally.add(&play_tide(seats, seed, &every_seat));
+        }
+        stalls += tally.stalls;
+        let percent: Vec<f64> = tally
+            .wins
+            .iter()
+            .map(|won| 100.0 * f64::from(*won) / games as f64)
+            .collect();
+        let arrivals = f64::from((tally.held + tally.breached).max(1));
+        println!(
+            "{seats} seats win % {percent:.1?}, mean {:.1} turns, stalls {}, held {:.0}% of {} arrivals, {:.2} landmarks per game",
+            f64::from(tally.turns) / games as f64,
+            tally.stalls,
+            100.0 * f64::from(tally.held) / arrivals,
+            tally.held + tally.breached,
+            f64::from(tally.landmarks) / games as f64
+        );
+    }
+    let mut won = 0;
+    for seed in 0..games {
+        let seat = (seed % 4) as Seat;
+        won += u32::from(play_tide(4, seed, &[seat]).winner == Some(seat));
+    }
+    println!("one heuristic against three random bots won {won} of {games}");
+    assert_eq!(stalls, 0, "games reached the action limit without a winner");
+    assert!(f64::from(won) >= 0.9 * games as f64, "won {won} of {games}");
+}

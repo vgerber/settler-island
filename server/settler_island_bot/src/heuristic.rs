@@ -1,10 +1,12 @@
 mod evaluation;
 mod hand;
+mod progress;
 mod sea;
+mod tide;
 
 use settler_island_game::{
-    Action, CommodityCounts, OwnView, Phase, PlayerView, Purchase, Resource, ResourceCounts, Seat,
-    TradeOffer, DISCARD_ABOVE_CARDS, MIN_LARGEST_ARMY,
+    Action, CommodityCounts, OwnView, Phase, PlayerView, Purchase, Resource, ResourceCounts,
+    Ruleset, Seat, TradeOffer, DISCARD_ABOVE_CARDS, MIN_LARGEST_ARMY,
 };
 
 use crate::Bot;
@@ -33,6 +35,7 @@ impl HeuristicBot {
 
     fn decide(&mut self, view: &PlayerView, own: &OwnView, legal: &[Action]) -> Option<Action> {
         let seat = own.seat;
+        let tide_mode = view.ruleset == Ruleset::TideAndWatchfires;
         match &view.phase {
             Phase::SetupSettlement { .. } => {
                 let existing = seat_production(&view.board, seat);
@@ -47,7 +50,9 @@ impl HeuristicBot {
                 })
             }
             Phase::SetupRoad { .. } | Phase::RoadBuilding { .. } => best_road(view, seat, legal),
+            Phase::Roll if tide_mode => Some(tide::before_roll(view, seat, legal)),
             Phase::Roll => Some(before_roll(view, seat, legal)),
+            Phase::Main if tide_mode => Some(self.tide_main_action(view, own, legal)),
             Phase::Main => Some(self.main_action(view, own, legal)),
             Phase::Discard { .. } => discard(view, own, legal),
             Phase::ChooseLode { .. } => lode_choice(view, own, legal),
@@ -60,12 +65,11 @@ impl HeuristicBot {
             }),
             Phase::Steal { .. } => steal(view, legal),
             Phase::TradeOffered { offer } => Some(answer_trade(view, own, offer, legal)),
-            // Any own city or corner will do until the goal model of the mode lands.
-            Phase::PlaceLandmark { .. }
-            | Phase::Flooding { .. }
-            | Phase::Displaced { .. }
-            | Phase::DiscardProgress
-            | Phase::ChooseProgressDeck { .. } => legal.first().cloned(),
+            Phase::PlaceLandmark { .. } => tide::landmark_choice(view, seat, legal),
+            Phase::Flooding { .. } => tide::flood_choice(view, seat, legal),
+            Phase::Displaced { .. } => tide::relocation(view, legal),
+            Phase::DiscardProgress => progress::discard_choice(view, seat, legal),
+            Phase::ChooseProgressDeck { .. } => progress::deck_choice(view, seat, legal),
             Phase::Finished { .. } => None,
         }
     }
@@ -93,7 +97,6 @@ impl HeuristicBot {
                 )),
                 _ => None,
             }),
-            raise_track(legal),
             year_of_plenty(&hand, target, legal),
             monopoly(view, seat, &hand, target, legal),
             sea::ship_move(view, seat, legal),
@@ -107,6 +110,16 @@ impl HeuristicBot {
             .flatten()
             .next()
             .or_else(|| self.offer(view, seat, &hand, target))
+            .unwrap_or(Action::EndTurn)
+    }
+
+    /// Under Tide and Watchfires the goal model chooses; the open offer and the end of the turn come last.
+    fn tide_main_action(&mut self, view: &PlayerView, own: &OwnView, legal: &[Action]) -> Action {
+        if let Some(action) = tide::main_choice(view, own, legal) {
+            return action;
+        }
+        let target = goal_of(view, own);
+        self.offer(view, own.seat, &own.hand, target)
             .unwrap_or(Action::EndTurn)
     }
 
@@ -319,23 +332,35 @@ fn bank_trade(
     legal.contains(&action).then_some(action)
 }
 
-/// Under Tide and Watchfires every affordable track level is worth its commodities: they buy nothing else.
-fn raise_track(legal: &[Action]) -> Option<Action> {
-    legal
-        .iter()
-        .find(|action| matches!(action, Action::RaiseTrack { .. }))
-        .cloned()
+/// The build to save for: the goal model's under Tide and Watchfires, else the classic one.
+fn goal_of(view: &PlayerView, own: &OwnView) -> Purchase {
+    let classic = || goal(view, own.seat, &own.hand);
+    if view.ruleset != Ruleset::TideAndWatchfires {
+        return classic();
+    }
+    tide::saving_target(view, own).unwrap_or_else(classic)
 }
 
 fn discard(view: &PlayerView, own: &OwnView, legal: &[Action]) -> Option<Action> {
-    let target = goal(view, own.seat, &own.hand);
+    let target = goal_of(view, own);
     let scored = legal.iter().filter_map(|action| {
-        let Action::Discard { resources, .. } = action else {
+        let Action::Discard {
+            resources,
+            commodities,
+        } = action
+        else {
             return None;
         };
         let mut kept = own.hand;
         kept.try_remove(resources).ok()?;
-        Some((action, keep_score(&kept, target)))
+        let commodity_score = match own.commodities {
+            Some(mut kept_commodities) => {
+                kept_commodities.try_remove(commodities).ok()?;
+                tide::commodity_keep_score(view, own.seat, &kept_commodities)
+            }
+            None => 0,
+        };
+        Some((action, keep_score(&kept, target) + commodity_score))
     });
     scored
         .max_by_key(|(_, score)| *score)
@@ -344,7 +369,7 @@ fn discard(view: &PlayerView, own: &OwnView, legal: &[Action]) -> Option<Action>
 
 /// The pick that leaves the hand closest to the goal.
 fn lode_choice(view: &PlayerView, own: &OwnView, legal: &[Action]) -> Option<Action> {
-    let target = goal(view, own.seat, &own.hand);
+    let target = goal_of(view, own);
     let scored = legal.iter().filter_map(|action| {
         let Action::ChooseLode { resources } = action else {
             return None;
@@ -422,7 +447,7 @@ fn helps_goal(view: &PlayerView, own: &OwnView, offer: &TradeOffer) -> bool {
             after.get(resource).saturating_add(offer.give.get(resource)),
         );
     }
-    let cost = goal(view, own.seat, &own.hand).cost();
+    let cost = goal_of(view, own).cost();
     let (before, now) = (missing(&own.hand, &cost), missing(&after, &cost));
     let opens_gap = Resource::ALL
         .into_iter()
