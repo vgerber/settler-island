@@ -59,6 +59,8 @@ func _show_backdrop(wanted: bool) -> void:
 
 
 func _on_online(_user: SiUser, running_lobby: Variant) -> void:
+	# A notice about the lost connection must not stay over the rejoined game.
+	_notice.dismiss()
 	if running_lobby == null:
 		_show(LOBBY_BROWSER_SCENE)
 		return
