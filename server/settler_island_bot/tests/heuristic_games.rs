@@ -194,3 +194,63 @@ fn benchmark_seat_counts() {
     }
     assert_eq!(stalls, 0, "games reached the action limit without a winner");
 }
+
+/// Run with `cargo test --release -p settler_island_bot -- --ignored --nocapture benchmark_scenarios`.
+#[test]
+#[ignore = "benchmark, reports win rate by seat, game length and landfall share per scenario"]
+fn benchmark_scenarios() {
+    // SETTLER_BENCH_GAMES shortens a tuning run; the reported numbers use the default.
+    let games: u64 = std::env::var("SETTLER_BENCH_GAMES")
+        .ok()
+        .and_then(|text| text.parse().ok())
+        .unwrap_or(1000);
+    let mut stalls = 0;
+    for scenario in [
+        Scenario::OuterReefs,
+        Scenario::MistyReach,
+        Scenario::ScatteredIsles,
+    ] {
+        for seats in [3u8, 4] {
+            let mut wins = vec![0u32; usize::from(seats)];
+            let (mut turns, mut landfall_games, mut stalled) = (0u32, 0u32, 0u32);
+            for seed in 0..games {
+                let outcome = play_scenario(scenario, seats, seed, MAX_ACTIONS);
+                match outcome.winner {
+                    Some(seat) => wins[usize::from(seat)] += 1,
+                    None => stalled += 1,
+                }
+                turns += outcome.final_view.turn_number;
+                let landfall = outcome
+                    .record
+                    .entries
+                    .iter()
+                    .flat_map(|entry| &entry.events)
+                    .any(|event| matches!(event, Event::LandfallEarned { .. }));
+                landfall_games += u32::from(landfall);
+            }
+            stalls += stalled;
+            let percent: Vec<f64> = wins
+                .iter()
+                .map(|won| 100.0 * f64::from(*won) / games as f64)
+                .collect();
+            println!(
+                "{scenario:?} {seats} seats win % {percent:.1?}, mean {:.1} turns, stalls {stalled}, landfall in {:.1}% of games",
+                f64::from(turns) / games as f64,
+                100.0 * f64::from(landfall_games) / games as f64
+            );
+        }
+    }
+    assert_eq!(stalls, 0, "games reached the action limit without a winner");
+}
+
+fn play_scenario(scenario: Scenario, seats: u8, seed: u64, max_actions: u32) -> GameOutcome {
+    let bots = (0..u64::from(seats))
+        .map(|seat| create_bot(Difficulty::Heuristic, seat))
+        .collect();
+    let settings = GameSettings {
+        seats,
+        scenario,
+        ..settings(seed, RuleOptions::default())
+    };
+    play_game(settings, bots, max_actions).unwrap()
+}

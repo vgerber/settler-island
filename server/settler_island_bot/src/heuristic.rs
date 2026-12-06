@@ -1,5 +1,6 @@
 mod evaluation;
 mod hand;
+mod sea;
 
 use settler_island_game::{
     Action, OwnView, Phase, PlayerView, Purchase, Resource, ResourceCounts, Seat, TradeOffer,
@@ -52,6 +53,9 @@ impl HeuristicBot {
             Phase::ChooseLode { .. } => lode_choice(view, own, legal),
             Phase::MoveRobber { .. } => best(legal, |action| match action {
                 Action::MoveRobber { tile } => Some(robber_value(view, seat, *tile)),
+                Action::MoveCorsair { tile, victim } => {
+                    Some(sea::corsair_value(view, seat, *tile, *victim))
+                }
                 _ => None,
             }),
             Phase::Steal { .. } => steal(view, legal),
@@ -75,16 +79,17 @@ impl HeuristicBot {
                 _ => None,
             }),
             best(legal, |action| match action {
-                Action::BuildSettlement { corner } => Some(site_value(
-                    &view.board,
+                Action::BuildSettlement { corner } => Some(sea::settlement_value(
+                    view,
+                    seat,
                     *corner,
                     &seat_production(&view.board, seat),
-                    port_point_worth(view, seat),
                 )),
                 _ => None,
             }),
             year_of_plenty(&hand, target, legal),
             monopoly(view, seat, &hand, target, legal),
+            sea::ship_move(view, seat, legal),
             expansion(view, seat, legal),
             buy_card(&hand, target, legal),
             bank_trade(view, own, &hand, target, legal),
@@ -157,6 +162,7 @@ fn best_road(view: &PlayerView, seat: Seat, legal: &[Action]) -> Option<Action> 
             *edge,
             port_point_worth(view, seat),
         )),
+        Action::BuildShip { edge } => Some(sea::ship_value(view, seat, *edge, None)),
         _ => None,
     })
 }
@@ -231,7 +237,8 @@ fn monopoly(
 /// Roads (bought or from the card) only while no free site touches an own road.
 fn expansion(view: &PlayerView, seat: Seat, legal: &[Action]) -> Option<Action> {
     let player = view.players.get(usize::from(seat))?;
-    if player.settlements_left == 0 || has_open_site(&view.board, seat) {
+    let open_site = has_open_site(&view.board, seat) && !sea::explores(view, seat);
+    if player.settlements_left == 0 || open_site {
         return None;
     }
     let road = best(legal, |action| match action {
@@ -246,7 +253,24 @@ fn expansion(view: &PlayerView, seat: Seat, legal: &[Action]) -> Option<Action> 
     });
     let card = (player.roads_left >= 2 && legal.contains(&Action::PlayRoadBuilding))
         .then_some(Action::PlayRoadBuilding);
-    card.or(road)
+    let ship = sea::best_ship_build(view, seat, legal);
+    let sailing = match (road, ship) {
+        (Some(road), Some((ship, ship_worth))) => {
+            let road_worth = road_worth(view, seat, &road);
+            Some(if ship_worth > road_worth { ship } else { road })
+        }
+        (road, ship) => road.or(ship.map(|(ship, _)| ship)),
+    };
+    card.or(sailing)
+}
+
+fn road_worth(view: &PlayerView, seat: Seat, action: &Action) -> f64 {
+    match action {
+        Action::BuildRoad { edge } => {
+            road_value(&view.board, seat, *edge, port_point_worth(view, seat))
+        }
+        _ => 0.0,
+    }
 }
 
 /// When the card is the goal, or when paying for it leaves the goal no further away.
