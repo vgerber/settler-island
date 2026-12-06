@@ -8,7 +8,7 @@ use crate::board::{
 use crate::game::{starting_ships, Game, GameSettings, RuleOptions, Ruleset, Seat};
 use crate::phase::Phase;
 use crate::progress::ProgressCard;
-use crate::resource::{Resource, ResourceCounts};
+use crate::resource::{CommodityCounts, Resource, ResourceCounts};
 use crate::tide::Watchfire;
 
 /// An all-wood island of rows 5 to 8 with 155 edges, wider than any real layout, so edge ids pass 127.
@@ -237,4 +237,12 @@ pub(crate) fn coast_corner(game: &Game) -> CornerId {
             board.touches_start_island(*corner) && location.tiles.len() == 3 && sea_tiles == 2
         })
         .unwrap()
+}
+
+/// Moves `commodities` from the commodity bank to the seat (Tide and Watchfires), keeping every count in play.
+pub(crate) fn give_commodities(game: &mut Game, seat: Seat, commodities: CommodityCounts) {
+    let tide = game.tide.as_mut().unwrap();
+    tide.commodity_bank.try_remove(&commodities).unwrap();
+    let works = game.players[usize::from(seat)].city_works.as_mut().unwrap();
+    works.commodities.deposit(&commodities);
 }

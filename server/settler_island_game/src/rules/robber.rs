@@ -220,7 +220,7 @@ pub(crate) fn legal_steals(game: &Game, seat: Seat) -> Vec<Action> {
 }
 
 /// Other seats with a building on the tile and at least one card, in seat order.
-fn victims(game: &Game, thief: Seat, tile: TileId) -> Vec<Seat> {
+pub(crate) fn victims(game: &Game, thief: Seat, tile: TileId) -> Vec<Seat> {
     let Some(tile) = game.board.tile(tile) else {
         return Vec::new();
     };

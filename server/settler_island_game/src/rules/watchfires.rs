@@ -153,7 +153,7 @@ fn check_move(
 
 /// The displaced watchfire goes to the only free corner its owner's roads reach from `from`, is lost when there is
 /// none, and waits in `Phase::Displaced` for its owner's choice when there are several.
-fn displace(game: &mut Game, watchfire: Watchfire, from: CornerId) -> Vec<Event> {
+pub(crate) fn displace(game: &mut Game, watchfire: Watchfire, from: CornerId) -> Vec<Event> {
     let seat = watchfire.seat;
     let spots = destinations(&game.board, seat, from, None);
     match spots.as_slice() {
@@ -329,7 +329,7 @@ pub(crate) fn on_turn_end(game: &mut Game, seat: Seat) {
 }
 
 /// The seat's watchfires of `rank` on the board; the rest of the two per rank are in its supply.
-fn on_board(board: &Board, seat: Seat, rank: u8) -> u8 {
+pub(crate) fn on_board(board: &Board, seat: Seat, rank: u8) -> u8 {
     board
         .watchfires()
         .filter(|(_, watchfire)| watchfire.seat == seat && watchfire.rank == rank)

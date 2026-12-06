@@ -467,6 +467,13 @@ impl Board {
     }
 
     /// Callers validate `id` first; an unknown id changes nothing.
+    pub(crate) fn remove_road(&mut self, id: EdgeId) {
+        if let Some(slot) = self.roads.get_mut(usize::from(id.0)) {
+            *slot = None;
+        }
+    }
+
+    /// Callers validate `id` first; an unknown id changes nothing.
     pub(crate) fn set_ship(&mut self, id: EdgeId, seat: Option<Seat>) {
         if self.ships.is_empty() {
             self.ships = vec![None; self.edges.len()];
