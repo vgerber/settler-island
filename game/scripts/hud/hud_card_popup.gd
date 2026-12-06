@@ -48,6 +48,20 @@ func open_centered() -> void:
 	show()
 
 
+func _process(_delta: float) -> void:
+	# Wrapped labels report a tall minimum before their width is known, and `reset_size` at opening keeps that height: once the
+	# layout has settled the popup shrinks to its content and stands again where it belongs.
+	if not visible or size.y <= get_combined_minimum_size().y + 0.5:
+		return
+	reset_size()
+	if _anchor.has_area():
+		var width := get_combined_minimum_size().x
+		position.y = _anchor.end.y + GAP_BELOW_ANCHOR
+		position.x = clampf(_anchor.end.x - width, EDGE_MARGIN, maxf(get_viewport_rect().size.x - width - EDGE_MARGIN, EDGE_MARGIN))
+	else:
+		position = ((get_viewport_rect().size - get_combined_minimum_size()) / 2.0).round().max(Vector2(EDGE_MARGIN, EDGE_MARGIN))
+
+
 func _input(event: InputEvent) -> void:
 	var press := event as InputEventMouseButton
 	if not visible or press == null or not press.pressed:

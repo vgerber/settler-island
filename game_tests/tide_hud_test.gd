@@ -338,6 +338,9 @@ func _tracks_failure() -> String:
 	await _frames()
 	if not popup.visible:
 		return "the tracks popup did not open"
+	await _frames()
+	if popup.size.y > popup.get_combined_minimum_size().y + 1.0:
+		return "the tracks popup is %s high but its content needs %s" % [popup.size.y, popup.get_combined_minimum_size().y]
 	var lamp := popup.raise_button(SiTrack.LAMPLIGHTERS)
 	if lamp.disabled or lamp.text != "Raise Lamplighters to %d" % (TideText.levels_of(_player.shown_view.players[_player.seat])[1] + 1):
 		return "the Lamplighters raise reads '%s' (disabled %s)" % [lamp.text, lamp.disabled]
