@@ -214,7 +214,7 @@ impl PostgresStore {
                 Ok(RecordEntry {
                     index: u32::try_from(row.index).map_err(|_| corrupt(game, "action index"))?,
                     seat: Seat::try_from(row.seat).map_err(|_| corrupt(game, "seat"))?,
-                    action: row.action.0,
+                    action: Some(row.action.0),
                     events: row.events.0,
                 })
             })

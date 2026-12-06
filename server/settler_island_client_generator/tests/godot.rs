@@ -776,7 +776,7 @@ fn fixtures() -> Value {
         .record
         .entries
         .iter()
-        .map(|entry| (entry.seat, entry.action.clone()))
+        .map(|entry| (entry.seat, entry.action.clone().unwrap()))
         .collect();
     let middle = replay(
         Game::new(settings).unwrap(),
@@ -1495,7 +1495,7 @@ fn board_fixtures() -> Value {
         .record
         .entries
         .iter()
-        .map(|entry| (entry.seat, entry.action.clone()))
+        .map(|entry| (entry.seat, entry.action.clone().unwrap()))
         .collect();
     let last_robber_move = actions
         .iter()
@@ -1538,7 +1538,8 @@ fn first_state_offering(
                 return Some(game_started(&game, seat));
             }
         }
-        game.apply(entry.seat, entry.action.clone()).unwrap();
+        game.apply(entry.seat, entry.action.clone().unwrap())
+            .unwrap();
     }
     None
 }
@@ -2500,7 +2501,8 @@ fn tide_state_offering(seats: u8, wanted: impl Fn(&Action) -> bool) -> Value {
                     return game_started(&game, seat);
                 }
             }
-            game.apply(entry.seat, entry.action.clone()).unwrap();
+            game.apply(entry.seat, entry.action.clone().unwrap())
+                .unwrap();
         }
     }
     panic!("no Tide and Watchfires game offered the action");

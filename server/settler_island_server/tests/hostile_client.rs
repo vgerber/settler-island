@@ -117,7 +117,6 @@ async fn play_until_another_seat_discards_progress(client: &mut Client, dealt: D
 /// game is "filtered to their own view". `send_record` redacts the events but not the actions, so the
 /// `DiscardProgress { card }` of another seat names the card its event hides.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-#[ignore = "bug: a mid-game GetRecord shows the card in another seat's DiscardProgress action"]
 async fn a_record_during_the_game_hides_the_progress_card_another_seat_discarded() {
     let mut found = None;
     // Seed 6 is the first whose bots give a card back; later ones cover a different interleaving of moves.
@@ -147,7 +146,7 @@ async fn a_record_during_the_game_hides_the_progress_card_another_seat_discarded
         .entries
         .iter()
         .filter(|entry| entry.seat != own_seat)
-        .filter(|entry| matches!(entry.action, Action::DiscardProgress { .. }))
+        .filter(|entry| matches!(entry.action, Some(Action::DiscardProgress { .. })))
         .map(|entry| (entry.seat, entry.action.clone()))
         .collect();
     assert!(

@@ -65,7 +65,7 @@ pub fn play_game(
         record.push_entry(RecordEntry {
             index: u32::try_from(record.entries.len()).unwrap_or(u32::MAX),
             seat,
-            action,
+            action: Some(action),
             events,
         });
         actions += 1;

@@ -94,10 +94,10 @@ fn play_tide(games: u64, max_actions: u32) -> TideOutcome {
                     .push((seats, seed, view.turn_number, best.unwrap_or(0)));
             }
             for entry in &outcome.record.entries {
-                if matches!(entry.action, Action::FloodCity { .. }) {
+                if matches!(entry.action, Some(Action::FloodCity { .. })) {
                     played.flood_choices += 1;
                 }
-                if matches!(entry.action, Action::ChooseProgressDeck { .. }) {
+                if matches!(entry.action, Some(Action::ChooseProgressDeck { .. })) {
                     played.deck_choices += 1;
                 }
                 entry

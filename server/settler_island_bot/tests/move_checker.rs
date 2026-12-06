@@ -1153,7 +1153,7 @@ fn check_game(
         entries.push(RecordEntry {
             index: entries.len() as u32,
             seat,
-            action: action.clone(),
+            action: Some(action.clone()),
             events: events.clone(),
         });
         checker.check_state(report, &context);

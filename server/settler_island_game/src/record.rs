@@ -59,8 +59,37 @@ pub struct RecordSettings {
 pub struct RecordEntry {
     pub index: u32,
     pub seat: Seat,
-    pub action: Action,
+    /// Absent only in a record sent during the game, for another seat's action that names a card of its hidden hand;
+    /// the entry's events say what may be seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<Action>,
     pub events: Vec<Event>,
+}
+
+impl RecordEntry {
+    /// The entry as `viewer` may see it during the game (`None` is a spectator), like the updates it got.
+    pub fn visible_to(&self, viewer: Option<Seat>) -> RecordEntry {
+        let own = viewer == Some(self.seat);
+        RecordEntry {
+            index: self.index,
+            seat: self.seat,
+            action: self
+                .action
+                .clone()
+                .filter(|action| own || !names_a_hidden_card(action)),
+            events: self
+                .events
+                .iter()
+                .map(|event| event.visible_to(viewer))
+                .collect(),
+        }
+    }
+}
+
+/// Played cards are shown face up and robber discards go to the bank face up; a progress card given back over the
+/// hand limit goes under its deck unseen.
+fn names_a_hidden_card(action: &Action) -> bool {
+    matches!(action, Action::DiscardProgress { .. })
 }
 
 impl GameRecord {
@@ -94,12 +123,18 @@ pub enum ReplayError {
     Game(#[from] GameError),
     #[error("replaying entry {0} produced other events than recorded")]
     Diverged(u32),
+    #[error("entry {0} has no action, as in a record filtered for one seat during the game")]
+    HiddenAction(u32),
 }
 
 /// Applies `entries` to `game` in order and checks each one yields exactly its recorded events.
 pub fn replay(mut game: Game, entries: &[RecordEntry]) -> Result<Game, ReplayError> {
     for entry in entries {
-        let events = game.apply(entry.seat, entry.action.clone())?;
+        let action = entry
+            .action
+            .clone()
+            .ok_or(ReplayError::HiddenAction(entry.index))?;
+        let events = game.apply(entry.seat, action)?;
         if events != entry.events {
             return Err(ReplayError::Diverged(entry.index));
         }
@@ -138,7 +173,7 @@ mod tests {
             record.push_entry(RecordEntry {
                 index: record.entries.len() as u32,
                 seat,
-                action,
+                action: Some(action),
                 events,
             });
         }
@@ -151,6 +186,51 @@ mod tests {
         let fresh = Game::new(settings()).unwrap();
         assert_eq!(record.header.board, fresh.board);
         assert_eq!(replay(fresh, &record.entries), Ok(game));
+    }
+
+    /// The discarded card is in the action as well as the event; both must be hidden from the other seats.
+    #[test]
+    fn an_entry_hides_a_progress_discard_from_other_seats_but_not_a_played_card() {
+        let card = crate::progress::ProgressCard::Hoist;
+        let discarded = Event::ProgressCardDiscarded {
+            seat: 1,
+            track: crate::tide::Track::Foundry,
+            card: Some(card),
+        };
+        let discard = RecordEntry {
+            index: 5,
+            seat: 1,
+            action: Some(Action::DiscardProgress { card }),
+            events: vec![discarded.clone()],
+        };
+
+        assert_eq!(discard.visible_to(Some(1)), discard);
+        for viewer in [Some(0), None] {
+            let seen = discard.visible_to(viewer);
+            assert_eq!(seen.action, None, "{viewer:?}");
+            assert_eq!(seen.events, vec![discarded.visible_to(viewer)]);
+        }
+        let played = RecordEntry {
+            action: Some(Action::PlayProgress {
+                card,
+                targets: Vec::new(),
+            }),
+            events: Vec::new(),
+            ..discard
+        };
+        assert_eq!(played.visible_to(Some(0)), played);
+    }
+
+    #[test]
+    fn replay_stops_at_an_entry_without_its_action() {
+        let (_, mut record) = play(40);
+        record.entries[9].action = None;
+
+        let fresh = Game::new(settings()).unwrap();
+        assert_eq!(
+            replay(fresh, &record.entries),
+            Err(ReplayError::HiddenAction(9))
+        );
     }
 
     #[test]

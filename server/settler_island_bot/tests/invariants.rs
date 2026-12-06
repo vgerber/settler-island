@@ -1050,7 +1050,7 @@ fn play_checked(
         record.push_entry(RecordEntry {
             index: record.entries.len() as u32,
             seat,
-            action,
+            action: Some(action),
             events,
         });
         check_state(&game, settings, &start, step).map_err(|message| {

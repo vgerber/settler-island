@@ -4825,7 +4825,15 @@
     "RecordEntry": {
       "properties": {
         "action": {
-          "$ref": "#/$defs/Action"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent only in a record sent during the game, for another seat's action that names a card of its hidden hand;\nthe entry's events say what may be seen."
         },
         "events": {
           "items": {
@@ -4848,7 +4856,6 @@
       "required": [
         "index",
         "seat",
-        "action",
         "events"
       ],
       "type": "object"

@@ -1202,14 +1202,11 @@ impl<S: GameStore> Lobby<S> {
         let running = self.game.as_ref().ok_or(ErrorCode::NoGame)?;
         let mut record = running.record.clone();
         if !running.game.is_finished() {
-            let viewer = Some(seat);
-            for entry in &mut record.entries {
-                entry.events = entry
-                    .events
-                    .iter()
-                    .map(|event| event.visible_to(viewer))
-                    .collect();
-            }
+            record.entries = record
+                .entries
+                .iter()
+                .map(|entry| entry.visible_to(Some(seat)))
+                .collect();
         }
         if let Some(member) = self.member(user) {
             member
@@ -1413,7 +1410,7 @@ async fn apply_and_store<S: GameStore>(
     let entry = RecordEntry {
         index,
         seat,
-        action,
+        action: Some(action),
         events: events.clone(),
     };
     store
@@ -1891,7 +1888,7 @@ mod tests {
             .rev()
             .find(|entry| entry.seat == 0);
         assert!(matches!(
-            last_of_ada.map(|entry| &entry.action),
+            last_of_ada.and_then(|entry| entry.action.as_ref()),
             Some(Action::Discard { .. })
         ));
     }

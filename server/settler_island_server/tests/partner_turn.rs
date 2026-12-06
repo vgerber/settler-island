@@ -264,7 +264,7 @@ async fn an_away_partner_under_wait_for_player_has_its_build_turn_skipped() {
         .entries
         .iter()
         .filter(|entry| entry.seat == OWNER)
-        .map(|entry| &entry.action)
+        .filter_map(|entry| entry.action.as_ref())
         .collect();
     assert_eq!(
         ada_actions[ada_actions.len() - 2..],

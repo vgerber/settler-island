@@ -309,7 +309,7 @@ mod tests {
         RecordEntry {
             index,
             seat: 0,
-            action: Action::RollDice,
+            action: Some(Action::RollDice),
             events: Vec::new(),
         }
     }
@@ -376,7 +376,7 @@ mod tests {
             let stored = RecordEntry {
                 index,
                 seat,
-                action,
+                action: Some(action),
                 events,
             };
             record.push_entry(stored.clone());

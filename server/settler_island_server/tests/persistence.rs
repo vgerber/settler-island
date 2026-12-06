@@ -93,7 +93,7 @@ async fn postgres_snapshot_plus_replay_equals_the_live_game() {
         let stored = RecordEntry {
             index,
             seat,
-            action,
+            action: Some(action),
             events,
         };
         record.push_entry(stored.clone());
@@ -102,7 +102,7 @@ async fn postgres_snapshot_plus_replay_equals_the_live_game() {
     let duplicate = RecordEntry {
         index: 3,
         seat: 0,
-        action: Action::RollDice,
+        action: Some(Action::RollDice),
         events: Vec::new(),
     };
     let rejected = store.append_action(id, duplicate, None).await;
@@ -126,7 +126,7 @@ async fn postgres_snapshot_plus_replay_equals_the_live_game() {
     let late = RecordEntry {
         index: 2 * SNAPSHOT_INTERVAL + 9,
         seat: 0,
-        action: Action::RollDice,
+        action: Some(Action::RollDice),
         events: Vec::new(),
     };
     let after_finish = store.append_action(id, late, None).await;
@@ -152,7 +152,7 @@ fn tide_game_until_flooding(settings: &GameSettings) -> Option<Vec<RecordEntry>>
         entries.push(RecordEntry {
             index,
             seat,
-            action,
+            action: Some(action),
             events,
         });
     }
@@ -189,7 +189,8 @@ async fn postgres_a_tide_game_waiting_for_flooded_cities_reloads_with_its_pendin
         .unwrap();
     let mut live = Game::new(settings).unwrap();
     for entry in entries {
-        live.apply(entry.seat, entry.action.clone()).unwrap();
+        live.apply(entry.seat, entry.action.clone().unwrap())
+            .unwrap();
         let snapshot = wants_snapshot(entry.index).then(|| live.clone());
         store.append_action(id, entry, snapshot).await.unwrap();
     }
@@ -364,7 +365,7 @@ async fn postgres_bank_trades_stored_with_one_resource_each_way_replay_after_the
         let entry = RecordEntry {
             index,
             seat,
-            action,
+            action: Some(action),
             events,
         };
         store.append_action(id, entry, None).await.unwrap();
