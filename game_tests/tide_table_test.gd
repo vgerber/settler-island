@@ -166,6 +166,11 @@ func _gauge_failure() -> String:
 			var failure := _clear_failure(board, gauge, int(seats))
 			if not failure.is_empty():
 				return "%s seats at %s: the gauge %s" % [seats, slot, failure]
+			# A fixture standing on the gauge's spot pushes it elsewhere.
+			var fixtures: Array[Rect2] = [rect]
+			board.motion.keep_tray_clear(fixtures, Rect2())
+			if board.motion.tide.footprint().intersects(rect):
+				return "%s seats at %s: the gauge stays on a fixture" % [seats, slot]
 	return ""
 
 
