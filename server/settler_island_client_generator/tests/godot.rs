@@ -2078,7 +2078,13 @@ fn hud_spacing_foundation_sets_card_padding_band_height_and_control_minimums() {
         return;
     };
 
-    run_script(&godot, Project::Game, "hud_spacing_test.gd", "", "HUD_SPACING_OK");
+    run_script(
+        &godot,
+        Project::Game,
+        "hud_spacing_test.gd",
+        "",
+        "HUD_SPACING_OK",
+    );
 }
 
 #[test]
