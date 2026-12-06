@@ -127,6 +127,19 @@ func _strip_failure() -> String:
 		return "the tide strip is hidden in the mode"
 	if strip.summary() != "sea at 3 of 7, cities 8, watch 6, breached if the tide came now":
 		return "the strip says '%s'" % strip.summary()
+	var inset_failure := _strip_inset_failure(strip, false)
+	if not inset_failure.is_empty():
+		return inset_failure
+	var with_pedlar := _message([])
+	with_pedlar["view"]["tide"]["pedlar"] = {"seat": 1, "tile": 5}
+	_free_nodes()
+	_bind(with_pedlar)
+	strip = _add(TideStrip.new()) as TideStrip
+	strip.bind(_player, _names())
+	await _frames()
+	inset_failure = _strip_inset_failure(strip, true)
+	if not inset_failure.is_empty():
+		return inset_failure
 	var message := _message([])
 	message["view"]["tide"]["calm"] = true
 	message["view"]["tide"]["defence"] = [9, 0, 0, 0]
@@ -143,6 +156,30 @@ func _strip_failure() -> String:
 	strip.bind(_player, _names())
 	if strip.visible:
 		return "the tide strip shows in a classic game"
+	return ""
+
+
+## The seventh cell, the breached note and the Pedlar stay inside the strip's drawing area, and the card's padding is
+## the same on the left and right and on the top and bottom.
+func _strip_inset_failure(strip: TideStrip, pedlar: bool) -> String:
+	var canvas := strip.find_children("*", "TideCanvas", true, false)[0] as TideCanvas
+	var width := canvas.size.x
+	var cells_end := TideStrip.CELLS_LEFT + 6 * TideStrip.CELL_STEP + TideStrip.CELL.x
+	if cells_end > width:
+		return "the seventh cell ends at %s, past the strip's content width %s" % [cells_end, width]
+	var note_width := (load(TideCanvas.SANS) as Font).get_string_size("breached if the tide came now", HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	if TideStrip.NOTE_LEFT + note_width > width:
+		return "the breached note ends at %s, past the strip's content width %s" % [TideStrip.NOTE_LEFT + note_width, width]
+	if pedlar and cells_end + float(UiSpacing.GAP) + TideStrip.PEDLAR_SIZE > width:
+		return "the Pedlar does not fit after the seventh cell"
+	var inner := Rect2(canvas.global_position, canvas.size)
+	var outer := Rect2(strip.global_position, strip.size)
+	var left := inner.position.x - outer.position.x
+	var right := outer.end.x - inner.end.x
+	var top := inner.position.y - outer.position.y
+	var bottom := outer.end.y - inner.end.y
+	if not is_equal_approx(left, right) or not is_equal_approx(top, bottom):
+		return "the strip's padding is %s left, %s right, %s top, %s bottom" % [left, right, top, bottom]
 	return ""
 
 
