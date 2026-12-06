@@ -5,9 +5,9 @@ use std::collections::BTreeSet;
 
 use settler_island_bot::{bot_seed, create_bot, Bot, Difficulty};
 use settler_island_game::{
-    Action, Board, BuildingKind, CornerId, DevelopmentCard, EdgeId, Event, Game, GameSettings,
-    Phase, PlayerState, Resource, ResourceCounts, RuleOptions, Ruleset, Scenario, Seat, SetupRound,
-    TileId, DISCARD_ABOVE_CARDS, MIN_LARGEST_ARMY,
+    replay, Action, Board, BuildingKind, CornerId, DevelopmentCard, EdgeId, Event, Game,
+    GameSettings, Phase, PlayerState, RecordEntry, Resource, ResourceCounts, RuleOptions, Ruleset,
+    Scenario, Seat, SetupRound, TileId, DISCARD_ABOVE_CARDS, MIN_LARGEST_ARMY,
 };
 
 const ROADS: u8 = 15;
@@ -357,6 +357,117 @@ impl Checker {
                 report.fail(
                     context,
                     format!("seat {seat} not offered {action:?} but the engine accepted it (phase {:?})", self.game.phase()),
+                );
+            }
+        }
+        self.probe_trades(report, context, seat);
+    }
+
+    /// Bank trades at every amount, offers of cards not held, and discards of the wrong size; accepted ones must be
+    /// legal by the rules.
+    fn probe_trades(&self, report: &mut Report, context: &str, seat: Seat) {
+        let state = snapshot(&self.game);
+        let hand = state.players[usize::from(seat)].hand;
+        let main_turn = self.game.phase() == &Phase::Main && self.game.current_seat() == seat;
+        let rates = expected_rates(self.game.board(), seat);
+        for give in Resource::ALL {
+            for amount in 1..=8u8 {
+                for receive in Resource::ALL {
+                    for wanted in 1..=2u8 {
+                        let action = Action::BankTrade {
+                            give: ResourceCounts::single(give, amount),
+                            receive: ResourceCounts::single(receive, wanted),
+                            give_commodities: Default::default(),
+                            receive_commodities: Default::default(),
+                        };
+                        let legal = main_turn
+                            && give != receive
+                            && amount % rates.get(give) == 0
+                            && amount / rates.get(give) == wanted
+                            && hand.get(give) >= amount
+                            && state.bank.get(receive) >= wanted;
+                        let accepted = self.game.clone().apply(seat, action.clone()).is_ok();
+                        if accepted != legal {
+                            report.fail(context, format!("{action:?} accepted {accepted}, legal {legal} (hand {hand:?}, rates {rates:?})"));
+                        }
+                    }
+                }
+            }
+        }
+        for to in [
+            None,
+            Some(seat),
+            Some((seat + 1) % self.seats),
+            Some(self.seats),
+        ] {
+            for give in Resource::ALL {
+                let amount = hand.get(give) + 1;
+                let action = Action::OfferTrade {
+                    give: ResourceCounts::single(give, amount),
+                    receive: ResourceCounts::single(Resource::ALL[(give.index() + 1) % 5], 1),
+                    to,
+                    give_commodities: Default::default(),
+                    receive_commodities: Default::default(),
+                };
+                if self.game.clone().apply(seat, action.clone()).is_ok() {
+                    report.fail(
+                        context,
+                        format!("{action:?} accepted without the cards {hand:?}"),
+                    );
+                }
+                let begging = Action::OfferTrade {
+                    give: ResourceCounts::EMPTY,
+                    receive: ResourceCounts::single(give, 1),
+                    to,
+                    give_commodities: Default::default(),
+                    receive_commodities: Default::default(),
+                };
+                if self.game.clone().apply(seat, begging.clone()).is_ok() {
+                    report.fail(context, format!("{begging:?} accepted"));
+                }
+            }
+            if hand.total() > 0 && main_turn {
+                let give = Resource::ALL
+                    .into_iter()
+                    .find(|resource| hand.get(*resource) > 0)
+                    .expect("a card");
+                let action = Action::OfferTrade {
+                    give: ResourceCounts::single(give, 1),
+                    receive: ResourceCounts::single(Resource::ALL[(give.index() + 1) % 5], 1),
+                    to,
+                    give_commodities: Default::default(),
+                    receive_commodities: Default::default(),
+                };
+                let legal = to.is_none_or(|other| other != seat && other < self.seats)
+                    && !self.game.is_partner_turn();
+                let accepted = self.game.clone().apply(seat, action.clone()).is_ok();
+                if accepted != legal {
+                    report.fail(
+                        context,
+                        format!("{action:?} accepted {accepted}, legal {legal}"),
+                    );
+                }
+            }
+        }
+        let owed = self.game.phase().owed_discard(seat);
+        for size in 0..=hand.total().min(12) {
+            let mut left = size;
+            let mut cards = ResourceCounts::EMPTY;
+            for resource in Resource::ALL {
+                let take = left.min(u32::from(hand.get(resource)));
+                cards.set(resource, take as u8);
+                left -= take;
+            }
+            let action = Action::Discard {
+                resources: cards,
+                commodities: Default::default(),
+            };
+            let legal = owed.is_some_and(|owed| u32::from(owed) == size);
+            let accepted = self.game.clone().apply(seat, action.clone()).is_ok();
+            if accepted != legal {
+                report.fail(
+                    context,
+                    format!("discard of {size} accepted {accepted}, owed {owed:?}"),
                 );
             }
         }
@@ -945,6 +1056,8 @@ fn check_game(
     report: &mut Report,
 ) {
     let mut checker = Checker::new(settings(seats, seed, rules));
+    let start = checker.game.clone();
+    let mut entries: Vec<RecordEntry> = Vec::new();
     let mut bots: Vec<Box<dyn Bot>> = (0..seats)
         .map(|seat| create_bot(difficulty, bot_seed(seed, usize::from(seat))))
         .collect();
@@ -988,8 +1101,34 @@ fn check_game(
             *report.seen.entry(name).or_default() += 1;
         }
         checker.check_transition(report, &context, &before, seat, &action, &events);
+        entries.push(RecordEntry {
+            index: entries.len() as u32,
+            seat,
+            action: action.clone(),
+            events: events.clone(),
+        });
         checker.check_state(report, &context);
         checker.check_awards(report, &context, &before);
+        // A restart reloads the stored game: it must be the same game and play on identically.
+        if index % 37 == 0 {
+            let stored = serde_json::to_string(&checker.game).expect("serialize");
+            let restored: Game = serde_json::from_str(&stored).expect("deserialize");
+            if restored != checker.game {
+                report.fail(&context, "game changed in a JSON round trip".into());
+            }
+            checker.game = restored;
+        }
+    }
+    match replay(start, &entries) {
+        Ok(replayed) if replayed == checker.game => {}
+        Ok(_) => report.fail(
+            &format!("seats {seats} seed {seed}"),
+            "replay ends in another state".into(),
+        ),
+        Err(error) => report.fail(
+            &format!("seats {seats} seed {seed}"),
+            format!("replay failed: {error}"),
+        ),
     }
     let expected_setup: Vec<Seat> = (0..seats).chain((0..seats).rev()).collect();
     let setup: Vec<Seat> = checker
