@@ -71,11 +71,13 @@ func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
 	_player.committed.connect(_queue_refresh)
 	_player.clocks().ran_out.connect(_on_time_ran_out)
 	bank.bind(_player, seat_names)
+	stations.show_names(seat_names)
 	_queue_refresh()
 
 
 func show_names(seat_names: SeatNames) -> void:
 	bank.show_names(seat_names)
+	stations.show_names(seat_names)
 	_queue_refresh()
 
 

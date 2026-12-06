@@ -129,11 +129,30 @@ func _stations_failure(board: Board3D, seats: int, key: String) -> String:
 		for other in fixed:
 			if _overlap(parts[first]["polygon"], other["polygon"]):
 				return "%s of seat %d overlaps the %s %s vs %s" % [parts[first]["name"], parts[first]["seat"], other["name"], parts[first]["polygon"], other["polygon"]]
+	var failure := _marks_failure(board, seats)
+	if not failure.is_empty():
+		return failure
 	var sides := {}
 	for seat in seats:
 		sides[anchors.side_of(seat)] = int(sides.get(anchors.side_of(seat), 0)) + 1
 	var wanted := {"front": 1, "left": 2, "right": 2} if key == "five" else {"front": 1, "left": 2, "back": 1, "right": 2}
 	return "" if sides == wanted else "stations stand on the sides %s" % sides
+
+
+## Every opponent stands under a name tag; the brass frame stands only on the partner of the seat on the move.
+func _marks_failure(board: Board3D, seats: int) -> String:
+	var stations := board.table_hud.stations
+	var current := board.player.shown_view.current
+	var partner := (current + 3) % seats
+	for seat in seats:
+		if seat == board.scene.own_seat:
+			continue
+		var root := stations.station(seat)
+		if root.get_node_or_null("Tag") == null:
+			return "seat %d has no name tag" % seat
+		if (root.get_node_or_null("Frame") != null) != (seat == partner):
+			return "the frame of seat %d is wrong (partner %d, on the move %d)" % [seat, partner, current]
+	return ""
 
 
 ## The ground a station covers: its stand, its rack and the token spot.
