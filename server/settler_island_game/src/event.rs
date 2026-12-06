@@ -273,6 +273,12 @@ pub enum Event {
         #[schemars(with = "Option<CommodityCounts>")]
         commodities: CommodityCounts,
     },
+    /// Tide and Watchfires: a Pedlar card put the Pedlar on `tile` next to `seat`'s building; `from` held it before.
+    PedlarMoved {
+        seat: Seat,
+        tile: TileId,
+        from: Option<Seat>,
+    },
     TurnEnded {
         seat: Seat,
     },

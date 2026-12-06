@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::{BoardSize, CornerId};
+use crate::board::{BoardSize, CornerId, TileId};
 use crate::game::Seat;
 use crate::progress::{PlayedProgress, ProgressCard};
 use crate::resource::{Commodity, CommodityCounts};
@@ -22,6 +22,8 @@ pub const MAX_WALLS: u8 = 3;
 pub const WATCHFIRES_PER_RANK: u8 = 2;
 /// The beacon; it needs Lamplighters level 3.
 pub const MAX_WATCHFIRE_RANK: u8 = 3;
+/// Points the Pedlar's holder has while it holds it.
+pub const PEDLAR_POINTS: u8 = 1;
 const COMMODITY_BANK_SMALL: u8 = 12;
 const COMMODITY_BANK_LARGE: u8 = 18;
 
@@ -131,6 +133,14 @@ pub struct Landmark {
     pub corner: Option<CornerId>,
 }
 
+/// The Pedlar token: it stands on a land tile next to its holder's building, gives the holder 2:1 bank trades for
+/// that tile's resource and `PEDLAR_POINTS`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Pedlar {
+    pub seat: Seat,
+    pub tile: TileId,
+}
+
 /// The game-wide state of the Tide and Watchfires mode; absent in classic games.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TideState {
@@ -146,6 +156,9 @@ pub struct TideState {
     /// Per track, in the order of `Track::ALL`, drawn from the end; hidden from every view and event like the dice deck.
     #[serde(default)]
     pub progress_decks: [Vec<ProgressCard>; 3],
+    /// Off the board until a Pedlar card places it.
+    #[serde(default)]
+    pub pedlar: Option<Pedlar>,
 }
 
 impl TideState {
@@ -160,6 +173,7 @@ impl TideState {
             gauge: 0,
             arrivals: 0,
             progress_decks: Track::ALL.map(ProgressCard::deck_of),
+            pedlar: None,
         }
     }
 

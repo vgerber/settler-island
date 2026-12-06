@@ -7,7 +7,7 @@ use crate::phase::Phase;
 use crate::progress::ProgressCard;
 use crate::resource::{CommodityCounts, ResourceCounts};
 use crate::rules::{self, improvements, scoring, trade};
-use crate::tide::{Landmark, Track, TIDE_PEAK};
+use crate::tide::{Landmark, Pedlar, Track, TIDE_PEAK};
 
 /// What one seat (or a spectator) may see of a game.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -60,6 +60,8 @@ pub struct TideView {
     pub defence: Vec<u8>,
     /// Cards left per progress deck, in the order of `Track::ALL`; their order stays hidden.
     pub progress_decks_left: [u8; 3],
+    /// The Pedlar's holder and tile; `None` until a Pedlar card places it.
+    pub pedlar: Option<Pedlar>,
 }
 
 /// What everyone sees of a seat's commodities and tracks under Tide and Watchfires.
@@ -205,6 +207,7 @@ impl PlayerView {
                 strength: rules::tide::strength(game),
                 defence: rules::tide::defence(game),
                 progress_decks_left: Track::ALL.map(|track| tide.deck(track).len() as u8),
+                pedlar: tide.pedlar,
             }),
         }
     }

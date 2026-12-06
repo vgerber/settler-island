@@ -5,6 +5,7 @@ use crate::game::{DevelopmentCard, Game, PlayerState, Seat};
 use crate::phase::Phase;
 use crate::rules::improvements;
 use crate::rules::islands::LANDFALL_POINTS;
+use crate::tide::PEDLAR_POINTS;
 
 const MIN_LONGEST_ROAD: u8 = 5;
 /// Knights a player needs to hold the largest army.
@@ -34,11 +35,18 @@ pub(crate) fn public_points(game: &Game, seat: Seat) -> u8 {
     let mode_points = works.map_or(0, |works| {
         works.keepers_marks + works.point_cards.len() as u8
     });
+    let pedlar = game
+        .tide
+        .as_ref()
+        .and_then(|tide| tide.pedlar)
+        .filter(|pedlar| pedlar.seat == seat)
+        .map_or(0, |_| PEDLAR_POINTS);
     buildings
         + awards * AWARD_POINTS
         + landfalls * LANDFALL_POINTS
         + improvements::landmark_points(game, seat)
         + mode_points
+        + pedlar
 }
 
 /// Public points plus the seat's hidden victory point cards.

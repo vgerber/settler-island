@@ -383,6 +383,7 @@ static func _building_line(event: SiEvent, names: SeatNames) -> String:
 	if event is SiEventProgressCardPlayed: return "%s played %s" % [names.subject((event as SiEventProgressCardPlayed).seat), str((event as SiEventProgressCardPlayed).card)]
 	if event is SiEventProgressCardDiscarded: return "%s gave back a %s progress card" % [names.subject((event as SiEventProgressCardDiscarded).seat), str((event as SiEventProgressCardDiscarded).track)]
 	if event is SiEventCardsTaken: return "%s took cards from %s" % [names.subject((event as SiEventCardsTaken).seat), "the bank" if (event as SiEventCardsTaken).from == null else names.subject(int((event as SiEventCardsTaken).from))]
+	if event is SiEventPedlarMoved: return "%s moved the Pedlar" % names.subject((event as SiEventPedlarMoved).seat)
 	return ""
 
 

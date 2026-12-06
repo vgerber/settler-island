@@ -586,6 +586,11 @@ fn event_samples() -> Vec<Event> {
             resources: ResourceCounts::EMPTY,
             commodities: CommodityCounts::new([0, 1, 0]),
         },
+        Event::PedlarMoved {
+            seat: 2,
+            tile: TileId(4),
+            from: Some(1),
+        },
         Event::PhaseChanged {
             phase: Phase::DiscardProgress,
         },

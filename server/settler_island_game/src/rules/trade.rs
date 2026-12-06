@@ -5,14 +5,14 @@ use crate::event::Event;
 use crate::game::{Game, Holder, Seat, TradeOffer};
 use crate::phase::Phase;
 use crate::resource::{Cards, Commodity, CommodityCounts, Resource, ResourceCounts};
-use crate::rules::improvements;
+use crate::rules::{improvements, progress};
 
 const BANK_RATE: u8 = 4;
 const GENERIC_PORT_RATE: u8 = 3;
 const SPECIFIC_PORT_RATE: u8 = 2;
 
 /// What one card of each resource costs at the bank for `seat`: 2 with a matching specific port, 3 with any
-/// generic port, else 4.
+/// generic port, else 4; Harbour cards may lower it.
 pub(crate) fn bank_rates(game: &Game, seat: Seat) -> ResourceCounts {
     let mut rates = ResourceCounts::new([BANK_RATE; Resource::ALL.len()]);
     let own_corners = game.board.corner_ids().filter(|corner| {
@@ -26,7 +26,7 @@ pub(crate) fn bank_rates(game: &Game, seat: Seat) -> ResourceCounts {
             rates.set(resource, rate);
         }
     }
-    rates
+    progress::lower_resource_rates(game, seat, rates)
 }
 
 fn port_rate(game: &Game, corner: CornerId, give: Resource) -> u8 {

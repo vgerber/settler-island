@@ -7,6 +7,8 @@ mod foundry;
 mod harbour;
 mod lamplighters;
 
+pub(crate) use harbour::{lower_commodity_rates, lower_resource_rates};
+
 use crate::action::Action;
 use crate::error::GameError;
 use crate::event::Event;
@@ -508,7 +510,7 @@ mod tests {
     }
 
     #[test]
-    fn a_card_without_its_effect_yet_is_rejected_and_not_offered() {
+    fn a_rejected_effect_leaves_the_card_in_the_hand_and_is_not_offered() {
         let mut game = tide_main(3, 2);
         give_progress(&mut game, 0, ProgressCard::MarketBell);
         let before = game.clone();
@@ -517,9 +519,9 @@ mod tests {
             card: ProgressCard::MarketBell,
             targets: Vec::new(),
         };
-        assert_eq!(game.apply(0, play), Err(GameError::CardNotImplemented));
+        assert_eq!(game.apply(0, play.clone()), Err(GameError::InvalidTargets));
         assert_eq!(game, before);
-        assert!(legal_plays(&game, 0).is_empty());
+        assert!(!legal_plays(&game, 0).contains(&play));
     }
 
     #[test]

@@ -17,6 +17,8 @@ var strength: int = 0
 var defence: Array[int] = []
 ## Cards left per progress deck, in the order of `Track::ALL`; their order stays hidden.
 var progress_decks_left: Array[int] = []
+## The Pedlar's holder and tile; `None` until a Pedlar card places it.
+var pedlar: SiPedlar = null
 
 static func from_dict(data: Dictionary) -> SiTideView:
 	var decoded := SiTideView.new()
@@ -28,6 +30,7 @@ static func from_dict(data: Dictionary) -> SiTideView:
 	decoded.strength = int(data.get("strength"))
 	decoded.defence.assign((data.get("defence") as Array).map(func(item0): return int(item0)))
 	decoded.progress_decks_left.assign((data.get("progress_decks_left") as Array).map(func(item0): return int(item0)))
+	decoded.pedlar = (null if data.get("pedlar") == null else SiPedlar.from_dict(data.get("pedlar")))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -41,4 +44,6 @@ func to_dict() -> Dictionary:
 		"defence": defence.duplicate(),
 		"progress_decks_left": progress_decks_left.duplicate(),
 	}
+	if pedlar != null:
+		encoded["pedlar"] = pedlar.to_dict()
 	return encoded

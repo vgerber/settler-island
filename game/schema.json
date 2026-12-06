@@ -3157,6 +3157,39 @@
           "type": "object"
         },
         {
+          "description": "Tide and Watchfires: a Pedlar card put the Pedlar on `tile` next to `seat`'s building; `from` held it before.",
+          "properties": {
+            "from": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "PedlarMoved",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "tile"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "seat": {
               "format": "uint8",
@@ -3926,6 +3959,25 @@
         "development_cards",
         "new_development_cards",
         "bank_rates"
+      ],
+      "type": "object"
+    },
+    "Pedlar": {
+      "description": "The Pedlar token: it stands on a land tile next to its holder's building, gives the holder 2:1 bank trades for\nthat tile's resource and `PEDLAR_POINTS`.",
+      "properties": {
+        "seat": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tile": {
+          "$ref": "#/$defs/TileId"
+        }
+      },
+      "required": [
+        "seat",
+        "tile"
       ],
       "type": "object"
     },
@@ -5426,6 +5478,17 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "pedlar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pedlar"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Pedlar's holder and tile; `None` until a Pedlar card places it."
         },
         "progress_decks_left": {
           "description": "Cards left per progress deck, in the order of `Track::ALL`; their order stays hidden.",

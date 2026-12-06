@@ -5,6 +5,7 @@ use crate::event::Event;
 use crate::game::{Game, Seat};
 use crate::phase::{OwedLode, Phase, Resume};
 use crate::resource::CommodityCounts;
+use crate::rules::progress;
 use crate::rules::purchase::Purchase;
 use crate::rules::robber::DISCARD_ABOVE_CARDS;
 use crate::tide::{
@@ -242,7 +243,11 @@ pub(crate) fn commodity_rates(game: &Game, seat: Seat) -> Option<CommodityCounts
     } else {
         BANK_RATE
     };
-    Some(CommodityCounts::new([rate; 3]))
+    Some(progress::lower_commodity_rates(
+        game,
+        seat,
+        CommodityCounts::new([rate; 3]),
+    ))
 }
 
 /// Puts a wall on an own city without one, for 2 clay; at most 3 per seat.
