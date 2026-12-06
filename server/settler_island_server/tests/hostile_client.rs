@@ -11,7 +11,9 @@ use settler_island_game::{
     Action, Event, Game, GameSettings, Phase, RecordEntry, RuleOptions, Ruleset, Scenario, Seat,
     DEFAULT_POINTS_TO_WIN,
 };
-use settler_island_protocol::{ClientMessage, Difficulty, ErrorCode, ServerMessage};
+use settler_island_protocol::{
+    ClientMessage, Difficulty, ErrorCode, GuestSessionRequest, ServerMessage,
+};
 use settler_island_server::{
     Config, GameId, GameStore, MemoryIdentityStore, MemoryStore, NewGame, StoreError, StoredGame,
 };
@@ -305,5 +307,54 @@ async fn a_replaced_connection_with_unread_requests_still_gets_the_takeover_noti
     assert!(
         noticed,
         "no TakenOver notice before the connection ended (reset: {reset})"
+    );
+}
+
+/// `clean_name` refuses names that render blank ("bidi overrides and zero-width characters spoof names", plus the
+/// "letters and marks that render blank"), but a name of combining marks only has nothing to sit on and renders
+/// blank too, so a guest, and a lobby, can still be called nothing visible.
+#[tokio::test]
+#[ignore = "bug: a name of combining marks only renders blank but is accepted"]
+async fn names_of_combining_marks_only_are_refused() {
+    let address = start(test_config()).await;
+    let blank = "\u{0301}\u{0308}".to_string();
+    let request = GuestSessionRequest {
+        name: blank.clone(),
+    };
+
+    let response = reqwest::Client::new()
+        .post(format!("http://{address}/api/v1/sessions/guest"))
+        .json(&request)
+        .send()
+        .await
+        .unwrap();
+    let guest_status = response.status().as_u16();
+    let (mut client, _) = Client::welcomed(address, "Visible").await;
+    let lobby = client
+        .request(|request_id| ClientMessage::CreateLobby {
+            request_id,
+            name: blank,
+            password: None,
+            seats: 3,
+            points_to_win: None,
+            bot_difficulty: None,
+            away_policy: None,
+            turn_seconds: None,
+            rules: None,
+            scenario: None,
+            ruleset: None,
+        })
+        .await;
+
+    assert_eq!(guest_status, 400, "the blank guest name was accepted");
+    assert!(
+        matches!(
+            lobby,
+            ServerMessage::Error {
+                code: ErrorCode::InvalidLobbyName,
+                ..
+            }
+        ),
+        "the blank lobby name was accepted: {lobby:?}"
     );
 }
