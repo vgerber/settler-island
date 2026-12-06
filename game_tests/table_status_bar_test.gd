@@ -30,7 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_prompt_failure, _stable_top_failure, _turn_failure, _build_turn_failure, _messages_failure, _banner_failure, _turn_sweep_failure, _limit_failure]:
+	for check: Callable in [_prompt_failure, _stable_top_failure, _turn_failure, _build_turn_failure, _column_edge_failure, _six_seat_height_failure, _toast_failure, _messages_failure, _banner_failure, _turn_sweep_failure, _limit_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -46,15 +46,80 @@ func _finish(failure: String) -> bool:
 	return true
 
 
-## The status cards stand under the turn card, so its height must not change with the prompt: the Roll dice and
-## End turn button is not on a card any more, but the cards must not jump when the prompt changes between one and two lines.
+## The prompt takes the lines it needs and no empty one: a one-line prompt leaves no blank paper under it, and the
+## status cards start right under the turn card whatever the prompt says.
 func _stable_top_failure() -> String:
-	var tops := {}
 	for legal in [[{"type": "RollDice"}], [{"type": "EndTurn"}], []]:
 		var bar := await _bar(_message(1, legal))
-		tops[bar.prompt_text()] = bar.cards_top()
-	if tops.values().any(func(top: float) -> bool: return not is_equal_approx(top, tops.values()[0])):
-		return "the status cards start at a different height for each prompt: %s" % [tops]
+		var prompt := _prompt_label(bar)
+		var lines := prompt.get_line_count()
+		var wanted := lines * (prompt.get_line_height() + prompt.get_theme_constant("line_spacing"))
+		if prompt.size.y > wanted + 1.0:
+			return "the prompt '%s' is %s high for %d lines (%s)" % [prompt.text, prompt.size.y, lines, wanted]
+		if not is_equal_approx(bar.cards_top(), TableStatusBar.MARGIN + bar.turn_card.get_combined_minimum_size().y + TableStatusBar.GAP):
+			return "the status cards do not start right under the turn card"
+	return ""
+
+
+func _prompt_label(bar: TableStatusBar) -> Label:
+	for label: Label in bar.turn_card.find_children("*", "Label", true, false):
+		if label.text == bar.prompt_text():
+			return label
+	return null
+
+
+func _chip_left(card: Control) -> float:
+	for node in card.find_children("*", "Control", true, false):
+		if node is HudSeatChip:
+			return (node as Control).global_position.x - card.global_position.x
+	return -1.0
+
+
+## The turn card and the status cards under it share one content edge.
+func _column_edge_failure() -> String:
+	for seats in [4, 6]:
+		var message := _message(1, [{"type": "EndTurn"}])
+		var bar := await _bar(message if seats == 4 else SiTestSupport.six_seats(message))
+		var column := PlayerStatusCards.new()
+		_nodes.append(column)
+		root.add_child(column)
+		column.bind(_player, SeatNames.new())
+		await process_frame
+		var turn_left := _chip_left(bar.turn_card)
+		for card: PlayerStatusCard in column.get_children():
+			if not is_equal_approx(_chip_left(card), turn_left):
+				return "%d seats: seat %d content starts %s in, the turn card %s" % [seats, card.seat, _chip_left(card), turn_left]
+	return ""
+
+
+## At six seats the turn card with a one-line prompt is no taller than a status card: no empty clock row, no blank line.
+func _six_seat_height_failure() -> String:
+	var bar := await _bar(SiTestSupport.six_seats(_message(1, [{"type": "RollDice"}])))
+	var column := PlayerStatusCards.new()
+	_nodes.append(column)
+	root.add_child(column)
+	column.bind(_player, SeatNames.new())
+	await process_frame
+	await process_frame
+	var card_height := (column.get_child(0) as Control).size.y
+	if bar.turn_card.size.y > card_height:
+		return "the turn card is %s high, a compact status card %s" % [bar.turn_card.size.y, card_height]
+	return ""
+
+
+## An error and an info message are one text style; the error differs in colour only.
+func _toast_failure() -> String:
+	var bar := await _bar(_message(1, [{"type": "EndTurn"}]))
+	bar.notify("Not enough clay to build a road.", &"error")
+	var error := bar.find_children("*", "Label", true, false).filter(func(label: Label) -> bool: return label.text.begins_with("Not enough"))
+	bar.notify("Longest road is yours.", &"info")
+	var info := bar.find_children("*", "Label", true, false).filter(func(label: Label) -> bool: return label.text.begins_with("Longest"))
+	if error.is_empty() or info.is_empty():
+		return "a toast has no label"
+	var error_size: int = (error[0] as Label).get_theme_font_size("font_size")
+	var info_size: int = (info[0] as Label).get_theme_font_size("font_size")
+	if error_size != info_size:
+		return "an error toast is %d px, an info toast %d px" % [error_size, info_size]
 	return ""
 
 
@@ -85,7 +150,7 @@ func _turn_failure() -> String:
 
 
 ## A seven and an award each show one message, a turn change shows none, and each is gone after its hold time.
-## A build turn says so in the title, the reason in the prompt and shows the clock row; the cards under the card stay put.
+## A build turn says so in the title, the reason in the prompt and shows the clock row; the clock row stands only on the own one.
 func _build_turn_failure() -> String:
 	var own := await _bar(SiTestSupport.six_seats(_message(1, [{"type": "EndTurn"}]), true))
 	if own.turn_text() != "Your build turn":
@@ -95,9 +160,8 @@ func _build_turn_failure() -> String:
 	var other := await _bar(SiTestSupport.six_seats(_message(1, [], 4), true))
 	if other.turn_text() != "Seat 5 builds":
 		return "another seat's build turn reads '%s'" % other.turn_text()
-	var plain := await _bar(SiTestSupport.six_seats(_message(1, [{"type": "EndTurn"}])))
-	if not is_equal_approx(plain.cards_top(), own.cards_top()) or not is_equal_approx(plain.cards_top(), other.cards_top()):
-		return "the cards start at %s, %s and %s for a turn, an own and another build turn" % [plain.cards_top(), own.cards_top(), other.cards_top()]
+	if own.cards_top() <= other.cards_top():
+		return "the clock row of the own build turn adds no height (%s against %s)" % [own.cards_top(), other.cards_top()]
 	var partner := await _bar(SiTestSupport.six_seats(_message(4, [], 1)))
 	if partner.prompt_text() != "You build next: plan with the bank and ports.":
 		return "the partner waiting says '%s'" % partner.prompt_text()

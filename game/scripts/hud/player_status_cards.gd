@@ -9,7 +9,7 @@ var _cards: Array[PlayerStatusCard] = []
 
 
 func _init() -> void:
-	add_theme_constant_override("separation", 6)
+	add_theme_constant_override("separation", UiSpacing.GAP)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 

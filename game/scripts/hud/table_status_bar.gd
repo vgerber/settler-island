@@ -6,32 +6,34 @@ extends Control
 
 signal leave_requested
 
-const MARGIN := 12.0
+const MARGIN := UiSpacing.SCREEN_MARGIN
 ## The strip over the table that the island is fitted below: the messages (the corner buttons are lower than that).
 const MESSAGE_HEIGHT := 48.0
+## Narrowest message; in the Tide mode the messages are as wide as the tide strip above them.
 const MESSAGE_WIDTH := 300.0
-const GAP := 6.0
+const GAP := UiSpacing.GAP
+## The walnut border of a card, which the label inside does not get.
+const CARD_BORDER := 3.0
 const RESERVED_HEIGHT := MARGIN + MESSAGE_HEIGHT
 ## Panels that open over the table stand below this line, under the tide strip and the toast (the longest roll toast, a seven with the draws, ends above it).
 const BELOW_TOASTS := 212.0
 ## One message at a time, the newest replacing the last; the log keeps them all.
 const MAX_VISIBLE := 1
-## The prompt always has room for two lines, so the cards under the turn card (and the Roll dice and End turn
-## button on the own one) never move when the prompt changes between one and two lines.
+## The prompt takes one line, or two when it wraps; the status cards follow the card's height.
 const PROMPT_LINES := 2
 const HOLD_SECONDS := 2.6
 const FADE_SECONDS := 0.25
 
 ## How long a message stands before it fades out.
 var hold_seconds := HOLD_SECONDS
-## The turn card; the status cards stand under it.
-var turn_card := UiCard.new()
+## The turn card, as slim as a compact status card; the status cards stand under it.
+var turn_card := UiCard.new(PlayerStatusCard.COMPACT_PADDING)
 
 var _player: EventPlayer = null
 var _names := SeatNames.new()
 var _armed: Script = null
 var _chip := HudSeatChip.new(0, 24.0)
-var _who := HudUi.label("", &"SubheadingLabel")
+var _who := HudUi.label("", &"CardName")
 var _phase := HudUi.label("", &"CountLabel")
 var _prompt := HudUi.label("", &"SmallLabel")
 ## Stands under the prompt once the game is over: the one way back to the lobby browser.
@@ -51,9 +53,8 @@ var _roll_face := ""
 var _roll_dice: Array[int] = [0, 0]
 var _roll_parts: Array[String] = []
 var _roll_drawers: Array[String] = []
-## The clock of a build turn under the prompt: bar, time and hourglass. At 5 and 6 seats its row is always reserved
-## (transparent when idle), so the status cards under the turn card never move.
-var _clock_row := HudUi.hbox(8)
+## The clock of a build turn under the prompt: bar, time and hourglass; the row stands only on the own build turn.
+var _clock_row := HudUi.hbox(UiSpacing.SPACE_S)
 var _clock_bar := HudClockBar.new()
 var _clock_label := HudUi.label("", &"SmallLabel")
 var _clock_seat := -1
@@ -66,7 +67,7 @@ func _init() -> void:
 	turn_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	turn_card.custom_minimum_size = Vector2(PlayerStatusCard.WIDTH, 0.0)
 	turn_card.position = Vector2(MARGIN, MARGIN)
-	var title := HudUi.hbox(8)
+	var title := HudUi.hbox(UiSpacing.SPACE_S)
 	title.add_child(_chip)
 	_who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_who.clip_text = true
@@ -76,7 +77,7 @@ func _init() -> void:
 	title.add_child(_phase)
 	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt.max_lines_visible = PROMPT_LINES
-	var column := HudUi.vbox(3)
+	var column := HudUi.vbox(UiSpacing.SPACE_XS)
 	column.add_child(title)
 	column.add_child(_prompt)
 	_build_clock_row()
@@ -87,7 +88,7 @@ func _init() -> void:
 	add_child(turn_card)
 	_messages.alignment = BoxContainer.ALIGNMENT_CENTER
 	_messages.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_messages.add_theme_constant_override("separation", 8)
+	_messages.add_theme_constant_override("separation", UiSpacing.SPACE_S)
 	_build_banner()
 	var top := VBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -123,7 +124,7 @@ func _build_banner() -> void:
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_banner.visible = false
-	var column := HudUi.vbox(2)
+	var column := HudUi.vbox(UiSpacing.SPACE_XS)
 	for label: Label in [_banner_title, _banner_line]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -158,15 +159,6 @@ func _show_banner(view: SiPlayerView) -> void:
 	_banner.reset_size()
 
 
-func _ready() -> void:
-	_reserve_prompt()
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_THEME_CHANGED and is_inside_tree():
-		_reserve_prompt()
-
-
 func _process(_delta: float) -> void:
 	if _player == null or _clock_seat < 0:
 		return
@@ -175,10 +167,6 @@ func _process(_delta: float) -> void:
 	_clock_bar.show_time(remaining, clocks.total_ms(_clock_seat))
 	_clock_label.text = TurnClocks.format(remaining) if remaining >= 0 else ""
 	_clock_label.theme_type_variation = &"DangerLabel" if clocks.is_urgent(_clock_seat) else &"SmallLabel"
-
-
-func _reserve_prompt() -> void:
-	_prompt.custom_minimum_size.y = (_prompt.get_line_height() + _prompt.get_theme_constant("line_spacing")) * PROMPT_LINES
 
 
 ## Where the status cards start: right under the turn card.
@@ -292,17 +280,17 @@ func _push_roll(rolled: SiEventEventDieRolled) -> void:
 	_roll_drawers = []
 	var outcome := "Tide rises" if rolled.face == SiDieFace.TIDE else "%s: nobody qualifies" % rolled.face
 	_roll_parts.append(outcome)
-	var card := UiCard.new(Vector4(14.0, 8.0, 14.0, 9.0))
+	var card := UiCard.new()
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var row := HudUi.hbox(8)
+	var row := HudUi.hbox(UiSpacing.SPACE_S)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var who := HudUi.label("%s rolled" % _names.subject(rolled.seat), &"SmallLabel")
+	var who := HudUi.label("%s rolled" % _names.subject(rolled.seat), &"ToastText")
 	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(who)
 	# The faces are bound by value: a later roll must not repaint the dice of a toast that is still showing.
 	row.add_child(TideCanvas.new(Vector2(112.0, 34.0), _paint_roll.bind(_roll_dice[0], _roll_dice[1], rolled.face)))
-	_roll_label = HudUi.label("  |  ".join(_roll_parts.filter(func(part: String) -> bool: return not part.is_empty())), &"SmallLabel")
+	_roll_label = HudUi.label("  |  ".join(_roll_parts.filter(func(part: String) -> bool: return not part.is_empty())), &"ToastText")
 	_roll_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_roll_label.custom_minimum_size = Vector2(MESSAGE_WIDTH - 120.0, 0.0)
 	_roll_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -354,12 +342,10 @@ func _turn_title(view: SiPlayerView) -> String:
 	return "Your turn" if mine else _names.name_of(view.current)
 
 
-## The clock row stands for the own build turn only; at 5 and 6 seats it keeps its room the rest of the time.
+## The clock row stands for the own build turn only.
 func _show_build_clock(view: SiPlayerView, finished: bool) -> void:
-	var paired := view.players.size() >= HudText.PAIRED_TURN_SEATS
 	var own_build := view.partner_turn and _player.is_my_turn() and not finished
-	_clock_row.visible = paired
-	_clock_row.modulate.a = 1.0 if own_build else 0.0
+	_clock_row.visible = own_build
 	_clock_seat = view.current if own_build else -1
 	if not own_build:
 		_clock_label.text = ""
@@ -391,12 +377,20 @@ func _show(message: Control) -> void:
 func _build(text: String, kind: StringName) -> PanelContainer:
 	var message := UiCard.new()
 	message.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var label := HudUi.label(text, &"DangerLabel" if kind == &"error" else &"SmallLabel")
+	var label := HudUi.label(text, &"ToastText")
+	if kind == &"error":
+		label.add_theme_color_override("font_color", Palette.DANGER)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(MESSAGE_WIDTH, 0.0)
+	label.custom_minimum_size = Vector2(_message_width(), 0.0)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	message.add_content(label)
 	return message
+
+
+## As wide as the tide strip when it shows, less the card's border and padding.
+func _message_width() -> float:
+	var insets := UiCard.CARD_PADDING.x + UiCard.CARD_PADDING.z + CARD_BORDER * 2.0
+	return maxf(MESSAGE_WIDTH, tide_strip.get_combined_minimum_size().x - insets)
 
 
 ## Untyped: the timer of a message that was dropped for the limit fires with an instance that is already freed.

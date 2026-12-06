@@ -7,8 +7,9 @@ extends UiCard
 const HAND_WARNING := 7
 const WIDTH := 232.0
 ## The height of the card at 5 and 6 seats, so six of them and the turn card fit a 720 px window.
-const COMPACT_HEIGHT := 62.0
-const COMPACT_FONT := 18
+const COMPACT_HEIGHT := 65.0
+## The slim card keeps the shared left and right edge and trims the height, so six of them fit a 720 px window.
+const COMPACT_PADDING := Vector4(UiCard.CARD_PADDING.x, UiSpacing.SPACE_XS / 2.0, UiCard.CARD_PADDING.z, UiSpacing.SPACE_XS)
 const POPUP_GAP := 8.0
 const LEVELS_WIDTH := 70.0
 const TIDE_ROW_HEIGHT := 20.0
@@ -19,8 +20,8 @@ var seat := 0
 ## The slim card of 5 and 6 seats: the status shares the row of the counts and the awards show only when held.
 var compact := false
 var _chip: HudSeatChip
-var _name_label := HudUi.label("", &"SubheadingLabel")
-var _points_label := HudUi.label("", &"CountLabel")
+var _name_label := HudUi.label("", &"CardName")
+var _points_label := HudUi.label("", &"CardPoints")
 var _rank := HudUi.label("", &"SmallLabel")
 var _rank_badge := PanelContainer.new()
 var _hand := HudStatIcon.new("cards")
@@ -36,7 +37,7 @@ var _road_award := HudStatIcon.new("roads", false, true)
 var _harbour_award := HudStatIcon.new("harbour", false, true)
 ## The row of the Tide and Watchfires mode: commodities, progress cards, the three track levels, the lit watchfire
 ## rank, walls and landmarks. Shown only in the mode, in place of the development cards, knights and largest army.
-var _tide_row := HudUi.hbox(8)
+var _tide_row := HudUi.hbox(UiSpacing.SPACE_S)
 var _commodities := HudStatIcon.new("bale")
 var _progress := HudStatIcon.new("pcard")
 var _levels := [0, 0, 0]
@@ -60,13 +61,13 @@ var _pieces_popup := UiCard.new()
 
 
 func _init(card_seat: int, slim := false) -> void:
-	super(Vector4(8.0, 2.0, 8.0, 3.0) if slim else Vector4(8.0, 6.0, 8.0, 8.0))
+	super(COMPACT_PADDING if slim else CARD_PADDING)
 	seat = card_seat
 	compact = slim
 	custom_minimum_size = Vector2(WIDTH, COMPACT_HEIGHT if compact else 0.0)
 	_chip = HudSeatChip.new(seat, 20.0 if compact else 24.0)
 	_build_rank_badge()
-	var column := HudUi.vbox(1 if compact else 3)
+	var column := HudUi.vbox(UiSpacing.SPACE_XS)
 	column.add_child(_title_row())
 	column.add_child(_counts_row())
 	_build_tide_row()
@@ -89,9 +90,9 @@ func _init(card_seat: int, slim := false) -> void:
 	_name_label.name = &"Name"
 	_points_label.name = &"Points"
 	_rank.name = &"Rank"
-	_points_label.add_theme_font_size_override("font_size", COMPACT_FONT if compact else 22)
 	if compact:
-		_name_label.add_theme_font_size_override("font_size", COMPACT_FONT)
+		_name_label.theme_type_variation = &"CardNameCompact"
+		_points_label.theme_type_variation = &"CardNameCompact"
 	_status_label.name = &"Status"
 	_clock_label.name = &"Clock"
 	_clock_label.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -279,7 +280,7 @@ func _describe(label: Label, text: String) -> void:
 
 
 func _title_row() -> HBoxContainer:
-	var row := HudUi.hbox(8)
+	var row := HudUi.hbox(UiSpacing.SPACE_S)
 	row.add_child(_chip)
 	_name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_name_label.clip_text = true
@@ -290,7 +291,7 @@ func _title_row() -> HBoxContainer:
 
 
 func _counts_row() -> HBoxContainer:
-	var row := HudUi.hbox(8)
+	var row := HudUi.hbox(UiSpacing.SPACE_S)
 	for icon: Control in [_hand, _dev, _knights]:
 		row.add_child(icon)
 	if compact:
@@ -309,7 +310,7 @@ func _build_pieces_popup() -> void:
 	_pieces_popup.top_level = true
 	_pieces_popup.visible = false
 	_pieces_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var row := HudUi.hbox(10)
+	var row := HudUi.hbox(UiSpacing.SPACE_S)
 	for icon: Control in [_road_pieces, _town_pieces, _city_pieces, _ship_pieces, _landfalls]:
 		row.add_child(icon)
 	_pieces_popup.add_content(row)
@@ -336,7 +337,7 @@ func _build_answer_badge() -> void:
 
 
 func _status_row() -> HBoxContainer:
-	var row := HudUi.hbox(8)
+	var row := HudUi.hbox(UiSpacing.SPACE_S)
 	_build_answer_badge()
 	row.add_child(_answer_badge)
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
