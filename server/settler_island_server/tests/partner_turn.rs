@@ -136,7 +136,13 @@ async fn the_partner_gets_the_reduced_turn_clock_and_a_stand_in_ends_the_build_t
 ) {
     // A 60 s turn takes 1.2 s here, the build turn 0.6 s.
     let second = Duration::from_millis(20);
-    let address = start(config(second)).await;
+    // Bots without a delay queue about 15 KB per move faster than a starved debug client reads; a dozen moves exceed
+    // the outbox budget and the server rightly drops the reader.
+    let address = start(Config {
+        bot_delay: Duration::from_millis(5),
+        ..config(second)
+    })
+    .await;
     let (mut ada, _) = Client::welcomed(address, "Ada").await;
     let table = Table {
         seats: SEATS,
@@ -273,15 +279,21 @@ fn pool_settings() -> PoolSettings {
 
 /// Ada plays with five bots into her build turn, the server stops, and after the restart she is back in the build
 /// turn with a fresh, reduced clock.
-fn restart_in_a_build_turn<I: IdentityStore>(
-    store: impl GameStore + Clone,
+/// `connect_store` gives each server its store, connected on that server's own runtime: a pooled connection is
+/// bound to the runtime that opened it and fails once that runtime, the crashed server, is gone.
+fn restart_in_a_build_turn<I: IdentityStore, S: GameStore>(
+    connect_store: impl Fn(&tokio::runtime::Runtime) -> S,
     identities: impl Fn() -> I,
 ) {
     // A 60 s turn takes 6 s here, the build turn 3 s.
     let second = Duration::from_millis(100);
     let client_runtime = server_runtime();
     let server_a = server_runtime();
-    let address_a = server_a.block_on(start_with(config(second), store.clone(), identities()));
+    let address_a = server_a.block_on(start_with(
+        config(second),
+        connect_store(&server_a),
+        identities(),
+    ));
     let (token, lobby) = client_runtime.block_on(async {
         let session = guest_session(address_a, "Ada").await;
         let (mut ada, _) = Client::authenticated(address_a, &session.token).await;
@@ -307,7 +319,11 @@ fn restart_in_a_build_turn<I: IdentityStore>(
     drop(server_a);
 
     let server_b = server_runtime();
-    let address_b = server_b.block_on(start_with(config(second), store, identities()));
+    let address_b = server_b.block_on(start_with(
+        config(second),
+        connect_store(&server_b),
+        identities(),
+    ));
     client_runtime.block_on(async {
         let (mut ada, _) = Client::authenticated(address_b, &token).await;
         ada.try_join(lobby, None).await.unwrap();
@@ -336,19 +352,24 @@ fn restart_in_a_build_turn<I: IdentityStore>(
 
 #[test]
 fn a_restored_build_turn_continues_with_a_fresh_reduced_clock() {
-    restart_in_a_build_turn(SharedStore::default(), MemoryIdentityStore::default);
+    let store = SharedStore::default();
+    restart_in_a_build_turn(|_| store.clone(), MemoryIdentityStore::default);
 }
 
 #[test]
 fn postgres_a_restored_build_turn_continues_with_a_fresh_reduced_clock() {
-    let client_runtime = server_runtime();
-    let Some(database) = client_runtime.block_on(test_database()) else {
+    let setup_runtime = server_runtime();
+    let Some(database) = setup_runtime.block_on(test_database()) else {
         return;
     };
-    let store = client_runtime
-        .block_on(PostgresStore::connect(database.options(), pool_settings()))
-        .unwrap();
-    restart_in_a_build_turn(store.clone(), || store.clone());
+    restart_in_a_build_turn(
+        |runtime| {
+            runtime
+                .block_on(PostgresStore::connect(database.options(), pool_settings()))
+                .unwrap()
+        },
+        MemoryIdentityStore::default,
+    );
 }
 
 /// The lowest goal the rules allow, so random play finishes quickly.

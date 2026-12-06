@@ -7,9 +7,21 @@ use settler_island_server::Config;
 /// The server's byte budget per connection.
 const OUTBOX_BUDGET_BYTES: usize = 256 * 1024;
 
-/// What the kernel buffers between the server and a client with a 4 KiB receive buffer (about
-/// 1.5 MB measured on loopback), on top of the outbox.
-const SOCKET_BUFFER_SLACK_BYTES: usize = 2 * 1024 * 1024;
+/// The kernel's ceiling for one socket's send buffer, which autotuning grows towards while the client does not read.
+fn send_buffer_ceiling_bytes() -> usize {
+    const LINUX_DEFAULT_BYTES: usize = 4 * 1024 * 1024;
+    std::fs::read_to_string("/proc/sys/net/ipv4/tcp_wmem")
+        .ok()
+        .and_then(|content| content.split_whitespace().nth(2)?.parse().ok())
+        .unwrap_or(LINUX_DEFAULT_BYTES)
+}
+
+/// What the kernel may buffer between the server and a client with a 4 KiB receive buffer on top of the outbox: the
+/// server's send buffer at its ceiling (about 1.7 MB measured), the client's receive buffer and requests still in
+/// flight when a loaded machine delays the drop.
+fn socket_buffer_slack_bytes() -> usize {
+    send_buffer_ceiling_bytes() + 1024 * 1024
+}
 
 fn get_state(request_id: u32) -> ClientMessage {
     ClientMessage::GetState { request_id }
@@ -65,7 +77,7 @@ async fn a_client_that_never_reads_is_dropped_while_the_rest_of_its_game_plays_o
         .expect("the server never dropped the client that does not read");
     let requested_bytes = sent * reply_bytes;
     assert!(
-        requested_bytes < OUTBOX_BUDGET_BYTES + SOCKET_BUFFER_SLACK_BYTES,
+        requested_bytes < OUTBOX_BUDGET_BYTES + socket_buffer_slack_bytes(),
         "dropped only after {requested_bytes} bytes of answers"
     );
 
