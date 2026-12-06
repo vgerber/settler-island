@@ -69,6 +69,10 @@ func _ready() -> void:
 	_ship_buttons.arm_requested.connect(_hud.toggle_build)
 	_lode_panel.tray_top = _board.tray_top
 	_board.corsair_victim_wanted.connect(_hud.choose_corsair_victim)
+	_hud.progress_pick_requested.connect(_board.show_progress_options)
+	_hud.progress_pick_ended.connect(_board.end_progress_pick)
+	_board.progress_target_chosen.connect(_hud.choose_progress_target)
+	_board.table_hud.hand.progress_requested.connect(_target_panel.begin)
 	_hud.line_logged.connect(_ledger_popup.add_line)
 	_hud.notified.connect(_status_bar.notify)
 	_hud.pick_requested.connect(_board.table_hud.bank.begin_pick)
