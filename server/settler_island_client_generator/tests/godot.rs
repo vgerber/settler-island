@@ -1117,7 +1117,7 @@ fn main_scene_plays_a_full_game_with_mouse_clicks_only() {
 }
 
 /// With this server seed the four-seat tide game of the mouse player sees a held and a breached arrival (turn 81).
-const TIDE_SEED: u64 = 9;
+const TIDE_SEED: u64 = 10;
 const TIDE_TURNS: u32 = 40;
 
 fn play_mouse_game_with_seats(seats: u8) {
