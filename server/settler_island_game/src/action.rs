@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{CornerId, EdgeId, TileId};
 use crate::game::Seat;
+use crate::progress::{ProgressCard, ProgressTarget};
 use crate::resource::{CommodityCounts, Resource, ResourceCounts};
 use crate::tide::Track;
 
@@ -141,5 +142,20 @@ pub enum Action {
     /// Tide and Watchfires, in `Phase::Flooding`: the own city the tide takes.
     FloodCity {
         corner: CornerId,
+    },
+    /// Tide and Watchfires: plays a progress card from the hand, after the roll (the pre-roll card before it), with
+    /// the targets its effect names in order; the card goes under its deck.
+    PlayProgress {
+        card: ProgressCard,
+        #[serde(default)]
+        targets: Vec<ProgressTarget>,
+    },
+    /// Tide and Watchfires, in `Phase::DiscardProgress`: a card from a hand above the limit goes under its deck.
+    DiscardProgress {
+        card: ProgressCard,
+    },
+    /// Tide and Watchfires, in `Phase::ChooseProgressDeck`: the deck a seat tied for the top defence draws from.
+    ChooseProgressDeck {
+        track: Track,
     },
 }

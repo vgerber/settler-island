@@ -29,14 +29,16 @@ pub(crate) fn public_points(game: &Game, seat: Seat) -> u8 {
         .count() as u8;
     let player = game.players.get(usize::from(seat));
     let landfalls = player.map_or(0, |player| player.landfalls.len() as u8);
-    let keepers_marks = player
-        .and_then(|player| player.city_works.as_ref())
-        .map_or(0, |works| works.keepers_marks);
+    let works = player.and_then(|player| player.city_works.as_ref());
+    // Point cards are revealed when drawn, so they are public.
+    let mode_points = works.map_or(0, |works| {
+        works.keepers_marks + works.point_cards.len() as u8
+    });
     buildings
         + awards * AWARD_POINTS
         + landfalls * LANDFALL_POINTS
         + improvements::landmark_points(game, seat)
-        + keepers_marks
+        + mode_points
 }
 
 /// Public points plus the seat's hidden victory point cards.
@@ -88,7 +90,8 @@ pub(crate) fn changes_routes(action: &Action) -> bool {
         | Action::MoveShip { .. }
         | Action::BuildWatchfire { .. }
         | Action::MoveWatchfire { .. }
-        | Action::FloodCity { .. } => true,
+        | Action::FloodCity { .. }
+        | Action::PlayProgress { .. } => true,
         Action::RollDice
         | Action::EndTurn
         | Action::BuildCity { .. }
@@ -103,6 +106,8 @@ pub(crate) fn changes_routes(action: &Action) -> bool {
         | Action::RejectTrade
         | Action::ConfirmTrade { .. }
         | Action::CancelTrade
+        | Action::DiscardProgress { .. }
+        | Action::ChooseProgressDeck { .. }
         | Action::BuyDevelopmentCard
         | Action::PlayKnight
         | Action::PlayRoadBuilding

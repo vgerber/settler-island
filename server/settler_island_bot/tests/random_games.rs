@@ -73,6 +73,10 @@ struct TideOutcome {
     displaced: usize,
     chases: usize,
     walls: usize,
+    progress_drawn: usize,
+    progress_played: usize,
+    progress_discarded: usize,
+    deck_choices: usize,
 }
 
 /// Plays `games` random games at each seat count from 3 to 6; any rejected listed action or empty legal list fails.
@@ -92,6 +96,9 @@ fn play_tide(games: u64, max_actions: u32) -> TideOutcome {
             for entry in &outcome.record.entries {
                 if matches!(entry.action, Action::FloodCity { .. }) {
                     played.flood_choices += 1;
+                }
+                if matches!(entry.action, Action::ChooseProgressDeck { .. }) {
+                    played.deck_choices += 1;
                 }
                 entry
                     .events
@@ -117,6 +124,9 @@ fn count(played: &mut TideOutcome, event: &Event) {
         Event::WatchfireDisplaced { .. } => played.displaced += 1,
         Event::RobberChased { .. } => played.chases += 1,
         Event::WallBuilt { .. } => played.walls += 1,
+        Event::ProgressCardDrawn { .. } => played.progress_drawn += 1,
+        Event::ProgressCardPlayed { .. } => played.progress_played += 1,
+        Event::ProgressCardDiscarded { .. } => played.progress_discarded += 1,
         _ => {}
     }
 }
@@ -129,6 +139,7 @@ fn random_bots_play_the_tide_mode_at_three_to_six_seats() {
     assert!(played.tracks_raised > 0, "{played:?}");
     assert!(played.arrivals > 0, "{played:?}");
     assert!(played.watchfire_moves > 0, "{played:?}");
+    assert!(played.progress_drawn > 0, "{played:?}");
 }
 
 /// Random play to 13 points without cards takes long; this many actions finish nearly every game.
@@ -160,6 +171,10 @@ fn random_bots_play_two_thousand_tide_games_at_each_seat_count_without_stalling(
         played.displaced,
         played.chases,
         played.walls,
+        played.progress_drawn,
+        played.progress_played,
+        played.progress_discarded,
+        played.deck_choices,
     ] {
         assert!(reached > 0, "{played:?}");
     }

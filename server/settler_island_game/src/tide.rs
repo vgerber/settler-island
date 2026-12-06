@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{BoardSize, CornerId};
 use crate::game::Seat;
+use crate::progress::{PlayedProgress, ProgressCard};
 use crate::resource::{Commodity, CommodityCounts};
 
 /// The highest level of an improvement track.
@@ -106,6 +107,15 @@ pub struct CityWorks {
     /// Keeper's marks, 1 point each, for the top defence of a held tide.
     #[serde(default)]
     pub keepers_marks: u8,
+    /// The hidden hand: only the owner's view shows it.
+    #[serde(default)]
+    pub progress_cards: Vec<ProgressCard>,
+    /// Point cards, revealed when drawn; 1 point each.
+    #[serde(default)]
+    pub point_cards: Vec<ProgressCard>,
+    /// Cards played in the running turn, for effects that last until it ends.
+    #[serde(default)]
+    pub played_this_turn: Vec<PlayedProgress>,
 }
 
 impl CityWorks {
@@ -133,6 +143,9 @@ pub struct TideState {
     /// How often the tide arrived; before the first arrival the sea is calm and the robber stays put.
     #[serde(default)]
     pub arrivals: u16,
+    /// Per track, in the order of `Track::ALL`, drawn from the end; hidden from every view and event like the dice deck.
+    #[serde(default)]
+    pub progress_decks: [Vec<ProgressCard>; 3],
 }
 
 impl TideState {
@@ -146,12 +159,21 @@ impl TideState {
             landmarks: [None; 3],
             gauge: 0,
             arrivals: 0,
+            progress_decks: Track::ALL.map(ProgressCard::deck_of),
         }
     }
 
     /// Before the first arrival the robber neither moves nor steals.
     pub fn is_calm(&self) -> bool {
         self.arrivals == 0
+    }
+
+    pub(crate) fn deck(&self, track: Track) -> &[ProgressCard] {
+        &self.progress_decks[track.index()]
+    }
+
+    pub(crate) fn deck_mut(&mut self, track: Track) -> &mut Vec<ProgressCard> {
+        &mut self.progress_decks[track.index()]
     }
 
     pub fn landmark(&self, track: Track) -> Option<Landmark> {

@@ -7,6 +7,7 @@ use crate::board::{
 };
 use crate::game::{starting_ships, Game, GameSettings, RuleOptions, Ruleset, Seat};
 use crate::phase::Phase;
+use crate::progress::ProgressCard;
 use crate::resource::{Resource, ResourceCounts};
 use crate::tide::Watchfire;
 
@@ -141,6 +142,15 @@ pub(crate) fn main_phase_game(seats: u8, seed: u64) -> Game {
 pub(crate) fn give(game: &mut Game, seat: Seat, resources: ResourceCounts) {
     game.bank.try_remove(&resources).unwrap();
     game.players[usize::from(seat)].hand.deposit(&resources);
+}
+
+/// Moves one `card` from its deck into the seat's progress hand, keeping 54 cards in play.
+pub(crate) fn give_progress(game: &mut Game, seat: Seat, card: ProgressCard) {
+    let deck = game.tide.as_mut().unwrap().deck_mut(card.deck());
+    let position = deck.iter().position(|held| *held == card).unwrap();
+    deck.remove(position);
+    let works = game.players[usize::from(seat)].city_works.as_mut().unwrap();
+    works.progress_cards.push(card);
 }
 
 pub(crate) fn put_road(game: &mut Game, seat: Seat, first: CornerId, second: CornerId) {

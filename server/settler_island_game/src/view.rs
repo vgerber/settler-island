@@ -4,9 +4,10 @@ use serde::{Deserialize, Serialize};
 use crate::board::{Board, IslandId, Scenario};
 use crate::game::{DevelopmentCard, Game, RuleOptions, Ruleset, Seat};
 use crate::phase::Phase;
+use crate::progress::ProgressCard;
 use crate::resource::{CommodityCounts, ResourceCounts};
 use crate::rules::{self, improvements, scoring, trade};
-use crate::tide::{Landmark, TIDE_PEAK};
+use crate::tide::{Landmark, Track, TIDE_PEAK};
 
 /// What one seat (or a spectator) may see of a game.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -57,6 +58,8 @@ pub struct TideView {
     pub strength: u8,
     /// Per seat the ranks of its lit watchfires.
     pub defence: Vec<u8>,
+    /// Cards left per progress deck, in the order of `Track::ALL`; their order stays hidden.
+    pub progress_decks_left: [u8; 3],
 }
 
 /// What everyone sees of a seat's commodities and tracks under Tide and Watchfires.
@@ -68,6 +71,10 @@ pub struct PublicCityWorks {
     /// Walls on the seat's cities; each raises its discard limit by 2.
     pub walls: u8,
     pub keepers_marks: u8,
+    /// Progress cards in the hand; which ones only the owner sees.
+    pub progress_card_count: u8,
+    /// Point cards, revealed when drawn.
+    pub point_cards: Vec<ProgressCard>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -107,6 +114,9 @@ pub struct OwnView {
     /// Commodities given to the bank for one card (4, or 2 from Harbour level 3); left out in classic games.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commodity_rates: Option<CommodityCounts>,
+    /// The own progress hand; left out in classic games.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress_cards: Option<Vec<ProgressCard>>,
 }
 
 impl PlayerView {
@@ -135,6 +145,8 @@ impl PlayerView {
                         levels: works.levels,
                         walls: improvements::walls_of(game, seat),
                         keepers_marks: works.keepers_marks,
+                        progress_card_count: works.progress_cards.len() as u8,
+                        point_cards: works.point_cards.clone(),
                     }),
                     points: if viewer == Some(seat) {
                         scoring::total_points(game, seat)
@@ -154,6 +166,10 @@ impl PlayerView {
                 bank_rates: trade::bank_rates(game, seat),
                 commodities: player.city_works.as_ref().map(|works| works.commodities),
                 commodity_rates: improvements::commodity_rates(game, seat),
+                progress_cards: player
+                    .city_works
+                    .as_ref()
+                    .map(|works| works.progress_cards.clone()),
             })
         });
 
@@ -188,6 +204,7 @@ impl PlayerView {
                 calm: tide.is_calm(),
                 strength: rules::tide::strength(game),
                 defence: rules::tide::defence(game),
+                progress_decks_left: Track::ALL.map(|track| tide.deck(track).len() as u8),
             }),
         }
     }

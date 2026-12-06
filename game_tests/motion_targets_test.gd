@@ -36,6 +36,8 @@ const NO_CARDS: Array[String] = [
 	"EventDieRolled", "TideRose", "TideArrived", "KeepersMarkTaken", "WatchfiresDarkened", "CityFlooded",
 	"WallBuilt", "WallLost", "WatchfireBuilt", "WatchfireRaised", "WatchfireLit", "WatchfireMoved",
 	"WatchfireDisplaced", "RobberChased",
+	# No flight yet: progress cards and the cards their effects move change at once until the 3D client draws them.
+	"ProgressCardDrawn", "ProgressCardPlayed", "ProgressCardDiscarded", "CardsTaken",
 ]
 
 var _fixtures: Dictionary = {}

@@ -56,4 +56,8 @@ pub enum GameError {
     RankUnavailable,
     #[error("the sea is calm until the tide first arrives")]
     CalmSea,
+    #[error("this progress card's effect is not available yet")]
+    CardNotImplemented,
+    #[error("the card's targets do not fit its effect")]
+    InvalidTargets,
 }

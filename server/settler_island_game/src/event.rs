@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::board::{CornerId, EdgeId, IslandId, TileId, TileKind};
 use crate::game::{DevelopmentCard, Seat};
 use crate::phase::Phase;
+use crate::progress::ProgressCard;
 use crate::resource::{Commodity, CommodityCounts, Resource, ResourceCounts};
 use crate::tide::{DieFace, Track};
 
@@ -245,6 +246,33 @@ pub enum Event {
         seat: Seat,
         corner: CornerId,
     },
+    /// Tide and Watchfires: `seat` drew from `track`'s deck; `card` only for the drawer, and for everyone when it is
+    /// a point card, which is revealed at once.
+    ProgressCardDrawn {
+        seat: Seat,
+        track: Track,
+        card: Option<ProgressCard>,
+    },
+    /// Tide and Watchfires: the card went under its deck; the effect's events follow.
+    ProgressCardPlayed {
+        seat: Seat,
+        card: ProgressCard,
+    },
+    /// Tide and Watchfires: a card from a hand above the limit went under its deck; `card` only for its owner.
+    ProgressCardDiscarded {
+        seat: Seat,
+        track: Track,
+        card: Option<ProgressCard>,
+    },
+    /// Tide and Watchfires: a card effect gave `seat` these cards from `from` (`None` is the bank).
+    CardsTaken {
+        seat: Seat,
+        from: Option<Seat>,
+        resources: ResourceCounts,
+        #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+        #[schemars(with = "Option<CommodityCounts>")]
+        commodities: CommodityCounts,
+    },
     TurnEnded {
         seat: Seat,
     },
@@ -282,6 +310,22 @@ impl Event {
             Event::DevelopmentCardBought { seat, .. } if viewer != Some(*seat) => {
                 Event::DevelopmentCardBought {
                     seat: *seat,
+                    card: None,
+                }
+            }
+            Event::ProgressCardDrawn { seat, track, card }
+                if viewer != Some(*seat) && !card.is_some_and(ProgressCard::is_point) =>
+            {
+                Event::ProgressCardDrawn {
+                    seat: *seat,
+                    track: *track,
+                    card: None,
+                }
+            }
+            Event::ProgressCardDiscarded { seat, track, .. } if viewer != Some(*seat) => {
+                Event::ProgressCardDiscarded {
+                    seat: *seat,
+                    track: *track,
                     card: None,
                 }
             }
@@ -357,6 +401,41 @@ mod tests {
             serde_json::from_str::<Event>(&json).unwrap(),
             with_commodities
         );
+    }
+
+    #[test]
+    fn a_drawn_or_discarded_progress_card_is_visible_only_to_its_owner_unless_it_scores() {
+        let drawn = |card| Event::ProgressCardDrawn {
+            seat: 1,
+            track: Track::Harbour,
+            card,
+        };
+        let secret = drawn(Some(ProgressCard::Pedlar));
+        assert_eq!(secret.visible_to(Some(1)), secret);
+        assert_eq!(secret.visible_to(Some(0)), drawn(None));
+        assert_eq!(secret.visible_to(None), drawn(None));
+        let point = drawn(Some(ProgressCard::SeaCharter));
+        assert_eq!(point.visible_to(Some(0)), point);
+
+        let discarded = Event::ProgressCardDiscarded {
+            seat: 2,
+            track: Track::Foundry,
+            card: Some(ProgressCard::Hoist),
+        };
+        assert_eq!(discarded.visible_to(Some(2)), discarded);
+        assert_eq!(
+            discarded.visible_to(Some(1)),
+            Event::ProgressCardDiscarded {
+                seat: 2,
+                track: Track::Foundry,
+                card: None
+            }
+        );
+        let played = Event::ProgressCardPlayed {
+            seat: 2,
+            card: ProgressCard::Muster,
+        };
+        assert_eq!(played.visible_to(None), played);
     }
 
     #[test]

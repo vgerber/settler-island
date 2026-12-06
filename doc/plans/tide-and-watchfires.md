@@ -44,8 +44,12 @@ nothing changes for players until the 3D table can show it.
   faces, and one each of Harbour, Lamplighters, Foundry. A Tide face advances the tide gauge by 1. A track face draws
   progress cards: every seat (in turn order from the roller) whose level in that track is at least 1 and whose level
   plus 1 is at least the red die (the first production die) draws the top card of that track's deck; a seat holding
-  4 progress cards does not draw outside its own turn (the exact threshold table is one function, checked against
-  the published table in wave 3). Order within a roll: event die first (draws, tide and its arrival), then the
+  4 progress cards does not draw outside its own turn. The threshold (`rules/progress/mod.rs` `draws_on`) was checked
+  in wave 3a against the progress-card chart of https://colonist.io/catan-rules/cities-and-knights (read 2026-12-06):
+  level 1 draws on a red 1–2, level 2 on 1–3, level 3 on 1–4, level 4 on 1–5, level 5 on every face. The same page
+  states the hand limit (4, a fifth allowed in the own turn, discard at its end) and that the point cards do not
+  count towards it. It has a seat drawing a fifth card outside its turn discard one; we keep the simpler "no draw at
+  4", which leaves the same hand. Order within a roll: event die first (draws, tide and its arrival), then the
   production or the 7.
 - **Storm tide.** The gauge runs from 0 to 7. Until its first arrival the sea is calm: a 7 still forces discards, but
   the robber does not move and nobody steals. When the gauge reaches 7 the tide arrives:
@@ -138,9 +142,21 @@ promotion effects.
     `#[serde(default)]` commodity fields (`give_commodities`, `receive_commodities`, `commodities`). Wave 2:
     `BuildWall`, `BuildWatchfire`, `RaiseWatchfire`, `LightWatchfire { corner }`, `MoveWatchfire { from, to }`,
     `ChaseRobber { corner, tile }`, `FloodCity { corner }`. Wave 3:
-    `PlayProgress { card: ProgressCard, target: ProgressTarget }`, where `ProgressTarget` is `None`, `Resource`,
-    `Resources`, `Commodity`, `Tile`, `Corner`, `Track` or `SeatAndResource`; Road Crew and Watch Patrol reuse the
-    `RoadBuilding` and `MoveRobber` phases.
+    `PlayProgress { card: ProgressCard, targets: Vec<ProgressTarget> }`, where a `ProgressTarget` is one of `Seat`,
+    `Resource`, `Commodity`, `Track`, `Tile`, `Corner` (also a watchfire), `Edge` or `Die`, listed in the order the
+    card's effect names them (none for Muster, `[Commodity]` for Cargo Claim, `[Corner, Corner]` for Turncoat, `[Die,
+    Die]` for Set the Dice); `DiscardProgress { card }` in `Phase::DiscardProgress` (the own turn ended above 4) and
+    `ChooseProgressDeck { track }` in `Phase::ChooseProgressDeck { owed, total }` (a held tide's tied seats, then the
+    roll resolves). Road Crew and Watch Patrol reuse the `RoadBuilding` and `MoveRobber` phases.
+  - Wave 3a framework: `rules/progress/mod.rs` checks turn, phase (the pre-roll card in `Roll`, the rest in `Main`,
+    the partner's build turn included) and the hand, takes the card out of the hand, calls the deck module and puts
+    the card under its deck, recorded in `CityWorks.played_this_turn` (`PlayedProgress { card, targets }`, cleared at
+    turn end, for effects that last the turn). Each of `progress/harbour.rs`, `lamplighters.rs`, `foundry.rs` has
+    `play(game, seat, card, targets) -> Result<Vec<Event>, GameError>` (validate first; an `Err` leaves the game
+    unchanged; `CardNotImplemented` until the effect lands) and `legal_targets(game, seat, card) ->
+    Vec<Vec<ProgressTarget>>` (empty while the card cannot be played; `legal_actions` offers only these). Proof cards
+    in 3a: Cargo Claim, Muster, Deep Seam. `Event::CardsTaken { seat, from: Option<Seat>, resources, commodities }`
+    reports cards an effect moves (`from: None` is the bank).
   - Phases: `PlaceLandmark { seat, track, resume }`, `Flooding { owed: Vec<Seat>, total: u8 }` (`total` = the
     production roll still to resolve). `pending_seats` returns the listed seats. Production resolves after the tide
     through one helper in `turn.rs`.

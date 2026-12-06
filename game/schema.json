@@ -628,6 +628,64 @@
             "corner"
           ],
           "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: plays a progress card from the hand, after the roll (the pre-roll card before it), with\nthe targets its effect names in order; the card goes under its deck.",
+          "properties": {
+            "card": {
+              "$ref": "#/$defs/ProgressCard"
+            },
+            "targets": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/ProgressTarget"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "PlayProgress",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "card"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires, in `Phase::DiscardProgress`: a card from a hand above the limit goes under its deck.",
+          "properties": {
+            "card": {
+              "$ref": "#/$defs/ProgressCard"
+            },
+            "type": {
+              "const": "DiscardProgress",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "card"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires, in `Phase::ChooseProgressDeck`: the deck a seat tied for the top defence draws from.",
+          "properties": {
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "ChooseProgressDeck",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "track"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2964,6 +3022,141 @@
           "type": "object"
         },
         {
+          "description": "Tide and Watchfires: `seat` drew from `track`'s deck; `card` only for the drawer, and for everyone when it is\na point card, which is revealed at once.",
+          "properties": {
+            "card": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ProgressCard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "ProgressCardDrawn",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "track"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: the card went under its deck; the effect's events follow.",
+          "properties": {
+            "card": {
+              "$ref": "#/$defs/ProgressCard"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "ProgressCardPlayed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "card"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a card from a hand above the limit went under its deck; `card` only for its owner.",
+          "properties": {
+            "card": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ProgressCard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "ProgressCardDiscarded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "track"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a card effect gave `seat` these cards from `from` (`None` is the bank).",
+          "properties": {
+            "commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "from": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "resources": {
+              "$ref": "#/$defs/ResourceCounts"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "CardsTaken",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "resources"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "seat": {
               "format": "uint8",
@@ -3366,6 +3559,30 @@
             "code"
           ],
           "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "CardNotImplemented",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "InvalidTargets",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -3686,6 +3903,16 @@
           },
           "type": "array"
         },
+        "progress_cards": {
+          "description": "The own progress hand; left out in classic games.",
+          "items": {
+            "$ref": "#/$defs/ProgressCard"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "seat": {
           "format": "uint8",
           "maximum": 255,
@@ -3978,6 +4205,49 @@
           "type": "object"
         },
         {
+          "description": "Tide and Watchfires: the current seat ends its turn above the progress hand limit and gives cards back until\nit holds 4, then the turn ends.",
+          "properties": {
+            "type": {
+              "const": "DiscardProgress",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a held tide's top defence is tied; each listed seat picks the deck it draws one progress\ncard from (all at once), then the roll of `total` is resolved.",
+          "properties": {
+            "owed": {
+              "items": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "total": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "ChooseProgressDeck",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "owed",
+            "total"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "type": {
               "const": "Finished",
@@ -4162,6 +4432,178 @@
         }
       ]
     },
+    "ProgressCard": {
+      "description": "The 25 kinds of the 54 progress cards, 18 per track's deck (Tide and Watchfires).",
+      "enum": [
+        "MarketBell",
+        "CargoClaim",
+        "Pedlar",
+        "SailBargain",
+        "GuildFactor",
+        "HarbourExchange",
+        "WatchPatrol",
+        "SeaCharter",
+        "Turncoat",
+        "Envoy",
+        "Whisper",
+        "Sapper",
+        "Lookout",
+        "Muster",
+        "Banquet",
+        "SetTheDice",
+        "Hoist",
+        "StoneMason",
+        "SwapChips",
+        "GoodHarvest",
+        "RaiseTheBeams",
+        "DeepSeam",
+        "Cornerstone",
+        "RoadCrew",
+        "ForgeHands"
+      ],
+      "type": "string"
+    },
+    "ProgressTarget": {
+      "description": "One thing a played card points at. A card takes a list of them, in the order its effect names them, so every\ncard shares one action: e.g. `[Corner, Corner]` for a watchfire taken and the corner of its replacement.",
+      "oneOf": [
+        {
+          "properties": {
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "Seat",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "resource": {
+              "$ref": "#/$defs/Resource"
+            },
+            "type": {
+              "const": "Resource",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "resource"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "commodity": {
+              "$ref": "#/$defs/Commodity"
+            },
+            "type": {
+              "const": "Commodity",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "commodity"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "Track",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "track"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "Tile",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "tile"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A corner, also the corner of a watchfire.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "Corner",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "edge": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "type": {
+              "const": "Edge",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "edge"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A production die's value, 1 to 6.",
+          "properties": {
+            "type": {
+              "const": "Die",
+              "type": "string"
+            },
+            "value": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "PublicCityWorks": {
       "description": "What everyone sees of a seat's commodities and tracks under Tide and Watchfires.",
       "properties": {
@@ -4189,6 +4631,20 @@
           "minItems": 3,
           "type": "array"
         },
+        "point_cards": {
+          "description": "Point cards, revealed when drawn.",
+          "items": {
+            "$ref": "#/$defs/ProgressCard"
+          },
+          "type": "array"
+        },
+        "progress_card_count": {
+          "description": "Progress cards in the hand; which ones only the owner sees.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
         "walls": {
           "description": "Walls on the seat's cities; each raises its discard limit by 2.",
           "format": "uint8",
@@ -4201,7 +4657,9 @@
         "commodity_count",
         "levels",
         "walls",
-        "keepers_marks"
+        "keepers_marks",
+        "progress_card_count",
+        "point_cards"
       ],
       "type": "object"
     },
@@ -4969,6 +5427,18 @@
           "minItems": 3,
           "type": "array"
         },
+        "progress_decks_left": {
+          "description": "Cards left per progress deck, in the order of `Track::ALL`; their order stays hidden.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
         "strength": {
           "description": "The tide's strength if it arrived now: every city on the board.",
           "format": "uint8",
@@ -4984,7 +5454,8 @@
         "gauge_peak",
         "calm",
         "strength",
-        "defence"
+        "defence",
+        "progress_decks_left"
       ],
       "type": "object"
     },

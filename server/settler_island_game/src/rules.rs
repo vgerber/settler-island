@@ -6,6 +6,7 @@ pub(crate) mod improvements;
 pub(crate) mod islands;
 pub(crate) mod lode;
 pub(crate) mod production;
+pub(crate) mod progress;
 pub(crate) mod purchase;
 pub(crate) mod robber;
 pub(crate) mod scoring;

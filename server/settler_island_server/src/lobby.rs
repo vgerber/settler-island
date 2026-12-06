@@ -266,7 +266,7 @@ impl Clock {
 }
 
 /// What a clock times for `seat` now: its own turn, or a step in another seat's turn (a discard after a 7, a lode
-/// choice, a city given to the tide, a displaced watchfire).
+/// choice, a city given to the tide, a displaced watchfire, a tied keeper's deck).
 fn obligation(game: &Game, seat: Seat) -> Option<ClockKind> {
     if game.is_finished() {
         return None;
@@ -280,6 +280,7 @@ fn obligation(game: &Game, seat: Seat) -> Option<ClockKind> {
             | Phase::ChooseLode { .. }
             | Phase::Flooding { .. }
             | Phase::Displaced { .. }
+            | Phase::ChooseProgressDeck { .. }
     );
     (side_step && game.pending_seats().contains(&seat)).then_some(ClockKind::Side)
 }

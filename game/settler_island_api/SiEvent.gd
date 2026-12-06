@@ -93,6 +93,14 @@ static func from_dict(data: Variant) -> SiEvent:
 				return SiEventWatchfireDisplaced.from_dict(data)
 			"RobberChased":
 				return SiEventRobberChased.from_dict(data)
+			"ProgressCardDrawn":
+				return SiEventProgressCardDrawn.from_dict(data)
+			"ProgressCardPlayed":
+				return SiEventProgressCardPlayed.from_dict(data)
+			"ProgressCardDiscarded":
+				return SiEventProgressCardDiscarded.from_dict(data)
+			"CardsTaken":
+				return SiEventCardsTaken.from_dict(data)
 			"TurnEnded":
 				return SiEventTurnEnded.from_dict(data)
 			"TurnStarted":

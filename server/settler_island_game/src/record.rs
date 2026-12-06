@@ -20,7 +20,9 @@ const FORMAT_VERSION: u16 = 4;
 // Rules 7: charting the mist of Misty Reach from a hidden stack; maps without mist unchanged.
 // Rules 8: the Tide and Watchfires ruleset (commodities, improvement tracks, landmarks); classic games unchanged.
 // Rules 9: the event die, storm tide, watchfires and walls of Tide and Watchfires; classic games unchanged.
-const RULES_VERSION: u16 = 9;
+// Rules 10: the progress decks of Tide and Watchfires, drawn on track faces, with the hand limit; classic games
+// unchanged.
+const RULES_VERSION: u16 = 10;
 
 /// A game as header plus ordered entries; random outcomes are in the events, the seed is never stored.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

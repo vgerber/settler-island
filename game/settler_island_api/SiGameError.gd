@@ -27,7 +27,9 @@ const NEEDS_CITY := "NeedsCity"
 const WATCHFIRE_NOT_READY := "WatchfireNotReady"
 const RANK_UNAVAILABLE := "RankUnavailable"
 const CALM_SEA := "CalmSea"
-const VALUES: Array[String] = ["InvalidSettings", "NotYourTurn", "WrongPhase", "InvalidLocation", "NotConnected", "TooClose", "Occupied", "NoPiecesLeft", "NotEnoughResources", "BankEmpty", "InvalidTrade", "NoTradeOpen", "NoCard", "CardNotPlayable", "InvalidVictim", "InvalidDiscard", "ShipNotMovable", "InvalidLodeChoice", "GameFinished", "NotInRuleset", "TrackComplete", "NeedsCity", "WatchfireNotReady", "RankUnavailable", "CalmSea"]
+const CARD_NOT_IMPLEMENTED := "CardNotImplemented"
+const INVALID_TARGETS := "InvalidTargets"
+const VALUES: Array[String] = ["InvalidSettings", "NotYourTurn", "WrongPhase", "InvalidLocation", "NotConnected", "TooClose", "Occupied", "NoPiecesLeft", "NotEnoughResources", "BankEmpty", "InvalidTrade", "NoTradeOpen", "NoCard", "CardNotPlayable", "InvalidVictim", "InvalidDiscard", "ShipNotMovable", "InvalidLodeChoice", "GameFinished", "NotInRuleset", "TrackComplete", "NeedsCity", "WatchfireNotReady", "RankUnavailable", "CalmSea", "CardNotImplemented", "InvalidTargets"]
 
 ## One of `VALUES`.
 var code: String = ""

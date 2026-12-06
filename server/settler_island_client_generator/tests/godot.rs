@@ -19,8 +19,9 @@ use settler_island_bot::{create_bot, play_game, Difficulty};
 use settler_island_client_generator::{default_client_directory, API_DIRECTORY};
 use settler_island_game::{
     replay, Action, Commodity, CommodityCounts, CornerId, DevelopmentCard, DieFace, EdgeId, Event,
-    Game, GameError, GameSettings, IslandId, OwedLode, Phase, Port, Resource, ResourceCounts,
-    Resume, RuleOptions, Ruleset, Scenario, TileId, TileKind, Track, Watchfire,
+    Game, GameError, GameSettings, IslandId, OwedLode, Phase, Port, ProgressCard, ProgressTarget,
+    Resource, ResourceCounts, Resume, RuleOptions, Ruleset, Scenario, TileId, TileKind, Track,
+    Watchfire,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo,
@@ -560,6 +561,40 @@ fn event_samples() -> Vec<Event> {
                 total: 8,
             },
         },
+        Event::ProgressCardDrawn {
+            seat: 1,
+            track: Track::Harbour,
+            card: Some(ProgressCard::Pedlar),
+        },
+        Event::ProgressCardDrawn {
+            seat: 2,
+            track: Track::Foundry,
+            card: None,
+        },
+        Event::ProgressCardPlayed {
+            seat: 1,
+            card: ProgressCard::CargoClaim,
+        },
+        Event::ProgressCardDiscarded {
+            seat: 0,
+            track: Track::Lamplighters,
+            card: None,
+        },
+        Event::CardsTaken {
+            seat: 1,
+            from: Some(2),
+            resources: ResourceCounts::EMPTY,
+            commodities: CommodityCounts::new([0, 1, 0]),
+        },
+        Event::PhaseChanged {
+            phase: Phase::DiscardProgress,
+        },
+        Event::PhaseChanged {
+            phase: Phase::ChooseProgressDeck {
+                owed: vec![1, 2],
+                total: 6,
+            },
+        },
         Event::PhaseChanged {
             phase: Phase::Displaced {
                 seat: 0,
@@ -670,6 +705,37 @@ fn action_samples() -> Vec<Action> {
         },
         Action::FloodCity {
             corner: CornerId(12),
+        },
+        Action::PlayProgress {
+            card: ProgressCard::Turncoat,
+            targets: vec![
+                ProgressTarget::Corner {
+                    corner: CornerId(20),
+                },
+                ProgressTarget::Seat { seat: 2 },
+                ProgressTarget::Resource {
+                    resource: Resource::Ore,
+                },
+                ProgressTarget::Commodity {
+                    commodity: Commodity::Resin,
+                },
+                ProgressTarget::Track {
+                    track: Track::Foundry,
+                },
+                ProgressTarget::Tile { tile: TileId(4) },
+                ProgressTarget::Edge { edge: EdgeId(9) },
+                ProgressTarget::Die { value: 6 },
+            ],
+        },
+        Action::PlayProgress {
+            card: ProgressCard::Muster,
+            targets: Vec::new(),
+        },
+        Action::DiscardProgress {
+            card: ProgressCard::Hoist,
+        },
+        Action::ChooseProgressDeck {
+            track: Track::Lamplighters,
         },
         Action::BankTrade {
             give: ResourceCounts::EMPTY,

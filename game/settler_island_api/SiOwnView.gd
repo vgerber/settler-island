@@ -13,6 +13,8 @@ var bank_rates: Array[int] = []
 var commodities: Variant = null
 ## Commodities given to the bank for one card (4, or 2 from Harbour level 3); left out in classic games.
 var commodity_rates: Variant = null
+## The own progress hand; left out in classic games.
+var progress_cards: Variant = null
 
 static func from_dict(data: Dictionary) -> SiOwnView:
 	var decoded := SiOwnView.new()
@@ -23,6 +25,7 @@ static func from_dict(data: Dictionary) -> SiOwnView:
 	decoded.bank_rates.assign((data.get("bank_rates") as Array).map(func(item0): return int(item0)))
 	decoded.commodities = (null if data.get("commodities") == null else (data.get("commodities") as Array).map(func(item0): return int(item0)))
 	decoded.commodity_rates = (null if data.get("commodity_rates") == null else (data.get("commodity_rates") as Array).map(func(item0): return int(item0)))
+	decoded.progress_cards = (null if data.get("progress_cards") == null else (data.get("progress_cards") as Array).map(func(item0): return str(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -37,4 +40,6 @@ func to_dict() -> Dictionary:
 		encoded["commodities"] = commodities.duplicate()
 	if commodity_rates != null:
 		encoded["commodity_rates"] = commodity_rates.duplicate()
+	if progress_cards != null:
+		encoded["progress_cards"] = progress_cards.duplicate()
 	return encoded

@@ -66,6 +66,15 @@ pub enum Phase {
         from: CornerId,
         resume: Resume,
     },
+    /// Tide and Watchfires: the current seat ends its turn above the progress hand limit and gives cards back until
+    /// it holds 4, then the turn ends.
+    DiscardProgress,
+    /// Tide and Watchfires: a held tide's top defence is tied; each listed seat picks the deck it draws one progress
+    /// card from (all at once), then the roll of `total` is resolved.
+    ChooseProgressDeck {
+        owed: Vec<Seat>,
+        total: u8,
+    },
     Finished {
         winner: Seat,
     },

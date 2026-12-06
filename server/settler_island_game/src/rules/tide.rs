@@ -6,8 +6,8 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat};
 use crate::phase::Phase;
-use crate::rules::{improvements, turn};
-use crate::tide::{DieFace, TideState, Track, TIDE_PEAK};
+use crate::rules::{improvements, progress, turn};
+use crate::tide::{DieFace, TideState, TIDE_PEAK};
 
 /// Before the first arrival the robber neither moves nor steals; never calm in classic games.
 pub(crate) fn is_calm(game: &Game) -> bool {
@@ -25,20 +25,10 @@ pub(crate) fn roll_event_die(game: &mut Game, seat: Seat, red_die: u8, total: u8
     let face = DieFace::SIDES.get(side).copied().unwrap_or(DieFace::Tide);
     let mut events = vec![Event::EventDieRolled { seat, face }];
     match face.track() {
-        Some(track) => events.extend(draw_for_track_face(game, track, red_die)),
+        Some(track) => events.extend(progress::draw_for_track_face(game, track, red_die)),
         None => events.extend(raise_tide(game, total)),
     }
     events
-}
-
-/// The progress decks arrive in wave 3: then the seats whose level in `track` passes the red die draw from its deck.
-fn draw_for_track_face(_game: &mut Game, _track: Track, _red_die: u8) -> Vec<Event> {
-    Vec::new()
-}
-
-/// The progress decks arrive in wave 3: then each seat tied for the top defence of a held tide draws a card.
-fn draw_for_keeper_tie(_game: &mut Game, _seats: &[Seat]) -> Vec<Event> {
-    Vec::new()
 }
 
 fn raise_tide(game: &mut Game, total: u8) -> Vec<Event> {
@@ -66,8 +56,9 @@ fn arrive(game: &mut Game, total: u8) -> Vec<Event> {
         held,
     }];
     let mut owed = Vec::new();
+    let mut drawers = Vec::new();
     if held {
-        events.extend(reward_keeper(game, &defence));
+        drawers = reward_keeper(game, &defence, &mut events);
     } else {
         owed = breach(game, &defence, &mut events);
     }
@@ -80,6 +71,13 @@ fn arrive(game: &mut Game, total: u8) -> Vec<Event> {
     events.push(Event::WatchfiresDarkened);
     if !owed.is_empty() {
         events.push(game.enter(Phase::Flooding { owed, total }));
+    }
+    if !drawers.is_empty() {
+        let choice = Phase::ChooseProgressDeck {
+            owed: drawers,
+            total,
+        };
+        events.push(game.enter(choice));
     }
     events
 }
@@ -105,8 +103,9 @@ pub(crate) fn defence(game: &Game) -> Vec<u8> {
     defence
 }
 
-/// The unique top defence above 0 takes a Keeper's mark; seats tied for it draw a progress card instead.
-fn reward_keeper(game: &mut Game, defence: &[u8]) -> Vec<Event> {
+/// The unique top defence above 0 takes a Keeper's mark; seats tied for it draw a progress card of their choice of
+/// deck instead. Returns the seats that still choose a deck.
+fn reward_keeper(game: &mut Game, defence: &[u8], events: &mut Vec<Event>) -> Vec<Seat> {
     let top = defence.iter().copied().max().unwrap_or(0);
     if top == 0 {
         return Vec::new();
@@ -115,7 +114,7 @@ fn reward_keeper(game: &mut Game, defence: &[u8]) -> Vec<Event> {
         .filter(|seat| defence.get(usize::from(*seat)) == Some(&top))
         .collect();
     let [keeper] = leaders.as_slice() else {
-        return draw_for_keeper_tie(game, &leaders);
+        return progress::keeper_tie_drawers(game, &leaders);
     };
     let works = game
         .players
@@ -125,7 +124,8 @@ fn reward_keeper(game: &mut Game, defence: &[u8]) -> Vec<Event> {
         return Vec::new();
     };
     works.keepers_marks = works.keepers_marks.saturating_add(1);
-    vec![Event::KeepersMarkTaken { seat: *keeper }]
+    events.push(Event::KeepersMarkTaken { seat: *keeper });
+    Vec::new()
 }
 
 /// Among the seats with a city that is not a landmark, those with the lowest defence each lose one: at once when only
@@ -233,11 +233,13 @@ pub(crate) fn legal_floods(game: &Game, seat: Seat) -> Vec<Action> {
 mod tests {
     use super::*;
     use crate::phase::{OwedDiscard, Resume};
+    use crate::progress::ProgressCard;
     use crate::resource::{CommodityCounts, ResourceCounts};
     use crate::rules::robber;
     use crate::rules::scoring::public_points;
-    use crate::rules::test_support::{give, put_city, put_watchfire, tide_main};
+    use crate::rules::test_support::{give, give_progress, put_city, put_watchfire, tide_main};
     use crate::tide::Landmark;
+    use crate::tide::Track;
 
     /// Rolls for seat 0 with the gauge at `gauge` until the event die shows `wanted`; each miss is undone except for
     /// the RNG, which moves on.
@@ -374,6 +376,74 @@ mod tests {
         assert_eq!(public_points(&game, 0), points + 1);
         let works = game.view(None).players[0].city_works.clone().unwrap();
         assert_eq!(works.keepers_marks, 1);
+    }
+
+    #[test]
+    fn a_tie_at_the_top_lets_each_tied_seat_below_its_limit_draw_from_a_deck_of_its_choice() {
+        let mut game = tide_main(4, 5);
+        put_city(&mut game, 3);
+        let corners = spare_corners(&game, 3);
+        put_watchfire(&mut game, 0, corners[0], 1, true);
+        put_watchfire(&mut game, 1, corners[1], 1, true);
+        put_watchfire(&mut game, 2, corners[2], 1, true);
+        for card in [
+            ProgressCard::Pedlar,
+            ProgressCard::Pedlar,
+            ProgressCard::Envoy,
+            ProgressCard::Hoist,
+        ] {
+            give_progress(&mut game, 2, card);
+        }
+
+        let events = arrive(&mut game, 8);
+
+        let choice = Phase::ChooseProgressDeck {
+            owed: vec![0, 1],
+            total: 8,
+        };
+        assert_eq!(events.last(), Some(&Event::PhaseChanged { phase: choice }));
+        assert_eq!(game.pending_seats(), vec![0, 1]);
+        assert_eq!(game.legal_actions(2), Vec::new());
+        assert_eq!(game.legal_actions(1).len(), 3);
+        let foundry = Action::ChooseProgressDeck {
+            track: Track::Foundry,
+        };
+        let events = game.apply(1, foundry).unwrap();
+        assert!(matches!(
+            events[0],
+            Event::ProgressCardDrawn {
+                seat: 1,
+                track: Track::Foundry,
+                ..
+            }
+        ));
+        assert_eq!(game.pending_seats(), vec![0]);
+        assert_eq!(
+            game.apply(
+                1,
+                Action::ChooseProgressDeck {
+                    track: Track::Harbour
+                }
+            ),
+            Err(GameError::NotYourTurn)
+        );
+
+        let harbour = Action::ChooseProgressDeck {
+            track: Track::Harbour,
+        };
+        let events = game.apply(0, harbour).unwrap();
+
+        assert!(events.iter().any(|event| matches!(
+            event,
+            Event::PhaseChanged {
+                phase: Phase::Main | Phase::ChooseLode { .. }
+            }
+        )));
+        let hand = |seat: usize| {
+            let works = game.players[seat].city_works.as_ref().unwrap();
+            works.progress_cards.len() + works.point_cards.len()
+        };
+        assert_eq!([hand(0), hand(1), hand(2)], [1, 1, 4]);
     }
 
     #[test]

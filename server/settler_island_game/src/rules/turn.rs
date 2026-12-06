@@ -5,7 +5,9 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat, PAIRED_TURN_SEATS, PARTNER_OFFSET};
 use crate::phase::Phase;
-use crate::rules::{development, improvements, lode, production, robber, ships, tide, watchfires};
+use crate::rules::{
+    development, improvements, lode, production, progress, robber, ships, tide, watchfires,
+};
 
 const ROBBER_NUMBER: u8 = 7;
 /// The deck is reshuffled when this many cards are left, so the last ones are never dealt.
@@ -41,8 +43,8 @@ pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameE
     }];
     let total = first + second;
     events.extend(tide::roll_event_die(game, seat, first, total));
-    // A breach with a choice of city resolves the roll once every city is chosen.
-    if matches!(game.phase, Phase::Flooding { .. }) {
+    // A choice the event die raised (a city for the tide, a deck for a tied keeper) resolves the roll once made.
+    if game.phase != Phase::Roll {
         return Ok(events);
     }
     events.extend(resolve_roll(game, total));
@@ -63,8 +65,16 @@ pub(crate) fn resolve_roll(game: &mut Game, total: u8) -> Vec<Event> {
 
 pub(crate) fn end_turn(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameError> {
     game.require_main_turn(seat)?;
+    if progress::above_limit(game, seat) {
+        return Ok(vec![game.enter(Phase::DiscardProgress)]);
+    }
+    finish_turn(game, seat)
+}
 
+/// Ends a turn whose `Main` is over, the progress hand back within the limit.
+pub(crate) fn finish_turn(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameError> {
     development::on_turn_end(game, seat)?;
+    progress::on_turn_end(game, seat);
     ships::on_turn_end(game, seat)?;
     watchfires::on_turn_end(game, seat);
     let seats = game.settings.seats;

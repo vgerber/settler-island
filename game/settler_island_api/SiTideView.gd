@@ -15,6 +15,8 @@ var calm: bool = false
 var strength: int = 0
 ## Per seat the ranks of its lit watchfires.
 var defence: Array[int] = []
+## Cards left per progress deck, in the order of `Track::ALL`; their order stays hidden.
+var progress_decks_left: Array[int] = []
 
 static func from_dict(data: Dictionary) -> SiTideView:
 	var decoded := SiTideView.new()
@@ -25,6 +27,7 @@ static func from_dict(data: Dictionary) -> SiTideView:
 	decoded.calm = bool(data.get("calm"))
 	decoded.strength = int(data.get("strength"))
 	decoded.defence.assign((data.get("defence") as Array).map(func(item0): return int(item0)))
+	decoded.progress_decks_left.assign((data.get("progress_decks_left") as Array).map(func(item0): return int(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -36,5 +39,6 @@ func to_dict() -> Dictionary:
 		"calm": calm,
 		"strength": strength,
 		"defence": defence.duplicate(),
+		"progress_decks_left": progress_decks_left.duplicate(),
 	}
 	return encoded

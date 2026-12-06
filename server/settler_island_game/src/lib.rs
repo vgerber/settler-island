@@ -5,6 +5,7 @@ mod error;
 mod event;
 mod game;
 mod phase;
+mod progress;
 mod record;
 mod resource;
 mod rules;
@@ -24,6 +25,9 @@ pub use game::{
     DEFAULT_POINTS_TO_WIN, MAX_POINTS_TO_WIN, MAX_SEATS, MIN_POINTS_TO_WIN, MIN_SEATS,
 };
 pub use phase::{OwedDiscard, OwedLode, Phase, Resume, SetupRound};
+pub use progress::{
+    PlayedProgress, ProgressCard, ProgressTarget, PROGRESS_HAND_LIMIT, PROGRESS_HAND_LIMIT_OWN_TURN,
+};
 pub use record::{replay, GameRecord, RecordEntry, RecordHeader, RecordSettings, ReplayError};
 pub use resource::{Commodity, CommodityCounts, Resource, ResourceCounts};
 pub use rules::production::CITY_PRODUCTION_FACTOR;

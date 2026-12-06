@@ -11,8 +11,8 @@ use crate::event::Event;
 use crate::phase::{Phase, SetupRound};
 use crate::resource::{Cards, CommodityCounts, ResourceCounts};
 use crate::rules::{
-    building, charting, corsair, development, improvements, lode, robber, scoring, setup, ships,
-    tide, trade, turn, watchfires,
+    building, charting, corsair, development, improvements, lode, progress, robber, scoring, setup,
+    ships, tide, trade, turn, watchfires,
 };
 use crate::tide::{CityWorks, TideState};
 use crate::view::PlayerView;
@@ -251,9 +251,15 @@ impl Game {
         if tide_mode {
             deck.clear();
         }
-        let tide = tide_mode.then(|| TideState::new(BoardSize::for_seats(settings.seats)));
+        let mut tide = tide_mode.then(|| TideState::new(BoardSize::for_seats(settings.seats)));
         // After the deck, so the board and deck of maps without mist stay as they were.
         let (uncharted, uncharted_chips) = charting::shuffled_stacks(&layout.hidden, &mut rng);
+        // Last, and only in the mode, so classic games draw exactly the random numbers they always did.
+        if let Some(state) = tide.as_mut() {
+            for deck in &mut state.progress_decks {
+                deck.shuffle(&mut rng);
+            }
+        }
         let player = PlayerState {
             hand: ResourceCounts::default(),
             roads_left: ROADS_PER_PLAYER,
@@ -372,6 +378,9 @@ impl Game {
                 watchfires::chase_robber(self, seat, corner, tile)
             }
             Action::FloodCity { corner } => tide::flood_city(self, seat, corner),
+            Action::PlayProgress { card, targets } => progress::play(self, seat, card, targets),
+            Action::DiscardProgress { card } => progress::discard(self, seat, card),
+            Action::ChooseProgressDeck { track } => progress::choose_deck(self, seat, track),
         }?;
         events.extend(charting::after_action(self, seat));
         events.extend(scoring::after_action(self, routes_changed));
@@ -389,6 +398,7 @@ impl Game {
             Phase::Roll => {
                 let mut actions = vec![Action::RollDice];
                 actions.extend(development::legal_before_roll(self, seat));
+                actions.extend(progress::legal_plays(self, seat));
                 actions
             }
             Phase::Main => {
@@ -399,6 +409,7 @@ impl Game {
                 actions.extend(improvements::legal_raises(self, seat));
                 actions.extend(improvements::legal_walls(self, seat));
                 actions.extend(watchfires::legal_main(self, seat));
+                actions.extend(progress::legal_plays(self, seat));
                 actions.push(Action::EndTurn);
                 actions
             }
@@ -415,6 +426,8 @@ impl Game {
             Phase::PlaceLandmark { .. } => improvements::legal_landmarks(self, seat),
             Phase::Flooding { .. } => tide::legal_floods(self, seat),
             Phase::Displaced { .. } => watchfires::legal_relocations(self, seat),
+            Phase::DiscardProgress => progress::legal_discards(self, seat),
+            Phase::ChooseProgressDeck { .. } => progress::legal_deck_choices(self, seat),
             Phase::Finished { .. } => Vec::new(),
         }
     }
@@ -427,7 +440,7 @@ impl Game {
             Phase::TradeOffered { offer } => trade::pending_seats(self, offer),
             Phase::ChooseLode { owed } => lode::pending_seats(self, owed),
             Phase::PlaceLandmark { seat, .. } | Phase::Displaced { seat, .. } => vec![*seat],
-            Phase::Flooding { owed, .. } => owed.clone(),
+            Phase::Flooding { owed, .. } | Phase::ChooseProgressDeck { owed, .. } => owed.clone(),
             _ => vec![self.current],
         }
     }

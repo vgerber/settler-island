@@ -74,6 +74,12 @@ static func from_dict(data: Variant) -> SiAction:
 				return SiActionChaseRobber.from_dict(data)
 			"FloodCity":
 				return SiActionFloodCity.from_dict(data)
+			"PlayProgress":
+				return SiActionPlayProgress.from_dict(data)
+			"DiscardProgress":
+				return SiActionDiscardProgress.from_dict(data)
+			"ChooseProgressDeck":
+				return SiActionChooseProgressDeck.from_dict(data)
 	push_warning("SiAction: unknown variant %s" % [JSON.stringify(data)])
 	return null
 
