@@ -818,6 +818,26 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "bug: a road may be built on past an enemy watchfire, which a rival settlement on the corner forbids"]
+    fn an_enemy_watchfire_blocks_building_a_road_past_it_like_a_settlement() {
+        let (mut game, path) = road_game(2);
+        let onward = walk(&game, path[2], 1, &path, land_edge(&game));
+        let edge = crate::rules::test_support::edge_between(&game, onward[0], onward[1]);
+        give(&mut game, 0, ResourceCounts::new([1, 1, 0, 0, 0]));
+        let build = Action::BuildRoad { edge };
+
+        let mut settled = game.clone();
+        put_settlement(&mut settled, 1, path[2]);
+        assert_eq!(
+            settled.apply(0, build.clone()),
+            Err(GameError::NotConnected)
+        );
+
+        put_watchfire(&mut game, 1, path[2], 1, false);
+        assert_eq!(game.apply(0, build), Err(GameError::NotConnected));
+    }
+
+    #[test]
     fn the_partner_builds_lights_and_walls_on_its_build_turn() {
         for seats in [5, 6] {
             let mut game = tide_main(seats, 3);
