@@ -561,11 +561,11 @@ mod tests {
         assert_eq!(game.apply(0, dice.clone()), Err(GameError::WrongPhase));
         game.phase = Phase::Roll;
         assert_eq!(game.apply(0, muster()), Err(GameError::WrongPhase));
-        assert_eq!(game.apply(0, dice), Err(GameError::CardNotImplemented));
-        assert!(!game
-            .legal_actions(0)
-            .iter()
-            .any(|action| matches!(action, Action::PlayProgress { .. })));
+        assert_eq!(game.apply(0, dice), Err(GameError::InvalidTargets));
+        assert!(game.legal_actions(0).iter().all(|action| !matches!(
+            action,
+            Action::PlayProgress { card, .. } if *card != ProgressCard::SetTheDice
+        )));
         game.phase = Phase::Main;
         assert!(game.legal_actions(0).contains(&muster()));
     }

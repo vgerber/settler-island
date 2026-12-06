@@ -37,7 +37,16 @@ pub(crate) fn build_city(
 ) -> Result<Vec<Event>, GameError> {
     check_city(game, seat, corner)?;
     let mut events = vec![game.pay_to_bank(seat, Purchase::City.cost())?];
-    // Paying resolved the seat, so this lookup cannot fail after the payment.
+    events.extend(place_city(game, seat, corner)?);
+    Ok(events)
+}
+
+/// Turns the seat's settlement into a city from the supply; callers have validated the corner with `check_city_site`.
+pub(crate) fn place_city(
+    game: &mut Game,
+    seat: Seat,
+    corner: CornerId,
+) -> Result<Vec<Event>, GameError> {
     let player = game.player_mut(seat)?;
     player.cities_left -= 1;
     player.settlements_left += 1;
@@ -48,7 +57,7 @@ pub(crate) fn build_city(
             kind: BuildingKind::City,
         },
     );
-    events.push(Event::CityBuilt { seat, corner });
+    let mut events = vec![Event::CityBuilt { seat, corner }];
     events.extend(improvements::after_city_built(game, seat, corner));
     Ok(events)
 }
@@ -179,6 +188,12 @@ fn check_settlement(game: &Game, seat: Seat, corner: CornerId) -> Result<(), Gam
 }
 
 fn check_city(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError> {
+    check_city_site(game, seat, corner)?;
+    require_resources(&game.player(seat)?.hand, &Purchase::City.cost())
+}
+
+/// Everything a city needs but its cost: the seat's turn, its own settlement and a city left in the supply.
+pub(crate) fn check_city_site(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError> {
     game.require_main_turn(seat)?;
     let own_settlement = Building {
         seat,
@@ -187,11 +202,10 @@ fn check_city(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError
     if game.board.building(corner) != Some(own_settlement) {
         return Err(GameError::InvalidLocation);
     }
-    let player = game.player(seat)?;
-    if player.cities_left == 0 {
+    if game.player(seat)?.cities_left == 0 {
         return Err(GameError::NoPiecesLeft);
     }
-    require_resources(&player.hand, &Purchase::City.cost())
+    Ok(())
 }
 
 fn require_resources(hand: &ResourceCounts, cost: &ResourceCounts) -> Result<(), GameError> {

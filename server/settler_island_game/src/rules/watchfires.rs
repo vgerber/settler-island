@@ -66,6 +66,17 @@ pub(crate) fn raise_watchfire(
 }
 
 fn check_raise(game: &Game, seat: Seat, corner: CornerId) -> Result<Watchfire, GameError> {
+    let watchfire = check_promotion(game, seat, corner)?;
+    require_cost(game, seat, Purchase::Watchfire)?;
+    Ok(watchfire)
+}
+
+/// Everything raising a watchfire needs but its cost: an own watchfire, the next rank allowed and in the supply.
+pub(crate) fn check_promotion(
+    game: &Game,
+    seat: Seat,
+    corner: CornerId,
+) -> Result<Watchfire, GameError> {
     require_mode_turn(game, seat)?;
     let watchfire = own_watchfire(&game.board, seat, corner)?;
     let rank = watchfire.rank + 1;
@@ -80,7 +91,6 @@ fn check_raise(game: &Game, seat: Seat, corner: CornerId) -> Result<Watchfire, G
     if on_board(&game.board, seat, rank) >= WATCHFIRES_PER_RANK {
         return Err(GameError::NoPiecesLeft);
     }
-    require_cost(game, seat, Purchase::Watchfire)?;
     Ok(watchfire)
 }
 

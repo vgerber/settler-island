@@ -33,6 +33,11 @@ pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameE
     }
 
     let (first, second) = next_dice(game);
+    Ok(roll_these(game, seat, first, second))
+}
+
+/// The roll of `first` (the red die) and `second`: the event die, the tide, then production or the 7.
+pub(crate) fn roll_these(game: &mut Game, seat: Seat, first: u8, second: u8) -> Vec<Event> {
     if let Some(player) = game.players.get_mut(usize::from(seat)) {
         player.dice_totals[usize::from(first + second - 2)] += 1;
     }
@@ -45,10 +50,10 @@ pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameE
     events.extend(tide::roll_event_die(game, seat, first, total));
     // A choice the event die raised (a city for the tide, a deck for a tied keeper) resolves the roll once made.
     if game.phase != Phase::Roll {
-        return Ok(events);
+        return events;
     }
     events.extend(resolve_roll(game, total));
-    Ok(events)
+    events
 }
 
 /// The production of a rolled `total`, or the 7; after the event die and the tide.

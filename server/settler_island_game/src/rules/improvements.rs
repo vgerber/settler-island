@@ -36,7 +36,17 @@ pub(crate) fn raise_track(
     seat: Seat,
     track: Track,
 ) -> Result<Vec<Event>, GameError> {
-    let cost = check_raise(game, seat, track)?;
+    raise_track_with_discount(game, seat, track, 0)
+}
+
+/// `raise_track` for `discount` commodities fewer (the Hoist card).
+pub(crate) fn raise_track_with_discount(
+    game: &mut Game,
+    seat: Seat,
+    track: Track,
+    discount: u8,
+) -> Result<Vec<Event>, GameError> {
+    let cost = check_raise(game, seat, track, discount)?;
     let tide = game.tide.as_mut().ok_or(GameError::NotInRuleset)?;
     let works = game
         .players
@@ -55,8 +65,13 @@ pub(crate) fn raise_track(
     Ok(events)
 }
 
-/// What raising costs now: as many of the track's commodity as the next level.
-fn check_raise(game: &Game, seat: Seat, track: Track) -> Result<CommodityCounts, GameError> {
+/// What raising costs now: as many of the track's commodity as the next level, less `discount`.
+pub(crate) fn check_raise(
+    game: &Game,
+    seat: Seat,
+    track: Track,
+    discount: u8,
+) -> Result<CommodityCounts, GameError> {
     game.require_main_turn(seat)?;
     let works = works(game, seat)?;
     let level = works.level(track);
@@ -66,7 +81,7 @@ fn check_raise(game: &Game, seat: Seat, track: Track) -> Result<CommodityCounts,
     if cities_of(game, seat).next().is_none() {
         return Err(GameError::NeedsCity);
     }
-    let cost = CommodityCounts::single(track.commodity(), level + 1);
+    let cost = CommodityCounts::single(track.commodity(), (level + 1).saturating_sub(discount));
     if !works.commodities.contains(&cost) {
         return Err(GameError::NotEnoughResources);
     }
@@ -76,7 +91,7 @@ fn check_raise(game: &Game, seat: Seat, track: Track) -> Result<CommodityCounts,
 pub(crate) fn legal_raises(game: &Game, seat: Seat) -> Vec<Action> {
     Track::ALL
         .into_iter()
-        .filter(|track| check_raise(game, seat, *track).is_ok())
+        .filter(|track| check_raise(game, seat, *track, 0).is_ok())
         .map(|track| Action::RaiseTrack { track })
         .collect()
 }
@@ -263,6 +278,15 @@ pub(crate) fn build_wall(
 }
 
 fn check_wall(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError> {
+    check_wall_site(game, seat, corner)?;
+    if !game.player(seat)?.hand.contains(&Purchase::Wall.cost()) {
+        return Err(GameError::NotEnoughResources);
+    }
+    Ok(())
+}
+
+/// Everything a wall needs but its cost: an own city without a wall and a wall left in the supply.
+pub(crate) fn check_wall_site(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError> {
     game.require_main_turn(seat)?;
     works(game, seat)?;
     if !cities_of(game, seat).any(|city| city == corner) {
@@ -273,9 +297,6 @@ fn check_wall(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError
     }
     if walls_of(game, seat) >= MAX_WALLS {
         return Err(GameError::NoPiecesLeft);
-    }
-    if !game.player(seat)?.hand.contains(&Purchase::Wall.cost()) {
-        return Err(GameError::NotEnoughResources);
     }
     Ok(())
 }

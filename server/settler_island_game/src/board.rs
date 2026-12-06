@@ -498,6 +498,23 @@ impl Board {
         }
     }
 
+    /// Exchanges the number chips of two tiles.
+    pub(crate) fn swap_numbers(&mut self, first: TileId, second: TileId) {
+        let numbers = (
+            self.tile(first).map(|tile| tile.number),
+            self.tile(second).map(|tile| tile.number),
+        );
+        let (Some(first_number), Some(second_number)) = numbers else {
+            return;
+        };
+        if let Some(tile) = self.tiles.get_mut(usize::from(first.0)) {
+            tile.number = second_number;
+        }
+        if let Some(tile) = self.tiles.get_mut(usize::from(second.0)) {
+            tile.number = first_number;
+        }
+    }
+
     pub(crate) fn set_robber(&mut self, id: TileId) {
         self.robber = id;
     }
