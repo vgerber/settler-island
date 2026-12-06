@@ -636,6 +636,60 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "bug: a kept landmark claim stays unplaced when a landmark taken away frees one of the seat's cities"]
+    fn a_kept_claim_takes_the_city_freed_when_another_landmark_is_taken_away() {
+        // Seat 0 holds the Lamplighters landmark on its only city, then earns Harbour and keeps the claim.
+        let mut game = landmark_race();
+        let city = own_cities(&game, 0)[0];
+        game.apply(
+            0,
+            Action::RaiseTrack {
+                track: Track::Lamplighters,
+            },
+        )
+        .unwrap();
+        set_level(&mut game, 0, Track::Harbour, 3);
+        commodities(&mut game, 0, [0, 4, 0]);
+        game.apply(
+            0,
+            Action::RaiseTrack {
+                track: Track::Harbour,
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            holder(&game, Track::Harbour),
+            Some(Landmark {
+                seat: 0,
+                corner: None
+            })
+        );
+
+        // Seat 1 reaches Lamplighters 5 and takes that landmark: seat 0's city is free again.
+        game.current = 1;
+        set_level(&mut game, 1, Track::Lamplighters, 4);
+        commodities(&mut game, 1, [0, 0, 5]);
+        game.apply(
+            1,
+            Action::RaiseTrack {
+                track: Track::Lamplighters,
+            },
+        )
+        .unwrap();
+        assert_eq!(holder(&game, Track::Lamplighters).unwrap().seat, 1);
+        assert_eq!(free_cities(&game, 0), vec![city]);
+
+        // The plan: "A seat with no free city when it earns a landmark gets it as soon as it has one".
+        assert_eq!(
+            holder(&game, Track::Harbour),
+            Some(Landmark {
+                seat: 0,
+                corner: Some(city)
+            })
+        );
+    }
+
+    #[test]
     fn harbour_three_trades_commodities_two_to_one() {
         let mut game = tide_main(3, 3);
         assert_eq!(
