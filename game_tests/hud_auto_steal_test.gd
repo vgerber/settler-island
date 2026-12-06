@@ -32,7 +32,38 @@ func _failure() -> String:
 		return "two victims sent %s without a choice" % [two["sent"]]
 	if not two["list_visible"]:
 		return "two victims did not open the choice"
-	return ""
+	return _corsair_failure()
+
+
+## A corsair tile with two victims opens the same choice; a click sends the move with the chosen victim.
+func _corsair_failure() -> String:
+	var message: Dictionary = (_fixtures["middle"] as Dictionary).duplicate(true)
+	message["view"]["current"] = message["seat"]
+	message["legal_actions"] = [{"type": "MoveCorsair", "tile": 0, "victim": 0}, {"type": "MoveCorsair", "tile": 0, "victim": 2}]
+	var client := SiRecordingClient.new()
+	var player := EventPlayer.new()
+	player.speed_factor = 0.0
+	var hud := Hud.new()
+	root.add_child(hud)
+	hud.add_child(player)
+	player.bind(GameState.new(client, SiServerMessage.from_dict(message) as SiServerMessageGameStarted))
+	hud.bind(player)
+	var moves: Array[SiAction] = []
+	moves.assign(player.legal_of(SiActionMoveCorsair))
+	hud.choose_corsair_victim(moves)
+	var list := hud.get("_steal_list") as Control
+	var failure := ""
+	var tiles := list.find_children("*", "ChoiceTile", true, false)
+	if not list.visible or tiles.size() != 2 or not client.sent.is_empty():
+		failure = "the corsair choice shows %d tiles, sent %d" % [tiles.size(), client.sent.size()]
+	else:
+		(tiles[1] as ChoiceTile).pressed.emit()
+		var sent := client.sent[0] as SiActionMoveCorsair if client.sent.size() == 1 else null
+		if sent == null or int(sent.victim) != 2:
+			failure = "the choice did not send the move robbing seat 2"
+	hud.free()
+	client.free()
+	return failure
 
 
 func _run(victims: Array) -> Dictionary:

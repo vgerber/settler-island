@@ -54,6 +54,7 @@ func _ready() -> void:
 	_hud.armed_changed.connect(_ship_buttons.set_armed)
 	_ship_buttons.arm_requested.connect(_hud.toggle_build)
 	_lode_panel.tray_top = _board.tray_top
+	_board.corsair_victim_wanted.connect(_hud.choose_corsair_victim)
 	_hud.line_logged.connect(_ledger_popup.add_line)
 	_hud.notified.connect(_status_bar.notify)
 	_hud.pick_requested.connect(_board.table_hud.bank.begin_pick)

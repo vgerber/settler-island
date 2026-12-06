@@ -178,7 +178,7 @@ func _refresh_target_filter() -> void:
 
 func _refresh_steal() -> void:
 	# Between an action and its answer nothing is legal; the list stays until the answer says otherwise.
-	if not player.shown_legal_actions.is_empty() and _steal_list.visible and not _legal.has(SiActionSteal):
+	if not player.shown_legal_actions.is_empty() and _steal_list.visible and not _legal.has(_steal_list.depends_on):
 		_steal_list.hide()
 	var steals := player.legal_of(SiActionSteal)
 	if steals.size() == 1:
@@ -238,6 +238,16 @@ func play_card(card: String) -> void:
 func _steal_from_only_victim(steal: SiActionSteal) -> void:
 	notify("You rob %s" % names.name_of(steal.victim))
 	_act(steal)
+
+
+## The board found a corsair tile with several victims: the player picks whom to rob, and the choice sends the move.
+func choose_corsair_victim(moves: Array[SiAction]) -> void:
+	var entries: Array = []
+	for action in moves:
+		var victim := int((action as SiActionMoveCorsair).victim)
+		var cards := player.shown_view.players[victim].resource_count
+		entries.append([names.name_of(victim), "%d cards" % cards, action, victim])
+	_steal_list.open("Whom to rob?", entries, SiActionMoveCorsair)
 
 
 func _open_steal(steals: Array[SiAction]) -> void:
