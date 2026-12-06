@@ -10,6 +10,10 @@ extends SceneTree
 ## `restart=<dir>` makes the harness restart the server while the human is on its own build turn: the script writes
 ## `<dir>/build_turn`, waits for `<dir>/restarted`, clicks Connect again and expects the same build turn with a fresh clock.
 ## `seats=N` (3 to 6) plays one human against N-1 bots; the seat count is chosen on the form's option by script, the rest by mouse.
+## `map=<scenario id>` (outer_reefs, misty_reach, scattered_isles) plays that map (its own points to win; the server needs
+## `scenarios_enabled`) and requires the human to build and move a ship, and to take the corsair when it is offered;
+## `turns=N` ends such a game with success at turn N once that holds (a full game on a map takes too long for a gate).
+## With `restart=` on a map the restart happens on the human's own main phase after its first ship.
 ## The optional second argument `resize` changes the window size every RESIZE_EVERY_STEPS steps (maximized and several sizes),
 ## so the canvas_items stretch maps window pixels to canvas pixels differently while the game is played.
 
@@ -32,6 +36,17 @@ var _resize := false
 var _seats := 4
 var _restart_dir := ""
 var _restart_pending := true
+var _map := ""
+var _turn_limit := 0
+var _ship_built := false
+var _ship_moved := false
+var _corsair_offered := false
+var _corsair_moved := false
+var _last_turn := 0
+var _ship_build_offered := false
+var _ships_left_before := -1
+var _turn_before := -1
+var _screen_lost := false
 var _rejoin_steps := 0
 var _clock_before_restart := 0
 var _steps := 0
@@ -54,13 +69,17 @@ var _recent: PackedStringArray = []
 func _init() -> void:
 	_random.seed = SEED
 	_server_http = SiTestSupport.argument(0)
-	for index in [1, 2, 3]:
+	for index in [1, 2, 3, 4]:
 		var argument := SiTestSupport.argument(index)
 		if argument.begins_with("restart="):
 			_restart_dir = argument.get_slice("=", 1)
 		_resize = _resize or argument == "resize"
 		if argument.begins_with("seats="):
 			_seats = int(argument.get_slice("=", 1))
+		if argument.begins_with("map="):
+			_map = argument.get_slice("=", 1)
+		if argument.begins_with("turns="):
+			_turn_limit = int(argument.get_slice("=", 1))
 	if _server_http.is_empty():
 		_finish(1, "UI_GAME_FAILED missing server url")
 		return
@@ -163,6 +182,8 @@ func _step_browser() -> void:
 	if not _named("CreateFrame").visible:
 		_click_button(_named("NewLobbyButton") as Button)
 		return
+	if not _map.is_empty() and not _choose_map():
+		return
 	var seats := _named("SeatsOption") as OptionButton
 	var seat_index := seats.get_item_index(0)
 	for item in seats.item_count:
@@ -170,6 +191,10 @@ func _step_browser() -> void:
 			seat_index = item
 	seats.select(seat_index)
 	var points := _named("PointsSpin") as SpinBox
+	if not _map.is_empty():
+		_click_button(_named("CreateButton") as Button)
+		_stage = Stage.ROOM
+		return
 	# The lower half of the arrow column at the right edge steps the value down.
 	var down_arrow := points.get_global_transform_with_canvas() * Vector2(points.size.x - 6.0, points.size.y * 0.75)
 	for click in 10:
@@ -181,6 +206,19 @@ func _step_browser() -> void:
 		return
 	_click_button(_named("CreateButton") as Button)
 	_stage = Stage.ROOM
+
+
+## Picks the map in the form's option by script (like the seat count); false when the item is missing.
+func _choose_map() -> bool:
+	var option := _named("ScenarioOption") as OptionButton
+	var wanted: String = ScenarioText.name_of(_map)
+	for item in option.item_count:
+		if option.get_item_text(item) == wanted:
+			option.select(item)
+			option.item_selected.emit(item)
+			return true
+	_finish(1, "UI_GAME_FAILED the form offers no map '%s'" % wanted)
+	return false
 
 
 func _step_room() -> void:
@@ -220,6 +258,8 @@ func _step_game() -> void:
 	if not _restart_dir.is_empty() and _restart_pending and _on_own_build_turn(state):
 		_begin_restart(state)
 		return
+	if _map_done(state):
+		return
 	if state.is_finished():
 		_leave(screen.get_node("%Board") as Board3D)
 		return
@@ -228,6 +268,9 @@ func _step_game() -> void:
 		_check_dead_end(state)
 		return
 	_nothing_to_click_since = -1
+	_last_turn = state.view.turn_number
+	_ship_build_offered = _ship_build_offered or state.legal_actions.any(func(action: Variant) -> bool: return action is SiActionBuildShip)
+	_corsair_offered = _corsair_offered or state.legal_actions.any(func(action: Variant) -> bool: return action is SiActionMoveCorsair)
 	if not state.legal_actions.is_empty():
 		_clicks_without_events += 1
 	if _clicks_without_events > MAX_CLICKS_WITHOUT_EVENTS:
@@ -236,7 +279,25 @@ func _step_game() -> void:
 	_click_candidate(_pick(candidates, state))
 
 
+## A map game ends early at the turn limit once the human built and moved a ship and took the corsair when offered.
+func _map_done(state: GameState) -> bool:
+	if _map.is_empty() or _turn_limit <= 0 or state.view.turn_number < _turn_limit or state.is_finished():
+		return false
+	if _ship_built and _ship_moved and (_corsair_moved or not _corsair_offered) and (_restart_dir.is_empty() or not _restart_pending):
+		_finish(0, "UI_GAME_OK stopped at turn %d, used %s" % [state.view.turn_number, ", ".join(_used_sorted())])
+		return true
+	return false
+
+
+func _used_sorted() -> Array:
+	var used := _used.keys()
+	used.sort()
+	return used
+
+
 func _on_own_build_turn(state: GameState) -> bool:
+	if not _map.is_empty():
+		return _ship_built and state.view.current == state.seat and state.view.phase is SiPhaseMain
 	return state.view.partner_turn and state.view.current == state.seat and state.clocks.has_clock(state.seat)
 
 
@@ -252,7 +313,9 @@ func _shot(name: String) -> void:
 func _begin_restart(state: GameState) -> void:
 	_restart_pending = false
 	_shot("own-build-turn")
-	_clock_before_restart = state.clocks.remaining_ms(state.seat)
+	_clock_before_restart = state.clocks.remaining_ms(state.seat) if state.clocks.has_clock(state.seat) else 0
+	_ships_left_before = state.view.players[state.seat].ships_left
+	_turn_before = state.view.turn_number
 	FileAccess.open(_restart_dir.path_join("build_turn"), FileAccess.WRITE).close()
 	_stage = Stage.RESTARTING
 
@@ -263,7 +326,11 @@ func _step_restarting() -> void:
 		var state := _screen().get("state") as GameState
 		if state != null and state.clocks.has_clock(state.seat):
 			_clock_before_restart = state.clocks.remaining_ms(state.seat)
-	if FileAccess.file_exists(_restart_dir.path_join("restarted")):
+	# The restarted server accepts again once the old one is gone; the client must have noticed that before it
+	# connects again, or it would still show the old table and lose it a moment into the rejoined game.
+	if _is_screen("ConnectScreen"):
+		_screen_lost = true
+	if _screen_lost and FileAccess.file_exists(_restart_dir.path_join("restarted")):
 		_stage = Stage.RECONNECTING
 
 
@@ -282,6 +349,16 @@ func _step_reconnecting() -> void:
 	if not _on_own_build_turn(state):
 		_finish(1, "UI_GAME_FAILED the rejoined game is not on the own build turn %s" % _describe_state())
 		return
+	if not _map.is_empty():
+		if state.view.turn_number != _turn_before or state.view.players[state.seat].ships_left != _ships_left_before:
+			_finish(1, "UI_GAME_FAILED the rejoined map game lost its state: turn %d -> %d, ships left %d -> %d" % [_turn_before, state.view.turn_number, _ships_left_before, state.view.players[state.seat].ships_left])
+			return
+		_used["rejoined the map game after a restart"] = true
+		_rejoin_steps += 1
+		if _rejoin_steps >= 30:
+			_shot("rejoined-map-game")
+			_stage = Stage.GAME
+		return
 	var remaining := state.clocks.remaining_ms(state.seat)
 	if _rejoin_steps == 0 and remaining <= _clock_before_restart + 1000:
 		_finish(1, "UI_GAME_FAILED the build turn clock was %d ms before the restart and %d ms after it" % [_clock_before_restart, remaining])
@@ -298,6 +375,11 @@ func _step_reconnecting() -> void:
 func _on_changed(events: Array[SiEvent]) -> void:
 	if not events.is_empty():
 		_clicks_without_events = 0
+	var seat := (_screen().get("state") as GameState).seat if _is_screen("GameScreen") else -1
+	for event in events:
+		_ship_built = _ship_built or (event is SiEventShipBuilt and event.seat == seat)
+		_ship_moved = _ship_moved or (event is SiEventShipMoved and event.seat == seat)
+		_corsair_moved = _corsair_moved or (event is SiEventCorsairMoved and event.seat == seat)
 
 
 func _check_dead_end(state: GameState) -> void:
@@ -337,8 +419,10 @@ func _leave(board: Board3D) -> void:
 func _step_leaving() -> void:
 	if not _is_screen("LobbyBrowserScreen"):
 		return
-	var used := _used.keys()
-	used.sort()
+	var used := _used_sorted()
+	if not _map.is_empty() and not (_ship_built and _ship_moved and (_corsair_moved or not _corsair_offered)):
+		_finish(1, "UI_GAME_FAILED the map game ended with ship built %s, moved %s, corsair offered %s taken %s, turn %d, build offered %s" % [_ship_built, _ship_moved, _corsair_offered, _corsair_moved, _last_turn, _ship_build_offered])
+		return
 	if not _restart_dir.is_empty() and _restart_pending:
 		_finish(1, "UI_GAME_FAILED the game ended without an own build turn to restart in")
 		return
@@ -458,6 +542,8 @@ func _weight(candidate: Dictionary, state: GameState) -> float:
 			return 0.0
 	if button.text == "Card":
 		return 8.0
+	if not _map.is_empty() and button.text in ["Build ship", "Move ship"]:
+		return 30.0
 	return 3.0
 
 
@@ -468,6 +554,8 @@ func _table_weight(label: String) -> float:
 		return 1.0
 	if label == "Cancel":
 		return 0.1
+	if not _map.is_empty() and label in ["target move_corsair", "Ship", "Build ship", "Move ship", "target build_ship", "target move_ship"]:
+		return 30.0
 	if label == "Trade":
 		return 0.3
 	if label.begins_with("Bank "):

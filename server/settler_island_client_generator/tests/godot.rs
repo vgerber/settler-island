@@ -1016,11 +1016,16 @@ fn start_server_on(
     runtime: &tokio::runtime::Runtime,
     port: u16,
     store: SharedStore,
+    scenarios_enabled: bool,
+    seed: u64,
 ) -> std::net::SocketAddr {
     let config = Config {
-        bot_delay: Duration::ZERO,
+        // Zero-delay bots finish a whole round of setup moves while the client still builds its table; the
+        // queued state answers pass the outbox budget (256 KB) and the server drops the slow client.
+        bot_delay: Duration::from_millis(20),
         messages_per_second: 10_000,
-        seed: Some(4),
+        seed: Some(seed),
+        scenarios_enabled,
         ..Config::new(Some(
             SessionSecret::new((0..32).collect::<Vec<u8>>()).unwrap(),
         ))
@@ -1050,7 +1055,7 @@ fn main_scene_rejoins_its_build_turn_after_a_server_restart() {
     };
     let store = SharedStore::default();
     let first = test_runtime();
-    let address = start_server_on(&first, 0, store.clone());
+    let address = start_server_on(&first, 0, store.clone(), false, 4);
     let directory = fresh_root("restart-build-turn");
     let argument = format!("restart={}", directory.display());
     let server = format!("http://{address}");
@@ -1065,7 +1070,7 @@ fn main_scene_rejoins_its_build_turn_after_a_server_restart() {
         std::thread::sleep(Duration::from_secs(3));
         drop(first);
         let second = test_runtime();
-        start_server_on(&second, address.port(), store);
+        start_server_on(&second, address.port(), store, false, 4);
         fs::write(directory.join("restarted"), "").unwrap();
         second
     });
@@ -1075,6 +1080,83 @@ fn main_scene_rejoins_its_build_turn_after_a_server_restart() {
         Project::Game,
         "ui_game.gd",
         &[&server, "seats=6", &argument],
+        "UI_GAME_OK",
+    );
+    drop(watcher.join().unwrap());
+}
+
+/// One human and two bots on a scenario map, played through the mouse: the human builds and moves a ship and takes the
+/// corsair when it is offered. The game stops at `turns` (a full game on a map takes too long for the gate).
+fn play_mouse_map(map: &str, turns: u32) {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let store = SharedStore::default();
+    let runtime = test_runtime();
+    let address = start_server_on(&runtime, 0, store, true, 3);
+    let server = format!("http://{address}");
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[
+            &server,
+            "seats=3",
+            &format!("map={map}"),
+            &format!("turns={turns}"),
+        ],
+        "UI_GAME_OK",
+    );
+}
+
+#[test]
+fn main_scene_plays_outer_reefs_with_ships_and_the_corsair_through_the_mouse() {
+    play_mouse_map("OuterReefs", 40);
+}
+
+#[test]
+fn main_scene_plays_misty_reach_with_ships_through_the_mouse() {
+    play_mouse_map("MistyReach", 40);
+}
+
+#[test]
+fn main_scene_plays_scattered_isles_with_ships_and_the_corsair_through_the_mouse() {
+    play_mouse_map("ScatteredIsles", 40);
+}
+
+/// A scenario game with a ship is stopped on the human's own main phase, the server restarts on the same port and the
+/// rejoined game has the same turn and the same ships.
+#[test]
+fn main_scene_rejoins_a_scenario_game_after_a_server_restart() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let store = SharedStore::default();
+    let first = test_runtime();
+    let address = start_server_on(&first, 0, store.clone(), true, 3);
+    let directory = fresh_root("restart-scenario");
+    let argument = format!("restart={}", directory.display());
+    let server = format!("http://{address}");
+    let marker = directory.join("build_turn");
+    let watcher = std::thread::spawn(move || {
+        let started = Instant::now();
+        while !marker.exists() {
+            assert!(started.elapsed() < GODOT_TIMEOUT, "no ship built");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        drop(first);
+        let second = test_runtime();
+        start_server_on(&second, address.port(), store, true, 3);
+        fs::write(directory.join("restarted"), "").unwrap();
+        second
+    });
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[&server, "seats=3", "map=MistyReach", "turns=30", &argument],
         "UI_GAME_OK",
     );
     drop(watcher.join().unwrap());
