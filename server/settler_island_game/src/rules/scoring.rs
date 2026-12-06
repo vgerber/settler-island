@@ -310,14 +310,10 @@ impl Network {
         if let Some(index) = local.get(slot).copied().flatten() {
             return index;
         }
-        let building = board.building(corner);
-        let enemy_watchfire = board
-            .watchfire(corner)
-            .is_some_and(|watchfire| watchfire.seat != seat);
         self.corners.push(NetworkCorner {
             links: Vec::new(),
-            switches: building.is_some(),
-            blocks: enemy_watchfire || building.is_some_and(|building| building.seat != seat),
+            switches: board.building(corner).is_some(),
+            blocks: board.blocks_route(seat, corner),
         });
         let index = self.corners.len() - 1;
         if let Some(entry) = local.get_mut(slot) {
@@ -774,9 +770,7 @@ mod tests {
     }
 
     fn blocks(board: &Board, seat: Seat, corner: CornerId) -> bool {
-        board
-            .building(corner)
-            .is_some_and(|building| building.seat != seat)
+        board.blocks_route(seat, corner)
     }
 
     /// Everything a trade route reads: each edge's road and ship, each corner's building owner.

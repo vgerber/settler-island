@@ -230,24 +230,11 @@ fn check_moved_road(board: &Board, seat: Seat, from: EdgeId, to: EdgeId) -> Resu
     let corners = building::check_road_site(board, to)?;
     let connected = corners
         .iter()
-        .any(|corner| joins_network(board, seat, *corner, from));
+        .any(|corner| building::road_continues_from(board, seat, *corner, from));
     if !connected {
         return Err(GameError::NotConnected);
     }
     Ok(())
-}
-
-/// Like a bought road: an own building, or an own road other than `leaving` where no opponent's building stands.
-fn joins_network(board: &Board, seat: Seat, corner: CornerId, leaving: EdgeId) -> bool {
-    if let Some(building) = board.building(corner) {
-        return building.seat == seat;
-    }
-    board.corner(corner).is_some_and(|location| {
-        location
-            .edges
-            .iter()
-            .any(|edge| *edge != leaving && board.road(*edge) == Some(seat))
-    })
 }
 
 fn envoy_targets(game: &Game, seat: Seat) -> Vec<Vec<ProgressTarget>> {
@@ -792,6 +779,42 @@ mod tests {
             ProgressCard::Envoy,
             vec![edge(road)],
             GameError::InvalidLocation,
+        );
+    }
+
+    #[test]
+    fn envoy_moves_a_road_on_past_an_own_road_but_not_past_an_enemy_watchfire() {
+        let mut game = tide_main(3, 4);
+        let path = centre_path(&game, 2);
+        put_settlement(&mut game, 0, path[0]);
+        put_road(&mut game, 0, path[0], path[1]);
+        put_road(&mut game, 0, path[1], path[2]);
+        let moved = edge_between(&game, path[1], path[2]);
+        let beside = game
+            .board
+            .corner(path[1])
+            .unwrap()
+            .edges
+            .iter()
+            .copied()
+            .find(|candidate| {
+                *candidate != moved
+                    && *candidate != edge_between(&game, path[0], path[1])
+                    && land_edge(&game)(*candidate)
+            })
+            .unwrap();
+        give_progress(&mut game, 0, ProgressCard::Envoy);
+        let targets = vec![edge(moved), edge(beside)];
+        assert!(play_card(&mut game.clone(), ProgressCard::Envoy, targets.clone()).is_ok());
+
+        put_watchfire(&mut game, 1, path[1], 1, false);
+
+        assert!(!legal_targets(&game, 0, ProgressCard::Envoy).contains(&targets));
+        assert_rejected(
+            &mut game,
+            ProgressCard::Envoy,
+            targets,
+            GameError::NotConnected,
         );
     }
 

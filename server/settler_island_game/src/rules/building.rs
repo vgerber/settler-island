@@ -157,10 +157,19 @@ pub(crate) fn check_road_placement(game: &Game, seat: Seat, edge: EdgeId) -> Res
     Ok(())
 }
 
-/// A road may start at an own building, or at an own road unless an opponent's building sits on the corner.
-fn road_continues_from(board: &Board, seat: Seat, corner: CornerId, new_edge: EdgeId) -> bool {
+/// A road may start at an own building, or at an own road other than `except` unless an opponent's building or
+/// watchfire sits on the corner.
+pub(crate) fn road_continues_from(
+    board: &Board,
+    seat: Seat,
+    corner: CornerId,
+    except: EdgeId,
+) -> bool {
     if let Some(building) = board.building(corner) {
         return building.seat == seat;
+    }
+    if board.blocks_route(seat, corner) {
+        return false;
     }
     let Some(location) = board.corner(corner) else {
         return false;
@@ -168,7 +177,7 @@ fn road_continues_from(board: &Board, seat: Seat, corner: CornerId, new_edge: Ed
     location
         .edges
         .iter()
-        .any(|edge| *edge != new_edge && board.road(*edge) == Some(seat))
+        .any(|edge| *edge != except && board.road(*edge) == Some(seat))
 }
 
 fn check_settlement(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError> {

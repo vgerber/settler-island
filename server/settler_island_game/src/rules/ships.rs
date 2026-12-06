@@ -115,7 +115,8 @@ fn blocked_by_corsair(board: &Board, edge: EdgeId) -> bool {
         .is_some_and(|tile| board.edge_tiles(edge).contains(&tile))
 }
 
-/// One end of `edge` holds an own building, or an own ship other than `moving` with no opponent building between.
+/// One end of `edge` holds an own building, or an own ship other than `moving` with no rival building or watchfire
+/// between.
 fn connects(board: &Board, seat: Seat, edge: EdgeId, moving: Option<EdgeId>) -> bool {
     let Some(location) = board.edge(edge) else {
         return false;
@@ -135,6 +136,9 @@ fn ship_continues_from(
 ) -> bool {
     if let Some(building) = board.building(corner) {
         return building.seat == seat;
+    }
+    if board.blocks_route(seat, corner) {
+        return false;
     }
     board.touches_ship(seat, corner, moving)
 }
@@ -192,7 +196,7 @@ mod tests {
     use crate::resource::ResourceCounts;
     use crate::rules::test_support::{
         coast_corner, edge_between, give, land_edge, main_phase_game, outer_reefs_game,
-        outer_reefs_main, put_road, put_settlement, put_ship, sea_edge, walk,
+        outer_reefs_main, put_road, put_settlement, put_ship, put_watchfire, sea_edge, walk,
     };
 
     /// Outer Reefs with a seat 0 settlement on a coast corner and a path of `length` sea edges out from it.
@@ -270,6 +274,51 @@ mod tests {
         assert_eq!(game.board.ship(second), Some(0));
         assert_eq!(game.players[0].hand, ResourceCounts::default());
         assert_eq!(game.view(None).players[0].ships_left, 13);
+    }
+
+    /// Two sea edges `start - next - onward` with land at `start` and `next`, so a watchfire may stand on `next`.
+    fn coastal_sea_path(game: &Game) -> [CornerId; 3] {
+        let board = &game.board;
+        let sea_steps = |from: CornerId| -> Vec<CornerId> {
+            board
+                .corner(from)
+                .unwrap()
+                .edges
+                .iter()
+                .filter(|edge| sea_edge(game)(**edge))
+                .filter_map(|edge| board.edge(*edge).unwrap().other_end(from))
+                .collect()
+        };
+        for start in board
+            .corner_ids()
+            .filter(|corner| board.touches_land(*corner))
+        {
+            for next in sea_steps(start)
+                .into_iter()
+                .filter(|corner| board.touches_land(*corner))
+            {
+                if let Some(onward) = sea_steps(next).into_iter().find(|corner| *corner != start) {
+                    return [start, next, onward];
+                }
+            }
+        }
+        panic!("no coastal sea path");
+    }
+
+    #[test]
+    fn an_enemy_watchfire_on_the_coast_blocks_building_a_ship_past_it() {
+        let mut game = outer_reefs_main(3, 5);
+        let [start, next, onward] = coastal_sea_path(&game);
+        let onward = edge_between(&game, next, onward);
+        put_settlement(&mut game, 0, start);
+        put_ship(&mut game, 0, start, next);
+        give(&mut game, 0, Purchase::Ship.cost());
+        let build = Action::BuildShip { edge: onward };
+        assert!(game.clone().apply(0, build.clone()).is_ok());
+
+        put_watchfire(&mut game, 1, next, 1, false);
+
+        assert_eq!(game.apply(0, build), Err(GameError::NotConnected));
     }
 
     #[test]

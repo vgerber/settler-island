@@ -818,7 +818,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "bug: a road may be built on past an enemy watchfire, which a rival settlement on the corner forbids"]
     fn an_enemy_watchfire_blocks_building_a_road_past_it_like_a_settlement() {
         let (mut game, path) = road_game(2);
         let onward = walk(&game, path[2], 1, &path, land_edge(&game));

@@ -294,6 +294,17 @@ impl Board {
             .filter_map(|(index, watchfire)| Some((CornerId(index as u16), (*watchfire)?)))
     }
 
+    /// An opponent's building or watchfire on the corner ends the seat's roads and ships there.
+    pub fn blocks_route(&self, seat: Seat, id: CornerId) -> bool {
+        let rival_building = self
+            .building(id)
+            .is_some_and(|building| building.seat != seat);
+        let rival_watchfire = self
+            .watchfire(id)
+            .is_some_and(|watchfire| watchfire.seat != seat);
+        rival_building || rival_watchfire
+    }
+
     /// The corner holds neither a building nor a watchfire.
     pub fn is_empty_corner(&self, id: CornerId) -> bool {
         self.corner(id).is_some() && self.building(id).is_none() && self.watchfire(id).is_none()
