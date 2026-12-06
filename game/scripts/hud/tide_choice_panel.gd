@@ -9,6 +9,8 @@ const TILE_WIDTH := 190.0
 const TILE_GAP := 8.0
 ## Tiles per row: a relocation can offer a dozen corners, which a single row would push out of the window.
 const TILES_PER_ROW := 4
+## Rows shown at once; more tiles scroll, so a long list never pushes the panel's title out of the window.
+const VISIBLE_ROWS := 3
 
 var table_area := Rect2()
 var tray_top := Callable()
@@ -17,6 +19,7 @@ var _player: EventPlayer = null
 var _names := SeatNames.new()
 var _frame := UiFrame.create("")
 var _tiles := HFlowContainer.new()
+var _scroll := ScrollContainer.new()
 var _line := HudUi.label("", &"WellNote")
 var _kind := ""
 
@@ -29,10 +32,13 @@ func _init() -> void:
 	_tiles.add_theme_constant_override("h_separation", int(TILE_GAP))
 	_tiles.add_theme_constant_override("v_separation", int(TILE_GAP))
 	_tiles.custom_minimum_size.x = TILES_PER_ROW * TILE_WIDTH + (TILES_PER_ROW - 1) * TILE_GAP
+	_scroll.custom_minimum_size.x = _tiles.custom_minimum_size.x
 	_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_line.custom_minimum_size.x = 420.0
 	_frame.body.add_child(_line)
-	_frame.body.add_child(_tiles)
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.add_child(_tiles)
+	_frame.body.add_child(_scroll)
 	_frame.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_frame)
 	_frame.name = "Frame"
@@ -89,7 +95,16 @@ func refresh() -> void:
 			_show_decks(view)
 		"discard":
 			_show_discard(view)
+	_fit_rows()
 	_place()
+
+
+## The scroll shows up to `VISIBLE_ROWS` rows of tiles and all of them when there are fewer.
+func _fit_rows() -> void:
+	var tiles := _tiles.get_children()
+	var rows := ceili(tiles.size() / float(TILES_PER_ROW))
+	var tile_height := 0.0 if tiles.is_empty() else (tiles[0] as Control).get_combined_minimum_size().y
+	_scroll.custom_minimum_size.y = minf(rows, VISIBLE_ROWS) * tile_height + (minf(rows, VISIBLE_ROWS) - 1.0) * TILE_GAP
 
 
 func _open_kind() -> String:

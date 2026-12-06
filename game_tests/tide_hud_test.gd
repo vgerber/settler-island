@@ -541,11 +541,11 @@ func _choice_failure() -> String:
 	return await _choice_many_failure(own)
 
 
-## A relocation can offer a dozen corners: the tiles wrap into rows and the panel stays inside the window, above the tray.
+## A relocation can offer dozens of corners: the tiles wrap into rows, a few rows show, and the panel stays inside the window above the tray.
 func _choice_many_failure(own: int) -> String:
 	_free_nodes()
 	var moves: Array = []
-	for corner in range(10, 24):
+	for corner in range(10, 50):
 		moves.append({"type": "MoveWatchfire", "from": 3, "to": corner})
 	var panel := await _choice_panel(moves, {"type": "Displaced", "seat": own, "watchfire": {"seat": own, "rank": 2, "lit": false, "ready": false}, "from": 3, "resume": "Main"})
 	panel.tray_top = func() -> float: return 700.0
