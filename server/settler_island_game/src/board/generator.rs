@@ -72,8 +72,12 @@ pub(crate) fn generate(layout: &BoardLayout, rng: &mut ChaCha8Rng) -> Board {
         edges,
         robber,
         start_islands: None,
+        corsair: None,
     };
     board.start_islands = start_islands(&board, &pools, layout.pools);
+    board.corsair = layout
+        .corsair
+        .and_then(|(q, r)| board.tile_at(CubeCoordinates::from_qr(q, r)));
     board
 }
 
@@ -577,6 +581,8 @@ mod tests {
         ports_on_start_islands: usize,
         /// Islands with a lode, by size, sorted.
         lode_island_sizes: &'static [usize],
+        /// The corsair starts on a sea tile.
+        corsair: bool,
     }
 
     const MAPS: [MapSpec; 3] = [
@@ -592,6 +598,7 @@ mod tests {
             ports: 8,
             ports_on_start_islands: 8,
             lode_island_sizes: &[4],
+            corsair: true,
         },
         // The 12 mist cells count as sea until charting deals them.
         MapSpec {
@@ -606,6 +613,7 @@ mod tests {
             ports: 9,
             ports_on_start_islands: 9,
             lode_island_sizes: &[1],
+            corsair: false,
         },
         MapSpec {
             name: "scattered isles",
@@ -619,6 +627,7 @@ mod tests {
             ports: 10,
             ports_on_start_islands: 8,
             lode_island_sizes: &[6, 6],
+            corsair: true,
         },
     ];
 
@@ -693,6 +702,13 @@ mod tests {
         assert_eq!(
             sizes_of(board, lode_islands),
             map.lode_island_sizes,
+            "{name} seed {seed}"
+        );
+
+        let corsair_tile = board.corsair().and_then(|tile| board.tile(tile));
+        assert_eq!(corsair_tile.is_some(), map.corsair, "{name} seed {seed}");
+        assert!(
+            corsair_tile.is_none_or(|tile| tile.kind == TileKind::Sea),
             "{name} seed {seed}"
         );
 

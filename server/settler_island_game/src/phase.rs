@@ -20,7 +20,12 @@ pub enum Phase {
     Discard {
         owed: Vec<OwedDiscard>,
     },
-    /// After a 7 or a knight.
+    /// Seats with a building at a rolled lode choose their cards, then `Main` (all owed seats at once while the bank
+    /// covers everyone, otherwise one at a time from the roller on).
+    ChooseLode {
+        owed: Vec<OwedLode>,
+    },
+    /// After a 7 or a knight; on maps with the corsair the mover may move the corsair instead.
     MoveRobber {
         then_steal: bool,
         resume: Resume,
@@ -78,6 +83,13 @@ impl Resume {
 /// A seat that has to discard `cards` cards after a 7.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct OwedDiscard {
+    pub seat: Seat,
+    pub cards: u8,
+}
+
+/// A seat that takes `cards` cards of its choice for its buildings at a rolled lode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct OwedLode {
     pub seat: Seat,
     pub cards: u8,
 }

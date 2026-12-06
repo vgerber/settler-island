@@ -81,6 +81,8 @@ pub(crate) struct BoardLayout {
     pub ports: Ports,
     pub bank_per_resource: u8,
     pub deck: &'static [(DevelopmentCard, usize)],
+    /// The corsair's start tile as `q`, `r` of a sea cell; `None` plays without the corsair.
+    pub corsair: Option<(i32, i32)>,
 }
 
 #[derive(Debug)]
@@ -183,6 +185,7 @@ const SMALL: BoardLayout = BoardLayout {
     },
     bank_per_resource: 19,
     deck: CLASSIC_DECK,
+    corsair: None,
 };
 
 const LARGE: BoardLayout = BoardLayout {
@@ -216,10 +219,12 @@ const LARGE: BoardLayout = BoardLayout {
         (DevelopmentCard::YearOfPlenty, 3),
         (DevelopmentCard::Monopoly, 3),
     ],
+    corsair: None,
 };
 
 /// Outer Reefs (3–4 seats): a start island of 16 tiles in a sea frame and four islets of 2 to 4 tiles, one with a
-/// lode. Pool 0 is the start island, pools 1 to 4 the islets. The corsair's start tile comes with the corsair.
+/// lode. Pool 0 is the start island, pools 1 to 4 the islets. The corsair starts in the channel below the start
+/// island.
 pub(crate) const OUTER_REEFS: BoardLayout = BoardLayout {
     shape: Shape::Cells(&[
         "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
@@ -336,6 +341,7 @@ pub(crate) const OUTER_REEFS: BoardLayout = BoardLayout {
     ]),
     bank_per_resource: 19,
     deck: CLASSIC_DECK,
+    corsair: Some((1, 1)),
 };
 
 /// Misty Reach (3–4 seats): the classic hexagon as the start island, a channel of sea, a mist area of 12 cells and a
@@ -376,11 +382,12 @@ pub(crate) const MISTY_REACH: BoardLayout = BoardLayout {
     ]),
     bank_per_resource: 19,
     deck: CLASSIC_DECK,
+    corsair: None,
 };
 
 /// Scattered Isles (3–4 seats): two start islands of 10 tiles (two seats each at 4 seats), each with a desert, and
 /// two islands of 6 tiles with a lode each; none is large enough to win alone. Pools 0 and 1 are the start islands,
-/// 2 and 3 the lode islands. The corsair's start tile comes with the corsair.
+/// 2 and 3 the lode islands. The corsair starts in the strait at the centre of the map.
 pub(crate) const SCATTERED_ISLES: BoardLayout = BoardLayout {
     shape: Shape::Cells(&[
         "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
@@ -444,6 +451,7 @@ pub(crate) const SCATTERED_ISLES: BoardLayout = BoardLayout {
     ]),
     bank_per_resource: 19,
     deck: CLASSIC_DECK,
+    corsair: Some((0, 0)),
 };
 
 const LODE_ISLAND: &[(Terrain, usize)] = &[

@@ -144,6 +144,9 @@ pub struct Board {
     /// The islands that take setup settlements; `None` (maps without sea, one island) means every island.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     start_islands: Option<Vec<IslandId>>,
+    /// The sea tile of the corsair on maps that have one; it blocks ships on the tile's six edges.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    corsair: Option<TileId>,
 }
 
 impl Board {
@@ -337,6 +340,28 @@ impl Board {
         self.robber
     }
 
+    pub fn corsair(&self) -> Option<TileId> {
+        self.corsair
+    }
+
+    /// The six edges around a tile, edge `i` between its corners `i` and `i + 1`; empty for an unknown tile.
+    pub fn tile_edges(&self, id: TileId) -> Vec<EdgeId> {
+        let Some(tile) = self.tile(id) else {
+            return Vec::new();
+        };
+        let corners = tile.corners;
+        corners
+            .iter()
+            .zip(corners.iter().cycle().skip(1))
+            .filter_map(|(first, second)| {
+                let location = self.corner(*first)?;
+                location.edges.iter().copied().find(|edge| {
+                    self.edge(*edge).and_then(|edge| edge.other_end(*first)) == Some(*second)
+                })
+            })
+            .collect()
+    }
+
     pub fn tile_ids(&self) -> impl Iterator<Item = TileId> + '_ {
         (0..self.tiles.len()).map(|index| TileId(index as u16))
     }
@@ -375,6 +400,10 @@ impl Board {
 
     pub(crate) fn set_robber(&mut self, id: TileId) {
         self.robber = id;
+    }
+
+    pub(crate) fn set_corsair(&mut self, id: TileId) {
+        self.corsair = Some(id);
     }
 }
 

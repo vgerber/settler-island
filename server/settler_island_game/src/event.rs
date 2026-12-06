@@ -53,6 +53,15 @@ pub enum Event {
         seat: Seat,
         tile: TileId,
     },
+    CorsairMoved {
+        seat: Seat,
+        tile: TileId,
+        victim: Option<Seat>,
+    },
+    LodeChosen {
+        seat: Seat,
+        resources: ResourceCounts,
+    },
     CardsDiscarded {
         seat: Seat,
         resources: ResourceCounts,

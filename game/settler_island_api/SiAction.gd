@@ -28,6 +28,10 @@ static func from_dict(data: Variant) -> SiAction:
 				return SiActionMoveRobber.from_dict(data)
 			"Steal":
 				return SiActionSteal.from_dict(data)
+			"MoveCorsair":
+				return SiActionMoveCorsair.from_dict(data)
+			"ChooseLode":
+				return SiActionChooseLode.from_dict(data)
 			"Discard":
 				return SiActionDiscard.from_dict(data)
 			"BankTrade":

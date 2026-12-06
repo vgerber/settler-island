@@ -106,6 +106,33 @@ impl ResourceCounts {
             );
         }
     }
+
+    /// Every way to pick exactly `count` cards out of these counts (discards from a hand, lode picks from the bank).
+    pub(crate) fn selections(&self, count: u8) -> Vec<ResourceCounts> {
+        let mut found = Vec::new();
+        self.collect_selections(0, count, ResourceCounts::default(), &mut found);
+        found
+    }
+
+    fn collect_selections(
+        &self,
+        index: usize,
+        left: u8,
+        chosen: ResourceCounts,
+        found: &mut Vec<ResourceCounts>,
+    ) {
+        let Some(resource) = Resource::ALL.get(index).copied() else {
+            if left == 0 {
+                found.push(chosen);
+            }
+            return;
+        };
+        for take in 0..=self.get(resource).min(left) {
+            let mut next = chosen;
+            next.set(resource, take);
+            self.collect_selections(index + 1, left - take, next, found);
+        }
+    }
 }
 
 #[cfg(test)]

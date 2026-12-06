@@ -40,6 +40,8 @@ pub enum GameError {
     InvalidDiscard,
     #[error("this ship cannot move now")]
     ShipNotMovable,
+    #[error("the lode choice has the wrong number of cards")]
+    InvalidLodeChoice,
     #[error("the game is finished")]
     GameFinished,
 }

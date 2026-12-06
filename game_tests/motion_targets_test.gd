@@ -26,7 +26,9 @@ const CARD_EVENTS := {
 const NO_CARDS: Array[String] = [
 	"DiceRolled", "SettlementPlaced", "RoadPlaced", "CityBuilt", "RobberMoved", "LongestRoadChanged",
 	"LargestArmyChanged", "HarbourMasterChanged", "TradeOffered", "TradeAnswered", "TradeCancelled", "TurnStarted",
-	"PartnerTurnStarted", "PhaseChanged", "GameWon", "ShipBuilt", "ShipMoved", "LandfallEarned",
+	"PartnerTurnStarted", "PhaseChanged", "GameWon", "ShipBuilt", "ShipMoved", "LandfallEarned", "CorsairMoved",
+	# No flight yet: the lode's cards appear in the hand at once until the 3D client draws lodes.
+	"LodeChosen",
 ]
 
 var _fixtures: Dictionary = {}

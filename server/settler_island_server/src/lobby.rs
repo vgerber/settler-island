@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use settler_island_bot::{bot_seed, create_bot, Bot, Difficulty};
 use settler_island_game::{
-    Action, Event, Game, GameRecord, GameSettings, RecordEntry, RuleOptions, Scenario, Seat,
+    Action, Event, Game, GameRecord, GameSettings, Phase, RecordEntry, RuleOptions, Scenario, Seat,
     MAX_SEATS, MIN_SEATS,
 };
 
@@ -264,7 +264,7 @@ impl Clock {
     }
 }
 
-/// What a clock times for `seat` now: its own turn, or a discard after another seat rolled a 7.
+/// What a clock times for `seat` now: its own turn, or a discard after a 7 or a lode choice in another seat's turn.
 fn obligation(game: &Game, seat: Seat) -> Option<ClockKind> {
     if game.is_finished() {
         return None;
@@ -272,7 +272,11 @@ fn obligation(game: &Game, seat: Seat) -> Option<ClockKind> {
     if game.current_seat() == seat {
         return Some(ClockKind::Turn);
     }
-    game.phase().owed_discard(seat).map(|_| ClockKind::Side)
+    let side_step = matches!(
+        game.phase(),
+        Phase::Discard { .. } | Phase::ChooseLode { .. }
+    );
+    (side_step && game.pending_seats().contains(&seat)).then_some(ClockKind::Side)
 }
 
 /// A new game's pause until the humans have their board on screen.
@@ -1520,13 +1524,16 @@ mod tests {
 
     use settler_island_bot::{create_bot, Bot, Difficulty};
     use settler_island_game::{
-        Action, Phase, PlayerView, Resource, ResourceCounts, RuleOptions, Scenario, Seat,
+        Action, Game, GameSettings, Phase, PlayerView, Resource, ResourceCounts, RuleOptions,
+        Scenario, Seat,
     };
     use settler_island_protocol::{AwayPolicy, ClockKind, LobbyId, PublicId, User, UserKind};
     use tokio::sync::{mpsc, Notify};
     use tokio::time::Instant;
 
-    use super::{open, Clock, Lobby, LobbyNotice, LobbySetup, Member, Occupant, SeatCount};
+    use super::{
+        obligation, open, Clock, Lobby, LobbyNotice, LobbySetup, Member, Occupant, SeatCount,
+    };
     use crate::config::{Config, SessionSecret};
     use crate::identity::{Player, UserId};
     use crate::metrics::Metrics;
@@ -1743,6 +1750,28 @@ mod tests {
                 .find(|action| legal.contains(action))
                 .unwrap_or_else(|| legal[0].clone())
         }
+    }
+
+    #[test]
+    fn a_lode_choice_is_timed_on_the_side_clock_for_each_seat_that_owes_one() {
+        let game = Game::new(GameSettings {
+            seats: 3,
+            points_to_win: 13,
+            seed: 1,
+            rules: RuleOptions::default(),
+            scenario: Scenario::OuterReefs,
+        })
+        .unwrap();
+        let mut stored = serde_json::to_value(&game).unwrap();
+        stored["phase"] = serde_json::json!({
+            "type": "ChooseLode",
+            "owed": [{ "seat": 2, "cards": 2 }],
+        });
+        let game: Game = serde_json::from_value(stored).unwrap();
+
+        assert_eq!(obligation(&game, 0), Some(ClockKind::Turn));
+        assert_eq!(obligation(&game, 1), None);
+        assert_eq!(obligation(&game, 2), Some(ClockKind::Side));
     }
 
     /// Seat 0 (Ada) owes a discard after another seat rolled a 7.

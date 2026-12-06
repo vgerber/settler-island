@@ -16,7 +16,8 @@ const FORMAT_VERSION: u16 = 4;
 // Rules 3: 5 and 6 seats on the large island with their own bank and deck; ids are u16, 3–4 seat games unchanged.
 // Rules 4: paired turns for 5 and 6 seats (the partner's build turn); 3–4 seat games unchanged.
 // Rules 5: ships, ship moves, the longest trade route and landfall on maps with sea; games without sea unchanged.
-const RULES_VERSION: u16 = 5;
+// Rules 6: the corsair and the lode choice on scenario maps; classic games unchanged.
+const RULES_VERSION: u16 = 6;
 
 /// A game as header plus ordered entries; random outcomes are in the events, the seed is never stored.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

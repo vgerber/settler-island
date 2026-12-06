@@ -64,6 +64,8 @@ static func phase_text(phase: SiPhase, names: SeatNames) -> String:
 		return "Move the robber"
 	if phase is SiPhaseSteal:
 		return "Choose whom to rob"
+	if phase is SiPhaseChooseLode:
+		return "Lode: choosing cards"
 	if phase is SiPhaseRoadBuilding:
 		return "Road building: %d free roads left" % (phase as SiPhaseRoadBuilding).roads_left
 	if phase is SiPhaseTradeOffered:
@@ -289,6 +291,11 @@ static func _turn_line(event: SiEvent, names: SeatNames) -> String:
 		return "%s won with %d points" % [names.subject(won.seat), won.points]
 	if event is SiEventRobberMoved:
 		return "%s moved the robber" % names.subject((event as SiEventRobberMoved).seat)
+	if event is SiEventCorsairMoved:
+		return "%s moved the corsair" % names.subject((event as SiEventCorsairMoved).seat)
+	if event is SiEventLodeChosen:
+		var lode := event as SiEventLodeChosen
+		return "%s took %s from the lode" % [names.subject(lode.seat), counts(lode.resources)]
 	return ""
 
 

@@ -49,6 +49,7 @@ impl HeuristicBot {
             Phase::Roll => Some(before_roll(view, seat, legal)),
             Phase::Main => Some(self.main_action(view, own, legal)),
             Phase::Discard { .. } => discard(view, own, legal),
+            Phase::ChooseLode { .. } => lode_choice(view, own, legal),
             Phase::MoveRobber { .. } => best(legal, |action| match action {
                 Action::MoveRobber { tile } => Some(robber_value(view, seat, *tile)),
                 _ => None,
@@ -298,6 +299,21 @@ fn discard(view: &PlayerView, own: &OwnView, legal: &[Action]) -> Option<Action>
         .map(|(action, _)| action.clone())
 }
 
+/// The pick that leaves the hand closest to the goal.
+fn lode_choice(view: &PlayerView, own: &OwnView, legal: &[Action]) -> Option<Action> {
+    let target = goal(view, own.seat, &own.hand);
+    let scored = legal.iter().filter_map(|action| {
+        let Action::ChooseLode { resources } = action else {
+            return None;
+        };
+        let kept = own.hand.checked_add(resources)?;
+        Some((action, keep_score(&kept, target)))
+    });
+    scored
+        .max_by_key(|(_, score)| *score)
+        .map(|(action, _)| action.clone())
+}
+
 /// From the seat with the most public points, then the most cards.
 fn steal(view: &PlayerView, legal: &[Action]) -> Option<Action> {
     legal
@@ -372,8 +388,8 @@ mod tests {
     use super::*;
     use evaluation::corner_production;
     use settler_island_game::{
-        BuildingKind, CornerId, Game, GameSettings, OwedDiscard, Resume, RuleOptions, Scenario,
-        TileId,
+        BuildingKind, CornerId, Game, GameSettings, OwedDiscard, OwedLode, Resume, RuleOptions,
+        Scenario, TileId,
     };
 
     /// A real board after four heuristic bots placed their setup pieces.
@@ -575,6 +591,29 @@ mod tests {
         ]
         .into_iter()
         .map(|counts| Action::Discard {
+            resources: ResourceCounts::new(counts),
+        })
+        .collect();
+
+        assert_eq!(HeuristicBot::new().choose(&view, &legal), legal[2]);
+    }
+
+    #[test]
+    fn lode_choice_completes_the_city() {
+        let game = after_setup(2);
+        let hand = ResourceCounts::new([0, 0, 0, 2, 1]);
+        let phase = Phase::ChooseLode {
+            owed: vec![OwedLode { seat: 0, cards: 2 }],
+        };
+        let view = view_with(&game, phase, hand);
+        let legal: Vec<Action> = [
+            [1, 1, 0, 0, 0],
+            [0, 0, 0, 1, 1],
+            [0, 0, 0, 0, 2],
+            [0, 0, 2, 0, 0],
+        ]
+        .into_iter()
+        .map(|counts| Action::ChooseLode {
             resources: ResourceCounts::new(counts),
         })
         .collect();

@@ -42,6 +42,16 @@ pub enum Action {
     Steal {
         victim: Seat,
     },
+    /// Instead of `MoveRobber` on maps with the corsair: the corsair to another sea tile, and the seat robbed of one
+    /// random card among those with a ship on the tile's edges (`None` when there is nobody to rob).
+    MoveCorsair {
+        tile: TileId,
+        victim: Option<Seat>,
+    },
+    /// The cards a seat takes from the bank for its buildings at a rolled lode.
+    ChooseLode {
+        resources: ResourceCounts,
+    },
     Discard {
         resources: ResourceCounts,
     },

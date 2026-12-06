@@ -112,7 +112,22 @@ pub(crate) fn steal(game: &mut Game, seat: Seat, victim: Seat) -> Result<Vec<Eve
     if !victims(game, seat, tile).contains(&victim) {
         return Err(GameError::InvalidVictim);
     }
+    Ok(vec![
+        take_random_card(game, seat, victim)?,
+        game.enter(resume.phase()),
+    ])
+}
+
+/// Moves one random card of the victim's hand to the thief; the robber's and the corsair's steal.
+pub(crate) fn take_random_card(
+    game: &mut Game,
+    thief: Seat,
+    victim: Seat,
+) -> Result<Event, GameError> {
     let hand = game.player(victim)?.hand;
+    if hand.total() == 0 {
+        return Err(GameError::InvalidVictim);
+    }
     let mut pick = game.rng.random_range(0..hand.total());
     let resource = Resource::ALL
         .into_iter()
@@ -127,17 +142,14 @@ pub(crate) fn steal(game: &mut Game, seat: Seat, victim: Seat) -> Result<Vec<Eve
         .ok_or(GameError::InvalidVictim)?;
     game.move_resources(
         Holder::Seat(victim),
-        Holder::Seat(seat),
+        Holder::Seat(thief),
         ResourceCounts::single(resource, 1),
     )?;
-    Ok(vec![
-        Event::ResourceStolen {
-            thief: seat,
-            victim,
-            resource: Some(resource),
-        },
-        game.enter(resume.phase()),
-    ])
+    Ok(Event::ResourceStolen {
+        thief,
+        victim,
+        resource: Some(resource),
+    })
 }
 
 /// Every exact-count sub-multiset of the hand.
@@ -148,33 +160,12 @@ pub(crate) fn legal_discards(game: &Game, seat: Seat) -> Vec<Action> {
     let Ok(player) = game.player(seat) else {
         return Vec::new();
     };
-    let hand = player.hand;
-    let mut found = Vec::new();
-    sub_multisets(&hand, 0, cards, ResourceCounts::default(), &mut found);
-    found
+    player
+        .hand
+        .selections(cards)
         .into_iter()
         .map(|resources| Action::Discard { resources })
         .collect()
-}
-
-fn sub_multisets(
-    hand: &ResourceCounts,
-    index: usize,
-    owed: u8,
-    chosen: ResourceCounts,
-    found: &mut Vec<ResourceCounts>,
-) {
-    let Some(resource) = Resource::ALL.get(index).copied() else {
-        if owed == 0 {
-            found.push(chosen);
-        }
-        return;
-    };
-    for take in 0..=hand.get(resource).min(owed) {
-        let mut next = chosen;
-        next.set(resource, take);
-        sub_multisets(hand, index + 1, owed - take, next, found);
-    }
 }
 
 pub(crate) fn legal_steals(game: &Game, seat: Seat) -> Vec<Action> {
@@ -239,7 +230,7 @@ fn is_robber_site(game: &Game, tile: TileId) -> bool {
 }
 
 /// Newcomer shelter: the option is on, the game is before round 30 and the seat has 2 points or fewer.
-fn is_sheltered(game: &Game, seat: Seat) -> bool {
+pub(crate) fn is_sheltered(game: &Game, seat: Seat) -> bool {
     let round = (game.turn_number.saturating_sub(1)) / u32::from(game.settings.seats) + 1;
     game.settings.rules.newcomer_shelter
         && round < SHELTER_ENDS_IN_ROUND
@@ -317,8 +308,13 @@ mod tests {
             .find(|tile| game.board.tile(*tile).unwrap().kind == TileKind::Sea)
             .unwrap();
 
+        let robber_moves: Vec<Action> = game
+            .legal_actions(0)
+            .into_iter()
+            .filter(|action| matches!(action, Action::MoveRobber { .. }))
+            .collect();
         assert_eq!(land.len(), 27);
-        assert_eq!(game.legal_actions(0), land);
+        assert_eq!(robber_moves, land);
         assert_eq!(
             game.apply(0, Action::MoveRobber { tile: sea }),
             Err(GameError::InvalidLocation)

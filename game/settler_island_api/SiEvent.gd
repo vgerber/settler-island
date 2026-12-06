@@ -27,6 +27,10 @@ static func from_dict(data: Variant) -> SiEvent:
 				return SiEventResourcesPaid.from_dict(data)
 			"RobberMoved":
 				return SiEventRobberMoved.from_dict(data)
+			"CorsairMoved":
+				return SiEventCorsairMoved.from_dict(data)
+			"LodeChosen":
+				return SiEventLodeChosen.from_dict(data)
 			"CardsDiscarded":
 				return SiEventCardsDiscarded.from_dict(data)
 			"ResourceStolen":

@@ -10,7 +10,9 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::phase::{Phase, SetupRound};
 use crate::resource::ResourceCounts;
-use crate::rules::{building, development, robber, scoring, setup, ships, trade, turn};
+use crate::rules::{
+    building, corsair, development, lode, robber, scoring, setup, ships, trade, turn,
+};
 use crate::view::PlayerView;
 
 /// Ships come with sea: a map without sea tiles gives none.
@@ -248,6 +250,8 @@ impl Game {
             Action::MoveShip { from, to } => ships::move_ship(self, seat, from, to),
             Action::MoveRobber { tile } => robber::move_robber(self, seat, tile),
             Action::Steal { victim } => robber::steal(self, seat, victim),
+            Action::MoveCorsair { tile, victim } => corsair::move_corsair(self, seat, tile, victim),
+            Action::ChooseLode { resources } => lode::choose(self, seat, resources),
             Action::Discard { resources } => robber::discard(self, seat, resources),
             Action::BankTrade { give, receive } => trade::bank_trade(self, seat, give, receive),
             Action::OfferTrade { give, receive, to } => {
@@ -290,8 +294,13 @@ impl Game {
                 actions.push(Action::EndTurn);
                 actions
             }
-            Phase::MoveRobber { .. } => robber::legal_moves(self, seat),
+            Phase::MoveRobber { .. } => {
+                let mut actions = robber::legal_moves(self, seat);
+                actions.extend(corsair::legal_moves(self, seat));
+                actions
+            }
             Phase::Discard { .. } => robber::legal_discards(self, seat),
+            Phase::ChooseLode { .. } => lode::legal_choices(self, seat),
             Phase::Steal { .. } => robber::legal_steals(self, seat),
             Phase::RoadBuilding { .. } => development::legal_free_roads(self, seat),
             Phase::TradeOffered { offer } => trade::legal_answers(self, offer, seat),
@@ -305,6 +314,7 @@ impl Game {
             Phase::Finished { .. } => Vec::new(),
             Phase::Discard { owed } => owed.iter().map(|entry| entry.seat).collect(),
             Phase::TradeOffered { offer } => trade::pending_seats(self, offer),
+            Phase::ChooseLode { owed } => lode::pending_seats(self, owed),
             _ => vec![self.current],
         }
     }

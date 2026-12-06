@@ -19,7 +19,8 @@ use settler_island_bot::{create_bot, play_game, Difficulty};
 use settler_island_client_generator::{default_client_directory, API_DIRECTORY};
 use settler_island_game::{
     replay, Action, CornerId, DevelopmentCard, EdgeId, Event, Game, GameError, GameSettings,
-    IslandId, Phase, Port, Resource, ResourceCounts, Resume, RuleOptions, Scenario, TileId,
+    IslandId, OwedLode, Phase, Port, Resource, ResourceCounts, Resume, RuleOptions, Scenario,
+    TileId,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo,
@@ -334,6 +335,20 @@ fn event_samples() -> Vec<Event> {
             seat: 2,
             tile: TileId(5),
         },
+        Event::CorsairMoved {
+            seat: 1,
+            tile: TileId(60),
+            victim: Some(2),
+        },
+        Event::CorsairMoved {
+            seat: 0,
+            tile: TileId(61),
+            victim: None,
+        },
+        Event::LodeChosen {
+            seat: 2,
+            resources: cards,
+        },
         Event::CardsDiscarded {
             seat: 3,
             resources: cards,
@@ -421,6 +436,11 @@ fn event_samples() -> Vec<Event> {
                 resume: Resume::Main,
             },
         },
+        Event::PhaseChanged {
+            phase: Phase::ChooseLode {
+                owed: vec![OwedLode { seat: 1, cards: 2 }],
+            },
+        },
         Event::TurnStarted { seat: 2 },
         Event::PartnerTurnStarted { seat: 1 },
         Event::TurnEnded { seat: 2 },
@@ -455,6 +475,17 @@ fn action_samples() -> Vec<Action> {
         },
         Action::MoveRobber { tile: TileId(3) },
         Action::Steal { victim: 2 },
+        Action::MoveCorsair {
+            tile: TileId(60),
+            victim: Some(1),
+        },
+        Action::MoveCorsair {
+            tile: TileId(61),
+            victim: None,
+        },
+        Action::ChooseLode {
+            resources: one_lumber,
+        },
         Action::Discard {
             resources: one_brick,
         },

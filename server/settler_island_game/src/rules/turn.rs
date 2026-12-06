@@ -5,7 +5,7 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat, PAIRED_TURN_SEATS, PARTNER_OFFSET};
 use crate::phase::Phase;
-use crate::rules::{development, production, robber, ships};
+use crate::rules::{development, lode, production, robber, ships};
 
 const ROBBER_NUMBER: u8 = 7;
 /// The deck is reshuffled when this many cards are left, so the last ones are never dealt.
@@ -44,7 +44,8 @@ pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameE
         return Ok(events);
     }
     events.extend(production::produce(game, first + second));
-    events.push(game.enter(Phase::Main));
+    let next = lode::phase_after_roll(game, first + second);
+    events.push(game.enter(next));
     Ok(events)
 }
 

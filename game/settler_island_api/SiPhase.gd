@@ -16,6 +16,8 @@ static func from_dict(data: Variant) -> SiPhase:
 				return SiPhaseMain.from_dict(data)
 			"Discard":
 				return SiPhaseDiscard.from_dict(data)
+			"ChooseLode":
+				return SiPhaseChooseLode.from_dict(data)
 			"MoveRobber":
 				return SiPhaseMoveRobber.from_dict(data)
 			"Steal":

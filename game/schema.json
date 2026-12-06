@@ -182,6 +182,49 @@
           "type": "object"
         },
         {
+          "description": "Instead of `MoveRobber` on maps with the corsair: the corsair to another sea tile, and the seat robbed of one\nrandom card among those with a ship on the tile's edges (`None` when there is nobody to rob).",
+          "properties": {
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "MoveCorsair",
+              "type": "string"
+            },
+            "victim": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "tile"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The cards a seat takes from the bank for its buildings at a rolled lode.",
+          "properties": {
+            "resources": {
+              "$ref": "#/$defs/ResourceCounts"
+            },
+            "type": {
+              "const": "ChooseLode",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "resources"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "resources": {
               "$ref": "#/$defs/ResourceCounts"
@@ -412,6 +455,17 @@
             "$ref": "#/$defs/Corner"
           },
           "type": "array"
+        },
+        "corsair": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The sea tile of the corsair on maps that have one; it blocks ships on the tile's six edges."
         },
         "edges": {
           "items": {
@@ -1617,6 +1671,61 @@
         },
         {
           "properties": {
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "CorsairMoved",
+              "type": "string"
+            },
+            "victim": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "tile"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "resources": {
+              "$ref": "#/$defs/ResourceCounts"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "LodeChosen",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "resources"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "resources": {
               "$ref": "#/$defs/ResourceCounts"
             },
@@ -2307,6 +2416,18 @@
         {
           "properties": {
             "code": {
+              "const": "InvalidLodeChoice",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
               "const": "GameFinished",
               "type": "string"
             }
@@ -2540,6 +2661,28 @@
       ],
       "type": "object"
     },
+    "OwedLode": {
+      "description": "A seat that takes `cards` cards of its choice for its buildings at a rolled lode.",
+      "properties": {
+        "cards": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seat": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seat",
+        "cards"
+      ],
+      "type": "object"
+    },
     "OwnView": {
       "properties": {
         "bank_rates": {
@@ -2661,7 +2804,27 @@
           "type": "object"
         },
         {
-          "description": "After a 7 or a knight.",
+          "description": "Seats with a building at a rolled lode choose their cards, then `Main` (all owed seats at once while the bank\ncovers everyone, otherwise one at a time from the roller on).",
+          "properties": {
+            "owed": {
+              "items": {
+                "$ref": "#/$defs/OwedLode"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "ChooseLode",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "owed"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "After a 7 or a knight; on maps with the corsair the mover may move the corsair instead.",
           "properties": {
             "resume": {
               "$ref": "#/$defs/Resume"

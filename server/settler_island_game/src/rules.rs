@@ -1,6 +1,8 @@
 pub(crate) mod building;
+pub(crate) mod corsair;
 pub(crate) mod development;
 pub(crate) mod islands;
+pub(crate) mod lode;
 pub(crate) mod production;
 pub(crate) mod purchase;
 pub(crate) mod robber;

@@ -39,13 +39,15 @@ instead of adding a parallel board description.
   are public points and are never lost.
 - **Lode tile** (published gold field). On its number, each adjacent settlement takes 1 resource of the owner's choice,
   a city 2 (the robber blocks it as usual). Owners choose in a short choice phase after production; every owed seat is
-  pending at once; choices are limited by the bank, like normal production shortages. Lodes are always face up (never
+  pending at once; choices are limited by the bank, like normal production shortages (when the bank cannot cover
+  every owed seat in every resource, they choose one at a time from the roller on). Lodes are always face up (never
   in the hidden stack), so charting never needs a choice.
 - **Corsair** (published pirate; a placed piece on a sea tile, scenario setting): on a 7 the roller moves either the
   robber (to land) or the corsair (to a sea tile that is not uncharted). The corsair blocks building ships on, and
   moving ships from or along, the six edges of its tile. The mover steals one random card from a seat that has a ship
-  on an edge of the corsair's tile (none: no steal). The newcomer shelter applies as for the robber. With the corsair
-  off (Misty Reach) a 7 moves the robber as today. It starts on a sea tile fixed in the map.
+  on an edge of the corsair's tile (none: no steal). The newcomer shelter applies to the steal: a sheltered seat is never
+  the victim (the corsair may still block its ships). With the corsair off (Misty Reach) a 7 moves the robber as
+  today. It starts on a sea tile fixed in the map.
 - **Charting.** Some sea-area tiles start face down (uncharted). They are drawn from a hidden stack (terrain plus,
   for producing land, a number chip from a hidden chip stack), shuffled from the game RNG at game start. When a road
   or ship is built or moved onto an edge touching an uncharted tile, the tile is turned up in id order. The finder
@@ -126,7 +128,17 @@ instead of adding a parallel board description.
    scenario at 5–6 seats is refused with `InvalidSeatCount` at lobby creation, `InvalidSettings` in `Game::new`;
    `SETTLER_SCENARIOS` (default false) refuses map lobbies with `ScenariosDisabled`.
 4. **Corsair and lode** (two agents in sequence; corsair most capable model since it changes the 7 flow in
-   `robber.rs`; lode most capable model since it adds a phase and an action in shared files).
+   `robber.rs`; lode most capable model since it adds a phase and an action in shared files). Landed (`RULES_VERSION`
+   6): `rules/corsair.rs` and `rules/lode.rs`. The corsair starts at `BoardLayout.corsair` (Outer Reefs: the channel
+   tile at q 1, r 1; Scattered Isles: the central strait at q 0, r 0; Misty Reach and classic: none). `MoveRobber`
+   lists `MoveCorsair { tile, victim }` next to the robber moves after a 7 and a knight; the victim is chosen in the
+   same action (event `CorsairMoved`, then `ResourceStolen`). Newcomer shelter: a sheltered seat is never the corsair's
+   victim, but the corsair may still go next to its ships, since it never touches production (what the shelter
+   protects on land). Lode: `Phase::ChooseLode { owed }` after production, owed seats in seat order from the roller;
+   all are pending together while the bank holds at least the total owed of every resource, otherwise one at a time
+   in that order, each taking its count capped at what the bank holds; an empty bank ends the phase. The server's
+   side clock (and stand-in) covers lode choices like discards. Random bots win 200 of 200 games on each map (ignored
+   release benchmark in `settler_island_bot/tests/random_games.rs`).
 5. **Charting** (rules engine, most capable model; hidden information): hidden stacks, charting on build and move,
    first harvest, `Board::visible_to`, record header masking, leak tests across view, events, records and
    `legal_actions`.

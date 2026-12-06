@@ -108,9 +108,11 @@ fn check_ship_site(board: &Board, edge: EdgeId) -> Result<(), GameError> {
     Ok(())
 }
 
-/// The corsair arrives with wave 4 of the ships plan; until then it blocks no edge.
-fn blocked_by_corsair(_board: &Board, _edge: EdgeId) -> bool {
-    false
+/// The edge is one of the six around the corsair's tile.
+fn blocked_by_corsair(board: &Board, edge: EdgeId) -> bool {
+    board
+        .corsair()
+        .is_some_and(|tile| board.edge_tiles(edge).contains(&tile))
 }
 
 /// One end of `edge` holds an own building, or an own ship other than `moving` with no opponent building between.
