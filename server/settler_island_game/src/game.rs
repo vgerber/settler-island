@@ -5,13 +5,22 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::action::Action;
-use crate::board::{self, Board, BoardSize};
+use crate::board::{self, Board, BoardSize, EdgeId, IslandId};
 use crate::error::GameError;
 use crate::event::Event;
 use crate::phase::{Phase, SetupRound};
 use crate::resource::ResourceCounts;
-use crate::rules::{building, development, robber, scoring, setup, trade, turn};
+use crate::rules::{building, development, robber, scoring, setup, ships, trade, turn};
 use crate::view::PlayerView;
+
+/// Ships come with sea: a map without sea tiles gives none.
+pub(crate) fn starting_ships(board: &Board) -> u8 {
+    if board.has_sea() {
+        SHIPS_PER_PLAYER
+    } else {
+        0
+    }
+}
 
 /// Player index `0..seats`.
 pub type Seat = u8;
@@ -28,6 +37,7 @@ pub(crate) const PARTNER_OFFSET: u8 = 3;
 const ROADS_PER_PLAYER: u8 = 15;
 const SETTLEMENTS_PER_PLAYER: u8 = 5;
 const CITIES_PER_PLAYER: u8 = 4;
+const SHIPS_PER_PLAYER: u8 = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum DevelopmentCard {
@@ -76,6 +86,17 @@ pub struct PlayerState {
     /// How often this seat rolled each total, index 0 is a 2; defaulted for snapshots stored before it existed.
     #[serde(default)]
     pub dice_totals: [u32; 11],
+    /// 15 on maps with sea, 0 without; absent in snapshots from before ships.
+    #[serde(default)]
+    pub ships_left: u8,
+    /// Islands this seat earned the landfall points for, in the order earned.
+    #[serde(default)]
+    pub landfalls: Vec<IslandId>,
+    #[serde(default)]
+    pub ship_moved_this_turn: bool,
+    /// Ships built this turn may not move until the next turn.
+    #[serde(default)]
+    pub ships_built_this_turn: Vec<EdgeId>,
 }
 
 /// An open player trade (step 2a); it exists only inside the `TradeOffered` phase.
@@ -171,6 +192,10 @@ impl Game {
             played_development_card_this_turn: false,
             knights_played: 0,
             dice_totals: [0; 11],
+            ships_left: starting_ships(&board),
+            landfalls: Vec::new(),
+            ship_moved_this_turn: false,
+            ships_built_this_turn: Vec::new(),
         };
 
         Ok(Game {
@@ -209,6 +234,11 @@ impl Game {
             Action::BuildRoad { edge } => building::build_road(self, seat, edge),
             Action::BuildSettlement { corner } => building::build_settlement(self, seat, corner),
             Action::BuildCity { corner } => building::build_city(self, seat, corner),
+            Action::BuildShip { edge } if matches!(self.phase, Phase::RoadBuilding { .. }) => {
+                development::build_free_ship(self, seat, edge)
+            }
+            Action::BuildShip { edge } => ships::build_ship(self, seat, edge),
+            Action::MoveShip { from, to } => ships::move_ship(self, seat, from, to),
             Action::MoveRobber { tile } => robber::move_robber(self, seat, tile),
             Action::Steal { victim } => robber::steal(self, seat, victim),
             Action::Discard { resources } => robber::discard(self, seat, resources),
@@ -247,6 +277,7 @@ impl Game {
             }
             Phase::Main => {
                 let mut actions = building::legal_builds(self, seat);
+                actions.extend(ships::legal_main(self, seat));
                 actions.extend(trade::legal_main(self, seat));
                 actions.extend(development::legal_main(self, seat));
                 actions.push(Action::EndTurn);

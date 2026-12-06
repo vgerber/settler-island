@@ -27,6 +27,7 @@ const CONFIG_ROUTE := "/api/v1/config"
 ## What each purchase costs, counted in `SiResource.VALUES` order.
 const COSTS: Dictionary[String, Array] = {
 	"Road": [1, 1, 0, 0, 0],
+	"Ship": [0, 1, 1, 0, 0],
 	"Settlement": [1, 1, 1, 1, 0],
 	"City": [0, 0, 0, 2, 3],
 	"DevelopmentCard": [0, 0, 1, 1, 1],

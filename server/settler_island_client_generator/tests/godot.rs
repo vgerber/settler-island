@@ -18,8 +18,8 @@ use serde_json::{json, Value};
 use settler_island_bot::{create_bot, play_game, Difficulty};
 use settler_island_client_generator::{default_client_directory, API_DIRECTORY};
 use settler_island_game::{
-    replay, Action, CornerId, DevelopmentCard, EdgeId, Event, Game, GameError, GameSettings, Phase,
-    Port, Resource, ResourceCounts, Resume, RuleOptions, TileId,
+    replay, Action, CornerId, DevelopmentCard, EdgeId, Event, Game, GameError, GameSettings,
+    IslandId, Phase, Port, Resource, ResourceCounts, Resume, RuleOptions, TileId,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo,
@@ -304,6 +304,19 @@ fn event_samples() -> Vec<Event> {
             seat: 2,
             corner: CornerId(9),
         },
+        Event::ShipBuilt {
+            seat: 1,
+            edge: EdgeId(140),
+        },
+        Event::ShipMoved {
+            seat: 2,
+            from: EdgeId(140),
+            to: EdgeId(141),
+        },
+        Event::LandfallEarned {
+            seat: 3,
+            island: IslandId(57),
+        },
         Event::DiceRolled {
             seat: 3,
             first: 3,
@@ -434,6 +447,11 @@ fn action_samples() -> Vec<Action> {
         },
         Action::BuildCity {
             corner: CornerId(5),
+        },
+        Action::BuildShip { edge: EdgeId(140) },
+        Action::MoveShip {
+            from: EdgeId(140),
+            to: EdgeId(9),
         },
         Action::MoveRobber { tile: TileId(3) },
         Action::Steal { victim: 2 },

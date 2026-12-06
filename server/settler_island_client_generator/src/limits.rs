@@ -16,8 +16,9 @@ pub const LIMITS_FILE: &str = "SiLimits.gd";
 pub const SESSION_CLIENT_FILE: &str = "SiSessionClient.gd";
 
 // The game crate has no list of every purchase; the keys of `SiLimits.COSTS`.
-const PURCHASES: [Purchase; 4] = [
+const PURCHASES: [Purchase; 5] = [
     Purchase::Road,
+    Purchase::Ship,
     Purchase::Settlement,
     Purchase::City,
     Purchase::DevelopmentCard,

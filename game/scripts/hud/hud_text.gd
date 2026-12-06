@@ -299,6 +299,12 @@ static func _building_line(event: SiEvent, names: SeatNames) -> String:
 		return "%s built a road" % names.subject((event as SiEventRoadPlaced).seat)
 	if event is SiEventCityBuilt:
 		return "%s built a city" % names.subject((event as SiEventCityBuilt).seat)
+	if event is SiEventShipBuilt:
+		return "%s built a ship" % names.subject((event as SiEventShipBuilt).seat)
+	if event is SiEventShipMoved:
+		return "%s moved a ship" % names.subject((event as SiEventShipMoved).seat)
+	if event is SiEventLandfallEarned:
+		return "%s made landfall" % names.subject((event as SiEventLandfallEarned).seat)
 	if event is SiEventLongestRoadChanged:
 		var road := event as SiEventLongestRoadChanged
 		if road.holder == null:

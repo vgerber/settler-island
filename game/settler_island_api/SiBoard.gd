@@ -9,6 +9,9 @@ var edges: Array[SiEdge] = []
 var buildings: Array[SiBuilding] = []
 var roads: Array = []
 var robber: int = 0
+## Ships per edge; empty until the first ship, so boards without ships keep their stored form. The schema calls it
+## optional so generated clients also leave it out (null) when there are none.
+var ships: Variant = null
 ## The islands that take setup settlements; `None` (maps without sea, one island) means every island.
 var start_islands: Variant = null
 
@@ -20,6 +23,7 @@ static func from_dict(data: Dictionary) -> SiBoard:
 	decoded.buildings.assign((data.get("buildings") as Array).map(func(item0): return (null if item0 == null else SiBuilding.from_dict(item0))))
 	decoded.roads = (data.get("roads") as Array).map(func(item0): return (null if item0 == null else int(item0)))
 	decoded.robber = int(data.get("robber"))
+	decoded.ships = (null if data.get("ships") == null else (data.get("ships") as Array).map(func(item0): return (null if item0 == null else int(item0))))
 	decoded.start_islands = (null if data.get("start_islands") == null else (data.get("start_islands") as Array).map(func(item0): return int(item0)))
 	return decoded
 
@@ -32,6 +36,8 @@ func to_dict() -> Dictionary:
 		"roads": roads.map(func(item0): return (null if item0 == null else int(item0))),
 		"robber": robber,
 	}
+	if ships != null:
+		encoded["ships"] = ships.map(func(item0): return (null if item0 == null else int(item0)))
 	if start_islands != null:
 		encoded["start_islands"] = start_islands.duplicate()
 	return encoded

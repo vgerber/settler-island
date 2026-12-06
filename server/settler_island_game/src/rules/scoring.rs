@@ -2,6 +2,7 @@ use crate::board::{Board, BuildingKind, CornerId, EdgeId, EdgeSet};
 use crate::event::Event;
 use crate::game::{DevelopmentCard, Game, PlayerState, Seat};
 use crate::phase::Phase;
+use crate::rules::islands::LANDFALL_POINTS;
 
 const MIN_LONGEST_ROAD: u8 = 5;
 /// Knights a player needs to hold the largest army.
@@ -24,7 +25,11 @@ pub(crate) fn public_points(game: &Game, seat: Seat) -> u8 {
         .into_iter()
         .filter(|holder| *holder == Some(seat))
         .count() as u8;
-    buildings + awards * AWARD_POINTS
+    let landfalls = game
+        .players
+        .get(usize::from(seat))
+        .map_or(0, |player| player.landfalls.len() as u8);
+    buildings + awards * AWARD_POINTS + landfalls * LANDFALL_POINTS
 }
 
 /// Public points plus the seat's hidden victory point cards.
@@ -60,7 +65,7 @@ pub(crate) fn after_action(game: &mut Game) -> Vec<Event> {
 
 fn update_longest_road(game: &mut Game) -> Vec<Event> {
     let lengths: Vec<u8> = (0..game.settings.seats)
-        .map(|seat| road_length(&game.board, seat))
+        .map(|seat| route_length(&game.board, seat))
         .collect();
     let holder = longest_road_holder(game.longest_road, &lengths);
     if holder == game.longest_road {
@@ -144,33 +149,52 @@ fn port_points(board: &Board, seat: Seat) -> u8 {
         .sum()
 }
 
-/// Longest trail in the seat's road network: each road used once, corners may repeat, never passing a corner that
-/// holds an opponent's building.
-pub(crate) fn road_length(board: &Board, seat: Seat) -> u8 {
-    // Every search removes the roads it added, so one set serves all start corners.
+/// A piece of a trade route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Piece {
+    Road,
+    Ship,
+}
+
+/// Longest trail of the seat's roads and ships (the longest road on maps without sea): each piece used once, corners
+/// may repeat, roads and ships switch only at an own building, never passing a corner that holds an opponent's
+/// building.
+pub(crate) fn route_length(board: &Board, seat: Seat) -> u8 {
+    // Every search removes the pieces it added, so one set serves all start corners.
     let mut used = EdgeSet::for_edges(board.edges().len());
     board
         .corner_ids()
-        .map(|corner| longest_trail_from(board, seat, corner, &mut used))
+        .map(|corner| longest_trail_from(board, seat, corner, None, &mut used))
         .max()
         .unwrap_or(0)
 }
 
-/// `used` holds the roads already on the trail; it is the same set again on return.
-fn longest_trail_from(board: &Board, seat: Seat, corner: CornerId, used: &mut EdgeSet) -> u8 {
+/// `used` holds the pieces already on the trail, `arrived` the piece that reached `corner`; `used` is the same set
+/// again on return.
+fn longest_trail_from(
+    board: &Board,
+    seat: Seat,
+    corner: CornerId,
+    arrived: Option<Piece>,
+    used: &mut EdgeSet,
+) -> u8 {
     let Some(data) = board.corner(corner) else {
         return 0;
     };
+    let switches = board.building(corner).is_some();
     let mut longest = 0;
     for edge in &data.edges {
-        let Some(next) = next_corner(board, seat, corner, *edge, used) else {
+        let Some((piece, next)) = next_piece(board, seat, corner, *edge, used) else {
             continue;
         };
+        if !switches && arrived.is_some_and(|arrived| arrived != piece) {
+            continue;
+        }
         let length = if blocks(board, seat, next) {
             1
         } else {
             used.insert(*edge);
-            let rest = longest_trail_from(board, seat, next, used);
+            let rest = longest_trail_from(board, seat, next, Some(piece), used);
             used.remove(*edge);
             1 + rest
         };
@@ -179,18 +203,25 @@ fn longest_trail_from(board: &Board, seat: Seat, corner: CornerId, used: &mut Ed
     longest
 }
 
-/// The far end of `edge` when it is an unused road of `seat`.
-fn next_corner(
+/// The piece on `edge` and its far end when it is an unused road or ship of `seat`.
+fn next_piece(
     board: &Board,
     seat: Seat,
     corner: CornerId,
     edge: EdgeId,
     used: &EdgeSet,
-) -> Option<CornerId> {
-    if board.road(edge) != Some(seat) || used.contains(edge) {
+) -> Option<(Piece, CornerId)> {
+    if used.contains(edge) {
         return None;
     }
-    board.edge(edge)?.other_end(corner)
+    let piece = if board.road(edge) == Some(seat) {
+        Piece::Road
+    } else if board.ship(edge) == Some(seat) {
+        Piece::Ship
+    } else {
+        return None;
+    };
+    Some((piece, board.edge(edge)?.other_end(corner)?))
 }
 
 fn blocks(board: &Board, seat: Seat, corner: CornerId) -> bool {
@@ -218,7 +249,10 @@ mod tests {
     use super::*;
     use crate::board::Building;
     use crate::coordinates::CubeCoordinates;
-    use crate::rules::test_support::{new_game, put_road, put_settlement, wide_board};
+    use crate::rules::test_support::{
+        coast_corner, land_edge, new_game, outer_reefs_main, put_road, put_settlement, put_ship,
+        sea_edge, walk, wide_board,
+    };
 
     /// A clean board (no pieces) in `Main` for seat 0.
     fn scoring_game() -> Game {
@@ -291,7 +325,7 @@ mod tests {
         let spur = line(&game, center[2], 3, &center);
         put_path(&mut game, 0, &spur);
 
-        assert_eq!(road_length(&game.board, 0), 6);
+        assert_eq!(route_length(&game.board, 0), 6);
     }
 
     #[test]
@@ -299,11 +333,11 @@ mod tests {
         let mut game = scoring_game();
         let center = ring(&game, 0, 0);
         put_path(&mut game, 0, &closed(center));
-        assert_eq!(road_length(&game.board, 0), 6);
+        assert_eq!(route_length(&game.board, 0), 6);
 
         let tail = line(&game, center[0], 1, &center);
         put_path(&mut game, 0, &tail);
-        assert_eq!(road_length(&game.board, 0), 7);
+        assert_eq!(route_length(&game.board, 0), 7);
     }
 
     #[test]
@@ -314,7 +348,7 @@ mod tests {
         let piece = closed(ring(&game, 1, 0));
         put_path(&mut game, 0, &piece);
 
-        assert_eq!(road_length(&game.board, 0), 11);
+        assert_eq!(route_length(&game.board, 0), 11);
     }
 
     #[test]
@@ -334,11 +368,11 @@ mod tests {
         put_settlement(&mut game, 0, center[3]);
         put_settlement(&mut game, 1, center[0]);
         assert!(after_action(&mut game).is_empty());
-        assert_eq!(road_length(&game.board, 0), 5);
+        assert_eq!(route_length(&game.board, 0), 5);
 
         put_settlement(&mut game, 1, center[2]);
         let events = after_action(&mut game);
-        assert_eq!(road_length(&game.board, 0), 3);
+        assert_eq!(route_length(&game.board, 0), 3);
         assert_eq!(
             longest_road_events(&events),
             vec![Event::LongestRoadChanged {
@@ -394,7 +428,7 @@ mod tests {
         put_path(&mut game, 2, &second);
         after_action(&mut game);
         assert_eq!(game.longest_road, Some(0));
-        assert_eq!(road_length(&game.board, 0), 7);
+        assert_eq!(route_length(&game.board, 0), 7);
 
         put_settlement(&mut game, 1, holder_road[3]);
         let events = after_action(&mut game);
@@ -422,10 +456,46 @@ mod tests {
         after_action(&mut game);
         put_path(&mut game, 1, &far);
         put_settlement(&mut game, 1, center[1]);
-        assert_eq!(road_length(&game.board, 0), 5);
+        assert_eq!(route_length(&game.board, 0), 5);
 
         assert!(after_action(&mut game).is_empty());
         assert_eq!(game.longest_road, Some(0));
+    }
+
+    #[test]
+    fn trade_route_joins_roads_and_ships_only_at_an_own_building_and_breaks_at_an_opponent() {
+        let mut game = outer_reefs_main(3, 5);
+        let start = coast_corner(&game);
+        let roads = walk(&game, start, 3, &[], land_edge(&game));
+        let ships = walk(&game, start, 2, &roads[1..], sea_edge(&game));
+        put_path(&mut game, 0, &roads);
+        for pair in ships.windows(2) {
+            put_ship(&mut game, 0, pair[0], pair[1]);
+        }
+        assert_eq!(route_length(&game.board, 0), 3);
+        assert!(after_action(&mut game).is_empty());
+
+        put_settlement(&mut game, 0, start);
+        assert_eq!(
+            after_action(&mut game),
+            vec![Event::LongestRoadChanged {
+                holder: Some(0),
+                length: 5
+            }]
+        );
+        assert_eq!(public_points(&game, 0), 1 + AWARD_POINTS);
+
+        put_settlement(&mut game, 1, roads[2]);
+        assert_eq!(route_length(&game.board, 0), 4);
+        put_settlement(&mut game, 1, start);
+        assert_eq!(route_length(&game.board, 0), 2);
+        assert_eq!(
+            after_action(&mut game),
+            vec![Event::LongestRoadChanged {
+                holder: None,
+                length: 0
+            }]
+        );
     }
 
     #[test]
@@ -583,7 +653,7 @@ mod tests {
             let mut game = scoring_game();
             random_network(&mut game.board, CornerId(start as u16), &steps, &blockers);
 
-            prop_assert_eq!(road_length(&game.board, 0), brute_force_length(&game.board, 0));
+            prop_assert_eq!(route_length(&game.board, 0), brute_force_length(&game.board, 0));
         }
 
         /// Roads beyond edge id 127, which no 128-bit mask can hold.
@@ -601,7 +671,7 @@ mod tests {
             random_network(&mut board, start, &steps, &blockers);
 
 
-            prop_assert_eq!(road_length(&board, 0), brute_force_length(&board, 0));
+            prop_assert_eq!(route_length(&board, 0), brute_force_length(&board, 0));
         }
     }
 

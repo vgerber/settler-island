@@ -109,6 +109,44 @@
           "type": "object"
         },
         {
+          "description": "Paid in `Main`, free in `RoadBuilding` (the card places roads or ships).",
+          "properties": {
+            "edge": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "type": {
+              "const": "BuildShip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "edge"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Once per turn, a ship at an open end of a route that was not built this turn.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "to": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "type": {
+              "const": "MoveShip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "tile": {
               "$ref": "#/$defs/TileId"
@@ -395,6 +433,22 @@
         },
         "robber": {
           "$ref": "#/$defs/TileId"
+        },
+        "ships": {
+          "description": "Ships per edge; empty until the first ship, so boards without ships keep their stored form. The schema calls it\noptional so generated clients also leave it out (null) when there are none.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         },
         "start_islands": {
           "description": "The islands that take setup settlements; `None` (maps without sea, one island) means every island.",
@@ -1362,6 +1416,80 @@
         },
         {
           "properties": {
+            "edge": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "ShipBuilt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "edge"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "to": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "type": {
+              "const": "ShipMoved",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The seat's first settlement on an island it did not start on.",
+          "properties": {
+            "island": {
+              "$ref": "#/$defs/IslandId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "LandfallEarned",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "island"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "first": {
               "format": "uint8",
               "maximum": 255,
@@ -1766,6 +1894,7 @@
           "type": "object"
         },
         {
+          "description": "The longest road, or on maps with sea the longest trade route of roads and ships.",
           "properties": {
             "holder": {
               "format": "uint8",
@@ -2130,6 +2259,18 @@
           "properties": {
             "code": {
               "const": "InvalidDiscard",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "ShipNotMovable",
               "type": "string"
             }
           },
@@ -2764,6 +2905,13 @@
           "minimum": 0,
           "type": "integer"
         },
+        "landfalls": {
+          "description": "Islands whose landfall points this seat holds.",
+          "items": {
+            "$ref": "#/$defs/IslandId"
+          },
+          "type": "array"
+        },
         "points": {
           "description": "Without hidden victory point cards, except in the viewer's own entry.",
           "format": "uint8",
@@ -2794,6 +2942,13 @@
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
+        },
+        "ships_left": {
+          "description": "Always 0 on maps without sea.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -2805,7 +2960,9 @@
         "cities_left",
         "knights_played",
         "points",
-        "dice_totals"
+        "dice_totals",
+        "ships_left",
+        "landfalls"
       ],
       "type": "object"
     },

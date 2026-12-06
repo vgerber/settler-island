@@ -26,7 +26,7 @@ const CARD_EVENTS := {
 const NO_CARDS: Array[String] = [
 	"DiceRolled", "SettlementPlaced", "RoadPlaced", "CityBuilt", "RobberMoved", "LongestRoadChanged",
 	"LargestArmyChanged", "HarbourMasterChanged", "TradeOffered", "TradeAnswered", "TradeCancelled", "TurnStarted",
-	"PartnerTurnStarted", "PhaseChanged", "GameWon",
+	"PartnerTurnStarted", "PhaseChanged", "GameWon", "ShipBuilt", "ShipMoved", "LandfallEarned",
 ]
 
 var _fixtures: Dictionary = {}

@@ -18,8 +18,9 @@ const NO_CARD := "NoCard"
 const CARD_NOT_PLAYABLE := "CardNotPlayable"
 const INVALID_VICTIM := "InvalidVictim"
 const INVALID_DISCARD := "InvalidDiscard"
+const SHIP_NOT_MOVABLE := "ShipNotMovable"
 const GAME_FINISHED := "GameFinished"
-const VALUES: Array[String] = ["InvalidSettings", "NotYourTurn", "WrongPhase", "InvalidLocation", "NotConnected", "TooClose", "Occupied", "NoPiecesLeft", "NotEnoughResources", "BankEmpty", "InvalidTrade", "NoTradeOpen", "NoCard", "CardNotPlayable", "InvalidVictim", "InvalidDiscard", "GameFinished"]
+const VALUES: Array[String] = ["InvalidSettings", "NotYourTurn", "WrongPhase", "InvalidLocation", "NotConnected", "TooClose", "Occupied", "NoPiecesLeft", "NotEnoughResources", "BankEmpty", "InvalidTrade", "NoTradeOpen", "NoCard", "CardNotPlayable", "InvalidVictim", "InvalidDiscard", "ShipNotMovable", "GameFinished"]
 
 ## One of `VALUES`.
 var code: String = ""

@@ -1,9 +1,10 @@
 use crate::action::Action;
-use crate::board::{Board, Building, BuildingKind, CornerId, EdgeId};
+use crate::board::{Board, Building, BuildingKind, CornerId, EdgeId, TileKind};
 use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat};
 use crate::resource::ResourceCounts;
+use crate::rules::islands;
 use crate::rules::purchase::Purchase;
 
 pub(crate) fn build_road(
@@ -25,6 +26,7 @@ pub(crate) fn build_settlement(
     check_settlement(game, seat, corner)?;
     let mut events = vec![game.pay_to_bank(seat, Purchase::Settlement.cost())?];
     events.push(place_settlement(game, seat, corner));
+    events.extend(islands::earn_landfall(game, seat, corner));
     Ok(events)
 }
 
@@ -112,10 +114,13 @@ pub(crate) fn check_settlement_site(board: &Board, corner: CornerId) -> Result<(
     Ok(())
 }
 
-/// The edge exists and holds no road.
+/// The edge exists, has land on at least one side and holds neither a road nor a ship.
 pub(crate) fn check_road_site(board: &Board, edge: EdgeId) -> Result<[CornerId; 2], GameError> {
     let location = board.edge(edge).ok_or(GameError::InvalidLocation)?;
-    if board.road(edge).is_some() {
+    if !board.edge_touches(edge, TileKind::is_land) {
+        return Err(GameError::InvalidLocation);
+    }
+    if board.road(edge).is_some() || board.ship(edge).is_some() {
         return Err(GameError::Occupied);
     }
     Ok(location.corners)
@@ -159,13 +164,10 @@ fn road_continues_from(board: &Board, seat: Seat, corner: CornerId, new_edge: Ed
 fn check_settlement(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError> {
     game.require_main_turn(seat)?;
     check_settlement_site(&game.board, corner)?;
-    let touches_own_road = game.board.corner(corner).is_some_and(|location| {
-        location
-            .edges
-            .iter()
-            .any(|edge| game.board.road(*edge) == Some(seat))
-    });
-    if !touches_own_road {
+    // A route of ships may end on land: a settlement there connects like one at the end of a road.
+    let connected =
+        game.board.touches_road(seat, corner) || game.board.touches_ship(seat, corner, None);
+    if !connected {
         return Err(GameError::NotConnected);
     }
     let player = game.player(seat)?;

@@ -5,7 +5,7 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat, PAIRED_TURN_SEATS, PARTNER_OFFSET};
 use crate::phase::Phase;
-use crate::rules::{development, production, robber};
+use crate::rules::{development, production, robber, ships};
 
 const ROBBER_NUMBER: u8 = 7;
 /// The deck is reshuffled when this many cards are left, so the last ones are never dealt.
@@ -52,6 +52,7 @@ pub(crate) fn end_turn(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameEr
     game.require_main_turn(seat)?;
 
     development::on_turn_end(game, seat)?;
+    ships::on_turn_end(game, seat)?;
     let seats = game.settings.seats;
     if game.partner_turn {
         game.partner_turn = false;
@@ -84,7 +85,7 @@ mod tests {
     use crate::game::DevelopmentCard;
     use crate::phase::Resume;
     use crate::resource::{Resource, ResourceCounts};
-    use crate::rules::scoring::{road_length, total_points};
+    use crate::rules::scoring::{route_length, total_points};
     use crate::rules::test_support::{after_setup, give, main_phase_game};
 
     /// Rolls until `wanted` accepts the total, resetting the phase after each roll.
@@ -377,7 +378,7 @@ mod tests {
                 .max_by_key(|action| {
                     let mut attempt = game.clone();
                     attempt.apply(3, action.clone()).unwrap();
-                    road_length(&attempt.board, 3)
+                    route_length(&attempt.board, 3)
                 });
             let Some(road) = longest else { break };
             events.extend(game.apply(3, road).unwrap());

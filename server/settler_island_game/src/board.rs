@@ -133,6 +133,11 @@ pub struct Board {
     edges: Vec<Edge>,
     buildings: Vec<Option<Building>>,
     roads: Vec<Option<Seat>>,
+    /// Ships per edge; empty until the first ship, so boards without ships keep their stored form. The schema calls it
+    /// optional so generated clients also leave it out (null) when there are none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Option<Vec<Option<Seat>>>")]
+    ships: Vec<Option<Seat>>,
     robber: TileId,
     /// The islands that take setup settlements; `None` (maps without sea, one island) means every island.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -278,6 +283,54 @@ impl Board {
         self.roads.get(usize::from(id.0)).copied().flatten()
     }
 
+    pub fn ship(&self, id: EdgeId) -> Option<Seat> {
+        self.ships.get(usize::from(id.0)).copied().flatten()
+    }
+
+    /// The corner exists and one of its edges, other than `except`, holds a ship of `seat`.
+    pub fn touches_ship(&self, seat: Seat, id: CornerId, except: Option<EdgeId>) -> bool {
+        self.corner(id).is_some_and(|location| {
+            location
+                .edges
+                .iter()
+                .any(|edge| Some(*edge) != except && self.ship(*edge) == Some(seat))
+        })
+    }
+
+    /// The tiles on both sides of an edge; one for an edge on the rim of the map.
+    pub fn edge_tiles(&self, id: EdgeId) -> Vec<TileId> {
+        let Some([first, second]) = self.edge(id).map(|edge| edge.corners) else {
+            return Vec::new();
+        };
+        let (Some(first), Some(second)) = (self.corner(first), self.corner(second)) else {
+            return Vec::new();
+        };
+        first
+            .tiles
+            .iter()
+            .copied()
+            .filter(|tile| second.tiles.contains(tile))
+            .collect()
+    }
+
+    /// At least one side of the edge is a tile whose kind passes `wanted`.
+    pub fn edge_touches(&self, id: EdgeId, wanted: impl Fn(TileKind) -> bool) -> bool {
+        self.edge_tiles(id)
+            .into_iter()
+            .any(|tile| self.tile(tile).is_some_and(|tile| wanted(tile.kind)))
+    }
+
+    /// Ships need sea tiles: maps without them play with roads only.
+    pub fn has_sea(&self) -> bool {
+        self.tiles.iter().any(|tile| tile.kind == TileKind::Sea)
+    }
+
+    /// The island a corner lies on; land tiles sharing a corner always share an island.
+    pub fn island_at(&self, id: CornerId) -> Option<IslandId> {
+        let tile = self.land_tiles_at(id).next()?;
+        self.island_of(tile)
+    }
+
     pub fn robber(&self) -> TileId {
         self.robber
     }
@@ -305,6 +358,16 @@ impl Board {
     pub(crate) fn set_road(&mut self, id: EdgeId, seat: Seat) {
         if let Some(slot) = self.roads.get_mut(usize::from(id.0)) {
             *slot = Some(seat);
+        }
+    }
+
+    /// Callers validate `id` first; an unknown id changes nothing.
+    pub(crate) fn set_ship(&mut self, id: EdgeId, seat: Option<Seat>) {
+        if self.ships.is_empty() {
+            self.ships = vec![None; self.edges.len()];
+        }
+        if let Some(slot) = self.ships.get_mut(usize::from(id.0)) {
+            *slot = seat;
         }
     }
 

@@ -20,6 +20,10 @@ static func from_dict(data: Variant) -> SiAction:
 				return SiActionBuildSettlement.from_dict(data)
 			"BuildCity":
 				return SiActionBuildCity.from_dict(data)
+			"BuildShip":
+				return SiActionBuildShip.from_dict(data)
+			"MoveShip":
+				return SiActionMoveShip.from_dict(data)
 			"MoveRobber":
 				return SiActionMoveRobber.from_dict(data)
 			"Steal":

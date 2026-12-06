@@ -38,6 +38,8 @@ pub enum GameError {
     InvalidVictim,
     #[error("the discard is invalid")]
     InvalidDiscard,
+    #[error("this ship cannot move now")]
+    ShipNotMovable,
     #[error("the game is finished")]
     GameFinished,
 }

@@ -27,6 +27,15 @@ pub enum Action {
     BuildCity {
         corner: CornerId,
     },
+    /// Paid in `Main`, free in `RoadBuilding` (the card places roads or ships).
+    BuildShip {
+        edge: EdgeId,
+    },
+    /// Once per turn, a ship at an open end of a route that was not built this turn.
+    MoveShip {
+        from: EdgeId,
+        to: EdgeId,
+    },
     MoveRobber {
         tile: TileId,
     },

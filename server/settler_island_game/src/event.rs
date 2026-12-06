@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::{CornerId, EdgeId, TileId};
+use crate::board::{CornerId, EdgeId, IslandId, TileId};
 use crate::game::{DevelopmentCard, Seat};
 use crate::phase::Phase;
 use crate::resource::{Resource, ResourceCounts};
@@ -21,6 +21,20 @@ pub enum Event {
     CityBuilt {
         seat: Seat,
         corner: CornerId,
+    },
+    ShipBuilt {
+        seat: Seat,
+        edge: EdgeId,
+    },
+    ShipMoved {
+        seat: Seat,
+        from: EdgeId,
+        to: EdgeId,
+    },
+    /// The seat's first settlement on an island it did not start on.
+    LandfallEarned {
+        seat: Seat,
+        island: IslandId,
     },
     DiceRolled {
         seat: Seat,
@@ -89,6 +103,7 @@ pub enum Event {
         seat: Seat,
         resources: ResourceCounts,
     },
+    /// The longest road, or on maps with sea the longest trade route of roads and ships.
     LongestRoadChanged {
         holder: Option<Seat>,
         length: u8,

@@ -4,6 +4,8 @@ use crate::resource::{Resource, ResourceCounts};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purchase {
     Road,
+    /// Only on maps with sea.
+    Ship,
     Settlement,
     City,
     DevelopmentCard,
@@ -15,6 +17,9 @@ impl Purchase {
             Purchase::Road => ResourceCounts::EMPTY
                 .with(Resource::Clay, 1)
                 .with(Resource::Wood, 1),
+            Purchase::Ship => ResourceCounts::EMPTY
+                .with(Resource::Wood, 1)
+                .with(Resource::Sheep, 1),
             Purchase::Settlement => ResourceCounts::EMPTY
                 .with(Resource::Clay, 1)
                 .with(Resource::Wood, 1)
@@ -38,6 +43,7 @@ mod tests {
     #[test]
     fn costs_match_the_rulebook() {
         assert_eq!(Purchase::Road.cost(), ResourceCounts::new([1, 1, 0, 0, 0]));
+        assert_eq!(Purchase::Ship.cost(), ResourceCounts::new([0, 1, 1, 0, 0]));
         assert_eq!(
             Purchase::Settlement.cost(),
             ResourceCounts::new([1, 1, 1, 1, 0])

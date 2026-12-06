@@ -13,6 +13,10 @@ var knights_played: int = 0
 var points: int = 0
 ## How often this seat rolled each total from 2 to 12, index 0 is a 2.
 var dice_totals: Array[int] = []
+## Always 0 on maps without sea.
+var ships_left: int = 0
+## Islands whose landfall points this seat holds.
+var landfalls: Array[int] = []
 
 static func from_dict(data: Dictionary) -> SiPublicPlayerView:
 	var decoded := SiPublicPlayerView.new()
@@ -25,6 +29,8 @@ static func from_dict(data: Dictionary) -> SiPublicPlayerView:
 	decoded.knights_played = int(data.get("knights_played"))
 	decoded.points = int(data.get("points"))
 	decoded.dice_totals.assign((data.get("dice_totals") as Array).map(func(item0): return int(item0)))
+	decoded.ships_left = int(data.get("ships_left"))
+	decoded.landfalls.assign((data.get("landfalls") as Array).map(func(item0): return int(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -38,5 +44,7 @@ func to_dict() -> Dictionary:
 		"knights_played": knights_played,
 		"points": points,
 		"dice_totals": dice_totals.duplicate(),
+		"ships_left": ships_left,
+		"landfalls": landfalls.duplicate(),
 	}
 	return encoded

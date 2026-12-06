@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::Board;
+use crate::board::{Board, IslandId};
 use crate::game::{DevelopmentCard, Game, RuleOptions, Seat};
 use crate::phase::Phase;
 use crate::resource::ResourceCounts;
@@ -45,6 +45,10 @@ pub struct PublicPlayerView {
     pub points: u8,
     /// How often this seat rolled each total from 2 to 12, index 0 is a 2.
     pub dice_totals: [u32; 11],
+    /// Always 0 on maps without sea.
+    pub ships_left: u8,
+    /// Islands whose landfall points this seat holds.
+    pub landfalls: Vec<IslandId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -77,6 +81,8 @@ impl PlayerView {
                     cities_left: player.cities_left,
                     knights_played: player.knights_played,
                     dice_totals: player.dice_totals,
+                    ships_left: player.ships_left,
+                    landfalls: player.landfalls.clone(),
                     points: if viewer == Some(seat) {
                         scoring::total_points(game, seat)
                     } else {

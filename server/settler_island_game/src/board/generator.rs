@@ -66,6 +66,7 @@ pub(crate) fn generate(layout: &BoardLayout, rng: &mut ChaCha8Rng) -> Board {
     let mut board = Board {
         buildings: vec![None; corners.len()],
         roads: vec![None; edges.len()],
+        ships: Vec::new(),
         tiles,
         corners,
         edges,

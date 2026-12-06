@@ -5,8 +5,8 @@ use crate::event::Event;
 use crate::game::{DevelopmentCard, Game, Holder, Seat};
 use crate::phase::{Phase, Resume};
 use crate::resource::{Resource, ResourceCounts};
-use crate::rules::building;
 use crate::rules::purchase::Purchase;
+use crate::rules::{building, ships};
 
 const FREE_ROADS: u8 = 2;
 
@@ -112,6 +112,22 @@ pub(crate) fn build_free_road(
     Ok(events)
 }
 
+/// A free ship in `Phase::RoadBuilding`: the card places two pieces, each a road or a ship.
+pub(crate) fn build_free_ship(
+    game: &mut Game,
+    seat: Seat,
+    edge: EdgeId,
+) -> Result<Vec<Event>, GameError> {
+    let Phase::RoadBuilding { roads_left, resume } = game.phase else {
+        return Err(GameError::WrongPhase);
+    };
+    check_free_ship(game, seat, edge)?;
+    let mut events = vec![ships::place_ship(game, seat, edge)];
+    let phase = road_phase(game, seat, roads_left.saturating_sub(1), resume);
+    events.push(game.enter(phase));
+    Ok(events)
+}
+
 /// Bought cards become playable and the one-card limit resets.
 pub(crate) fn on_turn_end(game: &mut Game, seat: Seat) -> Result<(), GameError> {
     let player = game.player_mut(seat)?;
@@ -158,13 +174,19 @@ fn legal_plays(game: &Game, seat: Seat) -> Vec<Action> {
     actions
 }
 
-/// Free roads in `Phase::RoadBuilding`.
+/// Free roads, then free ships, in `Phase::RoadBuilding`.
 pub(crate) fn legal_free_roads(game: &Game, seat: Seat) -> Vec<Action> {
-    game.board
+    let roads = game
+        .board
         .edge_ids()
         .filter(|edge| check_free_road(game, seat, *edge).is_ok())
-        .map(|edge| Action::BuildRoad { edge })
-        .collect()
+        .map(|edge| Action::BuildRoad { edge });
+    let ships = game
+        .board
+        .edge_ids()
+        .filter(|edge| check_free_ship(game, seat, *edge).is_ok())
+        .map(|edge| Action::BuildShip { edge });
+    roads.chain(ships).collect()
 }
 
 fn check_buy(game: &Game, seat: Seat) -> Result<(), GameError> {
@@ -243,13 +265,13 @@ fn year_of_plenty_choices(game: &Game) -> Vec<Action> {
     actions
 }
 
-/// Continues road building while pieces and legal edges remain, else resumes the turn.
+/// Continues road building while pieces and legal edges for a road or a ship remain, else resumes the turn.
 fn road_phase(game: &Game, seat: Seat, roads_left: u8, resume: Resume) -> Phase {
     let can_continue = roads_left > 0
-        && game
-            .board
-            .edge_ids()
-            .any(|edge| building::check_road_placement(game, seat, edge).is_ok());
+        && game.board.edge_ids().any(|edge| {
+            building::check_road_placement(game, seat, edge).is_ok()
+                || ships::check_ship_placement(game, seat, edge).is_ok()
+        });
     if can_continue {
         return Phase::RoadBuilding { roads_left, resume };
     }
@@ -262,6 +284,14 @@ fn check_free_road(game: &Game, seat: Seat, edge: EdgeId) -> Result<(), GameErro
         return Err(GameError::WrongPhase);
     }
     building::check_road_placement(game, seat, edge)
+}
+
+fn check_free_ship(game: &Game, seat: Seat, edge: EdgeId) -> Result<(), GameError> {
+    game.require_turn(seat)?;
+    if !matches!(game.phase, Phase::RoadBuilding { .. }) {
+        return Err(GameError::WrongPhase);
+    }
+    ships::check_ship_placement(game, seat, edge)
 }
 
 #[cfg(test)]
