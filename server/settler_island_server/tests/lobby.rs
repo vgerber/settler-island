@@ -646,7 +646,11 @@ fn create_on(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn scenario_maps_are_refused_while_the_server_has_them_off() {
-    let address = start(test_config()).await;
+    let config = Config {
+        scenarios_enabled: false,
+        ..test_config()
+    };
+    let address = start(config).await;
     let (mut client, _) = Client::welcomed(address, "Ada").await;
     for scenario in [
         Scenario::OuterReefs,
@@ -705,7 +709,11 @@ async fn a_scenario_lobby_takes_three_or_four_seats_defaults_its_goal_and_plays_
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_tide_mode_is_refused_while_the_server_has_it_off() {
-    let address = start(test_config()).await;
+    let config = Config {
+        tide_mode_enabled: false,
+        ..test_config()
+    };
+    let address = start(config).await;
     let (mut client, _) = Client::welcomed(address, "Ada").await;
     let tide = Some(Ruleset::TideAndWatchfires);
     assert_eq!(

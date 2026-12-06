@@ -108,9 +108,9 @@ pub struct Config {
     pub max_games_per_user: usize,
     /// The most seats a new lobby may have, between the game's `MIN_SEATS` and `MAX_SEATS`.
     pub max_seats: u8,
-    /// Whether lobbies may pick a scenario map; off until the client can draw them.
+    /// Whether lobbies may pick a scenario map; `SETTLER_SCENARIOS=false` turns it off.
     pub scenarios_enabled: bool,
-    /// Whether lobbies may pick the Tide and Watchfires ruleset; off until the client can show it.
+    /// Whether lobbies may pick the Tide and Watchfires ruleset; `SETTLER_TIDE_MODE=false` turns it off.
     pub tide_mode_enabled: bool,
     /// Sustained rate of `/api/v1/sessions/*` requests per client address.
     pub session_requests_per_minute: u32,
@@ -300,8 +300,8 @@ impl Config {
             max_running_games: DEFAULT_MAX_RUNNING_GAMES,
             max_games_per_user: DEFAULT_MAX_GAMES_PER_USER,
             max_seats: DEFAULT_MAX_SEATS,
-            scenarios_enabled: false,
-            tide_mode_enabled: false,
+            scenarios_enabled: true,
+            tide_mode_enabled: true,
             session_requests_per_minute: DEFAULT_SESSION_REQUESTS_PER_MINUTE,
             session_burst: DEFAULT_SESSION_BURST,
             trust_forwarded_for: false,
@@ -401,8 +401,8 @@ impl Config {
             )?,
             session_burst: vars.number("SETTLER_SESSION_BURST", DEFAULT_SESSION_BURST)?,
             max_seats: max_seats(&vars)?,
-            scenarios_enabled: vars.parsed("SETTLER_SCENARIOS", false)?,
-            tide_mode_enabled: vars.parsed("SETTLER_TIDE_MODE", false)?,
+            scenarios_enabled: vars.parsed("SETTLER_SCENARIOS", true)?,
+            tide_mode_enabled: vars.parsed("SETTLER_TIDE_MODE", true)?,
             trust_forwarded_for,
             trusted_proxies,
             allowed_origins: vars.list("SETTLER_ALLOWED_ORIGINS")?,
@@ -615,8 +615,8 @@ mod tests {
             ("SETTLER_DB_MAX_CONNECTIONS", "16"),
             ("SETTLER_DB_ACQUIRE_TIMEOUT_SECONDS", "2"),
             ("SETTLER_MAX_SEATS", "6"),
-            ("SETTLER_SCENARIOS", "true"),
-            ("SETTLER_TIDE_MODE", "true"),
+            ("SETTLER_SCENARIOS", "false"),
+            ("SETTLER_TIDE_MODE", "false"),
         ]);
 
         assert_eq!(
@@ -647,8 +647,8 @@ mod tests {
                 db_max_connections: 16,
                 db_acquire_timeout: Duration::from_secs(2),
                 max_seats: 6,
-                scenarios_enabled: true,
-                tide_mode_enabled: true,
+                scenarios_enabled: false,
+                tide_mode_enabled: false,
                 keycloak: Some(KeycloakConfig {
                     issuer: "http://kc/realms/r".to_string(),
                     audience: "game".to_string(),
