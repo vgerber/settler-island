@@ -538,6 +538,28 @@ func _arrival_failure() -> String:
 	_player.event_started.emit(breached)
 	if panel.verdict() != "BREACHED" or panel.outcome_text().find("lowest defence") < 0:
 		return "a breach reads %s '%s'" % [panel.verdict(), panel.outcome_text()]
+	return await _arrival_place_failure(panel)
+
+
+## The arrival panel stays in the middle of the window, under the roll toast and above the hand tray: it covers neither
+## the stations at the sides, nor the dice tray, the bank and the hand at the bottom, whatever the seat count.
+func _arrival_place_failure(panel: TideArrivalPanel) -> String:
+	# The canvas stays 1600x900 for every 16:9 window, so the zone is measured in canvas pixels.
+	for window: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080)]:
+		root.size = window
+		await _frames()
+		for seats in [3, 4, 5, 6]:
+			var defence: Array = []
+			for seat in seats:
+				defence.append(3)
+			panel.show_arrival(_event({"type": "TideArrived", "strength": 12, "defence": defence, "held": false}) as SiEventTideArrived)
+			await _frames()
+			var frame := panel.get_node("Frame") as Control
+			var rect := Rect2(frame.position, frame.size)
+			var zone := Rect2(panel.size * Vector2(0.3, 0.19), panel.size * Vector2(0.4, 0.46))
+			if not zone.encloses(rect):
+				return "the arrival panel %s at %d seats is not inside the middle %s of %s" % [rect, seats, zone, window]
+	root.size = Vector2i(1280, 720)
 	return ""
 
 
