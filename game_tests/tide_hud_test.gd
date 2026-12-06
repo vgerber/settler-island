@@ -31,7 +31,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_strip_failure, _status_card_failure, _prompt_failure, _toast_failure, _trade_failure, _discard_failure, _tracks_failure, _hand_failure, _target_failure, _board_target_failure,
+	for check: Callable in [_strip_failure, _status_card_failure, _prompt_failure, _toast_failure, _trade_failure, _trade_settle_failure, _discard_failure, _tracks_failure, _hand_failure, _target_failure, _board_target_failure,
 			_choice_failure, _arrival_failure, _buttons_failure, _buttons_fit_failure, _text_failure]:
 		if failure.is_empty():
 			failure = await check.call()
@@ -234,14 +234,14 @@ func _toast_failure() -> String:
 	return ""
 
 
-func _trade_panel(legal: Array, message_edit := Callable()) -> TradePanel:
+func _trade_panel(legal: Array, message_edit := Callable(), opened := true) -> TradePanel:
 	var message := _message(legal)
 	if message_edit.is_valid():
 		message_edit.call(message)
 	_bind(message)
 	var panel := _add(TradePanel.new()) as TradePanel
 	panel.bind(_player, _names())
-	panel.set_opened(true)
+	panel.set_opened(opened)
 	await _frames()
 	return panel
 
@@ -298,6 +298,61 @@ func _trade_failure() -> String:
 	var offers := _client.sent.filter(func(action: SiAction) -> bool: return action is SiActionOfferTrade)
 	if offers.size() != 1 or (offers[0] as SiActionOfferTrade).give_commodities != [0, 2, 0]:
 		return "the offer does not carry the commodities: %s" % [offers.map(func(offer: SiAction) -> Dictionary: return offer.to_dict())]
+	return ""
+
+
+## An offer of another seat shown right after the wide draft stands at its content's size at once: no wrapped label is
+## squeezed to a sliver (which stacks it a character per line and makes the frame tower out of the window), and the title
+## band stays inside the window, in the very frame the offer arrives and in the ones after it.
+func _trade_settle_failure() -> String:
+	for opened in [true, false]:
+		var failure := await _trade_settle_case(opened)
+		_free_nodes()
+		if not failure.is_empty():
+			return failure
+	return ""
+
+
+## `opened`: the offer arrives while the wide draft is open; otherwise the panel opens for the offer out of hiding. Then the
+## offers of the other seats and the own one follow each other, each checked in the frame it arrives and in the next two.
+func _trade_settle_case(opened: bool) -> String:
+	var legal := [{"type": "EndTurn"}, {"type": "BankTrade", "give": [4, 0, 0, 0, 0], "receive": [0, 0, 0, 0, 1]}]
+	var panel := await _trade_panel(legal, Callable(), opened)
+	var own := int(_fixtures["middle"]["seat"])
+	var steps := [[1, [{"type": "AcceptTrade"}, {"type": "RejectTrade"}], []], [own, [{"type": "CancelTrade"}], [[0, true]]], [3, [{"type": "AcceptTrade"}, {"type": "RejectTrade"}], []],
+		[own, [{"type": "CancelTrade"}], [[1, false]]], [1, [{"type": "AcceptTrade"}, {"type": "RejectTrade"}], []]]
+	for entry in steps:
+		var offer := {"offerer": entry[0], "give": [0, 2, 0, 0, 0], "receive": [0, 0, 0, 1, 0], "addressed": null, "answers": entry[2]}
+		var incoming := _message(entry[1], {"type": "TradeOffered", "offer": offer})
+		incoming["view"]["current"] = entry[0]
+		var started := SiServerMessage.from_dict(incoming) as SiServerMessageGameStarted
+		var update := SiServerMessageGameUpdate.new()
+		update.events.append(SiEventTradeCancelled.new())
+		update.view = started.view
+		update.legal_actions = started.legal_actions
+		_client.game_update_received.emit(update)
+		for step in 3:
+			var failure := _trade_settled(panel)
+			if not failure.is_empty():
+				return "opened %s, offer of seat %d, step %d: %s" % [opened, entry[0], step, failure]
+			await process_frame
+	# The note label of a frame that was hidden stands 1 pixel wide until the first layout; the panel must not take its
+	# stacked height for its own.
+	panel._frame._note_label.size = Vector2(1.0, 20.0)
+	panel._frame.note("Bot 4 offers a trade")
+	panel._place()
+	var squeezed := _trade_settled(panel)
+	return "opened %s, a note label still 1 pixel wide: %s" % [opened, squeezed] if not squeezed.is_empty() else ""
+
+
+func _trade_settled(panel: TradePanel) -> String:
+	var frame := panel._frame
+	var wanted := frame.get_combined_minimum_size()
+	if frame.size.y > wanted.y + 0.5 or frame.position.y < 0.0 or frame.size.y > root.get_visible_rect().size.y * 0.8:
+		return "the panel is %s at %s, its content needs %s" % [frame.size, frame.position, wanted]
+	for label in frame.find_children("*", "RichTextLabel", true, false):
+		if (label as Control).is_visible_in_tree() and (label as Control).size.x < 40.0:
+			return "the label '%s' is squeezed to %s" % [(label as RichTextLabel).text, (label as Control).size]
 	return ""
 
 

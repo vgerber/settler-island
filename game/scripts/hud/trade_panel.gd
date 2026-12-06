@@ -88,6 +88,9 @@ var _edited := false
 var _queued_offer: SiActionOfferTrade = null
 
 
+const SETTLE_PASSES := 3
+
+
 func _init() -> void:
 	name = "TradePanel"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -234,12 +237,35 @@ func _process(delta: float) -> void:
 func _place() -> void:
 	var area := table_area if table_area.has_area() else Rect2(Vector2.ZERO, size)
 	var bottom := tray_top.call() as float if tray_top.is_valid() else size.y * 0.82
-	_frame.size = _frame.get_combined_minimum_size()
+	_settle_frame()
 	var left := clampf(size.x / 2.0 - _frame.size.x / 2.0, area.position.x, maxf(area.end.x - _frame.size.x, area.position.x))
 	var rest := bottom - _frame.size.y
 	_frame.position = Vector2(left, lerpf(size.y + HIDDEN_DROP, rest, smoothstep(0.0, 1.0, _slide)))
 	_tab.size = _tab.get_combined_minimum_size()
 	_tab.position = Vector2(area.get_center().x - _tab.size.x / 2.0, bottom - _tab.size.y)
+
+
+## Sizes the frame to its content in this very frame. A wrapped label that has not been laid out yet is one pixel wide and
+## reports the height of a character per line; sorting the tree gives it the width it will have, so the minimum is the
+## real one and the panel neither towers out of the window nor waits a frame to shrink.
+func _settle_frame() -> void:
+	var wanted := _frame.get_combined_minimum_size()
+	for _pass in SETTLE_PASSES:
+		_frame.size = wanted
+		_sort_tree(_frame)
+		var measured := _frame.get_combined_minimum_size()
+		if measured == wanted:
+			return
+		wanted = measured
+	_frame.size = wanted
+
+
+func _sort_tree(node: Control) -> void:
+	if node is Container:
+		node.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	for child in node.get_children():
+		if child is Control and (child as Control).visible:
+			_sort_tree(child as Control)
 
 
 func _apply_visibility() -> void:

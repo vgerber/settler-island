@@ -690,11 +690,6 @@ func _buttons_in(scope: Node) -> Array[Button]:
 		var button := node as Button
 		if not button.is_visible_in_tree() or button.disabled or _under_popup(button):
 			continue
-		if not window.has_point(_centre(button)) and _tide and _is_in_trade_panel(button):
-			# Known bug (doc/plans/tide-and-watchfires.md, verifier notes): the panel for another seat's offer is sometimes far
-			# taller than its content and its title band leaves the window; the table stays playable by the other controls.
-			_used["WARNING trade panel title outside the window"] = true
-			continue
 		if not window.has_point(_centre(button)):
 			_finish(1, "UI_GAME_FAILED button '%s' (%s) is outside the window at %s" % [button.text, _path_of(button), _centre(button)])
 			return []

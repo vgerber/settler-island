@@ -4,6 +4,8 @@ extends PanelContainer
 ## at the right) over a paper body. Fill `body`; the look comes from the theme variations FramePanel and TitleBand.
 
 const HEADER_BUTTON := Vector2(34.0, 34.0)
+## A note narrower than this has not been laid out yet.
+const MIN_NOTE_WIDTH := 40.0
 const BODY_MARGIN := Vector4(14.0, 10.0, 14.0, 12.0)
 
 var body := HudUi.vbox()
@@ -40,8 +42,14 @@ func set_title_size(font_size: int) -> void:
 func note(text: String) -> void:
 	_note_label.text = text.replace("[b]", "[b][color=#%s]" % Palette.BAND_BOLD.to_html(false)).replace("[/b]", "[/color][/b]")
 	_note_label.visible = not text.is_empty()
+	_fit_note()
 	# The title takes the free width only when no note does, so header buttons stay at the edge.
 	_title_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if _note_label.visible else Control.SIZE_EXPAND_FILL
+
+
+func _fit_note() -> void:
+	if _note_label.size.x >= MIN_NOTE_WIDTH:
+		_note_label.custom_minimum_size.y = _note_label.get_content_height()
 
 
 ## Lets the body take the frame's full height, for a frame that fills its column (the lobby table).
@@ -71,7 +79,9 @@ func _band() -> PanelContainer:
 	header.add_child(_title_label)
 	_note_label.theme_type_variation = &"TitleNote"
 	_note_label.bbcode_enabled = true
-	_note_label.fit_content = true
+	# `fit_content` reports its height a frame late, so a note shown in a frame it was not laid out in stacks a character per
+	# line; the height is read from the content at the width the label has instead.
+	_note_label.resized.connect(_fit_note)
 	_note_label.scroll_active = false
 	_note_label.visible = false
 	_note_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
