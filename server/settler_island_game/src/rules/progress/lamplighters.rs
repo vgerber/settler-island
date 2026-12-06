@@ -775,6 +775,27 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "bug: Envoy treats a road ending at its owner's watchfire as open; the published card counts any own piece"]
+    fn envoy_leaves_a_road_ending_at_its_owners_watchfire() {
+        let mut game = tide_main(3, 4);
+        let path = centre_path(&game, 1);
+        put_settlement(&mut game, 1, path[0]);
+        put_road(&mut game, 1, path[0], path[1]);
+        put_watchfire(&mut game, 1, path[1], 1, false);
+        let road = edge_between(&game, path[0], path[1]);
+        give_progress(&mut game, 0, ProgressCard::Envoy);
+
+        // The published Diplomat removes "a road with no other roads or other pieces at one end": both ends hold one.
+        assert!(!legal_targets(&game, 0, ProgressCard::Envoy).contains(&vec![edge(road)]));
+        assert_rejected(
+            &mut game,
+            ProgressCard::Envoy,
+            vec![edge(road)],
+            GameError::InvalidLocation,
+        );
+    }
+
+    #[test]
     fn envoy_moves_an_own_open_road_only_where_it_connects_without_itself() {
         let mut game = tide_main(3, 4);
         let path = centre_path(&game, 1);
@@ -930,6 +951,38 @@ mod tests {
             ProgressCard::RoadCrew,
         ];
         assert_eq!(both, all);
+    }
+
+    #[test]
+    #[ignore = "bug: Banquet's random gifts are shown to every seat, unlike Guild Factor's hidden steal"]
+    fn banquet_shows_the_random_gifts_only_to_giver_and_host() {
+        let mut game = tide_main(3, 4);
+        put_city(&mut game, 1);
+        give(&mut game, 1, ResourceCounts::new([1, 1, 1, 1, 1]));
+        give_progress(&mut game, 0, ProgressCard::Banquet);
+
+        let events = play_card(&mut game, ProgressCard::Banquet, Vec::new()).unwrap();
+
+        // Seat 1's hand is hidden (views show its count only), so a third seat must not learn which cards left it.
+        let gift = events
+            .iter()
+            .find(|event| matches!(event, Event::CardsTaken { from: Some(1), .. }))
+            .unwrap();
+        for viewer in [Some(2), None] {
+            let Event::CardsTaken {
+                resources,
+                commodities,
+                ..
+            } = gift.visible_to(viewer)
+            else {
+                panic!("{gift:?}");
+            };
+            assert_eq!(
+                resources.total() + commodities.total(),
+                0,
+                "{viewer:?} sees {gift:?}"
+            );
+        }
     }
 
     #[test]
