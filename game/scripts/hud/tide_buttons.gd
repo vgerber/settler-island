@@ -103,10 +103,14 @@ func piece_button(kind: Script) -> Button:
 	return null
 
 
-## Stands the column right of the turn button, level with its middle; `tray_pixel` is the tray's front edge.
+## Stands the column right of the turn button, level with its middle, but inside the window (at six seats the tray stands
+## further right); `tray_pixel` is the tray's front edge.
 func dock(tray_pixel: Vector2) -> void:
-	if visible and is_finite(tray_pixel.x) and is_finite(tray_pixel.y):
-		position = (tray_pixel + Vector2(TableTurnButton.ROLL_SIZE.x / 2.0 + GAP, TableTurnButton.GAP)).round()
+	if not visible or not is_finite(tray_pixel.x) or not is_finite(tray_pixel.y):
+		return
+	var wanted := tray_pixel + Vector2(TableTurnButton.ROLL_SIZE.x / 2.0 + GAP, TableTurnButton.GAP)
+	var room := get_viewport_rect().size - get_combined_minimum_size() - Vector2(GAP, GAP)
+	position = wanted.clamp(Vector2.ZERO, room.max(Vector2.ZERO)).round()
 
 
 func _arm(kind: Script) -> void:

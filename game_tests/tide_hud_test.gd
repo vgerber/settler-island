@@ -627,18 +627,19 @@ func _buttons_failure() -> String:
 
 
 ## With every piece action legal the column still ends inside the window, docked where the game docks it (the tray's front
-## edge sits near x 1275 on a 1600 pixel wide canvas).
+## edge sits near x 1275 on a 1600 pixel wide canvas at four seats and further right at six).
 func _buttons_fit_failure() -> String:
 	_bind(_message([{"type": "EndTurn"}, {"type": "BuildWatchfire", "corner": 2}, {"type": "LightWatchfire", "corner": 4}, {"type": "RaiseWatchfire", "corner": 4}, {"type": "BuildWall", "corner": 3}]))
 	var buttons := _add(TideButtons.new()) as TideButtons
 	buttons.bind(_player)
 	await _frames()
-	buttons.dock(Vector2(1275.0, 340.0))
-	await _frames()
 	var window := root.get_visible_rect()
-	for button in buttons.find_children("*", "Button", true, false):
-		if button.visible and not window.encloses((button as Button).get_global_rect()):
-			return "the %s button %s leaves the window %s" % [(button as Button).text, (button as Button).get_global_rect(), window]
+	for tray in [Vector2(1275.0, 340.0), Vector2(1560.0, 760.0)]:
+		buttons.dock(tray)
+		await _frames()
+		for button in buttons.find_children("*", "Button", true, false):
+			if button.visible and not window.encloses((button as Button).get_global_rect()):
+				return "docked at %s the %s button %s leaves the window %s" % [tray, (button as Button).text, (button as Button).get_global_rect(), window]
 	return ""
 
 
