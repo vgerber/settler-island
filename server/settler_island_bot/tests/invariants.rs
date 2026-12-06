@@ -503,15 +503,14 @@ fn check_board(game: &Game, state: &Value, start: &Start) -> Result<(), String> 
             }
         }
         for island in player["landfalls"].as_array().into_iter().flatten() {
-            let island = island.as_u64().unwrap();
-            let settled = board.buildings_of(seat as Seat).any(|(corner, _)| {
-                board
-                    .island_at(corner)
-                    .is_some_and(|id| u64::from(id.0) == island)
-            });
+            // Charting can merge islands, so the earned id names a tile of the island it became.
+            let island = board.island_of(TileId(island.as_u64().unwrap() as u16));
+            let settled = board
+                .buildings_of(seat as Seat)
+                .any(|(corner, _)| board.island_at(corner).is_some_and(|id| Some(id) == island));
             if !settled {
                 return Err(format!(
-                    "seat {seat} holds landfall {island} without a building there"
+                    "seat {seat} holds landfall {island:?} without a building there"
                 ));
             }
         }
