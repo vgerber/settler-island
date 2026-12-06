@@ -22,7 +22,8 @@ var _legal: HudLegal = null
 var _armed: Script = null
 var _tracks := HudUi.button("Tracks", tracks_requested.emit, &"SecondaryButton")
 var _cards := HudUi.button("Cards", cards_requested.emit, &"SecondaryButton")
-var _pieces := HBoxContainer.new()
+## Two columns under Tracks and Cards: four pieces in a row would run off the right edge of the window.
+var _pieces := GridContainer.new()
 var _piece_buttons: Array[Button] = []
 
 
@@ -38,13 +39,15 @@ func _init() -> void:
 	_tracks.name = "TracksButton"
 	_cards.name = "CardsButton"
 	_tracks.tooltip_text = "The three city tracks and their landmarks"
-	_pieces.add_theme_constant_override("separation", int(GAP))
+	_pieces.columns = 2
+	_pieces.add_theme_constant_override("h_separation", int(GAP))
+	_pieces.add_theme_constant_override("v_separation", int(GAP))
 	for piece: Array in _piece_kinds:
 		var button := HudUi.button(piece[1], _arm.bind(piece[0]), &"SecondaryButton")
 		button.name = "%sButton" % piece[1]
 		button.toggle_mode = true
 		button.focus_mode = Control.FOCUS_NONE
-		button.custom_minimum_size = Vector2(80.0, 40.0)
+		button.custom_minimum_size = BUTTON_SIZE
 		button.tooltip_text = piece[2]
 		button.set_meta(&"kind", piece[0])
 		_piece_buttons.append(button)

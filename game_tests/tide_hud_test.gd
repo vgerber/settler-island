@@ -32,7 +32,7 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var failure := ""
 	for check: Callable in [_strip_failure, _status_card_failure, _prompt_failure, _toast_failure, _trade_failure, _discard_failure, _tracks_failure, _hand_failure, _target_failure, _board_target_failure,
-			_choice_failure, _arrival_failure, _buttons_failure, _text_failure]:
+			_choice_failure, _arrival_failure, _buttons_failure, _buttons_fit_failure, _text_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 		_free_nodes()
@@ -608,6 +608,22 @@ func _buttons_failure() -> String:
 	buttons.tracks_requested.connect(func() -> void: opened.append(true))
 	buttons.tracks_button().pressed.emit()
 	return "" if not opened.is_empty() else "the Tracks button opened nothing"
+
+
+## With every piece action legal the column still ends inside the window, docked where the game docks it (the tray's front
+## edge sits near x 1275 on a 1600 pixel wide canvas).
+func _buttons_fit_failure() -> String:
+	_bind(_message([{"type": "EndTurn"}, {"type": "BuildWatchfire", "corner": 2}, {"type": "LightWatchfire", "corner": 4}, {"type": "RaiseWatchfire", "corner": 4}, {"type": "BuildWall", "corner": 3}]))
+	var buttons := _add(TideButtons.new()) as TideButtons
+	buttons.bind(_player)
+	await _frames()
+	buttons.dock(Vector2(1275.0, 340.0))
+	await _frames()
+	var window := root.get_visible_rect()
+	for button in buttons.find_children("*", "Button", true, false):
+		if button.visible and not window.encloses((button as Button).get_global_rect()):
+			return "the %s button %s leaves the window %s" % [(button as Button).text, (button as Button).get_global_rect(), window]
+	return ""
 
 
 func _text_failure() -> String:
