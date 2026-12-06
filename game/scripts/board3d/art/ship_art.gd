@@ -5,7 +5,7 @@ extends RefCounted
 ## mast and brass ball neutral); the corsair, a dark longboat with a ragged square sail; and the flat marks around
 ## them (the open-end ring and chevron, the corsair's blocked-edge dashes). Ships lie along x with the bow at +x.
 
-## A ship is drawn at its model size, about 0.67 of an edge: a chain of ships on a route reads as single boats with a gap
+## A ship is drawn at its model size, about 0.67 of an edge (a road piece is 0.62 of a hex side), sails inside the hull: a chain of ships on a route reads as single boats with a gap
 ## at every corner, like a chain of roads. The camera fit of the sea maps keeps them big enough on the screen.
 const SHIP_SCALE := 1.0
 ## Half length and half beam of the drawn hull, for outlines and picking.
@@ -95,10 +95,10 @@ static func _ship_tinted_builder(sails := true) -> ClayBuilder:
 	builder.add_box(_turned(Vector3(-0.255, 0.14, 0.0)), Vector3(0.055, 0.035, 0.07), main, 0.8)
 	if not sails:
 		return builder
-	# Main sail aft of the mast and a jib ahead of it, plus an athwart topsail: some sail faces the camera at every edge angle.
+	# Main sail aft of the mast and a jib ahead of it, plus a narrow athwart topsail (inside the hull beam): some sail faces the camera at every edge angle.
 	_sail(builder, [Vector2(0.0, 0.14), Vector2(0.0, 0.52), Vector2(-0.25, 0.16)], 0.024, light)
 	_sail(builder, [Vector2(0.03, 0.16), Vector2(0.03, 0.42), Vector2(0.31, 0.14)], 0.02, main)
-	var across := PackedVector2Array([Vector2(-0.19, -0.3), Vector2(0.19, -0.3), Vector2(0.13, -0.5), Vector2(-0.13, -0.5)])
+	var across := PackedVector2Array([Vector2(-0.1, -0.3), Vector2(0.1, -0.3), Vector2(0.07, -0.5), Vector2(-0.07, -0.5)])
 	builder.add_prism(Transform3D(Basis(Vector3.UP, PI / 2.0) * Basis(Vector3.RIGHT, PI / 2.0), Vector3(0.015, 0.0, 0.0)), across, 0.02, main, 0.85)
 	return builder
 
