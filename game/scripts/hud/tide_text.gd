@@ -33,11 +33,6 @@ static func ruleset_name(ruleset: String) -> String:
 	return str(RULESET_NAMES.get(ruleset, RULESET_NAMES[SiRuleset.CLASSIC]))
 
 
-## "Mode: Tide and Watchfires", empty for the classic game and for lobbies that predate the mode (an empty value).
-static func ruleset_summary(ruleset: String) -> String:
-	return "Mode: " + ruleset_name(ruleset) if ruleset == SiRuleset.TIDE_AND_WATCHFIRES else ""
-
-
 static func track_index(track: String) -> int:
 	return SiTrack.VALUES.find(track)
 

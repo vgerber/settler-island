@@ -281,7 +281,7 @@ func _new_lobby_failure() -> String:
 
 
 func _pick_scenario(scenario: String) -> void:
-	var option := _named(_screen, "ScenarioOption") as OptionButton
+	var option := _named(_screen, "GameOption") as OptionButton
 	option.select(SiScenario.VALUES.find(scenario))
 	option.item_selected.emit(option.selected)
 

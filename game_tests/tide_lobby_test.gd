@@ -1,8 +1,7 @@
 extends SceneTree
-## Runs inside a copy of the game project: the Mode row of the create-lobby form (Classic, Tide and Watchfires) sends the
-## chosen ruleset with 13 points, keeps the mode and a scenario map apart (the mode fixes the map, a map takes the mode out
-## of the choice, a forced combination is blocked), shows the server's TideModeDisabled refusal inline in the form, and the
-## lobby table and room name the mode.
+## Runs inside a copy of the game project: the one Game row of the create-lobby form lists the base game, the three maps and
+## Tide and Watchfires, each entry sends exactly one (scenario, ruleset) pair with its seat limit, points and hint, the
+## server's TideModeDisabled refusal shows inline in the form, and the lobby table and room show one game name.
 ## Usage: godot --headless --path <copy of game> -s tide_lobby_test.gd
 
 var _started := false
@@ -27,7 +26,7 @@ func _run() -> void:
 	root.add_child(_screen)
 	await process_frame
 	var failure := ""
-	for check: Callable in [_default_failure, _tide_failure, _combination_failure, _error_failure, _row_failure, _room_failure]:
+	for check: Callable in [_default_failure, _entries_failure, _tide_failure, _error_failure, _row_failure, _room_failure]:
 		failure = await check.call()
 		if not failure.is_empty():
 			break
@@ -66,56 +65,65 @@ func _choose(option_name: String, index: int) -> void:
 func _default_failure() -> String:
 	_create()
 	var created := _last_created()
-	if created.ruleset != null:
-		return "a form left alone sends ruleset %s" % created.ruleset
-	var option := _named("RulesetOption") as OptionButton
-	if option.item_count != 2 or option.get_item_text(0) != "Classic" or option.get_item_text(1) != "Tide and Watchfires":
-		return "the Mode row lists %d entries" % option.item_count
+	if created.ruleset != null or created.scenario != null:
+		return "a form left alone sends ruleset %s, scenario %s" % [created.ruleset, created.scenario]
+	if _named("RulesetOption") != null or _named("ScenarioOption") != null:
+		return "the form still has a separate Mode or Map choice"
+	var option := _named("GameOption") as OptionButton
+	var names := ["Classic island", "Outer Reefs", "Misty Reach", "Scattered Isles", "Tide and Watchfires"]
+	if option.item_count != names.size():
+		return "the Game row lists %d entries" % option.item_count
+	for index in names.size():
+		if option.get_item_text(index) != names[index]:
+			return "Game entry %d is '%s'" % [index, option.get_item_text(index)]
 	if int((_named("PointsSpin") as SpinBox).value) != SiLimits.DEFAULT_POINTS_TO_WIN:
 		return "the classic default is not %d points" % SiLimits.DEFAULT_POINTS_TO_WIN
 	return ""
 
 
+## Every entry sends its own pair, sets seats and points, and shows one hint.
+func _entries_failure() -> String:
+	var expected := [
+		[null, null, 14, 10], [SiScenario.OUTER_REEFS, null, 4, 13], [SiScenario.MISTY_REACH, null, 4, 13],
+		[SiScenario.SCATTERED_ISLES, null, 4, 14], [null, SiRuleset.TIDE_AND_WATCHFIRES, 6, 13],
+	]
+	var seats := _named("SeatsOption") as OptionButton
+	var hint := _named("GameHint") as Label
+	var hints := {}
+	for index in expected.size():
+		_choose("GameOption", index)
+		var want: Array = expected[index]
+		if hints.has(hint.text) or hint.text.is_empty():
+			return "entry %d shows a repeated or empty hint '%s'" % [index, hint.text]
+		hints[hint.text] = true
+		if int((_named("PointsSpin") as SpinBox).value) != want[3]:
+			return "entry %d sets %d points" % [index, int((_named("PointsSpin") as SpinBox).value)]
+		seats.select(0)
+		_create()
+		var created := _last_created()
+		if created.scenario != want[0] or created.ruleset != want[1] or created.seats != minf(want[2], SiLimits.MAX_SEATS):
+			return "entry %d sends scenario %s, ruleset %s, %s seats" % [index, created.scenario, created.ruleset, created.seats]
+	_choose("GameOption", 0)
+	return ""
+
+
 func _tide_failure() -> String:
-	_choose("RulesetOption", 1)
-	if int((_named("PointsSpin") as SpinBox).value) != 13:
-		return "the mode does not default to 13 points"
-	var scenario := _named("ScenarioOption") as OptionButton
-	if not scenario.disabled or scenario.selected != SiScenario.VALUES.find(SiScenario.CLASSIC):
-		return "the map stays choosable beside the mode"
-	if (_named("ScenarioHint") as Label).text.find("classic map") < 0:
-		return "nothing says why the map is fixed: '%s'" % (_named("ScenarioHint") as Label).text
+	_choose("GameOption", 4)
+	if (_named("GameHint") as Label).text != TideText.RULESET_HINTS[SiRuleset.TIDE_AND_WATCHFIRES]:
+		return "the mode shows hint '%s'" % (_named("GameHint") as Label).text
 	_create()
 	var created := _last_created()
 	if created.ruleset != SiRuleset.TIDE_AND_WATCHFIRES or created.scenario != null or int(created.points_to_win) != 13:
 		return "the mode sends ruleset %s, scenario %s, %s points" % [created.ruleset, created.scenario, created.points_to_win]
-	return ""
-
-
-func _combination_failure() -> String:
-	_choose("RulesetOption", 0)
-	var scenario := _named("ScenarioOption") as OptionButton
-	if scenario.disabled:
-		return "the map stays locked after the mode went back to classic"
-	_choose("ScenarioOption", 1)
-	var option := _named("RulesetOption") as OptionButton
-	if not option.is_item_disabled(1):
-		return "a chosen map leaves the mode choosable"
-	if (_named("RulesetHint") as Label).text.find("do not combine") < 0:
-		return "nothing says why the mode is off: '%s'" % (_named("RulesetHint") as Label).text
-	# Forced past the choice (as a script could): the form still refuses to send it.
-	option.select(1)
-	var sent := _create()
-	var problem := _named("CreateProblemLabel") as Label
-	if sent != 0 or not problem.visible or problem.text.is_empty():
-		return "the combination of mode and map was sent (%d messages) or not explained" % sent
-	option.select(0)
-	_choose("ScenarioOption", 0)
+	_choose("GameOption", 1)
+	if (_named("SeatsOption") as OptionButton).item_count != 2:
+		return "a map after the mode keeps %d seat choices" % (_named("SeatsOption") as OptionButton).item_count
+	_choose("GameOption", 0)
 	return ""
 
 
 func _error_failure() -> String:
-	_choose("RulesetOption", 1)
+	_choose("GameOption", 4)
 	_create()
 	var request := _client.messages.size()
 	var refusal := SiServerMessageError.from_dict({"request_id": request, "message": "tide mode is off", "code": {"type": "TideModeDisabled"}})
@@ -127,7 +135,7 @@ func _error_failure() -> String:
 		return "the refusal shows '%s' (visible %s)" % [problem.text, problem.visible]
 	if problem.theme_type_variation != &"DangerNote":
 		return "the refusal is not in the danger note style"
-	_choose("RulesetOption", 0)
+	_choose("GameOption", 0)
 	return ""
 
 
@@ -142,8 +150,8 @@ func _lobby(id: int, extra: Dictionary) -> Dictionary:
 
 
 func _row_failure() -> String:
-	var lobbies := [_lobby(1, {}), _lobby(2, {"ruleset": "TideAndWatchfires", "points_to_win": 13})]
-	_client.lobbies_received.emit(SiServerMessageLobbies.from_dict({"request_id": 1, "page": 0, "total": 2, "lobbies": lobbies}))
+	var lobbies := [_lobby(1, {}), _lobby(2, {"ruleset": "TideAndWatchfires", "points_to_win": 13}), _lobby(3, {"scenario": "OuterReefs", "points_to_win": 13})]
+	_client.lobbies_received.emit(SiServerMessageLobbies.from_dict({"request_id": 1, "page": 0, "total": 3, "lobbies": lobbies}))
 	await process_frame
 	var plain := _named("LobbyRow1")
 	var tide := _named("LobbyRow2")
@@ -152,8 +160,12 @@ func _row_failure() -> String:
 	var label := tide.find_child("MapLabel", true, false) as Label
 	if not label.visible or label.text != "Tide and Watchfires":
 		return "the tide lobby row says '%s'" % label.text
-	if (tide.find_child("ModeDetail", true, false) as Label).text != "Tide and Watchfires" or (plain.find_child("ModeDetail", true, false) as Label).text != "Classic":
-		return "the row details do not name the mode"
+	if (tide.find_child("GameDetail", true, false) as Label).text.begins_with("Tide and Watchfires") == false or (plain.find_child("GameDetail", true, false) as Label).text != "Classic island":
+		return "the row details do not name the game"
+	if (_named("LobbyRow3").find_child("MapLabel", true, false) as Label).text != "Outer Reefs":
+		return "a map lobby row does not name the map"
+	if _named("LobbyRow1").find_child("ModeDetail", true, false) != null or _named("LobbyRow1").find_child("MapDetail", true, false) != null:
+		return "a row still has separate mode and map details"
 	return ""
 
 
@@ -166,6 +178,6 @@ func _room_failure() -> String:
 	room.call("show_lobby", SiLobbyDetails.from_dict({"info": info, "seats": [{"type": "Open"}]}))
 	var text := label.text
 	room.free()
-	if text != "Mode: Tide and Watchfires":
-		return "the room says '%s' for the mode" % text
+	if text != "Game: Tide and Watchfires":
+		return "the room says '%s' for the game" % text
 	return ""

@@ -211,9 +211,8 @@ func _step_browser() -> void:
 	if not _named("CreateFrame").visible:
 		_click_button(_named("NewLobbyButton") as Button)
 		return
-	if not _map.is_empty() and not _choose_map():
-		return
-	if _tide and not _choose_tide():
+	var game := GameChoice.name_of(_map if not _map.is_empty() else SiScenario.CLASSIC, SiRuleset.TIDE_AND_WATCHFIRES if _tide else SiRuleset.CLASSIC)
+	if not _choose_game(game):
 		return
 	var seats := _named("SeatsOption") as OptionButton
 	var seat_index := seats.get_item_index(0)
@@ -239,31 +238,15 @@ func _step_browser() -> void:
 	_stage = Stage.ROOM
 
 
-## Picks the map in the form's option by script (like the seat count); false when the item is missing.
-func _choose_map() -> bool:
-	var option := _named("ScenarioOption") as OptionButton
-	var wanted: String = ScenarioText.name_of(_map)
+## Picks the game in the form's option by script (like the seat count); false when the item is missing.
+func _choose_game(wanted: String) -> bool:
+	var option := _named("GameOption") as OptionButton
 	for item in option.item_count:
 		if option.get_item_text(item) == wanted:
 			option.select(item)
 			option.item_selected.emit(item)
 			return true
-	_finish(1, "UI_GAME_FAILED the form offers no map '%s'" % wanted)
-	return false
-
-
-## Picks the Tide and Watchfires mode in the form's option by script; its points to win come with it.
-func _choose_tide() -> bool:
-	var option := _named("RulesetOption") as OptionButton
-	var wanted := TideText.ruleset_name(SiRuleset.TIDE_AND_WATCHFIRES)
-	if option.get_item_text(option.selected) == wanted:
-		return true
-	for item in option.item_count:
-		if option.get_item_text(item) == wanted:
-			option.select(item)
-			option.item_selected.emit(item)
-			return false
-	_finish(1, "UI_GAME_FAILED the form offers no mode '%s'" % wanted)
+	_finish(1, "UI_GAME_FAILED the form offers no game '%s'" % wanted)
 	return false
 
 

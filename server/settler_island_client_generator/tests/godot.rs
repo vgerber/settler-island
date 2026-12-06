@@ -1776,7 +1776,7 @@ fn rule_option_switches_send_the_choice_and_the_lobby_room_names_the_active_opti
 }
 
 #[test]
-fn tide_lobby_form_sends_the_mode_keeps_it_from_the_scenario_maps_and_shows_the_refusal_inline() {
+fn game_choice_form_sends_one_pair_per_entry_and_shows_the_refusal_inline() {
     let Some(godot) = godot_binary() else {
         return;
     };

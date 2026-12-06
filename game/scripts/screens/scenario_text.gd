@@ -33,7 +33,3 @@ static func name_of(scenario: String) -> String:
 static func is_map(scenario: String) -> bool:
 	return NAMES.has(scenario) and scenario != SiScenario.CLASSIC
 
-
-## "Map: Outer Reefs", empty for the classic map.
-static func summary(scenario: String) -> String:
-	return "Map: " + name_of(scenario) if is_map(scenario) else ""

@@ -11,10 +11,8 @@ var _table := LobbyTable.new()
 var _refresh_button := HudUi.button("Refresh", _refresh, &"SecondaryButton")
 var _new_lobby_button := HudUi.button("New lobby", _show_form.bind(true), &"PrimaryButton")
 var _lobby_name_edit := LineEdit.new()
-var _ruleset_option := OptionButton.new()
-var _ruleset_hint := HudUi.label("", &"WellNote")
-var _scenario_option := OptionButton.new()
-var _scenario_hint := HudUi.label("", &"WellNote")
+var _game_option := OptionButton.new()
+var _game_hint := HudUi.label("", &"WellNote")
 var _seats_option := OptionButton.new()
 var _points_spin := SpinBox.new()
 var _difficulty_option := OptionButton.new()
@@ -39,6 +37,7 @@ var _create_frame := UiFrame.create("New lobby")
 
 ## Largest first.
 var _seat_choices: Array[int] = []
+var _games: Array[Dictionary] = GameChoice.entries()
 
 
 func _ready() -> void:
@@ -47,16 +46,12 @@ func _ready() -> void:
 	_points_spin.min_value = SiLimits.MIN_POINTS_TO_WIN
 	_points_spin.max_value = SiLimits.MAX_POINTS_TO_WIN
 	_points_spin.value = SiLimits.DEFAULT_POINTS_TO_WIN
-	for ruleset: String in SiRuleset.VALUES:
-		_ruleset_option.add_item(TideText.ruleset_name(ruleset))
-	_ruleset_option.item_selected.connect(func(_index: int) -> void: _on_ruleset_chosen())
-	_ruleset_hint.text = TideText.RULESET_HINTS[SiRuleset.CLASSIC]
-	for scenario: String in SiScenario.VALUES:
-		_scenario_option.add_item(ScenarioText.name_of(scenario))
-	_scenario_option.item_selected.connect(func(_index: int) -> void: _on_scenario_chosen())
+	for game in _games:
+		_game_option.add_item(game.name)
+	_game_option.item_selected.connect(func(_index: int) -> void: _on_game_chosen())
+	_game_hint.text = _games[0].hint
 	_fill_seats(SiLimits.MAX_SEATS)
 	_seats_option.select(_seat_choices.find(DEFAULT_SEATS))
-	_scenario_hint.text = ScenarioText.HINTS[SiScenario.CLASSIC]
 	for difficulty in SiDifficulty.VALUES:
 		_difficulty_option.add_item(difficulty)
 	_difficulty_option.select(SiDifficulty.VALUES.find(SiLimits.DEFAULT_BOT_DIFFICULTY))
@@ -113,7 +108,7 @@ func _build() -> void:
 	ScreenNodes.name_all(self, {
 		"LobbyTableFrame": _list_frame, "LobbyTable": _table, "RefreshButton": _refresh_button, "NewLobbyButton": _new_lobby_button,
 		"CreateFrame": _create_frame, "LobbyNameEdit": _lobby_name_edit, "SeatsOption": _seats_option,
-		"RulesetOption": _ruleset_option, "RulesetHint": _ruleset_hint, "ScenarioOption": _scenario_option, "ScenarioHint": _scenario_hint, "PointsSpin": _points_spin, "DifficultyOption": _difficulty_option, "AwayOption": _away_option, "TurnTimeOption": _turn_time_option,
+		"GameOption": _game_option, "GameHint": _game_hint, "PointsSpin": _points_spin, "DifficultyOption": _difficulty_option, "AwayOption": _away_option, "TurnTimeOption": _turn_time_option,
 		"CreatePasswordEdit": _create_password_edit, "CreateProblemLabel": _create_problem, "CancelButton": _cancel_button, "CreateButton": _create_button, "RefreshTimer": _refresh_timer,
 	})
 
@@ -143,14 +138,12 @@ func _build_create() -> void:
 	options.add_theme_constant_override("h_separation", UiSpacing.SPACE_M)
 	options.add_theme_constant_override("v_separation", UiSpacing.SPACE_S)
 	_create_frame.body.add_child(options)
-	for entry in [["Mode", _ruleset_option], ["Map", _scenario_option], ["Seats", _seats_option], ["Points to win", _points_spin], ["Bots", _difficulty_option], ["Turn time", _turn_time_option], ["If a player leaves", _away_option]]:
+	for entry in [["Game", _game_option], ["Seats", _seats_option], ["Points to win", _points_spin], ["Bots", _difficulty_option], ["Turn time", _turn_time_option], ["If a player leaves", _away_option]]:
 		options.add_child(HudUi.label(entry[0]))
 		entry[1].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		options.add_child(entry[1])
-		if entry[1] == _ruleset_option:
-			_add_hint(options, _ruleset_hint)
-		if entry[1] == _scenario_option:
-			_add_hint(options, _scenario_hint)
+		if entry[1] == _game_option:
+			_add_hint(options, _game_hint)
 	_build_rule_switches()
 	_create_password_edit.placeholder_text = "Password (optional)"
 	_create_password_edit.secret = true
@@ -219,51 +212,18 @@ func _fill_seats(most: int) -> void:
 		_seats_option.add_item("%d players" % seats)
 
 
-## A map takes 3 or 4 seats and sets its own points to win; the classic map takes the full range again.
-func _on_scenario_chosen() -> void:
-	var scenario := _chosen_scenario()
+## A game sets its own seat limit and points to win: maps take 3 or 4 seats, the others the full range.
+func _on_game_chosen() -> void:
+	var game := _chosen_game()
 	var seats := _seat_choices[_seats_option.selected]
-	_fill_seats(ScenarioText.MAX_MAP_SEATS if ScenarioText.is_map(scenario) else SiLimits.MAX_SEATS)
+	_fill_seats(game.max_seats)
 	_seats_option.select(maxi(_seat_choices.find(seats), 0))
-	_points_spin.value = ScenarioText.POINTS[scenario]
-	_scenario_hint.text = ScenarioText.HINTS[scenario]
-	_keep_modes_apart()
+	_points_spin.value = game.points
+	_game_hint.text = game.hint
 
 
-## The mode replaces whole subsystems and is played on the classic map only: a chosen map takes the mode's entry out of
-## the choice, a chosen mode fixes the map to Classic, and the hints say why.
-func _on_ruleset_chosen() -> void:
-	var ruleset := _chosen_ruleset()
-	if ruleset == SiRuleset.TIDE_AND_WATCHFIRES:
-		_scenario_option.select(SiScenario.VALUES.find(SiScenario.CLASSIC))
-		_on_scenario_chosen()
-	_points_spin.value = TideText.TIDE_POINTS if ruleset == SiRuleset.TIDE_AND_WATCHFIRES else ScenarioText.POINTS[_chosen_scenario()]
-	_keep_modes_apart()
-
-
-func _keep_modes_apart() -> void:
-	var tide := _chosen_ruleset() == SiRuleset.TIDE_AND_WATCHFIRES
-	var map := ScenarioText.is_map(_chosen_scenario())
-	_scenario_option.disabled = tide
-	_ruleset_option.set_item_disabled(SiRuleset.VALUES.find(SiRuleset.TIDE_AND_WATCHFIRES), map)
-	_ruleset_hint.text = TideText.RULESET_HINTS[_chosen_ruleset()]
-	if tide:
-		_scenario_hint.text = "Tide and Watchfires is played on the classic map"
-	elif map:
-		_ruleset_hint.text = "A scenario map is played in the classic mode: the two do not combine"
-
-
-func _chosen_ruleset() -> String:
-	return SiRuleset.VALUES[_ruleset_option.selected]
-
-
-## Whether the form's choices can go together; the mode and a scenario map cannot.
-func combination_allowed() -> bool:
-	return not (_chosen_ruleset() == SiRuleset.TIDE_AND_WATCHFIRES and ScenarioText.is_map(_chosen_scenario()))
-
-
-func _chosen_scenario() -> String:
-	return SiScenario.VALUES[_scenario_option.selected]
+func _chosen_game() -> Dictionary:
+	return _games[_game_option.selected]
 
 
 func _toggle_rules() -> void:
@@ -313,10 +273,6 @@ func _unhandled_input(event: InputEvent) -> void:
 func _on_create() -> void:
 	var password := _create_password_edit.text
 	_create_problem.visible = false
-	if not combination_allowed():
-		_create_problem.text = "Tide and Watchfires is played on the classic map. Choose one of the two."
-		_create_problem.visible = true
-		return
 	_create_request = Net.client.send_create_lobby(
 		_lobby_name_edit.text.strip_edges(),
 		_seat_choices[_seats_option.selected],
@@ -325,7 +281,7 @@ func _on_create() -> void:
 		null if password.is_empty() else password,
 		int(_points_spin.value),
 		_chosen_rules(),
-		_chosen_scenario() if ScenarioText.is_map(_chosen_scenario()) else null,
+		_chosen_game().scenario if ScenarioText.is_map(_chosen_game().scenario) else null,
 		SiLimits.TURN_SECONDS_CHOICES[_turn_time_option.selected],
-		SiRuleset.TIDE_AND_WATCHFIRES if _chosen_ruleset() == SiRuleset.TIDE_AND_WATCHFIRES else null,
+		_chosen_game().ruleset if GameChoice.is_tide(_chosen_game().ruleset) else null,
 	)
