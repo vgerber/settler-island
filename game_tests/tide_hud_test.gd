@@ -577,6 +577,9 @@ func _arrival_failure() -> String:
 	_player.event_started.emit(breached)
 	if panel.verdict() != "BREACHED" or panel.outcome_text().find("lowest defence") < 0:
 		return "a breach reads %s '%s'" % [panel.verdict(), panel.outcome_text()]
+	var word := (load(TideCanvas.SERIF) as Font).get_string_size("BREACHED", HORIZONTAL_ALIGNMENT_LEFT, -1, TideArrivalPanel.VERDICT_SIZE).x
+	if TideArrivalPanel.VERDICT_LEFT + word > TideArrivalPanel.DETAIL_LEFT - 4.0:
+		return "the word BREACHED (%s wide) runs into the numbers at %s" % [word, TideArrivalPanel.DETAIL_LEFT]
 	return await _arrival_place_failure(panel)
 
 

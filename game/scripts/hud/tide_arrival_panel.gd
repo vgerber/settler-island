@@ -4,13 +4,17 @@ extends Control
 ## on the board, defence the lit watchfire ranks per seat. Held: the best defender takes the Keeper's mark (a tie
 ## draws a card each). Breached: the weakest defenders give up a city. Continue closes it; nothing waits on it.
 
-const WIDTH := 264.0
+const WIDTH := 276.0
 ## Under the roll toast, so the panel covers neither the stations at the sides nor the trays at the bottom.
 const TOP := 176.0
 ## The panel's centre sits a little right of the window's, clear of the name plates of the left stations.
 const CENTRE := 0.56
-const CHIP_WIDTH := 38.0
+const CHIP_WIDTH := 40.0
 const CHIP_GAP := 3.0
+## The verdict band: the word at the left, the numbers from `DETAIL_LEFT` on, so the longest word stays clear of them.
+const VERDICT_LEFT := 12.0
+const VERDICT_SIZE := 20
+const DETAIL_LEFT := 140.0
 
 var _names := SeatNames.new()
 var _player: EventPlayer = null
@@ -107,9 +111,9 @@ func _paint_verdict(item: TideCanvas) -> void:
 		return
 	var colour := Palette.BADGE_YES if _arrival.held else Palette.DANGER
 	TideCanvas.rounded(item, Rect2(0, 0, WIDTH, 46), colour, Palette.WALNUT_DARK, 2, 10)
-	TideCanvas.text(item, "HELD" if _arrival.held else "BREACHED", Vector2(12, 33), 24, Palette.CARD_STOCK, TideCanvas.SERIF)
-	TideCanvas.text(item, "Defence %d, cities %d" % [TideText.defence_total(_arrival.defence), _arrival.strength], Vector2(134, 20), 13, Palette.CARD_STOCK, TideCanvas.SANS_BOLD)
-	TideCanvas.text(item, "The towns stand." if _arrival.held else "The sea takes cities.", Vector2(134, 37), 12, Palette.CARD_STOCK)
+	TideCanvas.text(item, "HELD" if _arrival.held else "BREACHED", Vector2(VERDICT_LEFT, 31), VERDICT_SIZE, Palette.CARD_STOCK, TideCanvas.SERIF)
+	TideCanvas.text(item, "Defence %d, cities %d" % [TideText.defence_total(_arrival.defence), _arrival.strength], Vector2(DETAIL_LEFT, 20), 13, Palette.CARD_STOCK, TideCanvas.SANS_BOLD)
+	TideCanvas.text(item, "The towns stand." if _arrival.held else "The sea takes cities.", Vector2(DETAIL_LEFT, 37), 12, Palette.CARD_STOCK)
 
 
 ## One chip per seat in its colour with its lit watchfire ranks as a number; the names are in the sentence below.
