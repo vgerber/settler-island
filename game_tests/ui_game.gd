@@ -46,7 +46,8 @@ var _last_turn := 0
 var _ship_build_offered := false
 var _ships_left_before := -1
 var _turn_before := -1
-var _screen_lost := false
+## Set by `Net.failed` once the restart dropped the connection; the connect screen may be gone again by the next step.
+var _connection_lost := false
 var _rejoin_steps := 0
 var _clock_before_restart := 0
 var _steps := 0
@@ -98,6 +99,7 @@ func _process(_delta: float) -> bool:
 		_main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Control
 		root.add_child(_main)
 		root.get_node("Net").get("client").error_received.connect(_on_server_error)
+		root.get_node("Net").failed.connect(_on_net_failed)
 		# Every beat commits at once, so the mouse-only player never clicks into a state that is still playing.
 		root.get_node("Settings").set("animation_speed", 0)
 		return false
@@ -327,11 +329,15 @@ func _step_restarting() -> void:
 		if state != null and state.clocks.has_clock(state.seat):
 			_clock_before_restart = state.clocks.remaining_ms(state.seat)
 	# The restarted server accepts again once the old one is gone; the client must have noticed that before it
-	# connects again, or it would still show the old table and lose it a moment into the rejoined game.
-	if _is_screen("ConnectScreen"):
-		_screen_lost = true
-	if _screen_lost and FileAccess.file_exists(_restart_dir.path_join("restarted")):
+	# connects again, or it would still show the old table and lose it a moment into the rejoined game. The connect
+	# screen resumes a stored session by itself, so it can come and go between two steps: the signal tells, not the screen.
+	if _connection_lost and FileAccess.file_exists(_restart_dir.path_join("restarted")):
 		_stage = Stage.RECONNECTING
+
+
+func _on_net_failed(_reason: String) -> void:
+	if _stage == Stage.RESTARTING:
+		_connection_lost = true
 
 
 ## The connection is lost: the connect screen comes back; Connect rejoins the running game.
