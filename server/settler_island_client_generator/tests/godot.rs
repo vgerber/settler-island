@@ -1385,7 +1385,10 @@ fn main_scene_rejoins_a_tide_game_after_a_restart_in_a_forced_choice() {
     let watcher = std::thread::spawn(move || {
         let started = Instant::now();
         while !marker.exists() {
-            assert!(started.elapsed() < GODOT_TIMEOUT, "no forced choice reached");
+            assert!(
+                started.elapsed() < GODOT_TIMEOUT,
+                "no forced choice reached"
+            );
             std::thread::sleep(Duration::from_millis(50));
         }
         drop(first);
