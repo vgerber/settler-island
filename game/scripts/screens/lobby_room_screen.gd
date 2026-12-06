@@ -52,7 +52,7 @@ func show_lobby(lobby: SiLobbyDetails) -> void:
 		"  -  password protected" if info.has_password else "",
 	])
 	var rule_lines: Array[String] = []
-	for line in [ScenarioText.summary(info.scenario), RuleOptionsText.summary(info.rules)]:
+	for line in [TideText.ruleset_summary(info.ruleset), ScenarioText.summary(info.scenario), RuleOptionsText.summary(info.rules)]:
 		if not line.is_empty():
 			rule_lines.append(line)
 	_rules_label.text = "  -  ".join(rule_lines)

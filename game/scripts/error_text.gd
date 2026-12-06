@@ -23,6 +23,7 @@ static var _sentences := {
 	SiErrorCodeInvalidLobbyName: "Table names need 1 to %d visible characters." % SiLimits.MAX_LOBBY_NAME_CHARS,
 	SiErrorCodeInvalidSeatCount: "This server does not host tables of that size. Choose fewer seats.",
 	SiErrorCodeScenariosDisabled: "This server has not opened the scenario maps yet. Choose the Classic map.",
+	SiErrorCodeTideModeDisabled: "This server has not opened Tide and Watchfires yet. Choose the classic mode.",
 	SiErrorCodeInvalidPointsToWin: "That number of points is not allowed.",
 	SiErrorCodeInvalidTurnSeconds: "That turn time is not allowed.",
 	SiErrorCodeLobbyNotFound: "That table is gone.",
@@ -55,4 +56,5 @@ static func is_join_problem(code: SiErrorCode) -> bool:
 ## Creating a lobby failed because of a choice in the form, which the form says itself.
 static func is_create_problem(code: SiErrorCode) -> bool:
 	return code is SiErrorCodeInvalidSeatCount or code is SiErrorCodeInvalidLobbyName \
-		or code is SiErrorCodeInvalidPointsToWin or code is SiErrorCodeInvalidTurnSeconds or code is SiErrorCodeScenariosDisabled
+		or code is SiErrorCodeInvalidPointsToWin or code is SiErrorCodeInvalidTurnSeconds or code is SiErrorCodeScenariosDisabled \
+		or code is SiErrorCodeTideModeDisabled
