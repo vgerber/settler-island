@@ -59,6 +59,8 @@ The test project copies only the generated API from `game/`; the full-game test 
 `.godot/`) and plays a game through `Net` and `GameState`, reconnecting midway. `ui_game.gd` runs the real main scene and plays
 a whole game by clicking table controls, buttons, dialogs and highlighted board targets of the 3D table (seeded random choices; the
 argument `resize` also resizes the window); it fails on a dead end, a click that misses its control or a game that does not finish.
+With `tide` it plays the Tide and Watchfires mode (see the header of the script: goals of the human, forced-choice restart,
+shots into `SETTLER_SHOTS`).
 
 ## Regenerate
 

@@ -1116,6 +1116,10 @@ fn main_scene_plays_a_full_game_with_mouse_clicks_only() {
     run_script(&godot, Project::Game, "ui_game.gd", &server, "UI_GAME_OK");
 }
 
+/// With this server seed the four-seat tide game of the mouse player sees a held and a breached arrival (turn 81).
+const TIDE_SEED: u64 = 9;
+const TIDE_TURNS: u32 = 40;
+
 fn play_mouse_game_with_seats(seats: u8) {
     let Some(godot) = godot_binary() else {
         return;
@@ -1182,6 +1186,7 @@ fn start_server_on(
     port: u16,
     store: SharedStore,
     scenarios_enabled: bool,
+    tide_mode_enabled: bool,
     seed: u64,
 ) -> std::net::SocketAddr {
     let config = Config {
@@ -1191,6 +1196,7 @@ fn start_server_on(
         messages_per_second: 10_000,
         seed: Some(seed),
         scenarios_enabled,
+        tide_mode_enabled,
         ..Config::new(Some(
             SessionSecret::new((0..32).collect::<Vec<u8>>()).unwrap(),
         ))
@@ -1220,7 +1226,7 @@ fn main_scene_rejoins_its_build_turn_after_a_server_restart() {
     };
     let store = SharedStore::default();
     let first = test_runtime();
-    let address = start_server_on(&first, 0, store.clone(), false, 4);
+    let address = start_server_on(&first, 0, store.clone(), false, false, 4);
     let directory = fresh_root("restart-build-turn");
     let argument = format!("restart={}", directory.display());
     let server = format!("http://{address}");
@@ -1235,7 +1241,7 @@ fn main_scene_rejoins_its_build_turn_after_a_server_restart() {
         std::thread::sleep(Duration::from_secs(3));
         drop(first);
         let second = test_runtime();
-        start_server_on(&second, address.port(), store, false, 4);
+        start_server_on(&second, address.port(), store, false, false, 4);
         fs::write(directory.join("restarted"), "").unwrap();
         second
     });
@@ -1258,7 +1264,7 @@ fn play_mouse_map(map: &str, turns: u32) {
     };
     let store = SharedStore::default();
     let runtime = test_runtime();
-    let address = start_server_on(&runtime, 0, store, true, 3);
+    let address = start_server_on(&runtime, 0, store, true, false, 3);
     let server = format!("http://{address}");
 
     run_script_with(
@@ -1299,7 +1305,7 @@ fn main_scene_rejoins_a_scenario_game_after_a_server_restart() {
     };
     let store = SharedStore::default();
     let first = test_runtime();
-    let address = start_server_on(&first, 0, store.clone(), true, 3);
+    let address = start_server_on(&first, 0, store.clone(), true, false, 3);
     let directory = fresh_root("restart-scenario");
     let argument = format!("restart={}", directory.display());
     let server = format!("http://{address}");
@@ -1312,7 +1318,7 @@ fn main_scene_rejoins_a_scenario_game_after_a_server_restart() {
         }
         drop(first);
         let second = test_runtime();
-        start_server_on(&second, address.port(), store, true, 3);
+        start_server_on(&second, address.port(), store, true, false, 3);
         fs::write(directory.join("restarted"), "").unwrap();
         second
     });
@@ -1322,6 +1328,78 @@ fn main_scene_rejoins_a_scenario_game_after_a_server_restart() {
         Project::Game,
         "ui_game.gd",
         &[&server, "seats=3", "map=MistyReach", "turns=30", &argument],
+        "UI_GAME_OK",
+    );
+    drop(watcher.join().unwrap());
+}
+
+/// One human and `seats - 1` bots in the Tide and Watchfires mode, played through the mouse. With four seats the human
+/// raises a track, builds and lights a watchfire and plays a progress card with a target, and a held and a breached
+/// arrival happen; the game stops at turn `turns`.
+fn play_mouse_tide(seats: u8, turns: u32, seed: u64) {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let runtime = test_runtime();
+    let address = start_server_on(&runtime, 0, SharedStore::default(), false, true, seed);
+    let server = format!("http://{address}");
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[
+            &server,
+            "tide",
+            &format!("seats={seats}"),
+            &format!("turns={turns}"),
+        ],
+        "UI_GAME_OK",
+    );
+}
+
+#[test]
+fn main_scene_plays_a_four_seat_tide_game_through_the_mouse() {
+    play_mouse_tide(4, TIDE_TURNS, TIDE_SEED);
+}
+
+#[test]
+fn main_scene_plays_a_six_seat_tide_game_to_a_turn_cap() {
+    play_mouse_tide(6, 40, TIDE_SEED);
+}
+
+/// The human stops on its first forced choice of a tide game (flooding or another), the server restarts on the same port
+/// and the rejoined table offers the same choice.
+#[test]
+fn main_scene_rejoins_a_tide_game_after_a_restart_in_a_forced_choice() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let store = SharedStore::default();
+    let first = test_runtime();
+    let address = start_server_on(&first, 0, store.clone(), false, true, TIDE_SEED);
+    let directory = fresh_root("restart-tide");
+    let argument = format!("restart={}", directory.display());
+    let server = format!("http://{address}");
+    let marker = directory.join("build_turn");
+    let watcher = std::thread::spawn(move || {
+        let started = Instant::now();
+        while !marker.exists() {
+            assert!(started.elapsed() < GODOT_TIMEOUT, "no forced choice reached");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        drop(first);
+        let second = test_runtime();
+        start_server_on(&second, address.port(), store, false, true, TIDE_SEED);
+        fs::write(directory.join("restarted"), "").unwrap();
+        second
+    });
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[&server, "tide", "seats=4", "turns=30", &argument],
         "UI_GAME_OK",
     );
     drop(watcher.join().unwrap());
