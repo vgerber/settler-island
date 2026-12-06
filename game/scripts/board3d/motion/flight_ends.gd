@@ -8,6 +8,8 @@ const HEAP_CLEARANCE := 0.01
 const DISCARD_OFFSET := Vector3(0.0, 0.0, 0.5)
 ## Cards leave a tile from this far above it.
 const TILE_LIFT := 0.3
+## An opponent's ship stands this far inside the end of its rack before it sails.
+const SHIP_RACK_INSET := 0.25
 
 var player: EventPlayer = null
 var table: BankAnchors = null
@@ -61,7 +63,16 @@ func supply(seat: int, kind: String, arriving: bool) -> Dictionary:
 	if seat == player.seat:
 		var scale := Vector3.ONE * TableAnchors.RACK_SCALE * OwnSideArt.SUPPLY_PIECE_SCALE
 		return {"pose": Transform3D(Basis.IDENTITY.scaled(scale), table.supply_slot(seat, kind, index)), "key": key}
+	if kind == OwnSupply.SHIP:
+		return {"pose": seats.rack(seat) * _rack_end_ship(), "key": key}
 	return {"pose": seats.rack(seat) * OwnSideArt.supply_piece(kind, index), "key": key}
+
+
+## An opponent's rack has no ship dock, so its ships set out from the end of the rack and glide on from there.
+func _rack_end_ship() -> Transform3D:
+	var slot := OwnSideArt.supply_slot("road", 0)
+	var origin := Vector3(-OwnSideArt.RACK_HALF_WIDTH + SHIP_RACK_INSET, slot.y, slot.z)
+	return Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * OwnSideArt.SUPPLY_PIECE_SCALE), origin)
 
 
 ## Where the award `kind` rests for `holder` (a seat, or null for where an unheld award waits).

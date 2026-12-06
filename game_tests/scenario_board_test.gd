@@ -256,6 +256,10 @@ func _station_failure(board: Board3D, anchors: SeatAnchors, seat: int, visible_a
 	if tag_root != null:
 		for corner in [Vector3(-tag_width, edge, 0.0), Vector3(tag_width, edge, 0.0), Vector3(-tag_width, -edge, 0.0), Vector3(tag_width, -edge, 0.0)]:
 			points.append(tag_root.global_transform * corner)
+	var start: Vector3 = board.motion._ends.supply(seat, "ship", false)["pose"].origin
+	var local := anchors.rack(seat).affine_inverse() * start
+	if absf(local.x) > OwnSideArt.RACK_HALF_WIDTH or absf(local.z) > OwnSideArt.RACK_HALF_DEPTH:
+		return "the ships of seat %d start at %s, off its rack" % [seat, local]
 	for point in points:
 		var pixel := board.camera_rig.project(point)
 		if not visible_area.has_point(pixel):
