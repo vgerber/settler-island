@@ -8,10 +8,10 @@ use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use settler_island_protocol::{
-    AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, RuleOptions, ServerLimit,
-    ServerMessage, DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY, DEFAULT_POINTS_TO_WIN,
-    DEFAULT_TURN_SECONDS, MAX_LOBBIES_PER_PAGE, MAX_LOBBY_NAME_CHARS, MAX_MESSAGE_BYTES,
-    MAX_POINTS_TO_WIN, MIN_POINTS_TO_WIN, TURN_SECONDS_CHOICES,
+    AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, RuleOptions, Scenario, ServerLimit,
+    ServerMessage, DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY, DEFAULT_TURN_SECONDS,
+    MAX_LOBBIES_PER_PAGE, MAX_LOBBY_NAME_CHARS, MAX_MESSAGE_BYTES, MAX_POINTS_TO_WIN,
+    MIN_POINTS_TO_WIN, TURN_SECONDS_CHOICES,
 };
 use tokio::sync::Notify;
 use tracing::{debug, error};
@@ -37,6 +37,7 @@ struct LobbyOptions {
     away_policy: Option<AwayPolicy>,
     turn_seconds: Option<u16>,
     rules: Option<RuleOptions>,
+    scenario: Option<Scenario>,
 }
 
 /// The one field `probe_request_id` reads.
@@ -59,6 +60,8 @@ struct Connection<I> {
     metrics: Arc<Metrics>,
     /// The configured `max_seats`: the largest lobby this connection may create.
     max_seats: u8,
+    /// The configured `scenarios_enabled`: whether this connection may create a lobby on a scenario map.
+    scenarios_enabled: bool,
 }
 
 /// Runs one client until it disconnects, idles out or falls behind.
@@ -95,6 +98,7 @@ pub(crate) async fn run<I: IdentityStore>(
         ),
         metrics: metrics.clone(),
         max_seats: config.max_seats,
+        scenarios_enabled: config.scenarios_enabled,
     };
     connection.read_loop(stream, &kick, &config).await;
     if let (Some(lobby), Some(user)) = (connection.lobby.take(), &connection.user) {
@@ -235,6 +239,7 @@ impl<I: IdentityStore> Connection<I> {
                 away_policy,
                 turn_seconds,
                 rules,
+                scenario,
             } => {
                 let options = LobbyOptions {
                     seats,
@@ -243,6 +248,7 @@ impl<I: IdentityStore> Connection<I> {
                     away_policy,
                     turn_seconds,
                     rules,
+                    scenario,
                 };
                 self.create(user, request_id, &name, password, options)
                     .await
@@ -339,7 +345,14 @@ impl<I: IdentityStore> Connection<I> {
         }
         let name = clean_name(name, MAX_LOBBY_NAME_CHARS).ok_or(ErrorCode::InvalidLobbyName)?;
         let seats = SeatCount::new(options.seats, self.max_seats)?;
-        let points_to_win = options.points_to_win.unwrap_or(DEFAULT_POINTS_TO_WIN);
+        let scenario = options.scenario.unwrap_or_default();
+        if scenario != Scenario::Classic && !self.scenarios_enabled {
+            return Err(ErrorCode::ScenariosDisabled);
+        }
+        if !scenario.supports_seats(options.seats) {
+            return Err(ErrorCode::InvalidSeatCount);
+        }
+        let points_to_win = options.points_to_win.unwrap_or(scenario.points_to_win());
         if !(MIN_POINTS_TO_WIN..=MAX_POINTS_TO_WIN).contains(&points_to_win) {
             return Err(ErrorCode::InvalidPointsToWin);
         }
@@ -363,6 +376,7 @@ impl<I: IdentityStore> Connection<I> {
             away_policy: options.away_policy.unwrap_or(DEFAULT_AWAY_POLICY),
             turn_seconds,
             rules: options.rules.unwrap_or_default(),
+            scenario,
         };
         self.lobby = Some(self.registry.create(lobby).await?);
         Ok(())

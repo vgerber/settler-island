@@ -12,6 +12,8 @@ var turn_number: int = 0
 var points_to_win: int = 0
 ## The variants this game plays with.
 var rules: SiRuleOptions = null
+## The map this game plays on.
+var scenario: String = ""
 var bank: Array[int] = []
 var development_cards_left: int = 0
 var players: Array[SiPublicPlayerView] = []
@@ -33,6 +35,7 @@ static func from_dict(data: Dictionary) -> SiPlayerView:
 	decoded.turn_number = int(data.get("turn_number"))
 	decoded.points_to_win = int(data.get("points_to_win"))
 	decoded.rules = SiRuleOptions.from_dict(data.get("rules"))
+	decoded.scenario = str(data.get("scenario"))
 	decoded.bank.assign((data.get("bank") as Array).map(func(item0): return int(item0)))
 	decoded.development_cards_left = int(data.get("development_cards_left"))
 	decoded.players.assign((data.get("players") as Array).map(func(item0): return SiPublicPlayerView.from_dict(item0)))
@@ -52,6 +55,7 @@ func to_dict() -> Dictionary:
 		"turn_number": turn_number,
 		"points_to_win": points_to_win,
 		"rules": rules.to_dict(),
+		"scenario": scenario,
 		"bank": bank.duplicate(),
 		"development_cards_left": development_cards_left,
 		"players": players.map(func(item0): return item0.to_dict()),

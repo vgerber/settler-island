@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use settler_island_bot::{bot_seed, create_bot, Bot, Difficulty};
 use settler_island_game::{
-    Action, Event, Game, GameRecord, GameSettings, RecordEntry, RuleOptions, Seat, MAX_SEATS,
-    MIN_SEATS,
+    Action, Event, Game, GameRecord, GameSettings, RecordEntry, RuleOptions, Scenario, Seat,
+    MAX_SEATS, MIN_SEATS,
 };
 
 use crate::store::StoredGame;
@@ -160,6 +160,7 @@ pub(crate) struct LobbySetup {
     pub away_policy: AwayPolicy,
     pub turn_seconds: u16,
     pub rules: RuleOptions,
+    pub scenario: Scenario,
 }
 
 struct Member {
@@ -328,6 +329,7 @@ struct Lobby<S> {
     /// Seconds each human turn may take; 0 means no limit.
     turn_seconds: u16,
     rules: RuleOptions,
+    scenario: Scenario,
     /// Indexed by seat while a game runs.
     clocks: Vec<Clock>,
     /// While `Some`, a new game holds its clocks and bots until its humans are ready.
@@ -383,6 +385,7 @@ fn open<S: GameStore>(
         abandoned: false,
         turn_seconds: setup.turn_seconds,
         rules: setup.rules,
+        scenario: setup.scenario,
         clocks: Vec::new(),
         opening: None,
         store,
@@ -453,6 +456,7 @@ pub(crate) fn restore<S: GameStore>(
         abandoned: false,
         turn_seconds: stored.game.turn_seconds,
         rules: stored.game.settings.rules,
+        scenario: stored.game.settings.scenario,
         clocks: vec![Clock::Idle; stored.game.seats.len()],
         opening: None,
         store,
@@ -761,6 +765,7 @@ impl<S: GameStore> Lobby<S> {
             points_to_win: self.points_to_win,
             seed: self.config.seed.unwrap_or_else(rand::random),
             rules: self.rules,
+            scenario: self.scenario,
         };
         let game = Game::new(settings.clone()).map_err(|error| ErrorCode::Game { error })?;
         let admission = self.ask_to_start();
@@ -1347,6 +1352,7 @@ impl<S: GameStore> Lobby<S> {
             away_policy: self.away_policy,
             turn_seconds: self.turn_seconds,
             rules: self.rules,
+            scenario: self.scenario,
         }
     }
 
@@ -1514,7 +1520,7 @@ mod tests {
 
     use settler_island_bot::{create_bot, Bot, Difficulty};
     use settler_island_game::{
-        Action, Phase, PlayerView, Resource, ResourceCounts, RuleOptions, Seat,
+        Action, Phase, PlayerView, Resource, ResourceCounts, RuleOptions, Scenario, Seat,
     };
     use settler_island_protocol::{AwayPolicy, ClockKind, LobbyId, PublicId, User, UserKind};
     use tokio::sync::{mpsc, Notify};
@@ -1580,6 +1586,7 @@ mod tests {
             away_policy: AwayPolicy::BotTakesOver,
             turn_seconds: 0,
             rules: RuleOptions::default(),
+            scenario: Scenario::Classic,
         };
         let store = Arc::new(MemoryStore::default());
         let mut lobby = open(setup, store, Arc::new(config), metrics, notices);

@@ -268,7 +268,7 @@ impl GameStore for MemoryStore {
 
 #[cfg(test)]
 mod tests {
-    use settler_island_game::{Action, RuleOptions};
+    use settler_island_game::{Action, RuleOptions, Scenario};
     use settler_island_protocol::{PublicId, User, UserKind};
 
     use crate::identity::UserId;
@@ -282,6 +282,7 @@ mod tests {
                 points_to_win: 10,
                 seed: 5,
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
             },
             seats: vec![
                 SeatPlayer::Human(Player {

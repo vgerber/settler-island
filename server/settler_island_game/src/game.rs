@@ -5,7 +5,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::action::Action;
-use crate::board::{self, Board, BoardSize, EdgeId, IslandId};
+use crate::board::{self, Board, EdgeId, IslandId, Scenario};
 use crate::error::GameError;
 use crate::event::Event;
 use crate::phase::{Phase, SetupRound};
@@ -70,6 +70,9 @@ pub struct GameSettings {
     /// Absent in snapshots and rows from before rule options, which were all off.
     #[serde(default)]
     pub rules: RuleOptions,
+    /// Absent in snapshots and rows from before scenarios, which were all classic.
+    #[serde(default)]
+    pub scenario: Scenario,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -172,9 +175,13 @@ impl Game {
         if !seats_supported || !points_supported {
             return Err(GameError::InvalidSettings);
         }
+        // A non-classic ruleset on a scenario map is rejected here too, once rulesets exist.
+        let layout = settings
+            .scenario
+            .layout(settings.seats)
+            .ok_or(GameError::InvalidSettings)?;
 
         let mut rng = ChaCha8Rng::seed_from_u64(settings.seed);
-        let layout = BoardSize::for_seats(settings.seats).layout();
         let board = board::generate(layout, &mut rng);
         let mut deck: Vec<DevelopmentCard> = layout
             .deck
@@ -508,8 +515,71 @@ mod tests {
                 points_to_win,
                 seed: 1,
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
             };
             assert_eq!(Game::new(settings), Err(GameError::InvalidSettings));
+        }
+    }
+
+    const SCENARIO_MAPS: [(Scenario, usize); 3] = [
+        (Scenario::OuterReefs, 99),
+        (Scenario::MistyReach, 77),
+        (Scenario::ScatteredIsles, 117),
+    ];
+
+    fn scenario_settings(seats: u8, scenario: Scenario) -> GameSettings {
+        GameSettings {
+            seats,
+            points_to_win: scenario.points_to_win(),
+            seed: 3,
+            rules: RuleOptions::default(),
+            scenario,
+        }
+    }
+
+    #[test]
+    fn new_rejects_a_scenario_map_at_five_and_six_seats() {
+        for (scenario, _) in SCENARIO_MAPS {
+            for seats in [5, 6] {
+                let settings = scenario_settings(seats, scenario);
+                assert_eq!(
+                    Game::new(settings),
+                    Err(GameError::InvalidSettings),
+                    "{scenario:?}"
+                );
+            }
+        }
+    }
+
+    /// Each map at 3 and 4 seats: its board, 15 ships each, and a setup that plays out on the start islands only.
+    #[test]
+    fn a_scenario_game_deals_its_map_and_sets_up_on_the_start_islands() {
+        for (scenario, tiles) in SCENARIO_MAPS {
+            for seats in [3, 4] {
+                let mut game = Game::new(scenario_settings(seats, scenario)).unwrap();
+                assert_eq!(game.board.tiles().len(), tiles, "{scenario:?}");
+                assert!(game.players.iter().all(|player| player.ships_left == 15));
+                let view = game.view(None);
+                assert_eq!(view.scenario, scenario);
+                assert_eq!(view.points_to_win, scenario.points_to_win());
+                while game.phase != Phase::Roll {
+                    let seat = game.current;
+                    let action = game.legal_actions(seat)[0].clone();
+                    game.apply(seat, action).unwrap();
+                }
+                for corner in game.board.corner_ids() {
+                    if game.board.building(corner).is_none() {
+                        continue;
+                    }
+                    let on_start_island =
+                        game.board.corner(corner).unwrap().tiles.iter().any(|tile| {
+                            game.board
+                                .island_of(*tile)
+                                .is_some_and(|island| game.board.is_start_island(island))
+                        });
+                    assert!(on_start_island, "{scenario:?} {seats} seats");
+                }
+            }
         }
     }
 
@@ -655,6 +725,7 @@ mod tests {
                 points_to_win: 10,
                 seed: 2024,
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
             })
             .unwrap();
             let mut log = Vec::new();
@@ -687,6 +758,7 @@ mod tests {
                 points_to_win: 10,
                 seed,
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
             }).unwrap();
             let cards_in_play = u32::from(BoardSize::for_seats(seats).layout().bank_per_resource) * 5;
             for choice in choices {

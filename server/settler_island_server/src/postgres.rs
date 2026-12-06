@@ -145,6 +145,7 @@ impl PostgresStore {
                     // Stored as the same 64 bits.
                     seed: u64::from_ne_bytes(row.seed.to_ne_bytes()),
                     rules: row.settings.0.rules,
+                    scenario: row.settings.0.scenario,
                 },
                 seats,
                 lobby: LobbyId(lobby),
@@ -240,6 +241,7 @@ impl GameStore for PostgresStore {
             seats: game.settings.seats,
             points_to_win: game.settings.points_to_win,
             rules: game.settings.rules,
+            scenario: game.settings.scenario,
         };
         let id = sqlx::query_scalar!(
             "INSERT INTO games (lobby_id, lobby_name, bot_difficulty, away_policy, turn_seconds, settings, seed)

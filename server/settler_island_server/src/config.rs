@@ -37,7 +37,7 @@ const MIN_SESSION_SECRET_DISTINCT_BYTES: usize = 8;
 /// Marks a placeholder from an example file, which is public.
 const PLACEHOLDER_MARKER: &[u8] = b"change-me";
 /// Every environment variable the server reads; a test keeps `.env.example` in step with it.
-pub const VARIABLES: [&str; 27] = [
+pub const VARIABLES: [&str; 28] = [
     "SETTLER_ALLOWED_ORIGINS",
     "SETTLER_GUESTS",
     "SETTLER_SESSION_SECRET",
@@ -65,6 +65,7 @@ pub const VARIABLES: [&str; 27] = [
     "SETTLER_DB_MAX_CONNECTIONS",
     "SETTLER_DB_ACQUIRE_TIMEOUT_SECONDS",
     "SETTLER_MAX_SEATS",
+    "SETTLER_SCENARIOS",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -98,6 +99,8 @@ pub struct Config {
     pub max_games_per_user: usize,
     /// The most seats a new lobby may have, between the game's `MIN_SEATS` and `MAX_SEATS`.
     pub max_seats: u8,
+    /// Whether lobbies may pick a scenario map; off until the client can draw them.
+    pub scenarios_enabled: bool,
     /// Sustained rate of `/api/v1/sessions/*` requests per client address.
     pub session_requests_per_minute: u32,
     /// Session requests a client address may send at once before the rate applies.
@@ -284,6 +287,7 @@ impl Config {
             max_running_games: DEFAULT_MAX_RUNNING_GAMES,
             max_games_per_user: DEFAULT_MAX_GAMES_PER_USER,
             max_seats: DEFAULT_MAX_SEATS,
+            scenarios_enabled: false,
             session_requests_per_minute: DEFAULT_SESSION_REQUESTS_PER_MINUTE,
             session_burst: DEFAULT_SESSION_BURST,
             trust_forwarded_for: false,
@@ -383,6 +387,7 @@ impl Config {
             )?,
             session_burst: vars.number("SETTLER_SESSION_BURST", DEFAULT_SESSION_BURST)?,
             max_seats: max_seats(&vars)?,
+            scenarios_enabled: vars.parsed("SETTLER_SCENARIOS", false)?,
             trust_forwarded_for,
             trusted_proxies,
             allowed_origins: vars.list("SETTLER_ALLOWED_ORIGINS")?,
@@ -595,6 +600,7 @@ mod tests {
             ("SETTLER_DB_MAX_CONNECTIONS", "16"),
             ("SETTLER_DB_ACQUIRE_TIMEOUT_SECONDS", "2"),
             ("SETTLER_MAX_SEATS", "6"),
+            ("SETTLER_SCENARIOS", "true"),
         ]);
 
         assert_eq!(
@@ -625,6 +631,7 @@ mod tests {
                 db_max_connections: 16,
                 db_acquire_timeout: Duration::from_secs(2),
                 max_seats: 6,
+                scenarios_enabled: true,
                 keycloak: Some(KeycloakConfig {
                     issuer: "http://kc/realms/r".to_string(),
                     audience: "game".to_string(),

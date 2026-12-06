@@ -119,7 +119,12 @@ instead of adding a parallel board description.
    `scoring.rs`.
 3. **Scenario setting and maps** (Sonnet; shared: protocol, `connection.rs`, lobby, stores — one agent): `Scenario`
    through settings, record, protocol, lobby, stores, `scenarios_enabled`; Misty Reach and Scattered Isles map data
-   (uncharted cells drawn as visible sea until wave 5).
+   (uncharted cells drawn as visible sea until wave 5). Landed: the maps in `board/layout.rs` mark mist cells `?`
+   (parsed as sea; wave 5 turns them into uncharted cells and adds the hidden stack's pool), and have no corsair start
+   tile yet (wave 4 adds one to Outer Reefs and Scattered Isles). Misty Reach: the 19-tile classic hexagon, 12 mist
+   cells, a one-tile lode islet. Scattered Isles: start islands of 10 (one desert each), two lode islands of 6. A
+   scenario at 5–6 seats is refused with `InvalidSeatCount` at lobby creation, `InvalidSettings` in `Game::new`;
+   `SETTLER_SCENARIOS` (default false) refuses map lobbies with `ScenariosDisabled`.
 4. **Corsair and lode** (two agents in sequence; corsair most capable model since it changes the 7 flow in
    `robber.rs`; lode most capable model since it adds a phase and an action in shared files).
 5. **Charting** (rules engine, most capable model; hidden information): hidden stacks, charting on build and move,

@@ -67,7 +67,7 @@ func _open(plan: Dictionary) -> void:
 		rules.set(key, true)
 	var password: Variant = PASSWORD if plan.get("locked", false) else null
 	owner.send_create_lobby(plan["name"], plan["seats"], plan.get("away", SiAwayPolicy.BOT_TAKES_OVER),
-		plan.get("difficulty", SiDifficulty.HEURISTIC), password, plan.get("points", 10), rules, plan.get("turn", 0))
+		plan.get("difficulty", SiDifficulty.HEURISTIC), password, plan.get("points", 10), rules, null, plan.get("turn", 0))
 	var state: SiServerMessageLobbyState = await owner.lobby_state_received
 	for bot in plan.get("bots", 0):
 		owner.send_add_bot(plan.get("difficulty", SiDifficulty.HEURISTIC))

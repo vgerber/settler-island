@@ -242,5 +242,6 @@ func _on_create() -> void:
 		null if password.is_empty() else password,
 		int(_points_spin.value),
 		_chosen_rules(),
+		null,
 		SiLimits.TURN_SECONDS_CHOICES[_turn_time_option.selected],
 	)

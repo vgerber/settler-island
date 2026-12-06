@@ -13,9 +13,11 @@ use crate::resource::Resource;
 pub(crate) use edge_set::EdgeSet;
 pub(crate) use generator::generate;
 pub(crate) use layout::BoardLayout;
-pub use layout::BoardSize;
+pub use layout::{BoardSize, Scenario};
 #[cfg(test)]
-pub(crate) use layout::{LandPool, Ports, Shape, Terrain, OUTER_REEFS};
+pub(crate) use layout::{
+    LandPool, Ports, Shape, Terrain, MISTY_REACH, OUTER_REEFS, SCATTERED_ISLES,
+};
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,

@@ -33,6 +33,7 @@ fn create_lobby(turn_seconds: Option<u16>) -> impl FnOnce(u32) -> ClientMessage 
         away_policy: None,
         turn_seconds,
         rules: None,
+        scenario: None,
     }
 }
 

@@ -1,6 +1,9 @@
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
 use crate::board::Port;
 use crate::coordinates::CubeCoordinates;
-use crate::game::DevelopmentCard;
+use crate::game::{DevelopmentCard, DEFAULT_POINTS_TO_WIN};
 use crate::resource::Resource;
 
 /// The island size, which follows the seat count and is never chosen on its own.
@@ -29,6 +32,46 @@ impl BoardSize {
     }
 }
 
+/// The map a game is played on. `Classic` is the generated island without sea; the others are hand-made maps with
+/// sea, ships and landfall, for 3 and 4 seats.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub enum Scenario {
+    #[default]
+    Classic,
+    OuterReefs,
+    MistyReach,
+    ScatteredIsles,
+}
+
+impl Scenario {
+    /// The goal a lobby starts from; it may still be changed within the usual limits.
+    pub fn points_to_win(self) -> u8 {
+        match self {
+            Scenario::Classic => DEFAULT_POINTS_TO_WIN,
+            Scenario::OuterReefs | Scenario::MistyReach => 13,
+            Scenario::ScatteredIsles => 14,
+        }
+    }
+
+    /// Whether this map exists for `seats`; the scenario maps have no 5–6 seat versions yet.
+    pub fn supports_seats(self, seats: u8) -> bool {
+        self == Scenario::Classic || BoardSize::for_seats(seats) == BoardSize::Small
+    }
+
+    /// `None` for a seat count the map does not support.
+    pub(crate) fn layout(self, seats: u8) -> Option<&'static BoardLayout> {
+        if !self.supports_seats(seats) {
+            return None;
+        }
+        match self {
+            Scenario::Classic => Some(BoardSize::for_seats(seats).layout()),
+            Scenario::OuterReefs => Some(&OUTER_REEFS),
+            Scenario::MistyReach => Some(&MISTY_REACH),
+            Scenario::ScatteredIsles => Some(&SCATTERED_ISLES),
+        }
+    }
+}
+
 /// Everything that differs between boards: the shape, what is dealt onto it, and the supplies beside it.
 #[derive(Debug)]
 pub(crate) struct BoardLayout {
@@ -44,8 +87,8 @@ pub(crate) struct BoardLayout {
 pub(crate) enum Shape {
     /// Land tiles per row, top to bottom, rows centred; every tile is land of pool 0 and there is no sea.
     Rows(&'static [u8]),
-    /// A cell map, top to bottom, one whitespace-separated token per cell: `~` sea, `.` no tile, a digit the land
-    /// pool. Rows have equal token counts; odd rows sit half a cell to the right (indented by one space).
+    /// A cell map, top to bottom, one whitespace-separated token per cell: `~` sea, `?` mist (sea until charting
+    /// deals it from the hidden stack), `.` no tile, a digit the land pool. Rows have equal token counts; odd rows sit half a cell to the right (indented by one space).
     Cells(&'static [&'static str]),
 }
 
@@ -93,6 +136,10 @@ pub(crate) struct FixedPort {
     pub r: i32,
     pub side: usize,
     pub port: Port,
+}
+
+const fn port(q: i32, r: i32, side: usize, port: Port) -> FixedPort {
+    FixedPort { q, r, side, port }
 }
 
 /// One cell of a layout's shape.
@@ -172,11 +219,7 @@ const LARGE: BoardLayout = BoardLayout {
 };
 
 /// Outer Reefs (3–4 seats): a start island of 16 tiles in a sea frame and four islets of 2 to 4 tiles, one with a
-/// lode. Pool 0 is the start island, pools 1 to 4 the islets.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "selectable once the scenario setting lands")
-)]
+/// lode. Pool 0 is the start island, pools 1 to 4 the islets. The corsair's start tile comes with the corsair.
 pub(crate) const OUTER_REEFS: BoardLayout = BoardLayout {
     shape: Shape::Cells(&[
         "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
@@ -295,6 +338,126 @@ pub(crate) const OUTER_REEFS: BoardLayout = BoardLayout {
     deck: CLASSIC_DECK,
 };
 
+/// Misty Reach (3–4 seats): the classic hexagon as the start island, a channel of sea, a mist area of 12 cells and a
+/// lode at the mist's far edge. The mist cells are sea until charting deals them; there is no corsair.
+pub(crate) const MISTY_REACH: BoardLayout = BoardLayout {
+    shape: Shape::Cells(&[
+        "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
+        " ~ ~ 0 0 0 ~ ~ ? ? ~ ~",
+        "~ ~ 0 0 0 0 ~ ? ? ? ~",
+        " ~ 0 0 0 0 0 ~ ? ? 1 ~",
+        "~ ~ 0 0 0 0 ~ ? ? ? ~",
+        " ~ ~ 0 0 0 ~ ~ ? ? ~ ~",
+        "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
+    ]),
+    pools: &[
+        LandPool {
+            start: true,
+            terrain: SMALL.pools[0].terrain,
+            chips: SMALL.pools[0].chips,
+        },
+        LandPool {
+            start: false,
+            terrain: &[(Terrain::Lode, 1)],
+            chips: &[10],
+        },
+    ],
+    // Around the start island, clockwise from its top; the east coast faces the mist.
+    ports: Ports::Fixed(&[
+        port(-2, -2, 4, Port::Generic),
+        port(-1, -2, 5, Port::Specific(Resource::Wood)),
+        port(0, -2, 0, Port::Generic),
+        port(0, 0, 0, Port::Specific(Resource::Ore)),
+        port(-1, 1, 1, Port::Specific(Resource::Sheep)),
+        port(-2, 2, 2, Port::Generic),
+        port(-4, 2, 2, Port::Specific(Resource::Clay)),
+        port(-4, 1, 3, Port::Generic),
+        port(-3, -1, 4, Port::Specific(Resource::Wheat)),
+    ]),
+    bank_per_resource: 19,
+    deck: CLASSIC_DECK,
+};
+
+/// Scattered Isles (3–4 seats): two start islands of 10 tiles (two seats each at 4 seats), each with a desert, and
+/// two islands of 6 tiles with a lode each; none is large enough to win alone. Pools 0 and 1 are the start islands,
+/// 2 and 3 the lode islands. The corsair's start tile comes with the corsair.
+pub(crate) const SCATTERED_ISLES: BoardLayout = BoardLayout {
+    shape: Shape::Cells(&[
+        "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
+        " ~ ~ 0 0 0 ~ ~ ~ ~ 2 2 ~ ~",
+        "~ ~ 0 0 0 0 ~ ~ ~ 2 2 2 ~",
+        " ~ ~ 0 0 0 ~ ~ ~ ~ 2 ~ ~ ~",
+        "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
+        " ~ ~ ~ 3 ~ ~ ~ ~ 1 1 1 ~ ~",
+        "~ ~ ~ 3 3 3 ~ ~ 1 1 1 1 ~",
+        " ~ ~ 3 3 ~ ~ ~ ~ 1 1 1 ~ ~",
+        "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
+    ]),
+    pools: &[
+        LandPool {
+            start: true,
+            terrain: &[
+                (Terrain::Resource(Resource::Wood), 2),
+                (Terrain::Resource(Resource::Sheep), 2),
+                (Terrain::Resource(Resource::Wheat), 2),
+                (Terrain::Resource(Resource::Clay), 2),
+                (Terrain::Resource(Resource::Ore), 1),
+                (Terrain::Desert, 1),
+            ],
+            chips: &[2, 3, 4, 5, 6, 8, 9, 10, 11],
+        },
+        LandPool {
+            start: true,
+            terrain: &[
+                (Terrain::Resource(Resource::Wood), 2),
+                (Terrain::Resource(Resource::Sheep), 2),
+                (Terrain::Resource(Resource::Wheat), 2),
+                (Terrain::Resource(Resource::Clay), 1),
+                (Terrain::Resource(Resource::Ore), 2),
+                (Terrain::Desert, 1),
+            ],
+            chips: &[3, 4, 5, 6, 8, 9, 10, 11, 12],
+        },
+        LandPool {
+            start: false,
+            terrain: LODE_ISLAND,
+            chips: &[3, 4, 6, 9, 10, 11],
+        },
+        LandPool {
+            start: false,
+            terrain: LODE_ISLAND,
+            chips: &[2, 5, 8, 9, 10, 12],
+        },
+    ],
+    // Four on each start island, one on each lode island.
+    ports: Ports::Fixed(&[
+        port(-1, -3, 4, Port::Generic),
+        port(0, -2, 0, Port::Specific(Resource::Wood)),
+        port(-2, -1, 1, Port::Generic),
+        port(-3, -2, 3, Port::Specific(Resource::Clay)),
+        port(3, 1, 4, Port::Generic),
+        port(4, 2, 0, Port::Specific(Resource::Wheat)),
+        port(2, 3, 1, Port::Generic),
+        port(1, 2, 3, Port::Specific(Resource::Ore)),
+        port(4, -1, 2, Port::Specific(Resource::Sheep)),
+        port(-2, 2, 0, Port::Generic),
+    ]),
+    bank_per_resource: 19,
+    deck: CLASSIC_DECK,
+};
+
+const LODE_ISLAND: &[(Terrain, usize)] = &[
+    (Terrain::Lode, 1),
+    (Terrain::Resource(Resource::Ore), 1),
+    (Terrain::Resource(Resource::Clay), 1),
+    (Terrain::Resource(Resource::Wheat), 1),
+    (Terrain::Resource(Resource::Sheep), 1),
+    (Terrain::Resource(Resource::Wood), 1),
+];
+
+/// The map token of a mist cell.
+const MIST: &str = "?";
+
 impl BoardLayout {
     /// Every cell of the shape in map order; tokens that are no cell are left out.
     pub(crate) fn cells(&self) -> Vec<LayoutCell> {
@@ -349,7 +512,7 @@ fn map_cells(map: &[&str]) -> Vec<LayoutCell> {
 }
 
 fn cell_kind(token: &str) -> Option<CellKind> {
-    if token == "~" {
+    if token == "~" || token == MIST {
         return Some(CellKind::Sea);
     }
     let pool = token.parse().ok()?;
@@ -360,10 +523,18 @@ fn cell_kind(token: &str) -> Option<CellKind> {
 mod tests {
     use super::*;
 
-    const LAYOUTS: [(&str, &BoardLayout); 3] = [
+    const CELL_MAPS: [(&str, &BoardLayout); 3] = [
+        ("outer reefs", &OUTER_REEFS),
+        ("misty reach", &MISTY_REACH),
+        ("scattered isles", &SCATTERED_ISLES),
+    ];
+
+    const LAYOUTS: [(&str, &BoardLayout); 5] = [
         ("small", &SMALL),
         ("large", &LARGE),
-        ("outer reefs", &OUTER_REEFS),
+        CELL_MAPS[0],
+        CELL_MAPS[1],
+        CELL_MAPS[2],
     ];
 
     #[test]
@@ -372,6 +543,41 @@ mod tests {
         assert_eq!(BoardSize::for_seats(4), BoardSize::Small);
         assert_eq!(BoardSize::for_seats(5), BoardSize::Large);
         assert_eq!(BoardSize::for_seats(6), BoardSize::Large);
+    }
+
+    #[test]
+    fn each_scenario_has_its_map_and_goal_and_only_classic_seats_five_and_six() {
+        let scenarios = [
+            (Scenario::Classic, 10),
+            (Scenario::OuterReefs, 13),
+            (Scenario::MistyReach, 13),
+            (Scenario::ScatteredIsles, 14),
+        ];
+        for (scenario, points) in scenarios {
+            assert_eq!(scenario.points_to_win(), points, "{scenario:?}");
+        }
+        let debug_of = |layout: Option<&BoardLayout>| layout.map(|layout| format!("{layout:?}"));
+        let expected = |layout: &BoardLayout| Some(format!("{layout:?}"));
+        assert_eq!(debug_of(Scenario::Classic.layout(4)), expected(&SMALL));
+        assert_eq!(debug_of(Scenario::Classic.layout(6)), expected(&LARGE));
+        let maps = [
+            (Scenario::OuterReefs, &OUTER_REEFS),
+            (Scenario::MistyReach, &MISTY_REACH),
+            (Scenario::ScatteredIsles, &SCATTERED_ISLES),
+        ];
+        for (scenario, map) in maps {
+            for seats in [3, 4] {
+                assert_eq!(
+                    debug_of(scenario.layout(seats)),
+                    expected(map),
+                    "{scenario:?}"
+                );
+            }
+            for seats in [5, 6] {
+                assert!(scenario.layout(seats).is_none(), "{scenario:?} {seats}");
+                assert!(!scenario.supports_seats(seats), "{scenario:?} {seats}");
+            }
+        }
     }
 
     #[test]
@@ -408,26 +614,31 @@ mod tests {
 
     #[test]
     fn a_cell_map_has_equal_rows_and_only_known_tokens() {
-        let Shape::Cells(map) = OUTER_REEFS.shape else {
-            panic!("outer reefs is a cell map");
-        };
-        let tokens: Vec<Vec<&str>> = map
-            .iter()
-            .map(|row| row.split_whitespace().collect())
-            .collect();
-        assert!(tokens.iter().all(|row| row.len() == tokens[0].len()));
-        let cells = tokens
-            .iter()
-            .flatten()
-            .filter(|token| **token != ".")
-            .count();
-        assert_eq!(OUTER_REEFS.cells().len(), cells);
-        for (index, row) in map.iter().enumerate() {
-            assert_eq!(
-                row.starts_with(' '),
-                index % 2 == 1,
-                "row {index} indentation"
+        for (name, layout) in CELL_MAPS {
+            let Shape::Cells(map) = layout.shape else {
+                panic!("{name} is a cell map");
+            };
+            let tokens: Vec<Vec<&str>> = map
+                .iter()
+                .map(|row| row.split_whitespace().collect())
+                .collect();
+            assert!(
+                tokens.iter().all(|row| row.len() == tokens[0].len()),
+                "{name}"
             );
+            let cells = tokens
+                .iter()
+                .flatten()
+                .filter(|token| **token != ".")
+                .count();
+            assert_eq!(layout.cells().len(), cells, "{name}");
+            for (index, row) in map.iter().enumerate() {
+                assert_eq!(
+                    row.starts_with(' '),
+                    index % 2 == 1,
+                    "{name} row {index} indentation"
+                );
+            }
         }
     }
 }

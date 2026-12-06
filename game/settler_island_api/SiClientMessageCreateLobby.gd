@@ -16,6 +16,9 @@ var password: Variant = null
 var points_to_win: Variant = null
 ## Fixed for the lobby's games; `None` means every option off.
 var rules: SiRuleOptions = null
+## The map; `None` means `Classic`. Other maps take 3 or 4 seats, need a server with scenarios enabled, and
+## set the default of `points_to_win` to `Scenario::points_to_win`.
+var scenario: Variant = null
 ## One of `TURN_SECONDS_CHOICES`, 0 for no limit; `None` means `DEFAULT_TURN_SECONDS`.
 var turn_seconds: Variant = null
 
@@ -29,6 +32,7 @@ static func from_dict(data: Variant) -> SiClientMessageCreateLobby:
 	decoded.password = (null if data.get("password") == null else str(data.get("password")))
 	decoded.points_to_win = (null if data.get("points_to_win") == null else int(data.get("points_to_win")))
 	decoded.rules = (null if data.get("rules") == null else SiRuleOptions.from_dict(data.get("rules")))
+	decoded.scenario = (null if data.get("scenario") == null else str(data.get("scenario")))
 	decoded.turn_seconds = (null if data.get("turn_seconds") == null else int(data.get("turn_seconds")))
 	return decoded
 
@@ -49,6 +53,8 @@ func to_dict() -> Dictionary:
 		encoded["points_to_win"] = int(points_to_win)
 	if rules != null:
 		encoded["rules"] = rules.to_dict()
+	if scenario != null:
+		encoded["scenario"] = scenario
 	if turn_seconds != null:
 		encoded["turn_seconds"] = int(turn_seconds)
 	return encoded

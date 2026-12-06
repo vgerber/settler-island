@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 
 pub use settler_island_bot::Difficulty;
 pub use settler_island_game::{
-    Action, Event, GameError, GameRecord, PlayerView, Purchase, Resource, RuleOptions, Seat,
-    DEFAULT_POINTS_TO_WIN, MAX_POINTS_TO_WIN, MAX_SEATS, MIN_POINTS_TO_WIN, MIN_SEATS,
+    Action, Event, GameError, GameRecord, PlayerView, Purchase, Resource, RuleOptions, Scenario,
+    Seat, DEFAULT_POINTS_TO_WIN, MAX_POINTS_TO_WIN, MAX_SEATS, MIN_POINTS_TO_WIN, MIN_SEATS,
 };
 
 /// Larger text frames are answered with `ErrorCode::MessageTooLarge`.
@@ -157,6 +157,10 @@ pub enum ClientMessage {
         /// Fixed for the lobby's games; `None` means every option off.
         #[serde(default)]
         rules: Option<RuleOptions>,
+        /// The map; `None` means `Classic`. Other maps take 3 or 4 seats, need a server with scenarios enabled, and
+        /// set the default of `points_to_win` to `Scenario::points_to_win`.
+        #[serde(default)]
+        scenario: Option<Scenario>,
     },
     JoinLobby {
         request_id: u32,
@@ -291,6 +295,7 @@ pub struct LobbyInfo {
     /// Seconds each human turn may take; 0 means no limit.
     pub turn_seconds: u16,
     pub rules: RuleOptions,
+    pub scenario: Scenario,
 }
 
 /// Which obligation a seat's clock times.
@@ -366,6 +371,8 @@ pub enum ErrorCode {
     InvalidSeatCount,
     InvalidPointsToWin,
     InvalidTurnSeconds,
+    /// Scenario maps are turned off on this server.
+    ScenariosDisabled,
     InvalidPage,
     LobbyNotFound,
     LobbyFull,
@@ -427,7 +434,7 @@ impl ErrorCode {
             }
             ErrorCode::InvalidSeatCount => {
                 return format!(
-                    "a lobby has {MIN_SEATS} to {MAX_SEATS} seats, or fewer where the server sets a lower limit"
+                    "a lobby has {MIN_SEATS} to {MAX_SEATS} seats, or fewer where the server sets a lower limit; scenario maps take 3 or 4"
                 )
             }
             ErrorCode::InvalidPointsToWin => {
@@ -443,6 +450,7 @@ impl ErrorCode {
                     choices.join(", ")
                 );
             }
+            ErrorCode::ScenariosDisabled => "this server does not offer scenario maps yet",
             ErrorCode::InvalidPage => {
                 return format!("per_page must be between 1 and {MAX_LOBBIES_PER_PAGE}")
             }
@@ -601,6 +609,7 @@ mod tests {
                 away_policy: None,
                 turn_seconds: None,
                 rules: None,
+                scenario: None,
             }
         );
     }
@@ -612,6 +621,7 @@ mod tests {
             points_to_win: 10,
             seed: 4,
             rules: RuleOptions::default(),
+            scenario: settler_island_game::Scenario::Classic,
         })
         .unwrap();
         let rolls = |game: &settler_island_game::Game| -> u32 {

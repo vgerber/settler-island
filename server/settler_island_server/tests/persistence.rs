@@ -8,7 +8,7 @@ use common::{
 use settler_island_bot::create_bot;
 use settler_island_game::{
     replay, Action, Game, GameRecord, GameSettings, Phase, RecordEntry, Resource, ResourceCounts,
-    RuleOptions, Seat,
+    RuleOptions, Scenario, Seat,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, PublicId, SeatOccupant,
@@ -47,6 +47,8 @@ fn new_game() -> NewGame {
             seed: 5,
             // Not all off, so a reload proves the options are stored.
             rules: STORED_RULES,
+            // Not classic, so a reload proves the map is stored.
+            scenario: Scenario::OuterReefs,
         },
         seats: vec![
             SeatPlayer::Bot(Difficulty::Random),
@@ -219,7 +221,8 @@ async fn postgres_games_from_before_the_turn_limit_load_with_it_off() {
 }
 
 #[tokio::test]
-async fn postgres_games_from_before_rule_options_load_with_every_option_off() {
+async fn postgres_games_from_before_rule_options_and_scenarios_load_classic_with_every_option_off()
+{
     let Some(database) = test_database().await else {
         return;
     };
@@ -229,8 +232,8 @@ async fn postgres_games_from_before_rule_options_load_with_every_option_off() {
         .unwrap();
     let id = store.create_game(new_game()).await.unwrap();
     let mut connection = options.connect().await.unwrap();
-    // The settings JSON as rows from before rule options hold it.
-    sqlx::query("UPDATE games SET settings = settings - 'rules' WHERE id = $1")
+    // The settings JSON as rows from before rule options and scenarios hold it.
+    sqlx::query("UPDATE games SET settings = settings - 'rules' - 'scenario' WHERE id = $1")
         .bind(i64::try_from(id.0).unwrap())
         .execute(&mut connection)
         .await
@@ -238,6 +241,7 @@ async fn postgres_games_from_before_rule_options_load_with_every_option_off() {
 
     let stored = store.load_running().await.unwrap().remove(0);
     assert_eq!(stored.game.settings.rules, RuleOptions::default());
+    assert_eq!(stored.game.settings.scenario, Scenario::Classic);
     assert_eq!(
         stored.game.settings.points_to_win,
         new_game().settings.points_to_win
@@ -499,6 +503,7 @@ fn a_game_survives_a_server_restart_and_finishes_like_an_uninterrupted_replay() 
         points_to_win: POINTS_TO_WIN,
         seed: SEED,
         rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
     };
     let replayed = replay(Game::new(settings).unwrap(), &record.entries).unwrap();
     assert!(matches!(replayed.phase(), Phase::Finished { .. }));
@@ -550,7 +555,7 @@ fn a_game_its_last_human_left_is_not_restored_after_a_restart() {
 }
 
 #[test]
-fn rule_options_survive_a_server_restart() {
+fn rule_options_and_the_scenario_survive_a_server_restart() {
     let client_runtime = server_runtime();
     let Some(database) = client_runtime.block_on(test_database()) else {
         return;
@@ -561,7 +566,11 @@ fn rule_options_survive_a_server_restart() {
             let store = PostgresStore::connect(options.clone(), pool_settings())
                 .await
                 .unwrap();
-            start_with(test_config(), store.clone(), store).await
+            let config = Config {
+                scenarios_enabled: true,
+                ..test_config()
+            };
+            start_with(config, store.clone(), store).await
         })
     };
     let server_a = server_runtime();
@@ -579,6 +588,7 @@ fn rule_options_survive_a_server_restart() {
             away_policy: None,
             turn_seconds: None,
             rules: Some(STORED_RULES),
+            scenario: Some(Scenario::OuterReefs),
         };
         let lobby = client.expect_lobby(create).await.info.id;
         for _ in 0..2 {
@@ -603,7 +613,12 @@ fn rule_options_survive_a_server_restart() {
         let (mut client, _) = Client::authenticated(address_b, &token).await;
         let details = client.try_join(lobby, None).await.unwrap();
         assert_eq!(details.info.rules, STORED_RULES);
-        assert_eq!(client.next_game_started().await.view.rules, STORED_RULES);
+        assert_eq!(details.info.scenario, Scenario::OuterReefs);
+        assert_eq!(details.info.points_to_win, 13);
+        let view = client.next_game_started().await.view;
+        assert_eq!(view.rules, STORED_RULES);
+        assert_eq!(view.scenario, Scenario::OuterReefs);
+        assert_eq!(view.board.tiles().len(), 99);
     });
 }
 

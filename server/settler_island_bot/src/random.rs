@@ -39,7 +39,7 @@ impl Bot for RandomBot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use settler_island_game::{EdgeId, Game, GameSettings, RuleOptions};
+    use settler_island_game::{EdgeId, Game, GameSettings, RuleOptions, Scenario};
 
     fn view() -> PlayerView {
         let settings = GameSettings {
@@ -47,6 +47,7 @@ mod tests {
             points_to_win: 10,
             seed: 1,
             rules: RuleOptions::default(),
+            scenario: Scenario::Classic,
         };
         Game::new(settings).unwrap().view(Some(0))
     }

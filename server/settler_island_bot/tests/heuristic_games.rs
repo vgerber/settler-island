@@ -1,5 +1,5 @@
 use settler_island_bot::{bot_seed, create_bot, play_game, Bot, Difficulty, GameOutcome};
-use settler_island_game::{Event, GameSettings, RuleOptions, Seat};
+use settler_island_game::{Event, GameSettings, RuleOptions, Scenario, Seat};
 
 const MAX_ACTIONS: u32 = 3000;
 
@@ -14,6 +14,7 @@ fn settings(seed: u64, rules: RuleOptions) -> GameSettings {
         points_to_win: 10,
         seed,
         rules,
+        scenario: Scenario::Classic,
     }
 }
 

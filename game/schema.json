@@ -622,6 +622,18 @@
               "default": null,
               "description": "Fixed for the lobby's games; `None` means every option off."
             },
+            "scenario": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Scenario"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The map; `None` means `Classic`. Other maps take 3 or 4 seats, need a server with scenarios enabled, and\nset the default of `points_to_win` to `Scenario::points_to_win`."
+            },
             "seats": {
               "format": "uint8",
               "maximum": 255,
@@ -1155,6 +1167,19 @@
           "properties": {
             "type": {
               "const": "InvalidTurnSeconds",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Scenario maps are turned off on this server.",
+          "properties": {
+            "type": {
+              "const": "ScenariosDisabled",
               "type": "string"
             }
           },
@@ -2431,6 +2456,9 @@
         "rules": {
           "$ref": "#/$defs/RuleOptions"
         },
+        "scenario": {
+          "$ref": "#/$defs/Scenario"
+        },
         "started": {
           "type": "boolean"
         },
@@ -2452,7 +2480,8 @@
         "bot_difficulty",
         "away_policy",
         "turn_seconds",
-        "rules"
+        "rules",
+        "scenario"
       ],
       "type": "object"
     },
@@ -2828,6 +2857,10 @@
           "$ref": "#/$defs/RuleOptions",
           "description": "The variants this game plays with."
         },
+        "scenario": {
+          "$ref": "#/$defs/Scenario",
+          "description": "The map this game plays on."
+        },
         "turn_number": {
           "format": "uint32",
           "minimum": 0,
@@ -2842,6 +2875,7 @@
         "turn_number",
         "points_to_win",
         "rules",
+        "scenario",
         "bank",
         "development_cards_left",
         "players"
@@ -3044,6 +3078,11 @@
           },
           "description": "Absent in records and rows from before rule options, which were all off."
         },
+        "scenario": {
+          "$ref": "#/$defs/Scenario",
+          "default": "Classic",
+          "description": "Absent in records and rows from before scenarios, which were all classic."
+        },
         "seats": {
           "format": "uint8",
           "maximum": 255,
@@ -3107,6 +3146,16 @@
         }
       },
       "type": "object"
+    },
+    "Scenario": {
+      "description": "The map a game is played on. `Classic` is the generated island without sea; the others are hand-made maps with\nsea, ships and landfall, for 3 and 4 seats.",
+      "enum": [
+        "Classic",
+        "OuterReefs",
+        "MistyReach",
+        "ScatteredIsles"
+      ],
+      "type": "string"
     },
     "SeatClock": {
       "description": "Time left on a seat's clock when the message was sent, so clients need not share the server's clock. Only seats a\nconnected human holds (`SeatOccupant::Human`) are timed; a later `LobbyState` that shows the seat otherwise ends it.",

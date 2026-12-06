@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::action::Action;
-use crate::board::Board;
+use crate::board::{Board, Scenario};
 use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, RuleOptions, Seat};
@@ -41,6 +41,9 @@ pub struct RecordSettings {
     /// Absent in records and rows from before rule options, which were all off.
     #[serde(default)]
     pub rules: RuleOptions,
+    /// Absent in records and rows from before scenarios, which were all classic.
+    #[serde(default)]
+    pub scenario: Scenario,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -62,6 +65,7 @@ impl GameRecord {
                     seats: game.settings.seats,
                     points_to_win: game.settings.points_to_win,
                     rules: game.settings.rules,
+                    scenario: game.settings.scenario,
                 },
                 board: game.board.clone(),
             },
@@ -104,12 +108,17 @@ mod tests {
             points_to_win: 10,
             seed: 99,
             rules: RuleOptions::default(),
+            scenario: Scenario::Classic,
         }
     }
 
     /// Plays `count` actions, always the last legal one so that turns end and dice are rolled often.
     fn play(count: usize) -> (Game, GameRecord) {
-        let mut game = Game::new(settings()).unwrap();
+        play_with(settings(), count)
+    }
+
+    fn play_with(settings: GameSettings, count: usize) -> (Game, GameRecord) {
+        let mut game = Game::new(settings).unwrap();
         let mut record = GameRecord::new(&game);
         for _ in 0..count {
             let seat = game.pending_seats()[0];
@@ -204,6 +213,7 @@ mod tests {
             points_to_win: header_settings.points_to_win,
             seed: fixture["seed"].as_u64().unwrap(),
             rules: header_settings.rules,
+            scenario: header_settings.scenario,
         })
         .unwrap();
         assert_eq!(record.header.board, fresh.board);
@@ -226,6 +236,7 @@ mod tests {
             points_to_win: header_settings.points_to_win,
             seed: fixture["seed"].as_u64().unwrap(),
             rules: header_settings.rules,
+            scenario: header_settings.scenario,
         })
         .unwrap();
         assert_eq!(record.header.board, fresh.board);
@@ -252,6 +263,7 @@ mod tests {
                 points_to_win: 10,
                 seed: fields[1].parse().unwrap(),
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
             })
             .unwrap();
             let start = (&game.board, &game.deck, &game.bank, &game.rng);
@@ -271,6 +283,47 @@ mod tests {
         let restored: Game = serde_json::from_value(value).unwrap();
         assert_eq!(restored.settings.rules, RuleOptions::default());
         assert_eq!(restored, game);
+    }
+
+    #[test]
+    fn settings_and_records_stored_before_scenarios_load_as_classic() {
+        let (game, record) = play(40);
+        let mut value = serde_json::to_value(&game).unwrap();
+        value["settings"]
+            .as_object_mut()
+            .unwrap()
+            .remove("scenario");
+        let restored: Game = serde_json::from_value(value).unwrap();
+        assert_eq!(restored, game);
+
+        let mut value = serde_json::to_value(&record.header.settings_without_seed).unwrap();
+        value.as_object_mut().unwrap().remove("scenario");
+        let restored: RecordSettings = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.scenario, Scenario::Classic);
+    }
+
+    /// A scenario game's record names its map and replays from the header's settings and the same seed.
+    #[test]
+    fn a_scenario_record_names_its_map_and_replays() {
+        let settings = GameSettings {
+            points_to_win: 13,
+            scenario: Scenario::OuterReefs,
+            ..settings()
+        };
+        let (game, record) = play_with(settings.clone(), 300);
+
+        let header = &record.header.settings_without_seed;
+        assert_eq!(header.scenario, Scenario::OuterReefs);
+        let fresh = Game::new(GameSettings {
+            seats: header.seats,
+            points_to_win: header.points_to_win,
+            seed: settings.seed,
+            rules: header.rules,
+            scenario: header.scenario,
+        })
+        .unwrap();
+        assert_eq!(record.header.board, fresh.board);
+        assert_eq!(replay(fresh, &record.entries), Ok(game));
     }
 
     #[test]

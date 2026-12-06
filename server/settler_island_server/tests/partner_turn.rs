@@ -61,6 +61,7 @@ async fn create(client: &mut Client, table: &Table) -> LobbyId {
             away_policy,
             turn_seconds: Some(turn_seconds),
             rules: None,
+            scenario: None,
         })
         .await;
     lobby.info.id

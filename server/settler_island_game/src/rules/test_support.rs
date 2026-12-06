@@ -2,8 +2,8 @@ use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 
 use crate::board::{
-    self, Board, BoardLayout, Building, BuildingKind, CornerId, EdgeId, LandPool, Ports, Shape,
-    Terrain, TileId, TileKind, OUTER_REEFS,
+    self, Board, BoardLayout, Building, BuildingKind, CornerId, EdgeId, LandPool, Ports, Scenario,
+    Shape, Terrain, TileId, TileKind, OUTER_REEFS,
 };
 use crate::game::{starting_ships, Game, GameSettings, RuleOptions, Seat};
 use crate::phase::Phase;
@@ -58,6 +58,7 @@ pub(crate) fn new_game(seats: u8, seed: u64) -> Game {
         points_to_win: 10,
         seed,
         rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
     })
     .unwrap()
 }

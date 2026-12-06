@@ -7,6 +7,8 @@ var seats: int = 0
 var points_to_win: int = 0
 ## Absent in records and rows from before rule options, which were all off.
 var rules: SiRuleOptions = null
+## Absent in records and rows from before scenarios, which were all classic.
+var scenario: String = ""
 
 static func from_dict(data: Dictionary) -> SiRecordSettings:
 	var decoded := SiRecordSettings.new()
@@ -14,6 +16,8 @@ static func from_dict(data: Dictionary) -> SiRecordSettings:
 	decoded.points_to_win = int(data.get("points_to_win"))
 	if data.has("rules"):
 		decoded.rules = SiRuleOptions.from_dict(data.get("rules"))
+	if data.has("scenario"):
+		decoded.scenario = str(data.get("scenario"))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -21,5 +25,6 @@ func to_dict() -> Dictionary:
 		"seats": seats,
 		"points_to_win": points_to_win,
 		"rules": rules.to_dict(),
+		"scenario": scenario,
 	}
 	return encoded
