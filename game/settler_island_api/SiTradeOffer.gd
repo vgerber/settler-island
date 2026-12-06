@@ -10,6 +10,9 @@ var receive: Array[int] = []
 var answers: Array = []
 ## `None` asks every other seat.
 var addressed: Variant = null
+## Always empty in classic games, which leave it out.
+var give_commodities: Variant = null
+var receive_commodities: Variant = null
 
 static func from_dict(data: Dictionary) -> SiTradeOffer:
 	var decoded := SiTradeOffer.new()
@@ -18,6 +21,8 @@ static func from_dict(data: Dictionary) -> SiTradeOffer:
 	decoded.receive.assign((data.get("receive") as Array).map(func(item0): return int(item0)))
 	decoded.answers = (data.get("answers") as Array).map(func(item0): return [int(item0[0]), bool(item0[1])])
 	decoded.addressed = (null if data.get("addressed") == null else int(data.get("addressed")))
+	decoded.give_commodities = (null if data.get("give_commodities") == null else (data.get("give_commodities") as Array).map(func(item0): return int(item0)))
+	decoded.receive_commodities = (null if data.get("receive_commodities") == null else (data.get("receive_commodities") as Array).map(func(item0): return int(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -29,4 +34,8 @@ func to_dict() -> Dictionary:
 	}
 	if addressed != null:
 		encoded["addressed"] = int(addressed)
+	if give_commodities != null:
+		encoded["give_commodities"] = give_commodities.duplicate()
+	if receive_commodities != null:
+		encoded["receive_commodities"] = receive_commodities.duplicate()
 	return encoded

@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 use crate::board::{CornerId, EdgeId, IslandId, TileId, TileKind};
 use crate::game::{DevelopmentCard, Seat};
 use crate::phase::Phase;
-use crate::resource::{Resource, ResourceCounts};
+use crate::resource::{Commodity, CommodityCounts, Resource, ResourceCounts};
+use crate::tide::Track;
 
 /// What happened; random outcomes (dice, stolen card, drawn card) are events so a record replays without the seed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -54,6 +55,10 @@ pub enum Event {
     ResourcesProduced {
         seat: Seat,
         resources: ResourceCounts,
+        /// Tide and Watchfires only; classic events leave it out.
+        #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+        #[schemars(with = "Option<CommodityCounts>")]
+        commodities: CommodityCounts,
     },
     ResourcesPaid {
         seat: Seat,
@@ -75,22 +80,41 @@ pub enum Event {
     CardsDiscarded {
         seat: Seat,
         resources: ResourceCounts,
+        #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+        #[schemars(with = "Option<CommodityCounts>")]
+        commodities: CommodityCounts,
     },
+    /// `resource` or, under Tide and Watchfires, `commodity` names the card for thief and victim; both are `None` for
+    /// everyone else.
     ResourceStolen {
         thief: Seat,
         victim: Seat,
         resource: Option<Resource>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        commodity: Option<Commodity>,
     },
     BankTraded {
         seat: Seat,
         gave: ResourceCounts,
         received: ResourceCounts,
+        #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+        #[schemars(with = "Option<CommodityCounts>")]
+        gave_commodities: CommodityCounts,
+        #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+        #[schemars(with = "Option<CommodityCounts>")]
+        received_commodities: CommodityCounts,
     },
     TradeOffered {
         seat: Seat,
         give: ResourceCounts,
         receive: ResourceCounts,
         to: Option<Seat>,
+        #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+        #[schemars(with = "Option<CommodityCounts>")]
+        give_commodities: CommodityCounts,
+        #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+        #[schemars(with = "Option<CommodityCounts>")]
+        receive_commodities: CommodityCounts,
     },
     TradeAnswered {
         seat: Seat,
@@ -101,6 +125,12 @@ pub enum Event {
         with: Seat,
         gave: ResourceCounts,
         received: ResourceCounts,
+        #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+        #[schemars(with = "Option<CommodityCounts>")]
+        gave_commodities: CommodityCounts,
+        #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+        #[schemars(with = "Option<CommodityCounts>")]
+        received_commodities: CommodityCounts,
     },
     TradeCancelled {
         seat: Seat,
@@ -134,6 +164,19 @@ pub enum Event {
     HarbourMasterChanged {
         seat: Option<Seat>,
     },
+    /// The seat paid `level` of the track's commodity and raised the track to `level`.
+    TrackRaised {
+        seat: Seat,
+        track: Track,
+        level: u8,
+    },
+    /// The track's landmark went to `seat`; `corner` is its city, `None` while the seat has no free city or still
+    /// chooses one in `Phase::PlaceLandmark`.
+    LandmarkChanged {
+        track: Track,
+        seat: Seat,
+        corner: Option<CornerId>,
+    },
     TurnEnded {
         seat: Seat,
     },
@@ -165,6 +208,7 @@ impl Event {
                     thief: *thief,
                     victim: *victim,
                     resource: None,
+                    commodity: None,
                 }
             }
             Event::DevelopmentCardBought { seat, .. } if viewer != Some(*seat) => {
@@ -188,17 +232,63 @@ mod tests {
             thief: 0,
             victim: 2,
             resource: Some(Resource::Ore),
+            commodity: None,
         };
         let hidden = Event::ResourceStolen {
             thief: 0,
             victim: 2,
             resource: None,
+            commodity: None,
         };
 
         assert_eq!(stolen.visible_to(Some(0)), stolen);
         assert_eq!(stolen.visible_to(Some(2)), stolen);
         assert_eq!(stolen.visible_to(Some(1)), hidden);
         assert_eq!(stolen.visible_to(None), hidden);
+    }
+
+    /// Classic events leave the commodity fields out, so classic records keep their stored form.
+    #[test]
+    fn classic_events_and_actions_serialise_without_commodity_fields() {
+        let produced = Event::ResourcesProduced {
+            seat: 1,
+            resources: ResourceCounts::single(Resource::Wood, 2),
+            commodities: CommodityCounts::EMPTY,
+        };
+        let json = serde_json::to_string(&produced).unwrap();
+        assert_eq!(
+            json,
+            r#"{"type":"ResourcesProduced","seat":1,"resources":[0,2,0,0,0]}"#
+        );
+        assert_eq!(serde_json::from_str::<Event>(&json).unwrap(), produced);
+        let stolen = Event::ResourceStolen {
+            thief: 0,
+            victim: 2,
+            resource: None,
+            commodity: None,
+        };
+        assert!(!serde_json::to_string(&stolen)
+            .unwrap()
+            .contains("commodity"));
+        let trade = crate::action::Action::BankTrade {
+            give: ResourceCounts::single(Resource::Wood, 4),
+            receive: ResourceCounts::single(Resource::Ore, 1),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
+        };
+        assert!(!serde_json::to_string(&trade)
+            .unwrap()
+            .contains("commodities"));
+        let with_commodities = Event::ResourcesProduced {
+            seat: 1,
+            resources: ResourceCounts::single(Resource::Wood, 1),
+            commodities: CommodityCounts::single(Commodity::Resin, 1),
+        };
+        let json = serde_json::to_string(&with_commodities).unwrap();
+        assert_eq!(
+            serde_json::from_str::<Event>(&json).unwrap(),
+            with_commodities
+        );
     }
 
     #[test]

@@ -44,4 +44,10 @@ pub enum GameError {
     InvalidLodeChoice,
     #[error("the game is finished")]
     GameFinished,
+    #[error("this action belongs to another ruleset")]
+    NotInRuleset,
+    #[error("the track is at its top level")]
+    TrackComplete,
+    #[error("raising a track needs a city")]
+    NeedsCity,
 }

@@ -3,6 +3,7 @@ use crate::board::{Board, BuildingKind, CornerId, EdgeId, EdgeSet};
 use crate::event::Event;
 use crate::game::{DevelopmentCard, Game, PlayerState, Seat};
 use crate::phase::Phase;
+use crate::rules::improvements;
 use crate::rules::islands::LANDFALL_POINTS;
 
 const MIN_LONGEST_ROAD: u8 = 5;
@@ -30,7 +31,10 @@ pub(crate) fn public_points(game: &Game, seat: Seat) -> u8 {
         .players
         .get(usize::from(seat))
         .map_or(0, |player| player.landfalls.len() as u8);
-    buildings + awards * AWARD_POINTS + landfalls * LANDFALL_POINTS
+    buildings
+        + awards * AWARD_POINTS
+        + landfalls * LANDFALL_POINTS
+        + improvements::landmark_points(game, seat)
 }
 
 /// Public points plus the seat's hidden victory point cards.
@@ -98,7 +102,9 @@ pub(crate) fn changes_routes(action: &Action) -> bool {
         | Action::PlayKnight
         | Action::PlayRoadBuilding
         | Action::PlayYearOfPlenty { .. }
-        | Action::PlayMonopoly { .. } => false,
+        | Action::PlayMonopoly { .. }
+        | Action::RaiseTrack { .. }
+        | Action::PlaceLandmark { .. } => false,
     }
 }
 

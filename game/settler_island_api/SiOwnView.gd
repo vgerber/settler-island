@@ -9,6 +9,10 @@ var development_cards: Array[String] = []
 var new_development_cards: Array[String] = []
 ## Cards given to the bank for one card, per resource (4, or 3 and 2 with ports).
 var bank_rates: Array[int] = []
+## Tide and Watchfires only, left out in classic games.
+var commodities: Variant = null
+## Commodities given to the bank for one card (4, or 2 from Harbour level 3); left out in classic games.
+var commodity_rates: Variant = null
 
 static func from_dict(data: Dictionary) -> SiOwnView:
 	var decoded := SiOwnView.new()
@@ -17,6 +21,8 @@ static func from_dict(data: Dictionary) -> SiOwnView:
 	decoded.development_cards.assign((data.get("development_cards") as Array).map(func(item0): return str(item0)))
 	decoded.new_development_cards.assign((data.get("new_development_cards") as Array).map(func(item0): return str(item0)))
 	decoded.bank_rates.assign((data.get("bank_rates") as Array).map(func(item0): return int(item0)))
+	decoded.commodities = (null if data.get("commodities") == null else (data.get("commodities") as Array).map(func(item0): return int(item0)))
+	decoded.commodity_rates = (null if data.get("commodity_rates") == null else (data.get("commodity_rates") as Array).map(func(item0): return int(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -27,4 +33,8 @@ func to_dict() -> Dictionary:
 		"new_development_cards": new_development_cards.duplicate(),
 		"bank_rates": bank_rates.duplicate(),
 	}
+	if commodities != null:
+		encoded["commodities"] = commodities.duplicate()
+	if commodity_rates != null:
+		encoded["commodity_rates"] = commodity_rates.duplicate()
 	return encoded

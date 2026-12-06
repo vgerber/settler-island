@@ -66,6 +66,36 @@ pub(crate) fn new_game(seats: u8, seed: u64) -> Game {
     .unwrap()
 }
 
+/// A fresh Tide and Watchfires game with no pieces, in `Main` for seat 0 and every hand empty.
+pub(crate) fn tide_main(seats: u8, seed: u64) -> Game {
+    let mut game = Game::new(GameSettings {
+        seats,
+        points_to_win: 13,
+        seed,
+        rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::TideAndWatchfires,
+    })
+    .unwrap();
+    game.phase = Phase::Main;
+    game
+}
+
+/// Puts a city of `seat` on the first free settlement site and returns its corner.
+pub(crate) fn put_city(game: &mut Game, seat: Seat) -> CornerId {
+    let corner = game
+        .board
+        .corner_ids()
+        .find(|corner| game.board.is_settlement_site(*corner))
+        .unwrap();
+    let building = Building {
+        seat,
+        kind: BuildingKind::City,
+    };
+    game.board.set_building(corner, building);
+    corner
+}
+
 /// Plays the setup by always taking the first legal action; ends in `Roll` for seat 0.
 pub(crate) fn after_setup(seats: u8, seed: u64) -> Game {
     let mut game = new_game(seats, seed);

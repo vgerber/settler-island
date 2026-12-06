@@ -56,6 +56,10 @@ static func from_dict(data: Variant) -> SiAction:
 				return SiActionPlayYearOfPlenty.from_dict(data)
 			"PlayMonopoly":
 				return SiActionPlayMonopoly.from_dict(data)
+			"RaiseTrack":
+				return SiActionRaiseTrack.from_dict(data)
+			"PlaceLandmark":
+				return SiActionPlaceLandmark.from_dict(data)
 	push_warning("SiAction: unknown variant %s" % [JSON.stringify(data)])
 	return null
 

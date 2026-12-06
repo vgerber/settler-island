@@ -499,7 +499,7 @@ impl ServerLimit {
 mod tests {
     use super::*;
     use serde_json::json;
-    use settler_island_game::ResourceCounts;
+    use settler_island_game::{CommodityCounts, ResourceCounts};
 
     #[test]
     fn client_message_is_a_flat_object_tagged_by_type() {
@@ -533,6 +533,8 @@ mod tests {
                 action: Action::BankTrade {
                     give: ResourceCounts::single(Resource::Sheep, 6),
                     receive: ResourceCounts::single(Resource::Wheat, 1).with(Resource::Ore, 1),
+                    give_commodities: CommodityCounts::EMPTY,
+                    receive_commodities: CommodityCounts::EMPTY,
                 },
             }
         );

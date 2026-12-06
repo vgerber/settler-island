@@ -5,7 +5,7 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat, PAIRED_TURN_SEATS, PARTNER_OFFSET};
 use crate::phase::Phase;
-use crate::rules::{development, lode, production, robber, ships};
+use crate::rules::{development, improvements, lode, production, robber, ships};
 
 const ROBBER_NUMBER: u8 = 7;
 /// The deck is reshuffled when this many cards are left, so the last ones are never dealt.
@@ -43,8 +43,10 @@ pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameE
         events.extend(robber::on_seven(game, seat));
         return Ok(events);
     }
-    events.extend(production::produce(game, first + second));
-    let next = lode::phase_after_roll(game, first + second);
+    let produced = production::produce(game, first + second);
+    let aqueduct = improvements::aqueduct_owed(game, &produced);
+    events.extend(produced);
+    let next = lode::phase_after_roll(game, first + second, &aqueduct);
     events.push(game.enter(next));
     Ok(events)
 }
@@ -85,7 +87,7 @@ mod tests {
     use crate::action::Action;
     use crate::game::DevelopmentCard;
     use crate::phase::Resume;
-    use crate::resource::{Resource, ResourceCounts};
+    use crate::resource::{CommodityCounts, Resource, ResourceCounts};
     use crate::rules::scoring::{route_length, total_points};
     use crate::rules::test_support::{after_setup, give, main_phase_game};
 
@@ -233,6 +235,8 @@ mod tests {
             give: ResourceCounts::single(Resource::Wood, 1),
             receive: ResourceCounts::single(Resource::Ore, 1),
             to: None,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         };
         assert_eq!(game.apply(3, offer), Err(GameError::WrongPhase));
         assert_eq!(game, before);
@@ -335,6 +339,8 @@ mod tests {
         let bank_trade = Action::BankTrade {
             give: ResourceCounts::single(Resource::Wood, 4),
             receive: ResourceCounts::single(Resource::Ore, 1),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         };
         game.apply(0, bank_trade).unwrap();
         assert!(!game.is_finished());

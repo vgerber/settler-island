@@ -2,6 +2,7 @@ pub(crate) mod building;
 pub(crate) mod charting;
 pub(crate) mod corsair;
 pub(crate) mod development;
+pub(crate) mod improvements;
 pub(crate) mod islands;
 pub(crate) mod lode;
 pub(crate) mod production;

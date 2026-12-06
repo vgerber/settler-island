@@ -433,7 +433,8 @@ mod tests {
             Event::ResourceStolen {
                 thief: 0,
                 victim: 1,
-                resource: Some(Resource::Ore)
+                resource: Some(Resource::Ore),
+                commodity: None,
             }
         );
         assert_eq!(

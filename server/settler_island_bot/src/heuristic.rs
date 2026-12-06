@@ -3,8 +3,8 @@ mod hand;
 mod sea;
 
 use settler_island_game::{
-    Action, OwnView, Phase, PlayerView, Purchase, Resource, ResourceCounts, Seat, TradeOffer,
-    DISCARD_ABOVE_CARDS, MIN_LARGEST_ARMY,
+    Action, CommodityCounts, OwnView, Phase, PlayerView, Purchase, Resource, ResourceCounts, Seat,
+    TradeOffer, DISCARD_ABOVE_CARDS, MIN_LARGEST_ARMY,
 };
 
 use crate::Bot;
@@ -60,6 +60,8 @@ impl HeuristicBot {
             }),
             Phase::Steal { .. } => steal(view, legal),
             Phase::TradeOffered { offer } => Some(answer_trade(view, own, offer, legal)),
+            // Any own city will do until the goal model of the mode lands.
+            Phase::PlaceLandmark { .. } => legal.first().cloned(),
             Phase::Finished { .. } => None,
         }
     }
@@ -87,6 +89,7 @@ impl HeuristicBot {
                 )),
                 _ => None,
             }),
+            raise_track(legal),
             year_of_plenty(&hand, target, legal),
             monopoly(view, seat, &hand, target, legal),
             sea::ship_move(view, seat, legal),
@@ -123,6 +126,8 @@ impl HeuristicBot {
             give: ResourceCounts::single(give, 1),
             receive: ResourceCounts::single(receive, 1),
             to: None,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         })
     }
 }
@@ -304,14 +309,24 @@ fn bank_trade(
     let action = Action::BankTrade {
         give: ResourceCounts::single(give, own.bank_rates.get(give)),
         receive: ResourceCounts::single(receive, 1),
+        give_commodities: CommodityCounts::EMPTY,
+        receive_commodities: CommodityCounts::EMPTY,
     };
     legal.contains(&action).then_some(action)
+}
+
+/// Under Tide and Watchfires every affordable track level is worth its commodities: they buy nothing else.
+fn raise_track(legal: &[Action]) -> Option<Action> {
+    legal
+        .iter()
+        .find(|action| matches!(action, Action::RaiseTrack { .. }))
+        .cloned()
 }
 
 fn discard(view: &PlayerView, own: &OwnView, legal: &[Action]) -> Option<Action> {
     let target = goal(view, own.seat, &own.hand);
     let scored = legal.iter().filter_map(|action| {
-        let Action::Discard { resources } = action else {
+        let Action::Discard { resources, .. } = action else {
             return None;
         };
         let mut kept = own.hand;
@@ -387,6 +402,10 @@ fn helps_goal(view: &PlayerView, own: &OwnView, offer: &TradeOffer) -> bool {
     };
     let mut after = own.hand;
     if after.try_remove(&offer.receive).is_err() || near_win(view, offerer.points) {
+        return false;
+    }
+    // Commodities are not weighed yet, so the bot never pays them.
+    if !offer.receive_commodities.is_empty() {
         return false;
     }
     // A gift costs nothing, so any card is welcome.
@@ -619,6 +638,7 @@ mod tests {
         .into_iter()
         .map(|counts| Action::Discard {
             resources: ResourceCounts::new(counts),
+            commodities: CommodityCounts::EMPTY,
         })
         .collect();
 
@@ -712,6 +732,8 @@ mod tests {
                 give: ResourceCounts::single(Resource::Clay, 1),
                 receive: ResourceCounts::single(Resource::Ore, 1),
                 to: None,
+                give_commodities: CommodityCounts::EMPTY,
+                receive_commodities: CommodityCounts::EMPTY,
             }
         );
         assert_eq!(second, Action::EndTurn);
@@ -751,6 +773,8 @@ mod tests {
             offerer: 1,
             give: ResourceCounts::single(give, 1),
             receive: ResourceCounts::single(receive, 1),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
             addressed: None,
             answers: Vec::new(),
         };

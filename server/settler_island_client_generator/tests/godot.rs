@@ -18,9 +18,9 @@ use serde_json::{json, Value};
 use settler_island_bot::{create_bot, play_game, Difficulty};
 use settler_island_client_generator::{default_client_directory, API_DIRECTORY};
 use settler_island_game::{
-    replay, Action, CornerId, DevelopmentCard, EdgeId, Event, Game, GameError, GameSettings,
-    IslandId, OwedLode, Phase, Port, Resource, ResourceCounts, Resume, RuleOptions, Ruleset,
-    Scenario, TileId, TileKind,
+    replay, Action, Commodity, CommodityCounts, CornerId, DevelopmentCard, EdgeId, Event, Game,
+    GameError, GameSettings, IslandId, OwedLode, Phase, Port, Resource, ResourceCounts, Resume,
+    RuleOptions, Ruleset, Scenario, TileId, TileKind, Track,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo,
@@ -342,6 +342,7 @@ fn event_samples() -> Vec<Event> {
         Event::ResourcesProduced {
             seat: 0,
             resources: cards,
+            commodities: CommodityCounts::EMPTY,
         },
         Event::ResourcesPaid {
             seat: 1,
@@ -368,33 +369,42 @@ fn event_samples() -> Vec<Event> {
         Event::CardsDiscarded {
             seat: 3,
             resources: cards,
+            commodities: CommodityCounts::EMPTY,
         },
         Event::ResourceStolen {
             thief: 0,
             victim: 1,
             resource: Some(Resource::Ore),
+            commodity: None,
         },
         Event::ResourceStolen {
             thief: 2,
             victim: 3,
             resource: None,
+            commodity: None,
         },
         Event::BankTraded {
             seat: 1,
             gave: ResourceCounts::new([4, 0, 0, 0, 0]),
             received: ResourceCounts::new([0, 0, 0, 0, 1]),
+            gave_commodities: CommodityCounts::EMPTY,
+            received_commodities: CommodityCounts::EMPTY,
         },
         Event::TradeOffered {
             seat: 0,
             give: one_brick,
             receive: one_lumber,
             to: None,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         },
         Event::TradeOffered {
             seat: 0,
             give: one_brick,
             receive: one_lumber,
             to: Some(1),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         },
         Event::TradeAnswered {
             seat: 2,
@@ -405,6 +415,8 @@ fn event_samples() -> Vec<Event> {
             with: 2,
             gave: one_brick,
             received: one_lumber,
+            gave_commodities: CommodityCounts::EMPTY,
+            received_commodities: CommodityCounts::EMPTY,
         },
         Event::TradeCancelled { seat: 0 },
         Event::DevelopmentCardBought {
@@ -464,6 +476,32 @@ fn event_samples() -> Vec<Event> {
             seat: 1,
             points: 10,
         },
+        Event::ResourcesProduced {
+            seat: 1,
+            resources: one_lumber,
+            commodities: CommodityCounts::new([1, 0, 0]),
+        },
+        Event::ResourceStolen {
+            thief: 0,
+            victim: 1,
+            resource: None,
+            commodity: Some(Commodity::Sailcloth),
+        },
+        Event::TrackRaised {
+            seat: 2,
+            track: Track::Lamplighters,
+            level: 3,
+        },
+        Event::LandmarkChanged {
+            track: Track::Harbour,
+            seat: 1,
+            corner: Some(CornerId(12)),
+        },
+        Event::LandmarkChanged {
+            track: Track::Foundry,
+            seat: 0,
+            corner: None,
+        },
     ]
 }
 
@@ -504,15 +542,20 @@ fn action_samples() -> Vec<Action> {
         },
         Action::Discard {
             resources: one_brick,
+            commodities: CommodityCounts::EMPTY,
         },
         Action::BankTrade {
             give: ResourceCounts::new([6, 0, 0, 0, 0]),
             receive: ResourceCounts::new([0, 0, 0, 1, 1]),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         },
         Action::OfferTrade {
             give: one_brick,
             receive: one_lumber,
             to: Some(1),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         },
         Action::AcceptTrade,
         Action::RejectTrade,
@@ -527,6 +570,18 @@ fn action_samples() -> Vec<Action> {
         },
         Action::PlayMonopoly {
             resource: Resource::Sheep,
+        },
+        Action::RaiseTrack {
+            track: Track::Foundry,
+        },
+        Action::PlaceLandmark {
+            corner: CornerId(12),
+        },
+        Action::BankTrade {
+            give: ResourceCounts::EMPTY,
+            receive: one_brick,
+            give_commodities: CommodityCounts::new([0, 2, 0]),
+            receive_commodities: CommodityCounts::EMPTY,
         },
     ]
 }

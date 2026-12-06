@@ -3,17 +3,22 @@ class_name SiActionBankTrade
 extends SiAction
 ## Each given resource in whole multiples of its rate (from the seat's ports, 4:1 by default), one card back per
 ## multiple, nothing on both sides: 6 wood at 3:1 buys 2 cards. `legal_actions` lists only the single-card trades;
-## their multiples and mixes are valid all the same.
+## their multiples and mixes are valid all the same. Under Tide and Watchfires commodities trade too, 4:1 or 2:1
+## from Harbour level 3, never at ports.
 
 const VARIANT := "BankTrade"
 
 var give: Array[int] = []
 var receive: Array[int] = []
+var give_commodities: Variant = null
+var receive_commodities: Variant = null
 
 static func from_dict(data: Variant) -> SiActionBankTrade:
 	var decoded := SiActionBankTrade.new()
 	decoded.give.assign((data.get("give") as Array).map(func(item0): return int(item0)))
 	decoded.receive.assign((data.get("receive") as Array).map(func(item0): return int(item0)))
+	decoded.give_commodities = (null if data.get("give_commodities") == null else (data.get("give_commodities") as Array).map(func(item0): return int(item0)))
+	decoded.receive_commodities = (null if data.get("receive_commodities") == null else (data.get("receive_commodities") as Array).map(func(item0): return int(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -22,4 +27,8 @@ func to_dict() -> Dictionary:
 		"give": give.duplicate(),
 		"receive": receive.duplicate(),
 	}
+	if give_commodities != null:
+		encoded["give_commodities"] = give_commodities.duplicate()
+	if receive_commodities != null:
+		encoded["receive_commodities"] = receive_commodities.duplicate()
 	return encoded

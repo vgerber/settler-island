@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{CornerId, TileId};
 use crate::game::{Seat, TradeOffer};
+use crate::tide::Track;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type")]
@@ -20,8 +21,9 @@ pub enum Phase {
     Discard {
         owed: Vec<OwedDiscard>,
     },
-    /// Seats with a building at a rolled lode choose their cards, then `Main` (all owed seats at once while the bank
-    /// covers everyone, otherwise one at a time from the roller on).
+    /// Seats with a building at a rolled lode, or under Tide and Watchfires seats with Foundry level 3 that a
+    /// production roll gave no resource, choose their cards, then `Main` (all owed seats at once while the bank covers
+    /// everyone, otherwise one at a time from the roller on).
     ChooseLode {
         owed: Vec<OwedLode>,
     },
@@ -43,6 +45,12 @@ pub enum Phase {
     /// A player trade is open (step 2a).
     TradeOffered {
         offer: TradeOffer,
+    },
+    /// Tide and Watchfires: `seat` earned the track's landmark and chooses which of its cities holds it.
+    PlaceLandmark {
+        seat: Seat,
+        track: Track,
+        resume: Resume,
     },
     Finished {
         winner: Seat,

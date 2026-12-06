@@ -1530,8 +1530,8 @@ mod tests {
 
     use settler_island_bot::{create_bot, Bot, Difficulty};
     use settler_island_game::{
-        Action, Game, GameSettings, Phase, PlayerView, Resource, ResourceCounts, RuleOptions,
-        Ruleset, Scenario, Seat,
+        Action, CommodityCounts, Game, GameSettings, Phase, PlayerView, Resource, ResourceCounts,
+        RuleOptions, Ruleset, Scenario, Seat,
     };
     use settler_island_protocol::{AwayPolicy, ClockKind, LobbyId, PublicId, User, UserKind};
     use tokio::sync::{mpsc, Notify};
@@ -1553,6 +1553,7 @@ mod tests {
         fn choose(&mut self, _view: &PlayerView, _legal: &[Action]) -> Action {
             Action::Discard {
                 resources: ResourceCounts::default(),
+                commodities: CommodityCounts::EMPTY,
             }
         }
     }
@@ -1723,6 +1724,8 @@ mod tests {
             give: gives,
             receive: receives,
             to,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         }
     }
 

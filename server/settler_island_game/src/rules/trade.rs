@@ -4,7 +4,8 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Holder, Seat, TradeOffer};
 use crate::phase::Phase;
-use crate::resource::{Resource, ResourceCounts};
+use crate::resource::{Cards, Commodity, CommodityCounts, Resource, ResourceCounts};
+use crate::rules::improvements;
 
 const BANK_RATE: u8 = 4;
 const GENERIC_PORT_RATE: u8 = 3;
@@ -36,54 +37,95 @@ fn port_rate(game: &Game, corner: CornerId, give: Resource) -> u8 {
     }
 }
 
-/// Checks a bank trade: each given resource in whole multiples of its rate (`bank_rates`), one card back per
-/// multiple, nothing on both sides.
+/// The bank rates of resources and, under Tide and Watchfires, of commodities.
+struct Rates {
+    resources: ResourceCounts,
+    commodities: Option<CommodityCounts>,
+}
+
+fn rates(game: &Game, seat: Seat) -> Rates {
+    Rates {
+        resources: bank_rates(game, seat),
+        commodities: improvements::commodity_rates(game, seat),
+    }
+}
+
+/// Commodities only change hands under Tide and Watchfires.
+fn check_ruleset(game: &Game, cards: &[&Cards]) -> Result<(), GameError> {
+    let commodities = cards.iter().any(|cards| !cards.commodities.is_empty());
+    if commodities && game.tide.is_none() {
+        return Err(GameError::InvalidTrade);
+    }
+    Ok(())
+}
+
+/// Checks a bank trade: each given kind in whole multiples of its rate, one card back per multiple, nothing on both
+/// sides.
 fn check_bank_trade(
     game: &Game,
     seat: Seat,
-    rates: &ResourceCounts,
-    give: &ResourceCounts,
-    receive: &ResourceCounts,
+    rates: &Rates,
+    give: &Cards,
+    receive: &Cards,
 ) -> Result<(), GameError> {
     game.require_main_turn(seat)?;
-    if receive.is_empty() || shares_a_resource(give, receive) {
+    check_ruleset(game, &[give, receive])?;
+    if receive.is_empty() || give.shares_a_kind(receive) {
         return Err(GameError::InvalidTrade);
     }
     if cards_paid_for(rates, give) != Some(receive.total()) {
         return Err(GameError::InvalidTrade);
     }
-    if !game.player(seat)?.hand.contains(give) {
+    if !game.cards_of(Holder::Seat(seat))?.contains(give) {
         return Err(GameError::NotEnoughResources);
     }
-    if !game.bank.contains(receive) {
+    if !game.cards_of(Holder::Bank)?.contains(receive) {
         return Err(GameError::BankEmpty);
     }
     Ok(())
 }
 
-/// How many cards `give` buys at `rates`; `None` when a resource is not a whole multiple of its rate.
-fn cards_paid_for(rates: &ResourceCounts, give: &ResourceCounts) -> Option<u32> {
-    Resource::ALL.iter().try_fold(0, |paid_for, resource| {
-        let given = give.get(*resource);
-        let rate = rates.get(*resource);
-        (given.checked_rem(rate)? == 0).then(|| paid_for + u32::from(given / rate))
-    })
+/// How many cards `give` buys at `rates`; `None` when a kind is not a whole multiple of its rate.
+fn cards_paid_for(rates: &Rates, give: &Cards) -> Option<u32> {
+    let resources = Resource::ALL.iter().map(|resource| {
+        (
+            give.resources.get(*resource),
+            rates.resources.get(*resource),
+        )
+    });
+    let commodity_rates = rates.commodities.unwrap_or_default();
+    let commodities = Commodity::ALL.iter().map(|commodity| {
+        (
+            give.commodities.get(*commodity),
+            commodity_rates.get(*commodity),
+        )
+    });
+    resources
+        .chain(commodities)
+        .try_fold(0, |paid_for, (given, rate)| {
+            if given == 0 {
+                return Some(paid_for);
+            }
+            (given.checked_rem(rate)? == 0).then(|| paid_for + u32::from(given / rate))
+        })
 }
 
 pub(crate) fn bank_trade(
     game: &mut Game,
     seat: Seat,
-    give: ResourceCounts,
-    receive: ResourceCounts,
+    give: Cards,
+    receive: Cards,
 ) -> Result<Vec<Event>, GameError> {
-    let rates = bank_rates(game, seat);
+    let rates = rates(game, seat);
     check_bank_trade(game, seat, &rates, &give, &receive)?;
 
     exchange(game, Holder::Seat(seat), Holder::Bank, give, receive)?;
     Ok(vec![Event::BankTraded {
         seat,
-        gave: give,
-        received: receive,
+        gave: give.resources,
+        received: receive.resources,
+        gave_commodities: give.commodities,
+        received_commodities: receive.commodities,
     }])
 }
 
@@ -92,17 +134,17 @@ fn exchange(
     game: &mut Game,
     first: Holder,
     second: Holder,
-    first_gives: ResourceCounts,
-    second_gives: ResourceCounts,
+    first_gives: Cards,
+    second_gives: Cards,
 ) -> Result<(), GameError> {
-    if !holdings(game, first)?.contains(&first_gives)
-        || !holdings(game, second)?.contains(&second_gives)
+    if !game.cards_of(first)?.contains(&first_gives)
+        || !game.cards_of(second)?.contains(&second_gives)
     {
         return Err(GameError::NotEnoughResources);
     }
-    game.move_resources(first, second, first_gives)?;
+    game.move_cards(first, second, first_gives)?;
     // Both sides were checked above, so the second leg fails only on an overflow beyond the cards in play.
-    let second_leg = game.move_resources(second, first, second_gives);
+    let second_leg = game.move_cards(second, first, second_gives);
     debug_assert!(
         second_leg.is_ok(),
         "second exchange leg failed: {second_leg:?}"
@@ -110,18 +152,11 @@ fn exchange(
     second_leg
 }
 
-fn holdings(game: &Game, holder: Holder) -> Result<ResourceCounts, GameError> {
-    match holder {
-        Holder::Bank => Ok(game.bank),
-        Holder::Seat(seat) => Ok(game.player(seat)?.hand),
-    }
-}
-
 pub(crate) fn offer_trade(
     game: &mut Game,
     seat: Seat,
-    give: ResourceCounts,
-    receive: ResourceCounts,
+    give: Cards,
+    receive: Cards,
     to: Option<Seat>,
 ) -> Result<Vec<Event>, GameError> {
     game.require_main_turn(seat)?;
@@ -129,39 +164,38 @@ pub(crate) fn offer_trade(
     if game.partner_turn {
         return Err(GameError::WrongPhase);
     }
+    check_ruleset(game, &[&give, &receive])?;
     // An empty `receive` is a gift; an empty `give` would be begging and is never valid.
-    if give.is_empty() || shares_a_resource(&give, &receive) {
+    if give.is_empty() || give.shares_a_kind(&receive) {
         return Err(GameError::InvalidTrade);
     }
     if to.is_some_and(|addressed| addressed == seat || addressed >= game.settings.seats) {
         return Err(GameError::InvalidTrade);
     }
-    if !game.player(seat)?.hand.contains(&give) {
+    if !holds(game, seat, &give) {
         return Err(GameError::NotEnoughResources);
     }
 
     let offer = TradeOffer {
         offerer: seat,
-        give,
-        receive,
+        give: give.resources,
+        receive: receive.resources,
+        give_commodities: give.commodities,
+        receive_commodities: receive.commodities,
         addressed: to,
         answers: Vec::new(),
     };
     Ok(vec![
         Event::TradeOffered {
             seat,
-            give,
-            receive,
+            give: give.resources,
+            receive: receive.resources,
             to,
+            give_commodities: give.commodities,
+            receive_commodities: receive.commodities,
         },
         game.enter(Phase::TradeOffered { offer }),
     ])
-}
-
-fn shares_a_resource(first: &ResourceCounts, second: &ResourceCounts) -> bool {
-    Resource::ALL
-        .iter()
-        .any(|resource| first.get(*resource) > 0 && second.get(*resource) > 0)
 }
 
 fn open_offer(game: &Game) -> Result<&TradeOffer, GameError> {
@@ -180,7 +214,7 @@ pub(crate) fn answer_trade(
     if !offer.awaits_answer_from(seat) {
         return Err(GameError::InvalidTrade);
     }
-    if accepted && !game.player(seat)?.hand.contains(&offer.receive) {
+    if accepted && !holds(game, seat, &offer.receive_cards()) {
         return Err(GameError::NotEnoughResources);
     }
 
@@ -203,10 +237,10 @@ pub(crate) fn confirm_trade(
     if offer.answer_of(with) != Some(true) {
         return Err(GameError::InvalidTrade);
     }
-    if !game.player(with)?.hand.contains(&offer.receive) {
+    if !holds(game, with, &offer.receive_cards()) {
         return Err(GameError::NotEnoughResources);
     }
-    if !game.player(seat)?.hand.contains(&offer.give) {
+    if !holds(game, seat, &offer.give_cards()) {
         return Err(GameError::NotEnoughResources);
     }
 
@@ -214,8 +248,8 @@ pub(crate) fn confirm_trade(
         game,
         Holder::Seat(seat),
         Holder::Seat(with),
-        offer.give,
-        offer.receive,
+        offer.give_cards(),
+        offer.receive_cards(),
     )?;
     Ok(vec![
         Event::TradeCompleted {
@@ -223,6 +257,8 @@ pub(crate) fn confirm_trade(
             with,
             gave: offer.give,
             received: offer.receive,
+            gave_commodities: offer.give_commodities,
+            received_commodities: offer.receive_commodities,
         },
         game.enter(Phase::Main),
     ])
@@ -239,24 +275,54 @@ pub(crate) fn cancel_trade(game: &mut Game, seat: Seat) -> Result<Vec<Event>, Ga
     ])
 }
 
-/// Lists only the single-card bank trades; `Action::BankTrade` accepts their multiples too.
+/// One card of a kind, to give at its rate or to receive.
+#[derive(Clone, Copy)]
+enum Kind {
+    Resource(Resource),
+    Commodity(Commodity),
+}
+
+impl Kind {
+    fn cards(self, amount: u8) -> Cards {
+        match self {
+            Kind::Resource(resource) => Cards::new(
+                ResourceCounts::single(resource, amount),
+                CommodityCounts::EMPTY,
+            ),
+            Kind::Commodity(commodity) => Cards::new(
+                ResourceCounts::EMPTY,
+                CommodityCounts::single(commodity, amount),
+            ),
+        }
+    }
+
+    fn rate(self, rates: &Rates) -> u8 {
+        match self {
+            Kind::Resource(resource) => rates.resources.get(resource),
+            Kind::Commodity(commodity) => rates.commodities.unwrap_or_default().get(commodity),
+        }
+    }
+}
+
+/// Lists only the single-card bank trades; `Action::BankTrade` accepts their multiples too. Commodities appear only
+/// under Tide and Watchfires.
 pub(crate) fn legal_main(game: &Game, seat: Seat) -> Vec<Action> {
-    let rates = bank_rates(game, seat);
-    Resource::ALL
-        .into_iter()
-        .flat_map(|give| {
-            Resource::ALL
-                .into_iter()
-                .map(move |receive| (give, receive))
-        })
-        .map(|(give, receive)| {
-            (
-                ResourceCounts::single(give, rates.get(give)),
-                ResourceCounts::single(receive, 1),
-            )
-        })
+    let rates = rates(game, seat);
+    let mut kinds: Vec<Kind> = Resource::ALL.into_iter().map(Kind::Resource).collect();
+    if rates.commodities.is_some() {
+        kinds.extend(Commodity::ALL.into_iter().map(Kind::Commodity));
+    }
+    kinds
+        .iter()
+        .flat_map(|give| kinds.iter().map(move |receive| (*give, *receive)))
+        .map(|(give, receive)| (give.cards(give.rate(&rates)), receive.cards(1)))
         .filter(|(give, receive)| check_bank_trade(game, seat, &rates, give, receive).is_ok())
-        .map(|(give, receive)| Action::BankTrade { give, receive })
+        .map(|(give, receive)| Action::BankTrade {
+            give: give.resources,
+            receive: receive.resources,
+            give_commodities: give.commodities,
+            receive_commodities: receive.commodities,
+        })
         .collect()
 }
 
@@ -277,7 +343,7 @@ pub(crate) fn legal_answers(game: &Game, offer: &TradeOffer, seat: Seat) -> Vec<
         return Vec::new();
     }
     let mut actions = Vec::new();
-    if holds(game, seat, &offer.receive) {
+    if holds(game, seat, &offer.receive_cards()) {
         actions.push(Action::AcceptTrade);
     }
     actions.push(Action::RejectTrade);
@@ -289,16 +355,16 @@ fn offerer_choices(game: &Game, offer: &TradeOffer) -> Vec<Action> {
         .answers
         .iter()
         .filter(|(_, accepted)| *accepted)
-        .filter(|(with, _)| holds(game, *with, &offer.receive))
+        .filter(|(with, _)| holds(game, *with, &offer.receive_cards()))
         .map(|(with, _)| Action::ConfirmTrade { with: *with })
         .collect();
     actions.push(Action::CancelTrade);
     actions
 }
 
-fn holds(game: &Game, seat: Seat, resources: &ResourceCounts) -> bool {
-    game.player(seat)
-        .is_ok_and(|player| player.hand.contains(resources))
+fn holds(game: &Game, seat: Seat, cards: &Cards) -> bool {
+    game.cards_of(Holder::Seat(seat))
+        .is_ok_and(|held| held.contains(cards))
 }
 
 #[cfg(test)]
@@ -342,7 +408,12 @@ mod tests {
     }
 
     fn bank_trade_action(give: ResourceCounts, receive: ResourceCounts) -> Action {
-        Action::BankTrade { give, receive }
+        Action::BankTrade {
+            give,
+            receive,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
+        }
     }
 
     /// Takes the listed single-card trade of `paid` for a resource other than itself and returns how many cards left
@@ -357,7 +428,7 @@ mod tests {
             .legal_actions(0)
             .into_iter()
             .find(|action| {
-                matches!(action, Action::BankTrade { give, receive: got }
+                matches!(action, Action::BankTrade { give, receive: got, .. }
                     if give.get(paid) > 0 && *got == cards(receive, 1))
             })
             .unwrap();
@@ -389,6 +460,8 @@ mod tests {
                 seat: 0,
                 gave: give,
                 received: receive,
+                gave_commodities: CommodityCounts::EMPTY,
+                received_commodities: CommodityCounts::EMPTY,
             }]
         );
         assert_eq!(game.player(0).unwrap().hand, hand_after);
@@ -601,6 +674,8 @@ mod tests {
                 give: cards(Resource::Wood, 2),
                 receive: cards(Resource::Ore, 1),
                 to,
+                give_commodities: CommodityCounts::EMPTY,
+                receive_commodities: CommodityCounts::EMPTY,
             },
         )
         .unwrap();
@@ -621,6 +696,8 @@ mod tests {
             with: 1,
             gave: cards(Resource::Wood, 2),
             received: cards(Resource::Ore, 1),
+            gave_commodities: CommodityCounts::EMPTY,
+            received_commodities: CommodityCounts::EMPTY,
         }));
         assert_eq!(game.player(0).unwrap().hand, cards(Resource::Ore, 1));
         assert_eq!(game.player(1).unwrap().hand, cards(Resource::Wood, 2));
@@ -635,6 +712,8 @@ mod tests {
             give,
             receive,
             to,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         };
         let wood = cards(Resource::Wood, 1);
         let ore = cards(Resource::Ore, 1);
@@ -680,6 +759,8 @@ mod tests {
                 give: cards(Resource::Wood, 1),
                 receive: ResourceCounts::default(),
                 to: Some(1),
+                give_commodities: CommodityCounts::EMPTY,
+                receive_commodities: CommodityCounts::EMPTY,
             },
         )
         .unwrap();
@@ -695,6 +776,8 @@ mod tests {
             with: 1,
             gave: cards(Resource::Wood, 1),
             received: ResourceCounts::default(),
+            gave_commodities: CommodityCounts::EMPTY,
+            received_commodities: CommodityCounts::EMPTY,
         }));
         assert_eq!(game.player(0).unwrap().hand, cards(Resource::Wood, 1));
         assert_eq!(game.player(1).unwrap().hand, cards(Resource::Wood, 1));
@@ -778,8 +861,8 @@ mod tests {
                 &mut game,
                 Holder::Seat(offer.offerer),
                 Holder::Seat(1),
-                offer.give,
-                offer.receive
+                offer.give_cards(),
+                offer.receive_cards()
             ),
             Err(GameError::NotEnoughResources)
         );
@@ -811,6 +894,8 @@ mod tests {
             receive: cards(Resource::Ore, 1),
             addressed: None,
             answers: vec![(2, false)],
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         };
 
         for viewer in [Some(1), None] {
@@ -870,6 +955,8 @@ mod tests {
                     give: ResourceCounts::new(offered),
                     receive: ResourceCounts::new(wanted),
                     to: None,
+                    give_commodities: CommodityCounts::EMPTY,
+                    receive_commodities: CommodityCounts::EMPTY,
                 };
                 let mut actions = game.legal_actions(seat);
                 actions.push(offer);
@@ -879,5 +966,160 @@ mod tests {
                 prop_assert_eq!(total(&game), 95);
             }
         }
+    }
+
+    /// A Tide and Watchfires game with an empty board in `Main`, seat 0 holding `commodities` and a settlement on a
+    /// corner with `port`.
+    fn tide_trader(commodities: [u8; 3], port: Option<Port>) -> Game {
+        let mut game = crate::rules::test_support::tide_main(3, 5);
+        let corner = corner_with(&game, port);
+        put_settlement(&mut game, 0, corner);
+        let wanted = CommodityCounts::new(commodities);
+        game.tide
+            .as_mut()
+            .unwrap()
+            .commodity_bank
+            .try_remove(&wanted)
+            .unwrap();
+        game.players[0].city_works.as_mut().unwrap().commodities = wanted;
+        game
+    }
+
+    fn commodity_trade(give: CommodityCounts, receive: Cards) -> Action {
+        Action::BankTrade {
+            give: ResourceCounts::EMPTY,
+            receive: receive.resources,
+            give_commodities: give,
+            receive_commodities: receive.commodities,
+        }
+    }
+
+    fn one(commodity: Commodity) -> CommodityCounts {
+        CommodityCounts::single(commodity, 1)
+    }
+
+    fn card_total(game: &Game) -> u32 {
+        let commodities: u32 = game
+            .players
+            .iter()
+            .filter_map(|player| player.city_works.as_ref())
+            .map(|works| works.commodities.total())
+            .sum();
+        total(game)
+            + commodities
+            + game
+                .tide
+                .as_ref()
+                .map_or(0, |tide| tide.commodity_bank.total())
+    }
+
+    #[test]
+    fn commodities_trade_four_to_one_for_a_resource_or_a_commodity_and_ports_never_apply() {
+        for port in [Some(Port::Generic), Some(Port::Specific(Resource::Wood))] {
+            let mut game = tide_trader([8, 0, 0], port);
+            let before = card_total(&game);
+            let resin = |amount| CommodityCounts::single(Commodity::Resin, amount);
+            let wood = Cards::new(cards(Resource::Wood, 1), CommodityCounts::EMPTY);
+            assert_eq!(
+                game.apply(0, commodity_trade(resin(3), wood)),
+                Err(GameError::InvalidTrade),
+                "{port:?}"
+            );
+            game.apply(0, commodity_trade(resin(4), wood)).unwrap();
+            let ironware = Cards::new(ResourceCounts::EMPTY, one(Commodity::Ironware));
+            game.apply(0, commodity_trade(resin(4), ironware)).unwrap();
+            let works = game.players[0].city_works.as_ref().unwrap();
+            assert_eq!(works.commodities, one(Commodity::Ironware));
+            assert_eq!(game.players[0].hand, cards(Resource::Wood, 1));
+            assert_eq!(card_total(&game), before);
+        }
+    }
+
+    #[test]
+    fn resources_buy_commodities_at_their_port_rate_and_harbour_three_halves_the_commodity_rate() {
+        let mut game = tide_trader([0, 2, 0], Some(Port::Generic));
+        give(&mut game, 0, cards(Resource::Clay, 3));
+        let legal = game.legal_actions(0);
+        let clay_for_resin = Action::BankTrade {
+            give: cards(Resource::Clay, 3),
+            receive: ResourceCounts::EMPTY,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: one(Commodity::Resin),
+        };
+        assert!(legal.contains(&clay_for_resin));
+        let wood = Cards::new(cards(Resource::Wood, 1), CommodityCounts::EMPTY);
+        let two_sailcloth = commodity_trade(CommodityCounts::single(Commodity::Sailcloth, 2), wood);
+        assert!(!legal.contains(&two_sailcloth));
+        assert_eq!(
+            game.clone().apply(0, two_sailcloth.clone()),
+            Err(GameError::InvalidTrade)
+        );
+
+        game.players[0].city_works.as_mut().unwrap().levels[crate::tide::Track::Harbour.index()] =
+            3;
+        assert!(game.legal_actions(0).contains(&two_sailcloth));
+        game.apply(0, clay_for_resin).unwrap();
+        game.apply(0, two_sailcloth).unwrap();
+        assert_eq!(
+            game.view(Some(0)).own.unwrap().commodity_rates,
+            Some(CommodityCounts::new([2; 3]))
+        );
+    }
+
+    #[test]
+    fn classic_games_refuse_commodities_in_bank_and_player_trades() {
+        let mut game = bare_game(cards(Resource::Wood, 4));
+        let resin = Action::BankTrade {
+            give: cards(Resource::Wood, 4),
+            receive: ResourceCounts::EMPTY,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: one(Commodity::Resin),
+        };
+        assert_eq!(game.apply(0, resin), Err(GameError::InvalidTrade));
+        let offer = Action::OfferTrade {
+            give: cards(Resource::Wood, 1),
+            receive: ResourceCounts::EMPTY,
+            to: None,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: one(Commodity::Resin),
+        };
+        assert_eq!(game.apply(0, offer), Err(GameError::InvalidTrade));
+    }
+
+    #[test]
+    fn players_trade_commodities_for_resources() {
+        let mut game = tide_trader([0, 0, 2], None);
+        give(&mut game, 1, cards(Resource::Ore, 1));
+        let before = card_total(&game);
+        let ironware = CommodityCounts::single(Commodity::Ironware, 2);
+        let offer = Action::OfferTrade {
+            give: ResourceCounts::EMPTY,
+            receive: cards(Resource::Ore, 1),
+            to: Some(1),
+            give_commodities: ironware,
+            receive_commodities: CommodityCounts::EMPTY,
+        };
+        let shares = Action::OfferTrade {
+            give: ResourceCounts::EMPTY,
+            receive: ResourceCounts::EMPTY,
+            to: Some(1),
+            give_commodities: ironware,
+            receive_commodities: one(Commodity::Ironware),
+        };
+        assert_eq!(game.apply(0, shares), Err(GameError::InvalidTrade));
+        game.apply(0, offer).unwrap();
+        assert_eq!(
+            game.legal_actions(1),
+            vec![Action::AcceptTrade, Action::RejectTrade]
+        );
+        game.apply(1, Action::AcceptTrade).unwrap();
+        let events = game.apply(0, Action::ConfirmTrade { with: 1 }).unwrap();
+        assert!(
+            matches!(&events[0], Event::TradeCompleted { gave_commodities, .. } if *gave_commodities == ironware)
+        );
+        let works = game.players[1].city_works.as_ref().unwrap();
+        assert_eq!(works.commodities, ironware);
+        assert_eq!(game.players[0].hand, cards(Resource::Ore, 1));
+        assert_eq!(card_total(&game), before);
     }
 }

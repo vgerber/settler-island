@@ -4,8 +4,9 @@ use serde::{Deserialize, Serialize};
 use crate::board::{Board, IslandId, Scenario};
 use crate::game::{DevelopmentCard, Game, RuleOptions, Ruleset, Seat};
 use crate::phase::Phase;
-use crate::resource::ResourceCounts;
-use crate::rules::{scoring, trade};
+use crate::resource::{CommodityCounts, ResourceCounts};
+use crate::rules::{improvements, scoring, trade};
+use crate::tide::Landmark;
 
 /// What one seat (or a spectator) may see of a game.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -36,6 +37,25 @@ pub struct PlayerView {
     pub players: Vec<PublicPlayerView>,
     /// `None` for spectators.
     pub own: Option<OwnView>,
+    /// The Tide and Watchfires state; `None` (left out) in classic games.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tide: Option<TideView>,
+}
+
+/// What everyone sees of the Tide and Watchfires state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct TideView {
+    pub commodity_bank: CommodityCounts,
+    /// Per track, in the order of `Track::ALL`.
+    pub landmarks: [Option<Landmark>; 3],
+}
+
+/// What everyone sees of a seat's commodities and tracks under Tide and Watchfires.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PublicCityWorks {
+    pub commodity_count: u8,
+    /// Level per track, in the order of `Track::ALL`.
+    pub levels: [u8; 3],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -55,6 +75,9 @@ pub struct PublicPlayerView {
     pub ships_left: u8,
     /// Islands whose landfall points this seat holds.
     pub landfalls: Vec<IslandId>,
+    /// `None` (left out) in classic games.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city_works: Option<PublicCityWorks>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -66,6 +89,12 @@ pub struct OwnView {
     pub new_development_cards: Vec<DevelopmentCard>,
     /// Cards given to the bank for one card, per resource (4, or 3 and 2 with ports).
     pub bank_rates: ResourceCounts,
+    /// Tide and Watchfires only, left out in classic games.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commodities: Option<CommodityCounts>,
+    /// Commodities given to the bank for one card (4, or 2 from Harbour level 3); left out in classic games.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commodity_rates: Option<CommodityCounts>,
 }
 
 impl PlayerView {
@@ -89,6 +118,10 @@ impl PlayerView {
                     dice_totals: player.dice_totals,
                     ships_left: player.ships_left,
                     landfalls: player.landfalls.clone(),
+                    city_works: player.city_works.as_ref().map(|works| PublicCityWorks {
+                        commodity_count: u8::try_from(works.commodities.total()).unwrap_or(u8::MAX),
+                        levels: works.levels,
+                    }),
                     points: if viewer == Some(seat) {
                         scoring::total_points(game, seat)
                     } else {
@@ -105,6 +138,8 @@ impl PlayerView {
                 development_cards: player.development_cards.clone(),
                 new_development_cards: player.new_development_cards.clone(),
                 bank_rates: trade::bank_rates(game, seat),
+                commodities: player.city_works.as_ref().map(|works| works.commodities),
+                commodity_rates: improvements::commodity_rates(game, seat),
             })
         });
 
@@ -131,6 +166,10 @@ impl PlayerView {
             harbour_master: game.harbour_master,
             players,
             own,
+            tide: game.tide.as_ref().map(|tide| TideView {
+                commodity_bank: tide.commodity_bank,
+                landmarks: tide.landmarks,
+            }),
         }
     }
 }

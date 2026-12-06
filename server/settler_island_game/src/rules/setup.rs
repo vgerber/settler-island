@@ -4,6 +4,7 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat};
 use crate::phase::{Phase, SetupRound};
+use crate::resource::Cards;
 use crate::rules::{building, production};
 
 /// Setup order: the first round seats `0..n`, the second `n-1..=0`, then seat 0 rolls.
@@ -15,8 +16,8 @@ pub(crate) fn place_settlement(
     let round = check_settlement(game, seat, corner)?;
     let mut events = vec![building::place_settlement(game, seat, corner)];
     if round == SetupRound::Second {
-        let mut owed = vec![Default::default(); game.players.len()];
-        owed[usize::from(seat)] = production::settlement_yield(game, corner);
+        let mut owed = vec![Cards::default(); game.players.len()];
+        owed[usize::from(seat)].resources = production::settlement_yield(game, corner);
         events.extend(production::distribute(game, &owed));
     }
     events.push(game.enter(Phase::SetupRoad {
@@ -94,6 +95,7 @@ fn check_road(game: &Game, seat: Seat, edge: EdgeId) -> Result<SetupRound, GameE
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::resource::CommodityCounts;
     use crate::rules::test_support::{new_game, outer_reefs_game};
 
     /// Places a settlement and road for whoever is current, always on the first legal spot.
@@ -204,7 +206,8 @@ mod tests {
         assert_eq!(game.players[usize::from(seat)].hand, expected);
         assert!(events.contains(&Event::ResourcesProduced {
             seat,
-            resources: expected
+            resources: expected,
+            commodities: CommodityCounts::EMPTY,
         }));
         assert_eq!(game.bank.total() + expected.total(), 95);
     }

@@ -6,7 +6,7 @@ use crate::game::{Game, Holder, Seat};
 use crate::phase::{OwedDiscard, Phase, Resume};
 use rand::Rng;
 
-use crate::resource::{Resource, ResourceCounts};
+use crate::resource::{Cards, Commodity, CommodityCounts, Resource, ResourceCounts};
 use crate::rules::scoring;
 
 /// Newcomer shelter ends when this round starts; a round is one turn per seat after setup.
@@ -45,11 +45,12 @@ pub(crate) fn legal_moves(game: &Game, seat: Seat) -> Vec<Action> {
         .collect()
 }
 
-/// A rolled 7: seats above the hand limit discard half (rounded down), then the roller moves the robber.
+/// A rolled 7: seats above the hand limit discard half (rounded down), then the roller moves the robber. Commodities
+/// count as hand cards.
 pub(crate) fn on_seven(game: &mut Game, _seat: Seat) -> Vec<Event> {
     let owed: Vec<OwedDiscard> = (0..game.settings.seats)
         .filter_map(|seat| {
-            let total = game.player(seat).ok()?.hand.total();
+            let total = game.cards_of(Holder::Seat(seat)).ok()?.total();
             (total > DISCARD_ABOVE_CARDS).then(|| OwedDiscard {
                 seat,
                 cards: u8::try_from(total / 2).unwrap_or(u8::MAX),
@@ -68,19 +69,18 @@ pub(crate) fn on_seven(game: &mut Game, _seat: Seat) -> Vec<Event> {
 }
 
 /// Returns exactly the owed number of cards to the bank. Seats discard in any order.
-pub(crate) fn discard(
-    game: &mut Game,
-    seat: Seat,
-    resources: ResourceCounts,
-) -> Result<Vec<Event>, GameError> {
+pub(crate) fn discard(game: &mut Game, seat: Seat, cards: Cards) -> Result<Vec<Event>, GameError> {
     let Phase::Discard { owed } = &game.phase else {
         return Err(GameError::WrongPhase);
     };
-    let cards = game
+    let owed_cards = game
         .phase
         .owed_discard(seat)
         .ok_or(GameError::NotYourTurn)?;
-    if resources.total() != u32::from(cards) {
+    if cards.total() != u32::from(owed_cards) {
+        return Err(GameError::InvalidDiscard);
+    }
+    if !cards.commodities.is_empty() && game.tide.is_none() {
         return Err(GameError::InvalidDiscard);
     }
     let left: Vec<OwedDiscard> = owed
@@ -88,9 +88,13 @@ pub(crate) fn discard(
         .filter(|entry| entry.seat != seat)
         .copied()
         .collect();
-    game.move_resources(Holder::Seat(seat), Holder::Bank, resources)?;
+    game.move_cards(Holder::Seat(seat), Holder::Bank, cards)?;
 
-    let mut events = vec![Event::CardsDiscarded { seat, resources }];
+    let mut events = vec![Event::CardsDiscarded {
+        seat,
+        resources: cards.resources,
+        commodities: cards.commodities,
+    }];
     let next = if left.is_empty() {
         Phase::MoveRobber {
             then_steal: true,
@@ -118,53 +122,74 @@ pub(crate) fn steal(game: &mut Game, seat: Seat, victim: Seat) -> Result<Vec<Eve
     ])
 }
 
-/// Moves one random card of the victim's hand to the thief; the robber's and the corsair's steal.
+/// Moves one random card of the victim's hand, resources first and then commodities, to the thief; the robber's and
+/// the corsair's steal.
 pub(crate) fn take_random_card(
     game: &mut Game,
     thief: Seat,
     victim: Seat,
 ) -> Result<Event, GameError> {
-    let hand = game.player(victim)?.hand;
+    let hand = game.cards_of(Holder::Seat(victim))?;
     if hand.total() == 0 {
         return Err(GameError::InvalidVictim);
     }
     let mut pick = game.rng.random_range(0..hand.total());
+    let mut counted = |count: u8| {
+        if pick < u32::from(count) {
+            return true;
+        }
+        pick -= u32::from(count);
+        false
+    };
     let resource = Resource::ALL
         .into_iter()
-        .find(|resource| {
-            let count = u32::from(hand.get(*resource));
-            if pick < count {
-                return true;
-            }
-            pick -= count;
-            false
-        })
-        .ok_or(GameError::InvalidVictim)?;
-    game.move_resources(
-        Holder::Seat(victim),
-        Holder::Seat(thief),
-        ResourceCounts::single(resource, 1),
-    )?;
+        .find(|resource| counted(hand.resources.get(*resource)));
+    let commodity = Commodity::ALL
+        .into_iter()
+        .find(|commodity| resource.is_none() && counted(hand.commodities.get(*commodity)));
+    let card = match (resource, commodity) {
+        (Some(resource), _) => {
+            Cards::new(ResourceCounts::single(resource, 1), CommodityCounts::EMPTY)
+        }
+        (None, Some(commodity)) => {
+            Cards::new(ResourceCounts::EMPTY, CommodityCounts::single(commodity, 1))
+        }
+        (None, None) => return Err(GameError::InvalidVictim),
+    };
+    game.move_cards(Holder::Seat(victim), Holder::Seat(thief), card)?;
     Ok(Event::ResourceStolen {
         thief,
         victim,
-        resource: Some(resource),
+        resource,
+        commodity,
     })
 }
 
-/// Every exact-count sub-multiset of the hand.
+/// Every exact-count sub-multiset of the hand, commodities included.
 pub(crate) fn legal_discards(game: &Game, seat: Seat) -> Vec<Action> {
     let Some(cards) = game.phase.owed_discard(seat) else {
         return Vec::new();
     };
-    let Ok(player) = game.player(seat) else {
+    let Ok(hand) = game.cards_of(Holder::Seat(seat)) else {
         return Vec::new();
     };
-    player
-        .hand
-        .selections(cards)
-        .into_iter()
-        .map(|resources| Action::Discard { resources })
+    let from_commodities = cards.min(u8::try_from(hand.commodities.total()).unwrap_or(u8::MAX));
+    (0..=from_commodities)
+        .flat_map(|commodity_count| {
+            let commodities = hand.commodities.selections(commodity_count);
+            hand.resources
+                .selections(cards - commodity_count)
+                .into_iter()
+                .flat_map(move |resources| {
+                    commodities
+                        .clone()
+                        .into_iter()
+                        .map(move |commodities| Action::Discard {
+                            resources,
+                            commodities,
+                        })
+                })
+        })
         .collect()
 }
 
@@ -191,8 +216,8 @@ fn victims(game: &Game, thief: Seat, tile: TileId) -> Vec<Seat> {
         .filter(|seat| *seat != thief)
         .filter(|seat| !is_sheltered(game, *seat))
         .filter(|seat| {
-            game.player(*seat)
-                .is_ok_and(|player| player.hand.total() > 0)
+            game.cards_of(Holder::Seat(*seat))
+                .is_ok_and(|hand| hand.total() > 0)
         })
         .collect();
     seats.sort_unstable();
@@ -405,6 +430,7 @@ mod tests {
                 2,
                 Action::Discard {
                     resources: cards([2, 0, 0, 0, 2]),
+                    commodities: CommodityCounts::EMPTY,
                 },
             )
             .unwrap();
@@ -412,7 +438,8 @@ mod tests {
             events[0],
             Event::CardsDiscarded {
                 seat: 2,
-                resources: cards([2, 0, 0, 0, 2])
+                resources: cards([2, 0, 0, 0, 2]),
+                commodities: CommodityCounts::EMPTY,
             }
         );
         assert_eq!(hand(&game, 2), cards([2, 0, 0, 0, 2]));
@@ -429,6 +456,7 @@ mod tests {
             1,
             Action::Discard {
                 resources: cards([1, 1, 2, 0, 0]),
+                commodities: CommodityCounts::EMPTY,
             },
         )
         .unwrap();
@@ -463,7 +491,13 @@ mod tests {
         ];
         for (seat, resources, error) in attempts {
             assert_eq!(
-                game.apply(seat, Action::Discard { resources }),
+                game.apply(
+                    seat,
+                    Action::Discard {
+                        resources,
+                        commodities: CommodityCounts::EMPTY,
+                    }
+                ),
                 Err(error),
                 "seat {seat} {resources:?}"
             );
@@ -479,7 +513,8 @@ mod tests {
             game.apply(
                 0,
                 Action::Discard {
-                    resources: cards([1, 0, 0, 0, 0])
+                    resources: cards([1, 0, 0, 0, 0]),
+                    commodities: CommodityCounts::EMPTY,
                 }
             ),
             Err(GameError::WrongPhase)
@@ -525,7 +560,7 @@ mod tests {
         assert!(legal.len() > 100);
         assert!(legal.iter().all(|action| matches!(
             action,
-            Action::Discard { resources } if resources.total() == 10
+            Action::Discard { resources, .. } if resources.total() == 10
         )));
     }
 
@@ -665,7 +700,8 @@ mod tests {
             Event::ResourceStolen {
                 thief: 0,
                 victim: 1,
-                resource: Some(Resource::Ore)
+                resource: Some(Resource::Ore),
+                commodity: None,
             }
         );
         assert_eq!(hand(&game, 1), cards([0, 0, 0, 0, 2]));
@@ -678,7 +714,8 @@ mod tests {
             Event::ResourceStolen {
                 thief: 0,
                 victim: 1,
-                resource: None
+                resource: None,
+                commodity: None,
             }
         );
     }
@@ -733,6 +770,7 @@ mod tests {
             1,
             Action::Discard {
                 resources: cards([1, 1, 1, 1, 0]),
+                commodities: CommodityCounts::EMPTY,
             },
         )
         .unwrap();
@@ -934,5 +972,140 @@ mod tests {
         // Six corners on the ring 1 / ring 2 boundary touch all 18 outer tiles exactly once.
         let game = all_blocked_game(&[], centre);
         assert_eq!(legal_moves(&game, 0).len(), 18);
+    }
+
+    /// A Tide and Watchfires game in `MoveRobber` for seat 0 with a settlement of seat 1 on the returned tile; seat 1
+    /// holds `resources` and `commodities`, taken from the banks.
+    fn tide_robber_game(resources: ResourceCounts, commodities: CommodityCounts) -> (Game, TileId) {
+        let mut game = crate::rules::test_support::tide_main(4, 6);
+        let tile = game
+            .board
+            .tile_ids()
+            .find(|tile| *tile != game.board.robber() && is_robber_site(&game, *tile))
+            .unwrap();
+        let corner = game.board.tile(tile).unwrap().corners[0];
+        put_settlement(&mut game, 1, corner);
+        give(&mut game, 1, resources);
+        let tide = game.tide.as_mut().unwrap();
+        tide.commodity_bank.try_remove(&commodities).unwrap();
+        game.players[1].city_works.as_mut().unwrap().commodities = commodities;
+        game.phase = Phase::MoveRobber {
+            then_steal: true,
+            resume: Resume::Main,
+        };
+        (game, tile)
+    }
+
+    fn commodities_of(game: &Game, seat: Seat) -> CommodityCounts {
+        game.players[usize::from(seat)]
+            .city_works
+            .as_ref()
+            .unwrap()
+            .commodities
+    }
+
+    #[test]
+    fn commodities_count_for_the_seven_and_can_be_discarded() {
+        let (mut game, _) =
+            tide_robber_game(cards([2, 1, 1, 1, 0]), CommodityCounts::new([1, 2, 1]));
+        on_seven(&mut game, 0);
+        assert_eq!(game.phase.owed_discard(1), Some(4));
+        let legal = game.legal_actions(1);
+        let all_commodities = Action::Discard {
+            resources: ResourceCounts::EMPTY,
+            commodities: CommodityCounts::new([1, 2, 1]),
+        };
+        assert!(legal.contains(&all_commodities));
+        // Every listed discard is distinct, exact and accepted: 5 + 4 cards in 8 kinds, choose 4.
+        let mut distinct = legal.clone();
+        distinct.dedup();
+        assert_eq!(distinct.len(), legal.len());
+        for action in &legal {
+            assert!(game.clone().apply(1, action.clone()).is_ok(), "{action:?}");
+        }
+        let too_few = Action::Discard {
+            resources: cards([1, 0, 0, 0, 0]),
+            commodities: CommodityCounts::new([0, 2, 0]),
+        };
+        assert_eq!(
+            game.clone().apply(1, too_few),
+            Err(GameError::InvalidDiscard)
+        );
+
+        let mixed = Action::Discard {
+            resources: cards([2, 0, 0, 0, 0]),
+            commodities: CommodityCounts::new([0, 2, 0]),
+        };
+        let events = game.apply(1, mixed).unwrap();
+        assert_eq!(
+            events[0],
+            Event::CardsDiscarded {
+                seat: 1,
+                resources: cards([2, 0, 0, 0, 0]),
+                commodities: CommodityCounts::new([0, 2, 0]),
+            }
+        );
+        assert_eq!(commodities_of(&game, 1), CommodityCounts::new([1, 0, 1]));
+        let bank = game.tide.as_ref().unwrap().commodity_bank;
+        assert_eq!(bank, CommodityCounts::new([11, 12, 11]));
+    }
+
+    #[test]
+    fn seven_cards_of_which_some_are_commodities_owe_nothing() {
+        let (mut game, _) =
+            tide_robber_game(cards([2, 1, 1, 0, 0]), CommodityCounts::new([1, 1, 1]));
+        on_seven(&mut game, 0);
+        assert_eq!(game.phase.owed_discard(1), None);
+    }
+
+    #[test]
+    fn a_steal_draws_from_resources_and_commodities_alike_and_hides_the_card_from_others() {
+        let (game, tile) =
+            tide_robber_game(cards([0, 0, 0, 0, 1]), CommodityCounts::new([0, 3, 0]));
+        let mut stolen = [0; 2];
+        for seed in 0..200 {
+            let mut game = game.clone();
+            game.rng = rand::SeedableRng::seed_from_u64(seed);
+            game.apply(0, Action::MoveRobber { tile }).unwrap();
+            let events = game.apply(0, Action::Steal { victim: 1 }).unwrap();
+            match events[0] {
+                Event::ResourceStolen {
+                    resource: Some(Resource::Ore),
+                    commodity: None,
+                    ..
+                } => stolen[0] += 1,
+                Event::ResourceStolen {
+                    resource: None,
+                    commodity: Some(Commodity::Sailcloth),
+                    ..
+                } => {
+                    stolen[1] += 1;
+                    assert_eq!(
+                        commodities_of(&game, 0),
+                        CommodityCounts::single(Commodity::Sailcloth, 1)
+                    );
+                    let hidden = events[0].visible_to(Some(2));
+                    assert!(matches!(
+                        hidden,
+                        Event::ResourceStolen {
+                            resource: None,
+                            commodity: None,
+                            ..
+                        }
+                    ));
+                }
+                ref other => panic!("{other:?}"),
+            }
+        }
+        // One card in four is the ore.
+        assert!((30..70).contains(&stolen[0]), "{stolen:?}");
+    }
+
+    #[test]
+    fn a_seat_holding_only_commodities_can_be_robbed() {
+        let (mut game, tile) =
+            tide_robber_game(ResourceCounts::EMPTY, CommodityCounts::new([1, 0, 0]));
+        game.apply(0, Action::MoveRobber { tile }).unwrap();
+        assert_eq!(game.legal_actions(0), vec![Action::Steal { victim: 1 }]);
     }
 }

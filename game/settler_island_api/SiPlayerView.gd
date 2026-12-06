@@ -29,6 +29,8 @@ var largest_army: Variant = null
 var longest_road: Variant = null
 ## `None` for spectators.
 var own: SiOwnView = null
+## The Tide and Watchfires state; `None` (left out) in classic games.
+var tide: SiTideView = null
 
 static func from_dict(data: Dictionary) -> SiPlayerView:
 	var decoded := SiPlayerView.new()
@@ -50,6 +52,7 @@ static func from_dict(data: Dictionary) -> SiPlayerView:
 	decoded.largest_army = (null if data.get("largest_army") == null else int(data.get("largest_army")))
 	decoded.longest_road = (null if data.get("longest_road") == null else int(data.get("longest_road")))
 	decoded.own = (null if data.get("own") == null else SiOwnView.from_dict(data.get("own")))
+	decoded.tide = (null if data.get("tide") == null else SiTideView.from_dict(data.get("tide")))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -78,4 +81,6 @@ func to_dict() -> Dictionary:
 		encoded["longest_road"] = int(longest_road)
 	if own != null:
 		encoded["own"] = own.to_dict()
+	if tide != null:
+		encoded["tide"] = tide.to_dict()
 	return encoded

@@ -18,7 +18,8 @@ const FORMAT_VERSION: u16 = 4;
 // Rules 5: ships, ship moves, the longest trade route and landfall on maps with sea; games without sea unchanged.
 // Rules 6: the corsair and the lode choice on scenario maps; classic games unchanged.
 // Rules 7: charting the mist of Misty Reach from a hidden stack; maps without mist unchanged.
-const RULES_VERSION: u16 = 7;
+// Rules 8: the Tide and Watchfires ruleset (commodities, improvement tracks, landmarks); classic games unchanged.
+const RULES_VERSION: u16 = 8;
 
 /// A game as header plus ordered entries; random outcomes are in the events, the seed is never stored.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -349,6 +350,35 @@ mod tests {
         .unwrap();
         assert_eq!(record.header.board, fresh.board);
         assert_eq!(replay(fresh, &record.entries), Ok(game));
+    }
+
+    /// A Tide and Watchfires record names its ruleset and replays from the header's settings and the same seed.
+    #[test]
+    fn a_tide_record_names_its_ruleset_and_replays() {
+        for seats in [4, 6] {
+            let settings = GameSettings {
+                seats,
+                points_to_win: 13,
+                ruleset: Ruleset::TideAndWatchfires,
+                ..settings()
+            };
+            let (game, record) = play_with(settings.clone(), 600);
+            assert_eq!(record.header.rules_version, 8);
+            let header = &record.header.settings_without_seed;
+            assert_eq!(header.ruleset, Ruleset::TideAndWatchfires);
+            let fresh = Game::new(GameSettings {
+                seats: header.seats,
+                points_to_win: header.points_to_win,
+                seed: settings.seed,
+                rules: header.rules,
+                scenario: header.scenario,
+                ruleset: header.ruleset,
+            })
+            .unwrap();
+            assert_eq!(replay(fresh, &record.entries), Ok(game.clone()));
+            let json = serde_json::to_string(&game).unwrap();
+            assert_eq!(serde_json::from_str::<Game>(&json).unwrap(), game);
+        }
     }
 
     #[test]

@@ -30,6 +30,8 @@ const NO_CARDS: Array[String] = [
 	# No flight yet: the lode's cards and the charting harvest appear in the hand at once until the 3D client draws
 	# lodes and the mist.
 	"LodeChosen", "TileCharted",
+	# No flight yet: commodities and track levels change at once until the 3D client draws them.
+	"TrackRaised", "LandmarkChanged",
 ]
 
 var _fixtures: Dictionary = {}

@@ -4,8 +4,8 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat};
 use crate::resource::ResourceCounts;
-use crate::rules::islands;
 use crate::rules::purchase::Purchase;
+use crate::rules::{improvements, islands};
 
 pub(crate) fn build_road(
     game: &mut Game,
@@ -49,6 +49,7 @@ pub(crate) fn build_city(
         },
     );
     events.push(Event::CityBuilt { seat, corner });
+    events.extend(improvements::after_city_built(game, seat, corner));
     Ok(events)
 }
 

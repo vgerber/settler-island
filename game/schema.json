@@ -225,7 +225,18 @@
           "type": "object"
         },
         {
+          "description": "Resources and, under Tide and Watchfires, commodities; together exactly the owed count.",
           "properties": {
+            "commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "resources": {
               "$ref": "#/$defs/ResourceCounts"
             },
@@ -241,13 +252,33 @@
           "type": "object"
         },
         {
-          "description": "Each given resource in whole multiples of its rate (from the seat's ports, 4:1 by default), one card back per\nmultiple, nothing on both sides: 6 wood at 3:1 buys 2 cards. `legal_actions` lists only the single-card trades;\ntheir multiples and mixes are valid all the same.",
+          "description": "Each given resource in whole multiples of its rate (from the seat's ports, 4:1 by default), one card back per\nmultiple, nothing on both sides: 6 wood at 3:1 buys 2 cards. `legal_actions` lists only the single-card trades;\ntheir multiples and mixes are valid all the same. Under Tide and Watchfires commodities trade too, 4:1 or 2:1\nfrom Harbour level 3, never at ports.",
           "properties": {
             "give": {
               "$ref": "#/$defs/ResourceCounts"
             },
+            "give_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "receive": {
               "$ref": "#/$defs/ResourceCounts"
+            },
+            "receive_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "type": {
               "const": "BankTrade",
@@ -266,8 +297,28 @@
             "give": {
               "$ref": "#/$defs/ResourceCounts"
             },
+            "give_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "receive": {
               "$ref": "#/$defs/ResourceCounts"
+            },
+            "receive_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "to": {
               "format": "uint8",
@@ -414,6 +465,40 @@
           "required": [
             "type",
             "resource"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: raises the track one level for as many of its commodity as the new level; needs a city.",
+          "properties": {
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "RaiseTrack",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "track"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires, in `Phase::PlaceLandmark`: the city that becomes the landmark.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "PlaceLandmark",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
           ],
           "type": "object"
         }
@@ -938,6 +1023,27 @@
           "type": "string"
         }
       ]
+    },
+    "Commodity": {
+      "description": "What a city on a wood, sheep or ore tile yields besides one resource under Tide and Watchfires; each raises one\nimprovement track.",
+      "enum": [
+        "Resin",
+        "Sailcloth",
+        "Ironware"
+      ],
+      "type": "string"
+    },
+    "CommodityCounts": {
+      "description": "Counts per commodity, in the order of `Commodity::ALL`.",
+      "items": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array"
     },
     "Corner": {
       "properties": {
@@ -1685,6 +1791,17 @@
         },
         {
           "properties": {
+            "commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tide and Watchfires only; classic events leave it out."
+            },
             "resources": {
               "$ref": "#/$defs/ResourceCounts"
             },
@@ -1809,6 +1926,16 @@
         },
         {
           "properties": {
+            "commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "resources": {
               "$ref": "#/$defs/ResourceCounts"
             },
@@ -1831,7 +1958,18 @@
           "type": "object"
         },
         {
+          "description": "`resource` or, under Tide and Watchfires, `commodity` names the card for thief and victim; both are `None` for\neveryone else.",
           "properties": {
+            "commodity": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Commodity"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "resource": {
               "anyOf": [
                 {
@@ -1871,8 +2009,28 @@
             "gave": {
               "$ref": "#/$defs/ResourceCounts"
             },
+            "gave_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "received": {
               "$ref": "#/$defs/ResourceCounts"
+            },
+            "received_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "seat": {
               "format": "uint8",
@@ -1898,8 +2056,28 @@
             "give": {
               "$ref": "#/$defs/ResourceCounts"
             },
+            "give_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "receive": {
               "$ref": "#/$defs/ResourceCounts"
+            },
+            "receive_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "seat": {
               "format": "uint8",
@@ -1957,8 +2135,28 @@
             "gave": {
               "$ref": "#/$defs/ResourceCounts"
             },
+            "gave_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "received": {
               "$ref": "#/$defs/ResourceCounts"
+            },
+            "received_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "seat": {
               "format": "uint8",
@@ -2185,6 +2383,71 @@
           },
           "required": [
             "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The seat paid `level` of the track's commodity and raised the track to `level`.",
+          "properties": {
+            "level": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "TrackRaised",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "track",
+            "level"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The track's landmark went to `seat`; `corner` is its city, `None` while the seat has no free city or still\nchooses one in `Phase::PlaceLandmark`.",
+          "properties": {
+            "corner": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CornerId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "LandmarkChanged",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "track",
+            "seat"
           ],
           "type": "object"
         },
@@ -2519,6 +2782,42 @@
             "code"
           ],
           "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "NotInRuleset",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "TrackComplete",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "NeedsCity",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -2606,6 +2905,31 @@
       "required": [
         "issuer",
         "client_id"
+      ],
+      "type": "object"
+    },
+    "Landmark": {
+      "description": "The holder of a track's landmark; `corner` is `None` while the holder has no free city to put it on.",
+      "properties": {
+        "corner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CornerId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seat": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seat"
       ],
       "type": "object"
     },
@@ -2776,6 +3100,28 @@
           "$ref": "#/$defs/ResourceCounts",
           "description": "Cards given to the bank for one card, per resource (4, or 3 and 2 with ports)."
         },
+        "commodities": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommodityCounts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tide and Watchfires only, left out in classic games."
+        },
+        "commodity_rates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommodityCounts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Commodities given to the bank for one card (4, or 2 from Harbour level 3); left out in classic games."
+        },
         "development_cards": {
           "items": {
             "$ref": "#/$defs/DevelopmentCard"
@@ -2891,7 +3237,7 @@
           "type": "object"
         },
         {
-          "description": "Seats with a building at a rolled lode choose their cards, then `Main` (all owed seats at once while the bank\ncovers everyone, otherwise one at a time from the roller on).",
+          "description": "Seats with a building at a rolled lode, or under Tide and Watchfires seats with Foundry level 3 that a\nproduction roll gave no resource, choose their cards, then `Main` (all owed seats at once while the bank covers\neveryone, otherwise one at a time from the roller on).",
           "properties": {
             "owed": {
               "items": {
@@ -2990,6 +3336,34 @@
           "required": [
             "type",
             "offer"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: `seat` earned the track's landmark and chooses which of its cities holds it.",
+          "properties": {
+            "resume": {
+              "$ref": "#/$defs/Resume"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "PlaceLandmark",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "track",
+            "resume"
           ],
           "type": "object"
         },
@@ -3115,6 +3489,17 @@
           "$ref": "#/$defs/Scenario",
           "description": "The map this game plays on."
         },
+        "tide": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TideView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Tide and Watchfires state; `None` (left out) in classic games."
+        },
         "turn_number": {
           "format": "uint32",
           "minimum": 0,
@@ -3167,6 +3552,34 @@
         }
       ]
     },
+    "PublicCityWorks": {
+      "description": "What everyone sees of a seat's commodities and tracks under Tide and Watchfires.",
+      "properties": {
+        "commodity_count": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "levels": {
+          "description": "Level per track, in the order of `Track::ALL`.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "commodity_count",
+        "levels"
+      ],
+      "type": "object"
+    },
     "PublicId": {
       "description": "How clients know a user: random, stable across restarts, and not derivable from the server's own user id.",
       "type": "string"
@@ -3178,6 +3591,17 @@
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
+        },
+        "city_works": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PublicCityWorks"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`None` (left out) in classic games."
         },
         "development_card_count": {
           "format": "uint8",
@@ -3871,6 +4295,35 @@
       ],
       "type": "string"
     },
+    "TideView": {
+      "description": "What everyone sees of the Tide and Watchfires state.",
+      "properties": {
+        "commodity_bank": {
+          "$ref": "#/$defs/CommodityCounts"
+        },
+        "landmarks": {
+          "description": "Per track, in the order of `Track::ALL`.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Landmark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        }
+      },
+      "required": [
+        "commodity_bank",
+        "landmarks"
+      ],
+      "type": "object"
+    },
     "Tile": {
       "properties": {
         "coordinates": {
@@ -3953,6 +4406,26 @@
         }
       ]
     },
+    "Track": {
+      "description": "A city-improvement track, raised with one commodity.",
+      "oneOf": [
+        {
+          "const": "Harbour",
+          "description": "Raised with sailcloth; level 3 trades commodities 2:1 with the bank; landmark: the Tide Exchange.",
+          "type": "string"
+        },
+        {
+          "const": "Lamplighters",
+          "description": "Raised with ironware; level 3 allows rank-3 watchfires; landmark: the Lighthouse.",
+          "type": "string"
+        },
+        {
+          "const": "Foundry",
+          "description": "Raised with resin; level 3 gives a resource of choice on a production roll that gave none; landmark: the Bell\nFoundry.",
+          "type": "string"
+        }
+      ]
+    },
     "TradeOffer": {
       "description": "An open player trade (step 2a); it exists only inside the `TradeOffered` phase.",
       "properties": {
@@ -3989,6 +4462,17 @@
         "give": {
           "$ref": "#/$defs/ResourceCounts"
         },
+        "give_commodities": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommodityCounts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Always empty in classic games, which leave it out."
+        },
         "offerer": {
           "format": "uint8",
           "maximum": 255,
@@ -3997,6 +4481,16 @@
         },
         "receive": {
           "$ref": "#/$defs/ResourceCounts"
+        },
+        "receive_commodities": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommodityCounts"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [

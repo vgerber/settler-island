@@ -8,18 +8,23 @@ use crate::resource::{Resource, ResourceCounts};
 use crate::rules::production::CITY_PRODUCTION_FACTOR;
 
 /// The phase after a roll of `number` was produced: `ChooseLode` when a building stands at a rolled lode the robber
-/// does not hold and the bank has a card left, else `Main`.
-pub(crate) fn phase_after_roll(game: &Game, number: u8) -> Phase {
-    let owed = owed_after_roll(game, number);
+/// does not hold, or `extra` owes cards (the Foundry perk), and the bank has a card left, else `Main`.
+pub(crate) fn phase_after_roll(game: &Game, number: u8, extra: &[OwedLode]) -> Phase {
+    let owed = owed_after_roll(game, number, extra);
     if owed.is_empty() || game.bank.is_empty() {
         return Phase::Main;
     }
     Phase::ChooseLode { owed }
 }
 
-/// Cards per seat at the rolled lodes, a settlement 1 and a city 2, from the roller on in seat order.
-fn owed_after_roll(game: &Game, number: u8) -> Vec<OwedLode> {
+/// Cards per seat at the rolled lodes, a settlement 1 and a city 2, plus `extra`, from the roller on in seat order.
+fn owed_after_roll(game: &Game, number: u8, extra: &[OwedLode]) -> Vec<OwedLode> {
     let mut cards = vec![0u8; game.players.len()];
+    for entry in extra {
+        if let Some(count) = cards.get_mut(usize::from(entry.seat)) {
+            *count = count.saturating_add(entry.cards);
+        }
+    }
     let lodes = game
         .board
         .tile_ids()
@@ -178,10 +183,16 @@ mod tests {
     #[test]
     fn a_settlement_takes_one_card_and_a_city_two_from_the_roller_on() {
         let (mut game, number) = lode_game();
-        assert_eq!(phase_after_roll(&game, number), owed(&[(1, 1), (2, 2)]));
+        assert_eq!(
+            phase_after_roll(&game, number, &[]),
+            owed(&[(1, 1), (2, 2)])
+        );
         game.current = 2;
-        assert_eq!(phase_after_roll(&game, number), owed(&[(2, 2), (1, 1)]));
-        assert_eq!(phase_after_roll(&game, number % 12 + 1), Phase::Main);
+        assert_eq!(
+            phase_after_roll(&game, number, &[]),
+            owed(&[(2, 2), (1, 1)])
+        );
+        assert_eq!(phase_after_roll(&game, number % 12 + 1, &[]), Phase::Main);
     }
 
     #[test]
@@ -189,7 +200,7 @@ mod tests {
         let (mut game, number) = lode_game();
         let (tile, _, _) = lode(&game);
         game.board.set_robber(tile);
-        assert_eq!(phase_after_roll(&game, number), Phase::Main);
+        assert_eq!(phase_after_roll(&game, number, &[]), Phase::Main);
     }
 
     #[test]
@@ -211,7 +222,7 @@ mod tests {
     #[test]
     fn owed_seats_choose_together_in_any_order_then_main_resumes() {
         let (mut game, number) = lode_game();
-        game.phase = phase_after_roll(&game, number);
+        game.phase = phase_after_roll(&game, number, &[]);
         let bank = game.bank;
 
         assert_eq!(game.pending_seats(), vec![1, 2]);
@@ -247,7 +258,7 @@ mod tests {
     #[test]
     fn every_listed_choice_is_accepted() {
         let (mut game, number) = lode_game();
-        game.phase = phase_after_roll(&game, number);
+        game.phase = phase_after_roll(&game, number, &[]);
         for action in game.legal_actions(2) {
             let mut trial = game.clone();
             trial.apply(2, action.clone()).unwrap();
@@ -293,7 +304,7 @@ mod tests {
         assert_eq!(game.phase, Phase::Main);
 
         game.bank = ResourceCounts::default();
-        assert_eq!(phase_after_roll(&game, number), Phase::Main);
+        assert_eq!(phase_after_roll(&game, number, &[]), Phase::Main);
     }
 
     #[test]

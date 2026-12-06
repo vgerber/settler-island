@@ -363,6 +363,8 @@ static func _building_line(event: SiEvent, names: SeatNames) -> String:
 		if harbour.seat == null:
 			return "Nobody is harbour master"
 		return "Harbour master: %s" % names.subject(int(harbour.seat))
+	if event is SiEventTrackRaised: return "%s raised %s to level %d" % [names.subject((event as SiEventTrackRaised).seat), str((event as SiEventTrackRaised).track), (event as SiEventTrackRaised).level]
+	if event is SiEventLandmarkChanged: return "%s holds the %s landmark" % [names.subject((event as SiEventLandmarkChanged).seat), str((event as SiEventLandmarkChanged).track)]
 	return ""
 
 

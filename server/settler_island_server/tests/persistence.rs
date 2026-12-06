@@ -277,7 +277,7 @@ async fn postgres_bank_trades_stored_with_one_resource_each_way_replay_after_the
             .iter()
             .position(|action| matches!(action, Action::BankTrade { .. }));
         let action = legal.remove(trade.unwrap_or(legal.len() - 1));
-        if let Action::BankTrade { give, receive } = &action {
+        if let Action::BankTrade { give, receive, .. } = &action {
             let old = serde_json::json!({
                 "type": "BankTrade", "give": old_bank_side(give), "receive": old_bank_side(receive)
             });
