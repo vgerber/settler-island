@@ -1,5 +1,7 @@
 # Expansions roadmap
 
+Status: landed on feature/expansions.
+
 User request 2026-12-05: plan the three bigger expansions in parallel, then consolidate. This file orders them, fixes
 the shared foundations once, and lists the decisions the user still owns. Details live in the three plans:
 

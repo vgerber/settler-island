@@ -1,5 +1,7 @@
 # Five and six players
 
+Status: landed on feature/expansions.
+
 User request 2026-12-05, after the expansion research: games for 5 and 6 players. The turn structure and the supply
 numbers follow the published 5–6 player rules (paired players' turns, 24 cards per resource, a 34-card development
 deck); board shape text, chip lists, colours and names are ours.

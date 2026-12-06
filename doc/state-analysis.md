@@ -6,6 +6,22 @@ Where the server stands (review of 2026-11-22, code last changed 2024-03-18) and
 next sections describe the code as it was at the start of the day; they are kept for the record. Open follow-ups:
 `X-Forwarded-For` trust assumes exactly one proxy appending the address; NAS deployment and a Dockerfile come later.
 
+**Status 2026-12-06: the expansions are on `feature/expansions`.** Lobbies take 3 to 6 seats (paired turns with the
+partner's build turn from 5 seats), three scenario maps (Outer Reefs, Misty Reach, Scattered Isles) with ships, and the
+Tide and Watchfires mode (commodities, city tracks, progress cards, watchfires, walls, the tide gauge). Scenario maps
+and the tide mode are on by default; `SETTLER_SCENARIOS=false` and `SETTLER_TIDE_MODE=false` turn them off. Plans:
+`doc/plans/expansions-roadmap.md` and the three it orders, all landed.
+
+Known limitations of the expansions:
+- The island maps favour the first seat: about 29 % wins against 25 % at four seats.
+- Misty Reach has a low landfall rate (few games reach a second island early).
+- Some progress cards pick at random where the giver should choose: Sapper, Banquet, Lookout and Harbour Exchange.
+- The Envoy can strand a seat without roads.
+- A breached arrival at six seats was not seen in the mouse playtest (it runs to a turn cap; the four-seat game reaches
+  one).
+- The four-seat tide playtest is pinned to a seed (10); other seeds can leave a trade button unpressed at the window's
+  bottom edge while the panel slides in.
+
 ## Summary
 - It builds. A client can connect, register a name, create, list, join and leave lobbies, and list lobby users.
 - No game can actually be played. `start-game` creates a `Game` with no players. Nothing ever dispatches an action into

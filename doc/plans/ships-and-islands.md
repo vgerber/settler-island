@@ -1,5 +1,7 @@
 # Ships and islands
 
+Status: landed on feature/expansions.
+
 User request 2026-12-05, after the expansion research: a seafaring expansion. The sea becomes part of the board,
 players build ships to reach other islands, and three hand-made scenario maps of our own use it. Mechanics and numbers
 follow the published seafaring expansion rules (ships, the island bonus, hidden sea tiles, the gold-field choice tile, the

@@ -1,5 +1,7 @@
 # Tide and Watchfires
 
+Status: landed on feature/expansions.
+
 User request 2026-12-05, after the expansion research: a city-development and defence mode, "Tide and
 Watchfires". Cities yield commodities, commodities raise three city-improvement tracks, an event die draws progress
 cards and advances a storm tide, and when the tide arrives the cities are tested against the defenders. Watchfires
