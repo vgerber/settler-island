@@ -192,8 +192,8 @@ fn move_open_road(
     Ok(vec![Event::RoadPlaced { seat, edge: to }])
 }
 
-/// The owner of the road on `edge` if one of its ends continues into nothing of the owner's: no own building, road
-/// or ship there.
+/// The owner of the road on `edge` if one of its ends continues into nothing of the owner's: no own building, road,
+/// ship or watchfire there.
 fn open_road_owner(board: &Board, edge: EdgeId) -> Result<Seat, GameError> {
     let owner = board.road(edge).ok_or(GameError::InvalidLocation)?;
     let location = board.edge(edge).ok_or(GameError::InvalidLocation)?;
@@ -215,6 +215,12 @@ fn is_dead_end(board: &Board, owner: Seat, corner: CornerId, edge: EdgeId) -> bo
         return false;
     }
     if board.touches_ship(owner, corner, None) {
+        return false;
+    }
+    if board
+        .watchfire(corner)
+        .is_some_and(|watchfire| watchfire.seat == owner)
+    {
         return false;
     }
     board.corner(corner).is_some_and(|location| {
@@ -762,7 +768,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "bug: Envoy treats a road ending at its owner's watchfire as open; the published card counts any own piece"]
     fn envoy_leaves_a_road_ending_at_its_owners_watchfire() {
         let mut game = tide_main(3, 4);
         let path = centre_path(&game, 1);
