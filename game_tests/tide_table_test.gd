@@ -38,7 +38,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_pieces_failure, _gauge_failure, _watchfire_size_failure, _motion_failure, _picks_failure, _classic_failure]:
+	for check: Callable in [_pieces_failure, _gauge_failure, _watchfire_size_failure, _motion_failure, _picks_failure, _empty_shelf_failure, _classic_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -343,6 +343,20 @@ func _click_through(board: Board3D, client: SiRecordingClient, legal: Array[SiAc
 				return ""
 		return "sent %s, which is not legal" % sent
 	return "nothing sent after 4 clicks"
+
+
+## With no commodity in hand the back shelf stays away instead of showing an empty dark ledge; the first commodity brings it.
+func _empty_shelf_failure() -> String:
+	var message := dressed(_fixtures["middle"]["4"])
+	message["view"]["own"]["commodities"] = [0, 0, 0]
+	var board := await _board(message, SLOT_SIZES[1])
+	if (board.table_hud.hand.get_node("CommodityShelf") as Node3D).visible:
+		return "the empty commodity shelf is shown"
+	message["view"]["own"]["commodities"] = [0, 1, 0]
+	board = await _board(message, SLOT_SIZES[1])
+	if not (board.table_hud.hand.get_node("CommodityShelf") as Node3D).visible:
+		return "a commodity in hand does not bring the shelf"
+	return ""
 
 
 ## A classic table keeps its look: no tide piece, no gauge, two dice where they always lay, no shelf, no tide rows.

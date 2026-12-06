@@ -268,7 +268,8 @@ func _show_tide(own: SiOwnView, playable: Dictionary[String, bool]) -> void:
 	if built == _tide_built:
 		return
 	_tide_built = built
-	_shelf.visible = not commodities.is_empty()
+	# An empty shelf is a heavy dark block for nothing: it comes with the first commodity.
+	_shelf.visible = commodities.any(func(count: int) -> bool: return count > 0)
 	for index in _commodity_stacks.size():
 		var commodity: String = Palette.COMMODITY_TRACKS.keys()[index]
 		var count: int = commodities[SiCommodity.VALUES.find(commodity)] if not commodities.is_empty() else 0
