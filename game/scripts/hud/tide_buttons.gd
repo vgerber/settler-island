@@ -8,7 +8,7 @@ signal tracks_requested
 signal cards_requested
 signal arm_requested(kind: Script)
 
-const GAP := 8.0
+const GAP := float(UiSpacing.GAP)
 const BUTTON_SIZE := Vector2(104.0, 40.0)
 static var _piece_kinds: Array = [
 	[SiActionBuildWatchfire, "Watchfire", "Build a torch on a free corner next to your road: 1 sheep and 1 ore"],
@@ -20,6 +20,12 @@ static var _piece_kinds: Array = [
 var _player: EventPlayer = null
 var _legal: HudLegal = null
 var _armed: Script = null
+## Whether the game is in the mode; the column also hides while a panel stands over it (`covered`).
+var _in_mode := false
+var covered := false:
+	set(value):
+		covered = value
+		visible = _in_mode and not covered
 var _tracks := HudUi.button("Tracks", tracks_requested.emit, &"SecondaryButton")
 var _cards := HudUi.button("Cards", cards_requested.emit, &"SecondaryButton")
 ## Two columns under Tracks and Cards: four pieces in a row would run off the right edge of the window.
@@ -71,8 +77,9 @@ func set_armed(script: Script) -> void:
 
 func refresh() -> void:
 	var view := _player.shown_view
-	visible = TideText.is_tide(view)
-	if not visible:
+	_in_mode = TideText.is_tide(view)
+	visible = _in_mode and not covered
+	if not _in_mode:
 		return
 	var count := TideText.own_progress_cards(view).size()
 	_cards.text = "Cards %d" % count if count > 0 else "Cards"
@@ -86,6 +93,11 @@ func refresh() -> void:
 		any = any or button.visible
 	_pieces.visible = any
 	reset_size()
+
+
+## The rectangle the column takes when shown, also while it is hidden under a panel.
+func column_rect() -> Rect2:
+	return Rect2(global_position, get_combined_minimum_size())
 
 
 func tracks_button() -> Button:
@@ -108,7 +120,7 @@ func piece_button(kind: Script) -> Button:
 ## edge and `avoid` the rectangles of the bank, hand and supply in the same pixels. The first place inside the window and
 ## clear of `avoid` wins; none clear keeps the last.
 func dock(tray_pixel: Vector2, avoid: Array[Rect2] = []) -> void:
-	if not visible or not is_finite(tray_pixel.x) or not is_finite(tray_pixel.y):
+	if not _in_mode or not is_finite(tray_pixel.x) or not is_finite(tray_pixel.y):
 		return
 	var reach := TableTurnButton.ROLL_SIZE.x / 2.0 + GAP
 	var window := get_viewport_rect()

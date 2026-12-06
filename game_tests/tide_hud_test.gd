@@ -32,7 +32,7 @@ func _process(_delta: float) -> bool:
 func _run() -> void:
 	var failure := ""
 	for check: Callable in [_strip_failure, _status_card_failure, _prompt_failure, _toast_failure, _trade_failure, _trade_settle_failure, _discard_failure, _tracks_failure, _hand_failure, _target_failure, _target_toast_failure, _board_target_failure,
-			_choice_failure, _arrival_failure, _buttons_failure, _buttons_fit_failure, _text_failure]:
+			_choice_failure, _arrival_failure, _buttons_failure, _buttons_fit_failure, _cover_failure, _text_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 		_free_nodes()
@@ -734,6 +734,34 @@ func _buttons_fit_failure() -> String:
 				return "docked at %s the %s button %s leaves the window %s" % [tray, (button as Button).text, rect, window]
 			if button.visible and rect.intersects(turn_button):
 				return "docked at %s the %s button %s covers the turn button %s" % [tray, (button as Button).text, rect, turn_button]
+	return ""
+
+
+## A panel standing over the column hides it; the arrival, trade and discard panels share one middle.
+func _cover_failure() -> String:
+	_bind(_message([{"type": "EndTurn"}, {"type": "BuildWatchfire", "corner": 2}]))
+	var buttons := _add(TideButtons.new()) as TideButtons
+	buttons.bind(_player)
+	await _frames()
+	buttons.dock(Vector2(640.0, 340.0))
+	buttons.covered = true
+	if buttons.visible:
+		return "the tide buttons stay shown under a panel"
+	buttons.covered = false
+	if not buttons.visible or not buttons.column_rect().has_area():
+		return "the tide buttons do not return when the panel closes"
+	var area := Rect2(Vector2(256.0, 80.0), Vector2(1344.0, 820.0))
+	if not is_equal_approx(PanelDock.left(400.0, 1600.0, area), 600.0) or not is_equal_approx(PanelDock.left(1200.0, 1600.0, area), 256.0):
+		return "the panel dock does not centre on the window and keep inside the table area"
+	var panel := _add(TideArrivalPanel.new()) as TideArrivalPanel
+	panel.bind(_player, _names())
+	panel.dock(area)
+	panel.size = Vector2(1600.0, 900.0)
+	panel.show_arrival(_event({"type": "TideArrived", "strength": 8, "defence": [3, 2, 1, 0], "held": true}) as SiEventTideArrived)
+	await _frames()
+	var frame := panel.get_node("Frame") as Control
+	if absf(frame.position.x + frame.size.x / 2.0 - 800.0) > 1.0:
+		return "the arrival panel is centred on %s, not the window's middle" % (frame.position.x + frame.size.x / 2.0)
 	return ""
 
 

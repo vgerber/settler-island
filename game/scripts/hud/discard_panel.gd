@@ -124,5 +124,5 @@ func _place() -> void:
 	var area := table_area if table_area.has_area() else Rect2(Vector2.ZERO, size)
 	var bottom := tray_top.call() as float if tray_top.is_valid() else size.y * 0.82
 	_frame.size = _frame.get_combined_minimum_size()
-	var left := clampf(size.x / 2.0 - _frame.size.x / 2.0, area.position.x, maxf(area.end.x - _frame.size.x, area.position.x))
+	var left := PanelDock.left(_frame.size.x, size.x, area)
 	_frame.position = Vector2(left, bottom - _frame.size.y)

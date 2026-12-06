@@ -3,7 +3,7 @@ extends Button
 ## Roll dice while a roll is due, else End turn, each only when legal: the plum button that stands next to the dice
 ## tray of the 3D table. The keys (Space, Enter) are the HUD's. Reads only the `EventPlayer`.
 
-const GAP := 10.0
+const GAP := float(UiSpacing.GAP)
 ## Rolling is the move to find first, so its button is larger than End turn.
 const ROLL_SIZE := Vector2(170.0, 54.0)
 const END_SIZE := Vector2(120.0, 40.0)

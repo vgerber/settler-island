@@ -95,6 +95,7 @@ func _process(_delta: float) -> void:
 	_uncharted_chip.dock(_board.tray_front_pixel() + _board.position, _deck_chip.visible)
 	_ship_buttons.dock(_turn_button)
 	_tide_buttons.dock(_board.tray_front_pixel() + _board.position, _board.fixture_pixels(_board.position))
+	_tide_buttons.covered = _panel_covers(_tide_buttons.column_rect())
 
 
 func board_3d() -> Board3D:
@@ -164,8 +165,20 @@ func _fit_board() -> void:
 	_board.set_fit_rect(table_area)
 	_lode_panel.dock(Rect2(table_area.position, table_area.size))
 	_choice_panel.dock(Rect2(table_area.position, table_area.size))
+	_arrival_panel.dock(Rect2(table_area.position, table_area.size))
 	_target_panel.dock(Rect2(table_area.position, table_area.size))
 	_hud.dock_steal(Rect2(table_area.position + global_position, table_area.size), _steal_bottom)
+
+
+## Whether an open docked panel stands over `rect` (in this screen's pixels).
+func _panel_covers(rect: Rect2) -> bool:
+	for panel: Control in [_board.trade_panel, _board.discard_panel, _arrival_panel, _choice_panel, _lode_panel, _target_panel]:
+		if not panel.is_visible_in_tree():
+			continue
+		for child in panel.get_children():
+			if child is UiFrame and child.visible and (child as Control).get_global_rect().intersects(rect.grow(float(UiSpacing.GAP))):
+				return true
+	return false
 
 
 ## The top of the own hand tray's count chips in global pixels.

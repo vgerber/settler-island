@@ -6,7 +6,6 @@ extends Control
 
 const WIDTH := 276.0
 ## The panel's centre sits a little right of the window's, clear of the name plates of the left stations.
-const CENTRE := 0.56
 const CHIP_WIDTH := 40.0
 const CHIP_GAP := 3.0
 ## The verdict band: the word at the left, the numbers from `DETAIL_LEFT` on, so the longest word stays clear of them.
@@ -14,6 +13,7 @@ const VERDICT_LEFT := 12.0
 const VERDICT_SIZE := 20
 const DETAIL_LEFT := 140.0
 
+var table_area := Rect2()
 var _names := SeatNames.new()
 var _player: EventPlayer = null
 var _frame := UiFrame.create("The tide arrives")
@@ -42,6 +42,13 @@ func _init() -> void:
 	_frame.name = "Frame"
 	_continue.name = "ContinueButton"
 	_outcome.name = "Outcome"
+
+
+## Keeps the panel in the middle of the window and inside the area the table leaves free.
+func dock(area: Rect2) -> void:
+	table_area = area
+	if visible:
+		_place()
 
 
 func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
@@ -87,7 +94,8 @@ func _outcome_sentence(arrival: SiEventTideArrived) -> String:
 		if leaders.is_empty():
 			return "Nobody has a lit watchfire, so nobody takes the mark. Watchfires go dark."
 		if leaders.size() == 1:
-			return "%s takes the Keeper's mark, +1 point. Watchfires go dark." % _names.subject(leaders[0])
+			var verb := "take" if leaders[0] == _names.own_seat else "takes"
+			return "%s %s the Keeper's mark, +1 point. Watchfires go dark." % [_names.subject(leaders[0]), verb]
 		return "%s share the best defence: each draws a progress card. Watchfires go dark." % _seat_list(leaders)
 	return "%s have the lowest defence and give up a city. Watchfires go dark; the robber is free." % _seat_list(TideText.lowest_defence_seats(arrival.defence))
 
@@ -100,8 +108,9 @@ func _seat_list(seats: Array[int]) -> String:
 
 
 func _place() -> void:
+	var area := table_area if table_area.has_area() else Rect2(Vector2.ZERO, size)
 	_frame.size = _frame.get_combined_minimum_size()
-	_frame.position = Vector2(size.x * CENTRE - _frame.size.x / 2.0, TableStatusBar.BELOW_TOASTS).round()
+	_frame.position = Vector2(PanelDock.left(_frame.size.x, size.x, area), TableStatusBar.BELOW_TOASTS).round()
 
 
 func _paint_verdict(item: TideCanvas) -> void:

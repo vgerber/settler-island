@@ -6,7 +6,7 @@ extends Control
 ## hand limit (`DiscardProgress`). Every tile sends one of the legal actions; the panel shows nothing when none is legal.
 
 const TILE_WIDTH := 190.0
-const TILE_GAP := 8.0
+const TILE_GAP := float(UiSpacing.GAP)
 ## Tiles per row: a relocation can offer a dozen corners, which a single row would push out of the window.
 const TILES_PER_ROW := 4
 ## Rows shown at once; more tiles scroll, so a long list never pushes the panel's title out of the window.
