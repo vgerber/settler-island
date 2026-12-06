@@ -264,7 +264,8 @@ pub enum Event {
         track: Track,
         card: Option<ProgressCard>,
     },
-    /// Tide and Watchfires: a card effect gave `seat` these cards from `from` (`None` is the bank).
+    /// Tide and Watchfires: a card effect gave `seat` these cards from `from` (`None` is the bank); cards from a hand
+    /// are named only for the two seats, everyone else gets empty counts.
     CardsTaken {
         seat: Seat,
         from: Option<Seat>,
@@ -299,8 +300,8 @@ pub enum Event {
 }
 
 impl Event {
-    /// The event as `viewer` may see it (`None` is a spectator): stolen resources and bought cards are hidden from
-    /// everyone not involved.
+    /// The event as `viewer` may see it (`None` is a spectator): stolen resources, cards taken from a hand, bought and
+    /// drawn cards are hidden from everyone not involved.
     pub fn visible_to(&self, viewer: Option<Seat>) -> Event {
         match self {
             Event::ResourceStolen { thief, victim, .. }
@@ -335,6 +336,16 @@ impl Event {
                     card: None,
                 }
             }
+            Event::CardsTaken {
+                seat,
+                from: Some(giver),
+                ..
+            } if viewer != Some(*seat) && viewer != Some(*giver) => Event::CardsTaken {
+                seat: *seat,
+                from: Some(*giver),
+                resources: ResourceCounts::EMPTY,
+                commodities: CommodityCounts::EMPTY,
+            },
             other => other.clone(),
         }
     }
@@ -407,6 +418,34 @@ mod tests {
             serde_json::from_str::<Event>(&json).unwrap(),
             with_commodities
         );
+    }
+
+    /// A Banquet draws from a hidden hand; a Market Bell's counts follow from one too, so no hand-to-hand move is named.
+    #[test]
+    fn cards_taken_from_a_hand_are_named_only_for_giver_and_taker() {
+        let taken = Event::CardsTaken {
+            seat: 0,
+            from: Some(2),
+            resources: ResourceCounts::single(Resource::Sheep, 1),
+            commodities: CommodityCounts::single(Commodity::Resin, 1),
+        };
+        let hidden = Event::CardsTaken {
+            seat: 0,
+            from: Some(2),
+            resources: ResourceCounts::EMPTY,
+            commodities: CommodityCounts::EMPTY,
+        };
+        assert_eq!(taken.visible_to(Some(0)), taken);
+        assert_eq!(taken.visible_to(Some(2)), taken);
+        assert_eq!(taken.visible_to(Some(1)), hidden);
+        assert_eq!(taken.visible_to(None), hidden);
+        let from_bank = Event::CardsTaken {
+            seat: 0,
+            from: None,
+            resources: ResourceCounts::single(Resource::Ore, 2),
+            commodities: CommodityCounts::EMPTY,
+        };
+        assert_eq!(from_bank.visible_to(None), from_bank);
     }
 
     #[test]

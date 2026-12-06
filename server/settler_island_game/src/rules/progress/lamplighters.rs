@@ -954,7 +954,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "bug: Banquet's random gifts are shown to every seat, unlike Guild Factor's hidden steal"]
     fn banquet_shows_the_random_gifts_only_to_giver_and_host() {
         let mut game = tide_main(3, 4);
         put_city(&mut game, 1);
@@ -1023,7 +1022,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "bug: Banquet's random draw from a hand is shown to every seat, while Guild Factor hides the same draw"]
     fn banquet_cards_drawn_from_a_hand_stay_hidden_from_uninvolved_seats() {
         let mut game = tide_main(3, 4);
         put_city(&mut game, 1);

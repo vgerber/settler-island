@@ -3114,7 +3114,7 @@
           "type": "object"
         },
         {
-          "description": "Tide and Watchfires: a card effect gave `seat` these cards from `from` (`None` is the bank).",
+          "description": "Tide and Watchfires: a card effect gave `seat` these cards from `from` (`None` is the bank); cards from a hand\nare named only for the two seats, everyone else gets empty counts.",
           "properties": {
             "commodities": {
               "anyOf": [
