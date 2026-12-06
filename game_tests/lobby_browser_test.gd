@@ -26,7 +26,7 @@ func _run() -> void:
 	root.add_child(_screen)
 	await process_frame
 	var failure := ""
-	for check: Callable in [_empty_failure, _rows_failure, _expand_failure, _join_failure, _join_problem_failure, _refresh_failure, _new_lobby_failure]:
+	for check: Callable in [_empty_failure, _rows_failure, _expand_failure, _join_failure, _join_problem_failure, _refresh_failure, _new_lobby_failure, _scenario_failure, _scenario_row_failure]:
 		failure = await check.call()
 		if not failure.is_empty():
 			break
@@ -277,4 +277,65 @@ func _new_lobby_failure() -> String:
 		return "a refused seat count shows '%s' (visible %s)" % [problem.text, problem.is_visible_in_tree()]
 	if not _screen.call("answers_create", SiServerMessageError.from_dict({"code": {"type": "InvalidSeatCount"}, "message": "", "request_id": _client.messages.size()})):
 		return "the app would still show a notice for the refused create"
+	return ""
+
+
+func _pick_scenario(scenario: String) -> void:
+	var option := _named(_screen, "ScenarioOption") as OptionButton
+	option.select(SiScenario.VALUES.find(scenario))
+	option.item_selected.emit(option.selected)
+
+
+## A map clamps the seats to 3 or 4 and sets its own points; Classic brings the full range back; a refusal because
+## the server has maps off is said under the form's buttons.
+func _scenario_failure() -> String:
+	await process_frame
+	(_named(_screen, "NewLobbyButton") as Button).pressed.emit()
+	var seats := _named(_screen, "SeatsOption") as OptionButton
+	var points := _named(_screen, "PointsSpin") as SpinBox
+	seats.select(0)
+	_pick_scenario(SiScenario.OUTER_REEFS)
+	if seats.item_count != 2 or seats.selected != 0 or seats.get_item_text(0) != "4 players":
+		return "a map leaves %d seat choices, selected %d" % [seats.item_count, seats.selected]
+	if int(points.value) != 13:
+		return "Outer Reefs sets %d points" % int(points.value)
+	_pick_scenario(SiScenario.SCATTERED_ISLES)
+	if int(points.value) != 14:
+		return "Scattered Isles sets %d points" % int(points.value)
+	_client.messages.clear()
+	(_named(_screen, "CreateButton") as Button).pressed.emit()
+	var created := _client.messages.back() as SiClientMessageCreateLobby
+	if created == null or created.scenario != SiScenario.SCATTERED_ISLES or created.seats != 4 or created.points_to_win != 14:
+		return "creating a map sent %s" % [null if created == null else created.to_dict()]
+	var problem := _named(_screen, "CreateProblemLabel") as Label
+	_refusal(_client.messages.size(), {"type": "ScenariosDisabled"})
+	if not problem.is_visible_in_tree() or problem.text != ErrorText.sentence(SiErrorCodeScenariosDisabled.new()) or problem.theme_type_variation != &"DangerNote":
+		return "a refused map shows '%s' (visible %s)" % [problem.text, problem.is_visible_in_tree()]
+	if not _screen.call("answers_create", SiServerMessageError.from_dict({"code": {"type": "ScenariosDisabled"}, "message": "", "request_id": _client.messages.size()})):
+		return "the app would show a notice for the refused map"
+	_pick_scenario(SiScenario.CLASSIC)
+	if seats.item_count != SiLimits.MAX_SEATS - SiLimits.MIN_SEATS + 1 or int(points.value) != SiLimits.DEFAULT_POINTS_TO_WIN:
+		return "Classic leaves %d seat choices and %d points" % [seats.item_count, int(points.value)]
+	_client.messages.clear()
+	(_named(_screen, "CreateButton") as Button).pressed.emit()
+	created = _client.messages.back() as SiClientMessageCreateLobby
+	if created == null or created.scenario != null:
+		return "the classic map sent scenario %s" % [null if created == null else created.scenario]
+	await process_frame
+	(_named(_screen, "CancelButton") as Button).pressed.emit()
+	return ""
+
+
+## The table names the map under the table name and in the open row; classic tables say nothing under the name.
+func _scenario_row_failure() -> String:
+	_show([_lobby(1, "Ada's table", 4, 1, 1, {}), _lobby(4, "Reefs", 3, 2, 0, {"scenario": SiScenario.OUTER_REEFS, "points_to_win": 13})])
+	if _named(_row(1), "MapLabel").visible:
+		return "a classic table shows a map under its name"
+	var map := _named(_row(4), "MapLabel") as Label
+	if not map.visible or map.text != "Outer Reefs":
+		return "a map table shows '%s' (visible %s)" % [map.text, map.visible]
+	_click(4)
+	if not _details_text(4).contains("Outer Reefs"):
+		return "the open row does not name the map: '%s'" % _details_text(4)
+	_click(4)
 	return ""

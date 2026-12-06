@@ -188,6 +188,13 @@ func _banner_failure() -> String:
 		return "another seat's robber banner says %s" % [text]
 	if not (await _bar(_message(1, []))).banner_text().is_empty():
 		return "a plain turn shows a robber banner"
+	own["view"]["board"]["corsair"] = 7
+	own["legal_actions"].append({"type": "MoveCorsair", "tile": 9, "victim": null})
+	bar = await _bar(own)
+	if bar.banner_text() != ["Move the robber or the corsair", "Click a land or a sea tile"]:
+		return "the own banner on a map with a corsair says %s" % [bar.banner_text()]
+	if bar.prompt_text() != "Move the robber or the corsair":
+		return "the prompt on a map with a corsair says '%s'" % bar.prompt_text()
 	return ""
 
 

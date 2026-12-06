@@ -134,12 +134,13 @@ func _show_banner(view: SiPlayerView) -> void:
 	var pending := HudText.pending_seats(view)
 	var own := pending.has(_player.seat)
 	var stealing := view.phase is SiPhaseSteal
+	var mover := "the robber or the corsair" if view.board.corsair != null and not stealing else "the robber"
 	if not own:
-		_banner_title.text = "%s moves the robber" % _names.name_of(pending[0] if not pending.is_empty() else view.current)
+		_banner_title.text = "%s moves %s" % [_names.name_of(pending[0] if not pending.is_empty() else view.current), mover]
 		_banner_line.text = ""
 	else:
-		_banner_title.text = "Choose whom to rob" if stealing else "Move the robber"
-		_banner_line.text = "Pick one of the players next to it" if stealing else "Click a tile to place it"
+		_banner_title.text = "Choose whom to rob" if stealing else HudText.CORSAIR_BANNER if view.board.corsair != null else "Move the robber"
+		_banner_line.text = "Pick one of the players next to it" if stealing else ("Click a land or a sea tile" if view.board.corsair != null else "Click a tile to place it")
 	_banner_line.visible = not _banner_line.text.is_empty()
 	_banner.reset_size()
 

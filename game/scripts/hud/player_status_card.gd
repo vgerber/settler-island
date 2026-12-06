@@ -27,6 +27,8 @@ var _knights := HudStatIcon.new("knight")
 var _road_pieces := HudStatIcon.new("road")
 var _town_pieces := HudStatIcon.new("town")
 var _city_pieces := HudStatIcon.new("city")
+var _ship_pieces := HudStatIcon.new("ship")
+var _landfalls := HudStatIcon.new("landfall")
 var _army := HudStatIcon.new("knight", false, true)
 var _road_award := HudStatIcon.new("roads", false, true)
 var _harbour_award := HudStatIcon.new("harbour", false, true)
@@ -79,9 +81,9 @@ func _init(card_seat: int, slim := false) -> void:
 	_status_label.name = &"Status"
 	_clock_label.name = &"Clock"
 	_clock_label.mouse_filter = Control.MOUSE_FILTER_PASS
-	for named: Array in [["Hand", _hand], ["Dev", _dev], ["Knights", _knights], ["Roads", _road_pieces], ["Towns", _town_pieces], ["Cities", _city_pieces], ["AwardArmy", _army], ["AwardRoad", _road_award], ["AwardHarbour", _harbour_award]]:
+	for named: Array in [["Hand", _hand], ["Dev", _dev], ["Knights", _knights], ["Roads", _road_pieces], ["Towns", _town_pieces], ["Cities", _city_pieces], ["Ships", _ship_pieces], ["Landfalls", _landfalls], ["AwardArmy", _army], ["AwardRoad", _road_award], ["AwardHarbour", _harbour_award]]:
 		(named[1] as Node).name = named[0]
-	for piece: HudStatIcon in [_road_pieces, _town_pieces, _city_pieces]:
+	for piece: HudStatIcon in [_road_pieces, _town_pieces, _city_pieces, _ship_pieces, _landfalls]:
 		piece.set_tint(Palette.seat_color(seat))
 	mouse_filter = Control.MOUSE_FILTER_PASS
 
@@ -119,7 +121,9 @@ func show_player(player: SiPublicPlayerView, view: SiPlayerView, names: SeatName
 	_town_pieces.show_count(player.settlements_left, "Settlements left: %d" % player.settlements_left)
 	_city_pieces.show_count(player.cities_left, "Cities left: %d" % player.cities_left)
 	_show_award(_army, "Largest army", "3+ knights", view.largest_army)
-	_show_award(_road_award, "Longest road", "5+ roads in a row", view.longest_road)
+	_show_pieces_of_the_sea(player, names)
+	_road_award.show_kind("route" if names.seafaring else "roads")
+	_show_award(_road_award, HudText.road_award_name(names.seafaring), "5+ roads and ships in a row" if names.seafaring else "5+ roads in a row", view.longest_road)
 	_show_award(_harbour_award, "Harbour master", "3+ port points, +2 points", view.harbour_master)
 	_harbour_award.visible = view.rules.harbour_master and (not compact or _harbour_award.held)
 	var answer := HudText.answer_of(view, seat)
@@ -182,6 +186,14 @@ func _build_rank_badge() -> void:
 	_rank.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+## Ships left and landfalls in the pieces popup, on scenario maps only.
+func _show_pieces_of_the_sea(player: SiPublicPlayerView, names: SeatNames) -> void:
+	_ship_pieces.visible = names.seafaring
+	_landfalls.visible = names.seafaring
+	_ship_pieces.show_count(player.ships_left, "Ships left: %d" % player.ships_left)
+	_landfalls.show_count(player.landfalls.size(), "Landfalls: %d (2 points each)" % player.landfalls.size())
+
+
 func _show_award(icon: HudStatIcon, title: String, requirement: String, holder: Variant) -> void:
 	icon.held = holder != null and int(holder) == seat
 	icon.visible = icon.held or not compact
@@ -231,7 +243,7 @@ func _build_pieces_popup() -> void:
 	_pieces_popup.visible = false
 	_pieces_popup.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var row := HudUi.hbox(10)
-	for icon: Control in [_road_pieces, _town_pieces, _city_pieces]:
+	for icon: Control in [_road_pieces, _town_pieces, _city_pieces, _ship_pieces, _landfalls]:
 		row.add_child(icon)
 	_pieces_popup.add_content(row)
 	add_child(_pieces_popup)

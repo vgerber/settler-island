@@ -11,6 +11,8 @@ var _table := LobbyTable.new()
 var _refresh_button := HudUi.button("Refresh", _refresh, &"SecondaryButton")
 var _new_lobby_button := HudUi.button("New lobby", _show_form.bind(true), &"PrimaryButton")
 var _lobby_name_edit := LineEdit.new()
+var _scenario_option := OptionButton.new()
+var _scenario_hint := HudUi.label("", &"WellNote")
 var _seats_option := OptionButton.new()
 var _points_spin := SpinBox.new()
 var _difficulty_option := OptionButton.new()
@@ -43,10 +45,12 @@ func _ready() -> void:
 	_points_spin.min_value = SiLimits.MIN_POINTS_TO_WIN
 	_points_spin.max_value = SiLimits.MAX_POINTS_TO_WIN
 	_points_spin.value = SiLimits.DEFAULT_POINTS_TO_WIN
-	for seats in range(SiLimits.MAX_SEATS, SiLimits.MIN_SEATS - 1, -1):
-		_seat_choices.append(seats)
-		_seats_option.add_item("%d players" % seats)
+	for scenario: String in SiScenario.VALUES:
+		_scenario_option.add_item(ScenarioText.name_of(scenario))
+	_scenario_option.item_selected.connect(func(_index: int) -> void: _on_scenario_chosen())
+	_fill_seats(SiLimits.MAX_SEATS)
 	_seats_option.select(_seat_choices.find(DEFAULT_SEATS))
+	_scenario_hint.text = ScenarioText.HINTS[SiScenario.CLASSIC]
 	for difficulty in SiDifficulty.VALUES:
 		_difficulty_option.add_item(difficulty)
 	_difficulty_option.select(SiDifficulty.VALUES.find(SiLimits.DEFAULT_BOT_DIFFICULTY))
@@ -103,7 +107,7 @@ func _build() -> void:
 	ScreenNodes.name_all(self, {
 		"LobbyTableFrame": _list_frame, "LobbyTable": _table, "RefreshButton": _refresh_button, "NewLobbyButton": _new_lobby_button,
 		"CreateFrame": _create_frame, "LobbyNameEdit": _lobby_name_edit, "SeatsOption": _seats_option,
-		"PointsSpin": _points_spin, "DifficultyOption": _difficulty_option, "AwayOption": _away_option, "TurnTimeOption": _turn_time_option,
+		"ScenarioOption": _scenario_option, "ScenarioHint": _scenario_hint, "PointsSpin": _points_spin, "DifficultyOption": _difficulty_option, "AwayOption": _away_option, "TurnTimeOption": _turn_time_option,
 		"CreatePasswordEdit": _create_password_edit, "CreateProblemLabel": _create_problem, "CancelButton": _cancel_button, "CreateButton": _create_button, "RefreshTimer": _refresh_timer,
 	})
 
@@ -133,10 +137,12 @@ func _build_create() -> void:
 	options.add_theme_constant_override("h_separation", 12)
 	options.add_theme_constant_override("v_separation", 8)
 	_create_frame.body.add_child(options)
-	for entry in [["Seats", _seats_option], ["Points to win", _points_spin], ["Bots", _difficulty_option], ["Turn time", _turn_time_option], ["If a player leaves", _away_option]]:
+	for entry in [["Map", _scenario_option], ["Seats", _seats_option], ["Points to win", _points_spin], ["Bots", _difficulty_option], ["Turn time", _turn_time_option], ["If a player leaves", _away_option]]:
 		options.add_child(HudUi.label(entry[0]))
 		entry[1].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		options.add_child(entry[1])
+		if entry[1] == _scenario_option:
+			_add_scenario_hint(options)
 	_build_rule_switches()
 	_create_password_edit.placeholder_text = "Password (optional)"
 	_create_password_edit.secret = true
@@ -185,6 +191,38 @@ func _build_rule_switches() -> void:
 		_rule_switches[key] = toggle
 		_rules_box.add_child(row)
 	_update_rules_toggle()
+
+
+## The map's hint stands under the Map row, in the value column.
+func _add_scenario_hint(options: GridContainer) -> void:
+	options.add_child(Control.new())
+	_scenario_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_scenario_hint.custom_minimum_size.x = 260.0
+	_scenario_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	options.add_child(_scenario_hint)
+
+
+## The seat choices from `most` down to the minimum, largest first.
+func _fill_seats(most: int) -> void:
+	_seat_choices.clear()
+	_seats_option.clear()
+	for seats in range(most, SiLimits.MIN_SEATS - 1, -1):
+		_seat_choices.append(seats)
+		_seats_option.add_item("%d players" % seats)
+
+
+## A map takes 3 or 4 seats and sets its own points to win; the classic map takes the full range again.
+func _on_scenario_chosen() -> void:
+	var scenario := _chosen_scenario()
+	var seats := _seat_choices[_seats_option.selected]
+	_fill_seats(ScenarioText.MAX_MAP_SEATS if ScenarioText.is_map(scenario) else SiLimits.MAX_SEATS)
+	_seats_option.select(maxi(_seat_choices.find(seats), 0))
+	_points_spin.value = ScenarioText.POINTS[scenario]
+	_scenario_hint.text = ScenarioText.HINTS[scenario]
+
+
+func _chosen_scenario() -> String:
+	return SiScenario.VALUES[_scenario_option.selected]
 
 
 func _toggle_rules() -> void:
@@ -242,6 +280,6 @@ func _on_create() -> void:
 		null if password.is_empty() else password,
 		int(_points_spin.value),
 		_chosen_rules(),
-		null,
+		_chosen_scenario() if ScenarioText.is_map(_chosen_scenario()) else null,
 		SiLimits.TURN_SECONDS_CHOICES[_turn_time_option.selected],
 	)

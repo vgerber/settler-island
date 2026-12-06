@@ -6,7 +6,9 @@ static var build_names := {
 	SiActionBuildRoad: "road",
 	SiActionBuildSettlement: "settlement",
 	SiActionBuildCity: "city",
+	SiActionBuildShip: "ship",
 }
+const CORSAIR_BANNER := "Move the robber or the corsair"
 
 ## A player holding more cards than this must discard when a 7 is rolled (the rules engine's limit).
 const DISCARD_ABOVE := 7
@@ -21,6 +23,16 @@ const CARD_NAMES := {
 	SiDevelopmentCard.MONOPOLY: "Monopoly",
 	SiDevelopmentCard.VICTORY_POINT: "Victory point",
 }
+
+
+## True when the game is played on a scenario map (sea, ships, a trade route instead of a road).
+static func is_seafaring(view: SiPlayerView) -> bool:
+	return ScenarioText.is_map(view.scenario)
+
+
+## The name of the road award: a trade route on a scenario map.
+static func road_award_name(seafaring: bool) -> String:
+	return "Longest trade route" if seafaring else "Longest road"
 
 
 static func card_name(card: String) -> String:
@@ -87,6 +99,8 @@ static func phase_name(phase: SiPhase) -> String:
 		return "Discard"
 	if phase is SiPhaseMoveRobber:
 		return "Robber"
+	if phase is SiPhaseChooseLode:
+		return "Lode"
 	if phase is SiPhaseSteal:
 		return "Steal"
 	if phase is SiPhaseRoadBuilding:
@@ -118,6 +132,11 @@ static func pending_seats(view: SiPlayerView) -> Array[int]:
 		return pending
 	if view.phase is SiPhaseDiscard:
 		for owed in (view.phase as SiPhaseDiscard).owed:
+			if owed.cards > 0:
+				pending.append(owed.seat)
+		return pending
+	if view.phase is SiPhaseChooseLode:
+		for owed in (view.phase as SiPhaseChooseLode).owed:
 			if owed.cards > 0:
 				pending.append(owed.seat)
 		return pending
@@ -161,6 +180,10 @@ static func status_text(view: SiPlayerView, seat: int, names: SeatNames) -> Stri
 		for owed in (view.phase as SiPhaseDiscard).owed:
 			if owed.seat == seat:
 				return "discarding %d" % owed.cards
+	if view.phase is SiPhaseChooseLode:
+		for owed in (view.phase as SiPhaseChooseLode).owed:
+			if owed.seat == seat:
+				return "choosing %d" % owed.cards
 	if view.phase is SiPhaseTradeOffered:
 		return "answering trade"
 	if view.phase is SiPhaseRoll:
@@ -176,6 +199,8 @@ static func prompt(state: EventPlayer, names: SeatNames, armed: Script) -> Strin
 	var view := state.shown_view
 	if state.is_finished():
 		return "The game is over"
+	if armed == SiActionMoveShip:
+		return "Pick a ship at an open end, then where it sails (Esc to cancel)"
 	if armed != null:
 		return "Place a %s (Esc to cancel)" % build_names[armed]
 	var forced := _forced_prompt(state, legal)
@@ -205,7 +230,9 @@ static func _forced_prompt(state: EventPlayer, legal: HudLegal) -> String:
 	if legal.has(SiActionPlaceRoad):
 		return "Place a road next to your new settlement"
 	if legal.has(SiActionMoveRobber):
-		return "Move the robber"
+		return CORSAIR_BANNER if legal.has(SiActionMoveCorsair) else "Move the robber"
+	if legal.has(SiActionChooseLode):
+		return "Choose %d %s from the lode" % [_lode_cards(state), "card" if _lode_cards(state) == 1 else "cards"]
 	if phase is SiPhaseRoadBuilding and legal.has(SiActionBuildRoad):
 		return "Free road: %d left" % (phase as SiPhaseRoadBuilding).roads_left
 	if legal.has(SiActionDiscard):
@@ -217,6 +244,11 @@ static func _forced_prompt(state: EventPlayer, legal: HudLegal) -> String:
 	if legal.has(SiActionCancelTrade):
 		return "Waiting for answers: confirm a trade or withdraw"
 	return ""
+
+
+## How many cards the own seat takes from the lode, read from any legal choice.
+static func _lode_cards(state: EventPlayer) -> int:
+	return total((state.legal_of(SiActionChooseLode)[0] as SiActionChooseLode).resources)
 
 
 static func _waiting_prompt(view: SiPlayerView, names: SeatNames) -> String:
@@ -257,6 +289,7 @@ static func event_message(event: SiEvent, view: SiPlayerView, names: SeatNames) 
 	var news := event is SiEventDiceRolled or event is SiEventRobberMoved or event is SiEventLongestRoadChanged
 	news = news or event is SiEventLargestArmyChanged or event is SiEventHarbourMasterChanged or event is SiEventResourceStolen or event is SiEventTradeCompleted
 	news = news or event is SiEventBankTraded or event is SiEventDevelopmentCardPlayed
+	news = news or event is SiEventCorsairMoved or event is SiEventLandfallEarned
 	return event_line(event, names) if news else ""
 
 
@@ -265,11 +298,12 @@ static func _seven_message(view: SiPlayerView, names: SeatNames) -> String:
 	for public in view.players:
 		if public.resource_count > DISCARD_ABOVE:
 			discarding.append(names.subject(public.seat))
+	var mover := "The robber or the corsair moves" if view.board.corsair != null else "The robber moves"
 	if discarding.is_empty():
-		return "7! The robber moves, nobody discards"
+		return "7! %s, nobody discards" % mover
 	if discarding.size() > 2:
-		return "7! The robber moves, %d players discard" % discarding.size()
-	return "7! The robber moves, %s discard" % " and ".join(discarding)
+		return "7! %s, %d players discard" % [mover, discarding.size()]
+	return "7! %s, %s discard" % [mover, " and ".join(discarding)]
 
 
 static func _turn_line(event: SiEvent, names: SeatNames) -> String:
@@ -311,14 +345,14 @@ static func _building_line(event: SiEvent, names: SeatNames) -> String:
 	if event is SiEventShipMoved:
 		return "%s moved a ship" % names.subject((event as SiEventShipMoved).seat)
 	if event is SiEventLandfallEarned:
-		return "%s made landfall" % names.subject((event as SiEventLandfallEarned).seat)
+		return "%s made landfall: +2 points" % names.subject((event as SiEventLandfallEarned).seat)
 	if event is SiEventTileCharted:
 		return _charted_line(event as SiEventTileCharted, names)
 	if event is SiEventLongestRoadChanged:
 		var road := event as SiEventLongestRoadChanged
 		if road.holder == null:
-			return "Nobody holds the longest road"
-		return "Longest road (%d): %s" % [road.length, names.subject(int(road.holder))]
+			return "Nobody holds the %s" % road_award_name(names.seafaring).to_lower()
+		return "%s (%d): %s" % [road_award_name(names.seafaring), road.length, names.subject(int(road.holder))]
 	if event is SiEventLargestArmyChanged:
 		var army := event as SiEventLargestArmyChanged
 		if army.holder == null:

@@ -16,7 +16,7 @@ signal notified(text: String, kind: StringName)
 signal line_logged(text: String, seat: int)
 
 var player: EventPlayer = null
-var _build_keys := {KEY_1: SiActionBuildRoad, KEY_2: SiActionBuildSettlement, KEY_3: SiActionBuildCity}
+var _build_keys := {KEY_1: SiActionBuildRoad, KEY_2: SiActionBuildSettlement, KEY_3: SiActionBuildCity, KEY_4: SiActionBuildShip}
 var names := SeatNames.new()
 var _legal: HudLegal = null
 var _steal_list := HudActionList.new()
@@ -39,6 +39,7 @@ func bind(event_player: EventPlayer, seat_names: SeatNames = null) -> void:
 	player = event_player
 	names = seat_names if seat_names != null else SeatNames.new()
 	names.own_seat = player.seat
+	names.seafaring = names.seafaring or HudText.is_seafaring(player.shown_view)
 	_legal = HudLegal.new(player)
 	player.names = names
 	player.beat_started.connect(_on_beat_started)
@@ -57,6 +58,7 @@ func notify(text: String, kind: StringName = &"info") -> void:
 ## Takes the seats of a newer `LobbyState`, as players leave and rejoin during the game.
 func show_names(seat_names: SeatNames) -> void:
 	names = seat_names
+	names.seafaring = names.seafaring or HudText.is_seafaring(player.shown_view)
 	player.names = names
 	_queue_refresh()
 
@@ -125,6 +127,7 @@ func _on_committed() -> void:
 func _built_by_own_seat(events: Array[SiEvent]) -> bool:
 	for event in events:
 		var built := event is SiEventSettlementPlaced or event is SiEventRoadPlaced or event is SiEventCityBuilt
+		built = built or event is SiEventShipBuilt or event is SiEventShipMoved
 		if built and int(event.get("seat")) == names.own_seat:
 			return true
 	return false
@@ -202,7 +205,7 @@ func _disarm() -> void:
 	_queue_refresh()
 
 
-## Arms the build kind, or disarms it when it is the armed one.
+## Arms the build kind (or the ship move, which the board picks in two clicks), or disarms it when it is the armed one.
 func toggle_build(script: Script) -> void:
 	if _armed == script:
 		_disarm()

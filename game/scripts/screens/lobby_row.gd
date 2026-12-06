@@ -20,6 +20,7 @@ var lobby_id := -1
 var _summary := HudUi.hbox(GAP)
 var _lock := HudStatIcon.new("lock", false)
 var _name := HudUi.label("", &"TileName")
+var _map := HudUi.label("", &"WellNote")
 var _players := HudUi.label("", &"RowNumber")
 var _bots := HudStatIcon.new("bot")
 var _status := HudUi.label("")
@@ -30,6 +31,7 @@ var _details := MarginContainer.new()
 var _detail_rows := HudUi.vbox(8)
 var _facts := GridContainer.new()
 var _host := HudUi.label("", &"SmallLabel")
+var _map_detail := HudUi.label("", &"SmallLabel")
 var _bot_level := HudUi.label("", &"SmallLabel")
 var _away := HudUi.label("", &"SmallLabel")
 var _rules := HudUi.label("", &"SmallLabel")
@@ -51,7 +53,7 @@ func _init() -> void:
 	rows.add_child(_summary)
 	_build_summary()
 	_build_details(rows)
-	for named: Array in [["Summary", _summary], ["LockIcon", _lock], ["NameLabel", _name], ["PlayersLabel", _players], ["BotIcon", _bots],
+	for named: Array in [["Summary", _summary], ["LockIcon", _lock], ["NameLabel", _name], ["MapLabel", _map], ["MapDetail", _map_detail], ["PlayersLabel", _players], ["BotIcon", _bots],
 			["StatusLabel", _status], ["PointsLabel", _points], ["TurnLabel", _turn], ["Details", _details],
 			["JoinPasswordEdit", _password], ["JoinProblemLabel", _problem], ["JoinButton", _join]]:
 		(named[1] as Node).name = named[0]
@@ -70,7 +72,13 @@ func _build_summary() -> void:
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_name.custom_minimum_size.x = 40.0
 	_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_summary.add_child(_name)
+	var title := HudUi.vbox(0)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_child(_name)
+	_map.visible = false
+	_map.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.add_child(_map)
+	_summary.add_child(title)
 	var players := HudUi.hbox(6)
 	players.add_child(_players)
 	players.add_child(_bots)
@@ -103,7 +111,7 @@ func _build_details(rows: VBoxContainer) -> void:
 	_facts.add_theme_constant_override("h_separation", 14)
 	_facts.add_theme_constant_override("v_separation", 2)
 	_detail_rows.add_child(_facts)
-	for fact: Array in [["Host", _host], ["Bots", _bot_level], ["If a player leaves", _away], ["Rules", _rules]]:
+	for fact: Array in [["Host", _host], ["Map", _map_detail], ["Bots", _bot_level], ["If a player leaves", _away], ["Rules", _rules]]:
 		_facts.add_child(HudUi.label(fact[0], &"WellNote"))
 		var value: Label = fact[1]
 		value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -136,6 +144,9 @@ func show_lobby(lobby: SiLobbySummary, alternate: bool) -> void:
 	_lock.tooltip_text = "Needs a password"
 	_name.text = info.name
 	_summary.tooltip_text = info.name
+	_map.visible = ScenarioText.is_map(info.scenario)
+	_map.text = ScenarioText.name_of(info.scenario)
+	_map_detail.text = "%s: %s" % [ScenarioText.name_of(info.scenario), ScenarioText.HINTS[info.scenario]] if _map.visible else "Classic"
 	_players.text = "%d / %d" % [lobby.seats - lobby.open_seats, lobby.seats]
 	_bots.visible = lobby.bots > 0
 	_bots.show_count(lobby.bots, "%d of the seats %s a bot" % [lobby.bots, "is" if lobby.bots == 1 else "are"])

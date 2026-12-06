@@ -51,7 +51,11 @@ func show_lobby(lobby: SiLobbyDetails) -> void:
 		info.points_to_win, TurnTimeText.summary(info.turn_seconds), AwayPolicyText.summary(info.away_policy),
 		"  -  password protected" if info.has_password else "",
 	])
-	_rules_label.text = RuleOptionsText.summary(info.rules)
+	var rule_lines: Array[String] = []
+	for line in [ScenarioText.summary(info.scenario), RuleOptionsText.summary(info.rules)]:
+		if not line.is_empty():
+			rule_lines.append(line)
+	_rules_label.text = "  -  ".join(rule_lines)
 	_rules_label.visible = not _rules_label.text.is_empty()
 	if _seat_rows.get_child_count() == 0:
 		_bot_difficulty_option.select(SiDifficulty.VALUES.find(info.bot_difficulty))

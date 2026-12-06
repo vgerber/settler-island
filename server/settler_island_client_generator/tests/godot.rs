@@ -1510,6 +1510,24 @@ fn hud_steal_list_sends_the_steal_of_the_clicked_victim() {
 }
 
 #[test]
+fn hud_ship_buttons_lode_panel_corsair_prompt_and_route_award_follow_the_legal_actions() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-hud-ships-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "hud_ships_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "HUD_SHIPS_OK",
+    );
+}
+
+#[test]
 fn hud_robs_the_only_victim_at_once_and_asks_when_there_are_several() {
     let Some(godot) = godot_binary() else {
         return;

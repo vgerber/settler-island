@@ -20,6 +20,9 @@ var _corner := TableCornerButtons.new()
 var _status_bar := TableStatusBar.new()
 var _status_cards := PlayerStatusCards.new()
 var _turn_button := TableTurnButton.new()
+var _ship_buttons := TableShipButtons.new()
+var _lode_panel := LodePanel.new()
+var _uncharted_chip := UnchartedChip.new()
 var _deck_chip := DiceDeckChip.new()
 var _board := Board3D.new()
 
@@ -43,11 +46,14 @@ func _ready() -> void:
 	add_child(_ledger_popup)
 	_dice_popup = HudDiceStatsPopup.new()
 	add_child(_dice_popup)
-	for part: Control in [_status_cards, _turn_button, _deck_chip, _status_bar, _corner]:
+	for part: Control in [_status_cards, _turn_button, _ship_buttons, _deck_chip, _uncharted_chip, _lode_panel, _status_bar, _corner]:
 		add_child(part)
 	_hud.target_filter_changed.connect(_board.set_target_filter)
 	_hud.armed_changed.connect(_board.table_hud.set_armed)
 	_hud.armed_changed.connect(_status_bar.set_armed)
+	_hud.armed_changed.connect(_ship_buttons.set_armed)
+	_ship_buttons.arm_requested.connect(_hud.toggle_build)
+	_lode_panel.tray_top = _board.tray_top
 	_hud.line_logged.connect(_ledger_popup.add_line)
 	_hud.notified.connect(_status_bar.notify)
 	_hud.pick_requested.connect(_board.table_hud.bank.begin_pick)
@@ -67,6 +73,8 @@ func _ready() -> void:
 func _process(_delta: float) -> void:
 	_turn_button.dock(_board.tray_front_pixel() + _board.position)
 	_deck_chip.dock(_board.tray_front_pixel() + _board.position)
+	_uncharted_chip.dock(_board.tray_front_pixel() + _board.position, _deck_chip.visible)
+	_ship_buttons.dock(_turn_button)
 
 
 func board_3d() -> Board3D:
@@ -93,6 +101,9 @@ func begin(started: SiServerMessageGameStarted) -> void:
 	_status_cards.bind(player, seat_names)
 	_turn_button.bind(player)
 	_deck_chip.bind(player)
+	_uncharted_chip.bind(player)
+	_ship_buttons.bind(player)
+	_lode_panel.bind(player)
 	player.turn_cue.connect(_on_turn_cue)
 	_status_bar.bind(player, seat_names)
 	_dice_popup.bind(player)
@@ -121,6 +132,7 @@ func _fit_board() -> void:
 	var top := TableStatusBar.RESERVED_HEIGHT
 	var table_area := Rect2(Vector2(covered, top), size - Vector2(covered, top))
 	_board.set_fit_rect(table_area)
+	_lode_panel.dock(Rect2(table_area.position, table_area.size))
 	_hud.dock_steal(Rect2(table_area.position + global_position, table_area.size), _steal_bottom)
 
 
