@@ -31,7 +31,7 @@ pub use rules::purchase::Purchase;
 pub use rules::robber::DISCARD_ABOVE_CARDS;
 pub use rules::scoring::MIN_LARGEST_ARMY;
 pub use tide::{
-    CityWorks, Landmark, TideState, Track, LANDMARK_LEVEL, LANDMARK_POINTS, MAX_TRACK_LEVEL,
-    PERK_LEVEL,
+    CityWorks, DieFace, Landmark, TideState, Track, Watchfire, LANDMARK_LEVEL, LANDMARK_POINTS,
+    MAX_TRACK_LEVEL, MAX_WALLS, MAX_WATCHFIRE_RANK, PERK_LEVEL, TIDE_PEAK, WATCHFIRES_PER_RANK,
 };
 pub use view::{OwnView, PlayerView, PublicCityWorks, PublicPlayerView, TideView};

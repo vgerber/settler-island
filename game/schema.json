@@ -501,6 +501,133 @@
             "corner"
           ],
           "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a wall on an own city without one, for 2 clay; at most 3 per seat.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "BuildWall",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a dark torch (rank 1) on an empty corner touching an own road, for 1 sheep and 1 ore.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "BuildWatchfire",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: one rank up for 1 sheep and 1 ore; rank 3 needs Lamplighters level 3.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "RaiseWatchfire",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: lights a dark watchfire for 1 wheat; it may act from the next turn on.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "LightWatchfire",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a lit, ready watchfire moves along own roads, past no other watchfire, to an empty corner\nor onto a weaker enemy watchfire, which is displaced; it goes dark. In `Phase::Displaced` its owner relocates\nthe displaced watchfire from `from` instead.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "to": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "MoveWatchfire",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires, after the first arrival: a lit, ready watchfire next to the robber's tile moves the robber\nto `tile` and steals as after a 7; it goes dark.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "ChaseRobber",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner",
+            "tile"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires, in `Phase::Flooding`: the own city the tide takes.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "FloodCity",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -604,6 +731,33 @@
             "$ref": "#/$defs/Tile"
           },
           "type": "array"
+        },
+        "walls": {
+          "description": "Tide and Watchfires: a wall per city corner; empty until the first wall, like `ships`.",
+          "items": {
+            "type": "boolean"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "watchfires": {
+          "description": "Tide and Watchfires: the watchfire per corner; empty until the first one, like `ships`.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Watchfire"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [
@@ -1120,6 +1274,16 @@
         "YearOfPlenty",
         "Monopoly",
         "VictoryPoint"
+      ],
+      "type": "string"
+    },
+    "DieFace": {
+      "description": "The face of the event die rolled after the production dice: three tide faces and one per track.",
+      "enum": [
+        "Tide",
+        "Harbour",
+        "Lamplighters",
+        "Foundry"
       ],
       "type": "string"
     },
@@ -2452,6 +2616,354 @@
           "type": "object"
         },
         {
+          "description": "Tide and Watchfires: the event die, rolled right after the production dice of the active seat's roll.",
+          "properties": {
+            "face": {
+              "$ref": "#/$defs/DieFace"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "EventDieRolled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "face"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The tide gauge rose to `gauge`; at `TIDE_PEAK` the tide arrives.",
+          "properties": {
+            "gauge": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "TideRose",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "gauge"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The tide arrived: `strength` is every city on the board, `defence` the lit watchfire ranks per seat; held when\ntheir sum reached the strength.",
+          "properties": {
+            "defence": {
+              "items": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "held": {
+              "type": "boolean"
+            },
+            "strength": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "TideArrived",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "strength",
+            "defence",
+            "held"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The unique top defence of a held tide earned a Keeper's mark (1 point).",
+          "properties": {
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "KeepersMarkTaken",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "After an arrival every watchfire is dark and the gauge is back at 0.",
+          "properties": {
+            "type": {
+              "const": "WatchfiresDarkened",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The tide took the city: a settlement again, or an empty corner when no settlement piece was left (`removed`).",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "removed": {
+              "type": "boolean"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "CityFlooded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner",
+            "removed"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "WallBuilt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The wall went down with its city.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "WallLost",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "WatchfireBuilt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "rank": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "WatchfireRaised",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner",
+            "rank"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "WatchfireLit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The watchfire moved and went dark.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "to": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "WatchfireMoved",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "`seat`'s watchfire was pushed off `from`; `to` is where it went, `None` when it was lost (no free corner). With\nseveral free corners it comes after the owner's choice in `Phase::Displaced`.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "to": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CornerId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "const": "WatchfireDisplaced",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "from"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The watchfire at `corner` chased the robber and went dark; `RobberMoved` follows.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "RobberChased",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "seat": {
               "format": "uint8",
@@ -2811,6 +3323,42 @@
           "properties": {
             "code": {
               "const": "NeedsCity",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "WatchfireNotReady",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "RankUnavailable",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "CalmSea",
               "type": "string"
             }
           },
@@ -3368,6 +3916,68 @@
           "type": "object"
         },
         {
+          "description": "Tide and Watchfires: the tide broke through; each listed seat gives up one of its cities (all at once), then the\nroll of `total` is resolved (production or the 7).",
+          "properties": {
+            "owed": {
+              "items": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "total": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "Flooding",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "owed",
+            "total"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a stronger watchfire took `from`; `seat` moves its displaced `watchfire` to a free corner\nits roads reach from there.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "resume": {
+              "$ref": "#/$defs/Resume"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "Displaced",
+              "type": "string"
+            },
+            "watchfire": {
+              "$ref": "#/$defs/Watchfire"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "watchfire",
+            "from",
+            "resume"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "type": {
               "const": "Finished",
@@ -3561,6 +4171,12 @@
           "minimum": 0,
           "type": "integer"
         },
+        "keepers_marks": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
         "levels": {
           "description": "Level per track, in the order of `Track::ALL`.",
           "items": {
@@ -3572,11 +4188,20 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "walls": {
+          "description": "Walls on the seat's cities; each raises its discard limit by 2.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
         "commodity_count",
-        "levels"
+        "levels",
+        "walls",
+        "keepers_marks"
       ],
       "type": "object"
     },
@@ -4298,8 +4923,35 @@
     "TideView": {
       "description": "What everyone sees of the Tide and Watchfires state.",
       "properties": {
+        "calm": {
+          "description": "Until the first arrival the robber neither moves nor steals.",
+          "type": "boolean"
+        },
         "commodity_bank": {
           "$ref": "#/$defs/CommodityCounts"
+        },
+        "defence": {
+          "description": "Per seat the ranks of its lit watchfires.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "gauge": {
+          "description": "The tide gauge, 0 up to `gauge_peak`, where the tide arrives.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gauge_peak": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         },
         "landmarks": {
           "description": "Per track, in the order of `Track::ALL`.",
@@ -4316,11 +4968,23 @@
           "maxItems": 3,
           "minItems": 3,
           "type": "array"
+        },
+        "strength": {
+          "description": "The tide's strength if it arrived now: every city on the board.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
         "commodity_bank",
-        "landmarks"
+        "landmarks",
+        "gauge",
+        "gauge_peak",
+        "calm",
+        "strength",
+        "defence"
       ],
       "type": "object"
     },
@@ -4556,6 +5220,37 @@
         "Account"
       ],
       "type": "string"
+    },
+    "Watchfire": {
+      "description": "A defender on a corner: rank 1 torch, 2 brazier, 3 beacon. Only a lit watchfire defends or acts.",
+      "properties": {
+        "lit": {
+          "type": "boolean"
+        },
+        "rank": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ready": {
+          "description": "False while built or lit this turn: it acts from the end of its owner's turn on.",
+          "type": "boolean"
+        },
+        "seat": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seat",
+        "rank",
+        "lit",
+        "ready"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

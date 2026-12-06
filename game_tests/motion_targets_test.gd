@@ -32,6 +32,10 @@ const NO_CARDS: Array[String] = [
 	"LodeChosen", "TileCharted",
 	# No flight yet: commodities and track levels change at once until the 3D client draws them.
 	"TrackRaised", "LandmarkChanged",
+	# No flight yet: the tide, watchfires and walls change at once until the 3D client draws them.
+	"EventDieRolled", "TideRose", "TideArrived", "KeepersMarkTaken", "WatchfiresDarkened", "CityFlooded",
+	"WallBuilt", "WallLost", "WatchfireBuilt", "WatchfireRaised", "WatchfireLit", "WatchfireMoved",
+	"WatchfireDisplaced", "RobberChased",
 ]
 
 var _fixtures: Dictionary = {}

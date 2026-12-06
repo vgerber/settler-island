@@ -50,4 +50,10 @@ pub enum GameError {
     TrackComplete,
     #[error("raising a track needs a city")]
     NeedsCity,
+    #[error("the watchfire is dark or was lit or built this turn")]
+    WatchfireNotReady,
+    #[error("the watchfire cannot reach this rank")]
+    RankUnavailable,
+    #[error("the sea is calm until the tide first arrives")]
+    CalmSea,
 }

@@ -28,6 +28,10 @@ static func from_dict(data: Variant) -> SiPhase:
 				return SiPhaseTradeOffered.from_dict(data)
 			"PlaceLandmark":
 				return SiPhasePlaceLandmark.from_dict(data)
+			"Flooding":
+				return SiPhaseFlooding.from_dict(data)
+			"Displaced":
+				return SiPhaseDisplaced.from_dict(data)
 			"Finished":
 				return SiPhaseFinished.from_dict(data)
 	push_warning("SiPhase: unknown variant %s" % [JSON.stringify(data)])

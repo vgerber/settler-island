@@ -8,6 +8,7 @@ use crate::board::{
 use crate::game::{starting_ships, Game, GameSettings, RuleOptions, Ruleset, Seat};
 use crate::phase::Phase;
 use crate::resource::{Resource, ResourceCounts};
+use crate::tide::Watchfire;
 
 /// An all-wood island of rows 5 to 8 with 155 edges, wider than any real layout, so edge ids pass 127.
 const WIDE_LAYOUT: BoardLayout = BoardLayout {
@@ -94,6 +95,24 @@ pub(crate) fn put_city(game: &mut Game, seat: Seat) -> CornerId {
     };
     game.board.set_building(corner, building);
     corner
+}
+
+/// A watchfire of `seat` that may act if `lit`.
+pub(crate) fn put_watchfire(game: &mut Game, seat: Seat, corner: CornerId, rank: u8, lit: bool) {
+    let watchfire = Watchfire {
+        seat,
+        rank,
+        lit,
+        ready: true,
+    };
+    game.board.set_watchfire(corner, Some(watchfire));
+}
+
+/// Roads of `seat` along `path`, one per consecutive pair of corners.
+pub(crate) fn put_roads(game: &mut Game, seat: Seat, path: &[CornerId]) {
+    for pair in path.windows(2) {
+        put_road(game, seat, pair[0], pair[1]);
+    }
 }
 
 /// Plays the setup by always taking the first legal action; ends in `Roll` for seat 0.

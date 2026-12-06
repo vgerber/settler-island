@@ -5,7 +5,7 @@ use crate::board::{CornerId, EdgeId, IslandId, TileId, TileKind};
 use crate::game::{DevelopmentCard, Seat};
 use crate::phase::Phase;
 use crate::resource::{Commodity, CommodityCounts, Resource, ResourceCounts};
-use crate::tide::Track;
+use crate::tide::{DieFace, Track};
 
 /// What happened; random outcomes (dice, stolen card, drawn card) are events so a record replays without the seed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -176,6 +176,74 @@ pub enum Event {
         track: Track,
         seat: Seat,
         corner: Option<CornerId>,
+    },
+    /// Tide and Watchfires: the event die, rolled right after the production dice of the active seat's roll.
+    EventDieRolled {
+        seat: Seat,
+        face: DieFace,
+    },
+    /// The tide gauge rose to `gauge`; at `TIDE_PEAK` the tide arrives.
+    TideRose {
+        gauge: u8,
+    },
+    /// The tide arrived: `strength` is every city on the board, `defence` the lit watchfire ranks per seat; held when
+    /// their sum reached the strength.
+    TideArrived {
+        strength: u8,
+        defence: Vec<u8>,
+        held: bool,
+    },
+    /// The unique top defence of a held tide earned a Keeper's mark (1 point).
+    KeepersMarkTaken {
+        seat: Seat,
+    },
+    /// After an arrival every watchfire is dark and the gauge is back at 0.
+    WatchfiresDarkened,
+    /// The tide took the city: a settlement again, or an empty corner when no settlement piece was left (`removed`).
+    CityFlooded {
+        seat: Seat,
+        corner: CornerId,
+        removed: bool,
+    },
+    WallBuilt {
+        seat: Seat,
+        corner: CornerId,
+    },
+    /// The wall went down with its city.
+    WallLost {
+        seat: Seat,
+        corner: CornerId,
+    },
+    WatchfireBuilt {
+        seat: Seat,
+        corner: CornerId,
+    },
+    WatchfireRaised {
+        seat: Seat,
+        corner: CornerId,
+        rank: u8,
+    },
+    WatchfireLit {
+        seat: Seat,
+        corner: CornerId,
+    },
+    /// The watchfire moved and went dark.
+    WatchfireMoved {
+        seat: Seat,
+        from: CornerId,
+        to: CornerId,
+    },
+    /// `seat`'s watchfire was pushed off `from`; `to` is where it went, `None` when it was lost (no free corner). With
+    /// several free corners it comes after the owner's choice in `Phase::Displaced`.
+    WatchfireDisplaced {
+        seat: Seat,
+        from: CornerId,
+        to: Option<CornerId>,
+    },
+    /// The watchfire at `corner` chased the robber and went dark; `RobberMoved` follows.
+    RobberChased {
+        seat: Seat,
+        corner: CornerId,
     },
     TurnEnded {
         seat: Seat,

@@ -9,6 +9,12 @@ pub enum Purchase {
     Settlement,
     City,
     DevelopmentCard,
+    /// Tide and Watchfires.
+    Wall,
+    /// Tide and Watchfires: a torch, and also the price of one rank up.
+    Watchfire,
+    /// Tide and Watchfires: lighting a watchfire.
+    Lighting,
 }
 
 impl Purchase {
@@ -32,6 +38,11 @@ impl Purchase {
                 .with(Resource::Sheep, 1)
                 .with(Resource::Wheat, 1)
                 .with(Resource::Ore, 1),
+            Purchase::Wall => ResourceCounts::EMPTY.with(Resource::Clay, 2),
+            Purchase::Watchfire => ResourceCounts::EMPTY
+                .with(Resource::Sheep, 1)
+                .with(Resource::Ore, 1),
+            Purchase::Lighting => ResourceCounts::EMPTY.with(Resource::Wheat, 1),
         }
     }
 }

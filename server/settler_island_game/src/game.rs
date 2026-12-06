@@ -12,7 +12,7 @@ use crate::phase::{Phase, SetupRound};
 use crate::resource::{Cards, CommodityCounts, ResourceCounts};
 use crate::rules::{
     building, charting, corsair, development, improvements, lode, robber, scoring, setup, ships,
-    trade, turn,
+    tide, trade, turn, watchfires,
 };
 use crate::tide::{CityWorks, TideState};
 use crate::view::PlayerView;
@@ -299,7 +299,9 @@ impl Game {
         if self.is_finished() {
             return Err(GameError::GameFinished);
         }
-        let routes_changed = scoring::changes_routes(&action);
+        // In the mode a roll can flood a city off the board, which reopens the corner for other seats' routes.
+        let routes_changed =
+            scoring::changes_routes(&action) || (self.tide.is_some() && action == Action::RollDice);
         let mut events = match action {
             Action::PlaceSettlement { corner } => setup::place_settlement(self, seat, corner),
             Action::PlaceRoad { edge } => setup::place_road(self, seat, edge),
@@ -361,6 +363,15 @@ impl Game {
             Action::PlayMonopoly { resource } => development::play_monopoly(self, seat, resource),
             Action::RaiseTrack { track } => improvements::raise_track(self, seat, track),
             Action::PlaceLandmark { corner } => improvements::place_landmark(self, seat, corner),
+            Action::BuildWall { corner } => improvements::build_wall(self, seat, corner),
+            Action::BuildWatchfire { corner } => watchfires::build_watchfire(self, seat, corner),
+            Action::RaiseWatchfire { corner } => watchfires::raise_watchfire(self, seat, corner),
+            Action::LightWatchfire { corner } => watchfires::light_watchfire(self, seat, corner),
+            Action::MoveWatchfire { from, to } => watchfires::move_watchfire(self, seat, from, to),
+            Action::ChaseRobber { corner, tile } => {
+                watchfires::chase_robber(self, seat, corner, tile)
+            }
+            Action::FloodCity { corner } => tide::flood_city(self, seat, corner),
         }?;
         events.extend(charting::after_action(self, seat));
         events.extend(scoring::after_action(self, routes_changed));
@@ -386,6 +397,8 @@ impl Game {
                 actions.extend(trade::legal_main(self, seat));
                 actions.extend(development::legal_main(self, seat));
                 actions.extend(improvements::legal_raises(self, seat));
+                actions.extend(improvements::legal_walls(self, seat));
+                actions.extend(watchfires::legal_main(self, seat));
                 actions.push(Action::EndTurn);
                 actions
             }
@@ -400,6 +413,8 @@ impl Game {
             Phase::RoadBuilding { .. } => development::legal_free_roads(self, seat),
             Phase::TradeOffered { offer } => trade::legal_answers(self, offer, seat),
             Phase::PlaceLandmark { .. } => improvements::legal_landmarks(self, seat),
+            Phase::Flooding { .. } => tide::legal_floods(self, seat),
+            Phase::Displaced { .. } => watchfires::legal_relocations(self, seat),
             Phase::Finished { .. } => Vec::new(),
         }
     }
@@ -411,7 +426,8 @@ impl Game {
             Phase::Discard { owed } => owed.iter().map(|entry| entry.seat).collect(),
             Phase::TradeOffered { offer } => trade::pending_seats(self, offer),
             Phase::ChooseLode { owed } => lode::pending_seats(self, owed),
-            Phase::PlaceLandmark { seat, .. } => vec![*seat],
+            Phase::PlaceLandmark { seat, .. } | Phase::Displaced { seat, .. } => vec![*seat],
+            Phase::Flooding { owed, .. } => owed.clone(),
             _ => vec![self.current],
         }
     }

@@ -133,6 +133,83 @@ async fn postgres_snapshot_plus_replay_equals_the_live_game() {
     assert!(matches!(after_finish, Err(StoreError::UnknownGame(_))));
 }
 
+/// Random bots play the tide mode from `seed` until seats choose cities for the tide; the actions up to there, or
+/// `None` when no game reaches it within the limit.
+fn tide_game_until_flooding(settings: &GameSettings) -> Option<Vec<RecordEntry>> {
+    let mut game = Game::new(settings.clone()).unwrap();
+    let mut bots: Vec<_> = (0..settings.seats)
+        .map(|seat| create_bot(Difficulty::Random, u64::from(seat) + settings.seed))
+        .collect();
+    let mut entries = Vec::new();
+    for index in 0..30_000 {
+        if matches!(game.phase(), Phase::Flooding { .. }) {
+            return Some(entries);
+        }
+        let seat = *game.pending_seats().first()?;
+        let legal = game.legal_actions(seat);
+        let action = bots[usize::from(seat)].choose(&game.view(Some(seat)), &legal);
+        let events = game.apply(seat, action.clone()).unwrap();
+        entries.push(RecordEntry {
+            index,
+            seat,
+            action,
+            events,
+        });
+    }
+    None
+}
+
+#[tokio::test]
+async fn postgres_a_tide_game_waiting_for_flooded_cities_reloads_with_its_pending_seats() {
+    let Some(database) = test_database().await else {
+        return;
+    };
+    let store = PostgresStore::connect(database.options(), pool_settings())
+        .await
+        .unwrap();
+    let (settings, entries) = (0..40)
+        .find_map(|seed| {
+            let settings = GameSettings {
+                seats: 4,
+                points_to_win: 13,
+                seed,
+                rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
+                ruleset: Ruleset::TideAndWatchfires,
+            };
+            Some((settings.clone(), tide_game_until_flooding(&settings)?))
+        })
+        .expect("a random game reaches a flooding with a choice");
+    let id = store
+        .create_game(NewGame {
+            settings: settings.clone(),
+            ..new_game()
+        })
+        .await
+        .unwrap();
+    let mut live = Game::new(settings).unwrap();
+    for entry in entries {
+        live.apply(entry.seat, entry.action.clone()).unwrap();
+        let snapshot = wants_snapshot(entry.index).then(|| live.clone());
+        store.append_action(id, entry, snapshot).await.unwrap();
+    }
+
+    let stored = store.load_running().await.unwrap().remove(0);
+    let (game, _) = stored.rebuild().unwrap();
+
+    assert_eq!(game, live);
+    assert!(matches!(game.phase(), Phase::Flooding { .. }));
+    let pending = game.pending_seats();
+    assert!(!pending.is_empty());
+    for seat in pending {
+        assert!(game
+            .legal_actions(seat)
+            .iter()
+            .all(|action| matches!(action, Action::FloodCity { .. })));
+        assert!(game.legal_actions(seat).len() >= 2);
+    }
+}
+
 #[tokio::test]
 async fn postgres_abandoned_games_are_kept_but_not_restored() {
     let Some(database) = test_database().await else {

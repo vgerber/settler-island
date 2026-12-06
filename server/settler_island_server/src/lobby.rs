@@ -265,7 +265,8 @@ impl Clock {
     }
 }
 
-/// What a clock times for `seat` now: its own turn, or a discard after a 7 or a lode choice in another seat's turn.
+/// What a clock times for `seat` now: its own turn, or a step in another seat's turn (a discard after a 7, a lode
+/// choice, a city given to the tide, a displaced watchfire).
 fn obligation(game: &Game, seat: Seat) -> Option<ClockKind> {
     if game.is_finished() {
         return None;
@@ -275,7 +276,10 @@ fn obligation(game: &Game, seat: Seat) -> Option<ClockKind> {
     }
     let side_step = matches!(
         game.phase(),
-        Phase::Discard { .. } | Phase::ChooseLode { .. }
+        Phase::Discard { .. }
+            | Phase::ChooseLode { .. }
+            | Phase::Flooding { .. }
+            | Phase::Displaced { .. }
     );
     (side_step && game.pending_seats().contains(&seat)).then_some(ClockKind::Side)
 }
@@ -1783,6 +1787,42 @@ mod tests {
         assert_eq!(obligation(&game, 0), Some(ClockKind::Turn));
         assert_eq!(obligation(&game, 1), None);
         assert_eq!(obligation(&game, 2), Some(ClockKind::Side));
+    }
+
+    #[test]
+    fn a_flooded_city_and_a_displaced_watchfire_are_timed_on_the_side_clock() {
+        let game = Game::new(GameSettings {
+            seats: 4,
+            points_to_win: 13,
+            seed: 1,
+            rules: RuleOptions::default(),
+            scenario: Scenario::Classic,
+            ruleset: Ruleset::TideAndWatchfires,
+        })
+        .unwrap();
+        let with_phase = |phase: serde_json::Value| {
+            let mut stored = serde_json::to_value(&game).unwrap();
+            stored["phase"] = phase;
+            serde_json::from_value::<Game>(stored).unwrap()
+        };
+        let flooding = with_phase(serde_json::json!({
+            "type": "Flooding",
+            "owed": [0, 2],
+            "total": 8,
+        }));
+        let displaced = with_phase(serde_json::json!({
+            "type": "Displaced",
+            "seat": 3,
+            "watchfire": { "seat": 3, "rank": 1, "lit": true, "ready": true },
+            "from": 4,
+            "resume": "Main",
+        }));
+
+        assert_eq!(obligation(&flooding, 0), Some(ClockKind::Turn));
+        assert_eq!(obligation(&flooding, 1), None);
+        assert_eq!(obligation(&flooding, 2), Some(ClockKind::Side));
+        assert_eq!(obligation(&displaced, 3), Some(ClockKind::Side));
+        assert_eq!(obligation(&displaced, 1), None);
     }
 
     /// Seat 0 (Ada) owes a discard after another seat rolled a 7.

@@ -6,16 +6,35 @@ extends RefCounted
 var commodity_bank: Array[int] = []
 ## Per track, in the order of `Track::ALL`.
 var landmarks: Array[SiLandmark] = []
+## The tide gauge, 0 up to `gauge_peak`, where the tide arrives.
+var gauge: int = 0
+var gauge_peak: int = 0
+## Until the first arrival the robber neither moves nor steals.
+var calm: bool = false
+## The tide's strength if it arrived now: every city on the board.
+var strength: int = 0
+## Per seat the ranks of its lit watchfires.
+var defence: Array[int] = []
 
 static func from_dict(data: Dictionary) -> SiTideView:
 	var decoded := SiTideView.new()
 	decoded.commodity_bank.assign((data.get("commodity_bank") as Array).map(func(item0): return int(item0)))
 	decoded.landmarks.assign((data.get("landmarks") as Array).map(func(item0): return (null if item0 == null else SiLandmark.from_dict(item0))))
+	decoded.gauge = int(data.get("gauge"))
+	decoded.gauge_peak = int(data.get("gauge_peak"))
+	decoded.calm = bool(data.get("calm"))
+	decoded.strength = int(data.get("strength"))
+	decoded.defence.assign((data.get("defence") as Array).map(func(item0): return int(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
 	var encoded := {
 		"commodity_bank": commodity_bank.duplicate(),
 		"landmarks": landmarks.map(func(item0): return (null if item0 == null else item0.to_dict())),
+		"gauge": gauge,
+		"gauge_peak": gauge_peak,
+		"calm": calm,
+		"strength": strength,
+		"defence": defence.duplicate(),
 	}
 	return encoded

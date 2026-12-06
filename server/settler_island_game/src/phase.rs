@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::board::{CornerId, TileId};
 use crate::game::{Seat, TradeOffer};
-use crate::tide::Track;
+use crate::tide::{Track, Watchfire};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type")]
@@ -50,6 +50,20 @@ pub enum Phase {
     PlaceLandmark {
         seat: Seat,
         track: Track,
+        resume: Resume,
+    },
+    /// Tide and Watchfires: the tide broke through; each listed seat gives up one of its cities (all at once), then the
+    /// roll of `total` is resolved (production or the 7).
+    Flooding {
+        owed: Vec<Seat>,
+        total: u8,
+    },
+    /// Tide and Watchfires: a stronger watchfire took `from`; `seat` moves its displaced `watchfire` to a free corner
+    /// its roads reach from there.
+    Displaced {
+        seat: Seat,
+        watchfire: Watchfire,
+        from: CornerId,
         resume: Resume,
     },
     Finished {

@@ -18,9 +18,9 @@ use serde_json::{json, Value};
 use settler_island_bot::{create_bot, play_game, Difficulty};
 use settler_island_client_generator::{default_client_directory, API_DIRECTORY};
 use settler_island_game::{
-    replay, Action, Commodity, CommodityCounts, CornerId, DevelopmentCard, EdgeId, Event, Game,
-    GameError, GameSettings, IslandId, OwedLode, Phase, Port, Resource, ResourceCounts, Resume,
-    RuleOptions, Ruleset, Scenario, TileId, TileKind, Track,
+    replay, Action, Commodity, CommodityCounts, CornerId, DevelopmentCard, DieFace, EdgeId, Event,
+    Game, GameError, GameSettings, IslandId, OwedLode, Phase, Port, Resource, ResourceCounts,
+    Resume, RuleOptions, Ruleset, Scenario, TileId, TileKind, Track, Watchfire,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo,
@@ -502,6 +502,77 @@ fn event_samples() -> Vec<Event> {
             seat: 0,
             corner: None,
         },
+        Event::EventDieRolled {
+            seat: 1,
+            face: DieFace::Lamplighters,
+        },
+        Event::TideRose { gauge: 7 },
+        Event::TideArrived {
+            strength: 5,
+            defence: vec![2, 0, 3],
+            held: true,
+        },
+        Event::KeepersMarkTaken { seat: 2 },
+        Event::WatchfiresDarkened,
+        Event::CityFlooded {
+            seat: 0,
+            corner: CornerId(12),
+            removed: false,
+        },
+        Event::WallBuilt {
+            seat: 1,
+            corner: CornerId(14),
+        },
+        Event::WallLost {
+            seat: 1,
+            corner: CornerId(14),
+        },
+        Event::WatchfireBuilt {
+            seat: 2,
+            corner: CornerId(20),
+        },
+        Event::WatchfireRaised {
+            seat: 2,
+            corner: CornerId(20),
+            rank: 2,
+        },
+        Event::WatchfireLit {
+            seat: 2,
+            corner: CornerId(20),
+        },
+        Event::WatchfireMoved {
+            seat: 2,
+            from: CornerId(20),
+            to: CornerId(22),
+        },
+        Event::WatchfireDisplaced {
+            seat: 0,
+            from: CornerId(22),
+            to: None,
+        },
+        Event::RobberChased {
+            seat: 2,
+            corner: CornerId(22),
+        },
+        Event::PhaseChanged {
+            phase: Phase::Flooding {
+                owed: vec![0, 2],
+                total: 8,
+            },
+        },
+        Event::PhaseChanged {
+            phase: Phase::Displaced {
+                seat: 0,
+                watchfire: Watchfire {
+                    seat: 0,
+                    rank: 1,
+                    lit: true,
+                    ready: false,
+                },
+                from: CornerId(22),
+                resume: Resume::Main,
+            },
+        },
     ]
 }
 
@@ -575,6 +646,29 @@ fn action_samples() -> Vec<Action> {
             track: Track::Foundry,
         },
         Action::PlaceLandmark {
+            corner: CornerId(12),
+        },
+        Action::BuildWall {
+            corner: CornerId(12),
+        },
+        Action::BuildWatchfire {
+            corner: CornerId(20),
+        },
+        Action::RaiseWatchfire {
+            corner: CornerId(20),
+        },
+        Action::LightWatchfire {
+            corner: CornerId(20),
+        },
+        Action::MoveWatchfire {
+            from: CornerId(20),
+            to: CornerId(22),
+        },
+        Action::ChaseRobber {
+            corner: CornerId(22),
+            tile: TileId(4),
+        },
+        Action::FloodCity {
             corner: CornerId(12),
         },
         Action::BankTrade {

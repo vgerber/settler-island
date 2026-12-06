@@ -7,7 +7,7 @@ use crate::phase::{OwedDiscard, Phase, Resume};
 use rand::Rng;
 
 use crate::resource::{Cards, Commodity, CommodityCounts, Resource, ResourceCounts};
-use crate::rules::scoring;
+use crate::rules::{improvements, scoring, tide};
 
 /// Newcomer shelter ends when this round starts; a round is one turn per seat after setup.
 const SHELTER_ENDS_IN_ROUND: u32 = 30;
@@ -28,13 +28,24 @@ pub(crate) fn move_robber(
     let Phase::MoveRobber { then_steal, resume } = game.phase else {
         return Err(GameError::WrongPhase);
     };
+    Ok(relocate(game, seat, tile, then_steal, resume))
+}
+
+/// Puts the robber on a checked `tile`, then `Steal` when `then_steal` finds a victim there, else `resume`.
+pub(crate) fn relocate(
+    game: &mut Game,
+    seat: Seat,
+    tile: TileId,
+    then_steal: bool,
+    resume: Resume,
+) -> Vec<Event> {
     game.board.set_robber(tile);
     let next = if then_steal && !victims(game, seat, tile).is_empty() {
         Phase::Steal { tile, resume }
     } else {
         resume.phase()
     };
-    Ok(vec![Event::RobberMoved { seat, tile }, game.enter(next)])
+    vec![Event::RobberMoved { seat, tile }, game.enter(next)]
 }
 
 pub(crate) fn legal_moves(game: &Game, seat: Seat) -> Vec<Action> {
@@ -45,27 +56,35 @@ pub(crate) fn legal_moves(game: &Game, seat: Seat) -> Vec<Action> {
         .collect()
 }
 
-/// A rolled 7: seats above the hand limit discard half (rounded down), then the roller moves the robber. Commodities
-/// count as hand cards.
-pub(crate) fn on_seven(game: &mut Game, _seat: Seat) -> Vec<Event> {
+/// A rolled 7: seats above their hand limit discard half (rounded down), then the roller moves the robber. Commodities
+/// count as hand cards; each wall raises the limit by 2.
+pub(crate) fn on_seven(game: &mut Game) -> Vec<Event> {
     let owed: Vec<OwedDiscard> = (0..game.settings.seats)
         .filter_map(|seat| {
             let total = game.cards_of(Holder::Seat(seat)).ok()?.total();
-            (total > DISCARD_ABOVE_CARDS).then(|| OwedDiscard {
+            (total > improvements::discard_limit(game, seat)).then(|| OwedDiscard {
                 seat,
                 cards: u8::try_from(total / 2).unwrap_or(u8::MAX),
             })
         })
         .collect();
     let phase = if owed.is_empty() {
-        Phase::MoveRobber {
-            then_steal: true,
-            resume: Resume::Main,
-        }
+        after_discards(game)
     } else {
         Phase::Discard { owed }
     };
     vec![game.enter(phase)]
+}
+
+/// The robber moves after the 7's discards, except on a calm sea, where the turn goes on.
+fn after_discards(game: &Game) -> Phase {
+    if tide::is_calm(game) {
+        return Phase::Main;
+    }
+    Phase::MoveRobber {
+        then_steal: true,
+        resume: Resume::Main,
+    }
 }
 
 /// Returns exactly the owed number of cards to the bank. Seats discard in any order.
@@ -96,10 +115,7 @@ pub(crate) fn discard(game: &mut Game, seat: Seat, cards: Cards) -> Result<Vec<E
         commodities: cards.commodities,
     }];
     let next = if left.is_empty() {
-        Phase::MoveRobber {
-            then_steal: true,
-            resume: Resume::Main,
-        }
+        after_discards(game)
     } else {
         Phase::Discard { owed: left }
     };
@@ -230,6 +246,11 @@ fn check_move(game: &Game, seat: Seat, tile: TileId) -> Result<(), GameError> {
     if !matches!(game.phase, Phase::MoveRobber { .. }) {
         return Err(GameError::WrongPhase);
     }
+    check_destination(game, seat, tile)
+}
+
+/// Another land tile, not blocked by the newcomer shelter unless every tile is.
+pub(crate) fn check_destination(game: &Game, seat: Seat, tile: TileId) -> Result<(), GameError> {
     if !is_robber_site(game, tile) || tile == game.board.robber() {
         return Err(GameError::InvalidLocation);
     }
@@ -381,7 +402,7 @@ mod tests {
         give(&mut game, 1, cards([2, 2, 1, 1, 1]));
         give(&mut game, 2, cards([1, 0, 0, 0, 0]));
 
-        on_seven(&mut game, 0);
+        on_seven(&mut game);
 
         assert_eq!(
             game.phase,
@@ -401,7 +422,7 @@ mod tests {
         give(&mut game, 2, cards([4, 4, 2, 1, 1])); // 12 -> 6
         give(&mut game, 3, cards([2, 2, 2, 1, 0])); // 7 -> nothing
 
-        let events = on_seven(&mut game, 0);
+        let events = on_seven(&mut game);
 
         assert_eq!(
             game.phase,
@@ -423,7 +444,7 @@ mod tests {
         let mut game = main_phase_game(4, 1);
         give(&mut game, 1, cards([3, 3, 2, 0, 0])); // 8 -> 4
         give(&mut game, 2, cards([4, 0, 0, 0, 4])); // 8 -> 4
-        on_seven(&mut game, 0);
+        on_seven(&mut game);
 
         let events = game
             .apply(
@@ -476,7 +497,7 @@ mod tests {
         let mut game = main_phase_game(4, 1);
         give(&mut game, 1, cards([3, 3, 2, 0, 0])); // owes 4
         give(&mut game, 2, cards([1, 0, 0, 0, 0]));
-        on_seven(&mut game, 0);
+        on_seven(&mut game);
         let before = game.clone();
 
         let attempts = [
@@ -525,7 +546,7 @@ mod tests {
     fn legal_discards_are_every_exact_multiset_and_all_accepted() {
         let mut game = main_phase_game(4, 1);
         give(&mut game, 1, cards([3, 3, 2, 0, 0])); // owes 4
-        on_seven(&mut game, 0);
+        on_seven(&mut game);
 
         let legal = game.legal_actions(1);
 
@@ -553,7 +574,7 @@ mod tests {
     fn large_hands_enumerate_exact_counts() {
         let mut game = main_phase_game(4, 1);
         give(&mut game, 1, cards([5, 5, 5, 5, 0]));
-        on_seven(&mut game, 0);
+        on_seven(&mut game);
 
         let legal = game.legal_actions(1);
 
@@ -759,7 +780,7 @@ mod tests {
         give(&mut game, 1, cards([2, 2, 2, 2, 0])); // owes 4
         game.phase = Phase::Roll;
 
-        let events = on_seven(&mut game, 0);
+        let events = on_seven(&mut game);
         assert!(matches!(
             events[0],
             Event::PhaseChanged {
@@ -1008,7 +1029,7 @@ mod tests {
     fn commodities_count_for_the_seven_and_can_be_discarded() {
         let (mut game, _) =
             tide_robber_game(cards([2, 1, 1, 1, 0]), CommodityCounts::new([1, 2, 1]));
-        on_seven(&mut game, 0);
+        on_seven(&mut game);
         assert_eq!(game.phase.owed_discard(1), Some(4));
         let legal = game.legal_actions(1);
         let all_commodities = Action::Discard {
@@ -1054,7 +1075,7 @@ mod tests {
     fn seven_cards_of_which_some_are_commodities_owe_nothing() {
         let (mut game, _) =
             tide_robber_game(cards([2, 1, 1, 0, 0]), CommodityCounts::new([1, 1, 1]));
-        on_seven(&mut game, 0);
+        on_seven(&mut game);
         assert_eq!(game.phase.owed_discard(1), None);
     }
 

@@ -60,8 +60,10 @@ impl HeuristicBot {
             }),
             Phase::Steal { .. } => steal(view, legal),
             Phase::TradeOffered { offer } => Some(answer_trade(view, own, offer, legal)),
-            // Any own city will do until the goal model of the mode lands.
-            Phase::PlaceLandmark { .. } => legal.first().cloned(),
+            // Any own city or corner will do until the goal model of the mode lands.
+            Phase::PlaceLandmark { .. } | Phase::Flooding { .. } | Phase::Displaced { .. } => {
+                legal.first().cloned()
+            }
             Phase::Finished { .. } => None,
         }
     }

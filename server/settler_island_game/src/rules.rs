@@ -11,8 +11,10 @@ pub(crate) mod robber;
 pub(crate) mod scoring;
 pub(crate) mod setup;
 pub(crate) mod ships;
+pub(crate) mod tide;
 pub(crate) mod trade;
 pub(crate) mod turn;
+pub(crate) mod watchfires;
 
 #[cfg(test)]
 pub(crate) mod test_support;

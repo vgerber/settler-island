@@ -75,6 +75,8 @@ pub(crate) fn generate(layout: &BoardLayout, rng: &mut ChaCha8Rng) -> Board {
         robber,
         start_islands: None,
         corsair: None,
+        walls: Vec::new(),
+        watchfires: Vec::new(),
     };
     board.start_islands = start_islands(&board, &pools, layout.pools);
     board.corsair = layout

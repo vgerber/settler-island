@@ -27,14 +27,16 @@ pub(crate) fn public_points(game: &Game, seat: Seat) -> u8 {
         .into_iter()
         .filter(|holder| *holder == Some(seat))
         .count() as u8;
-    let landfalls = game
-        .players
-        .get(usize::from(seat))
-        .map_or(0, |player| player.landfalls.len() as u8);
+    let player = game.players.get(usize::from(seat));
+    let landfalls = player.map_or(0, |player| player.landfalls.len() as u8);
+    let keepers_marks = player
+        .and_then(|player| player.city_works.as_ref())
+        .map_or(0, |works| works.keepers_marks);
     buildings
         + awards * AWARD_POINTS
         + landfalls * LANDFALL_POINTS
         + improvements::landmark_points(game, seat)
+        + keepers_marks
 }
 
 /// Public points plus the seat's hidden victory point cards.
@@ -83,7 +85,10 @@ pub(crate) fn changes_routes(action: &Action) -> bool {
         | Action::BuildRoad { .. }
         | Action::BuildSettlement { .. }
         | Action::BuildShip { .. }
-        | Action::MoveShip { .. } => true,
+        | Action::MoveShip { .. }
+        | Action::BuildWatchfire { .. }
+        | Action::MoveWatchfire { .. }
+        | Action::FloodCity { .. } => true,
         Action::RollDice
         | Action::EndTurn
         | Action::BuildCity { .. }
@@ -104,7 +109,11 @@ pub(crate) fn changes_routes(action: &Action) -> bool {
         | Action::PlayYearOfPlenty { .. }
         | Action::PlayMonopoly { .. }
         | Action::RaiseTrack { .. }
-        | Action::PlaceLandmark { .. } => false,
+        | Action::PlaceLandmark { .. }
+        | Action::BuildWall { .. }
+        | Action::RaiseWatchfire { .. }
+        | Action::LightWatchfire { .. }
+        | Action::ChaseRobber { .. } => false,
     }
 }
 
@@ -231,7 +240,7 @@ struct NetworkCorner {
     links: Vec<Link>,
     /// Holds a building, where roads and ships may join.
     switches: bool,
-    /// Holds an opponent's building, where a trail ends.
+    /// Holds an opponent's building or watchfire, where a trail ends.
     blocks: bool,
 }
 
@@ -289,10 +298,13 @@ impl Network {
             return index;
         }
         let building = board.building(corner);
+        let enemy_watchfire = board
+            .watchfire(corner)
+            .is_some_and(|watchfire| watchfire.seat != seat);
         self.corners.push(NetworkCorner {
             links: Vec::new(),
             switches: building.is_some(),
-            blocks: building.is_some_and(|building| building.seat != seat),
+            blocks: enemy_watchfire || building.is_some_and(|building| building.seat != seat),
         });
         let index = self.corners.len() - 1;
         if let Some(entry) = local.get_mut(slot) {

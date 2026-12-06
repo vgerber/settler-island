@@ -5,9 +5,15 @@ use crate::event::Event;
 use crate::game::{Game, Seat};
 use crate::phase::{OwedLode, Phase, Resume};
 use crate::resource::CommodityCounts;
+use crate::rules::purchase::Purchase;
+use crate::rules::robber::DISCARD_ABOVE_CARDS;
 use crate::tide::{
-    CityWorks, Landmark, Track, LANDMARK_LEVEL, LANDMARK_POINTS, MAX_TRACK_LEVEL, PERK_LEVEL,
+    CityWorks, Landmark, Track, LANDMARK_LEVEL, LANDMARK_POINTS, MAX_TRACK_LEVEL, MAX_WALLS,
+    PERK_LEVEL,
 };
+
+/// Each wall lets its seat keep this many more cards on a 7.
+const WALL_DISCARD_BONUS: u32 = 2;
 
 /// The seat's commodities and levels; `NotInRuleset` in classic games.
 pub(crate) fn works(game: &Game, seat: Seat) -> Result<&CityWorks, GameError> {
@@ -239,7 +245,56 @@ pub(crate) fn commodity_rates(game: &Game, seat: Seat) -> Option<CommodityCounts
     Some(CommodityCounts::new([rate; 3]))
 }
 
-fn cities_of(game: &Game, seat: Seat) -> impl Iterator<Item = CornerId> + '_ {
+/// Puts a wall on an own city without one, for 2 clay; at most 3 per seat.
+pub(crate) fn build_wall(
+    game: &mut Game,
+    seat: Seat,
+    corner: CornerId,
+) -> Result<Vec<Event>, GameError> {
+    check_wall(game, seat, corner)?;
+    let paid = game.pay_to_bank(seat, Purchase::Wall.cost())?;
+    game.board.set_wall(corner, true);
+    Ok(vec![paid, Event::WallBuilt { seat, corner }])
+}
+
+fn check_wall(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError> {
+    game.require_main_turn(seat)?;
+    works(game, seat)?;
+    if !cities_of(game, seat).any(|city| city == corner) {
+        return Err(GameError::InvalidLocation);
+    }
+    if game.board.wall(corner) {
+        return Err(GameError::Occupied);
+    }
+    if walls_of(game, seat) >= MAX_WALLS {
+        return Err(GameError::NoPiecesLeft);
+    }
+    if !game.player(seat)?.hand.contains(&Purchase::Wall.cost()) {
+        return Err(GameError::NotEnoughResources);
+    }
+    Ok(())
+}
+
+pub(crate) fn legal_walls(game: &Game, seat: Seat) -> Vec<Action> {
+    cities_of(game, seat)
+        .filter(|corner| check_wall(game, seat, *corner).is_ok())
+        .map(|corner| Action::BuildWall { corner })
+        .collect()
+}
+
+/// Walls on the seat's cities.
+pub(crate) fn walls_of(game: &Game, seat: Seat) -> u8 {
+    cities_of(game, seat)
+        .filter(|corner| game.board.wall(*corner))
+        .count() as u8
+}
+
+/// A seat discards on a 7 above this many cards: 7, plus 2 per wall.
+pub(crate) fn discard_limit(game: &Game, seat: Seat) -> u32 {
+    DISCARD_ABOVE_CARDS + WALL_DISCARD_BONUS * u32::from(walls_of(game, seat))
+}
+
+pub(crate) fn cities_of(game: &Game, seat: Seat) -> impl Iterator<Item = CornerId> + '_ {
     game.board
         .buildings_of(seat)
         .filter(|(_, building)| building.kind == BuildingKind::City)
@@ -247,7 +302,7 @@ fn cities_of(game: &Game, seat: Seat) -> impl Iterator<Item = CornerId> + '_ {
 }
 
 /// The seat's cities without a landmark.
-fn free_cities(game: &Game, seat: Seat) -> Vec<CornerId> {
+pub(crate) fn free_cities(game: &Game, seat: Seat) -> Vec<CornerId> {
     cities_of(game, seat)
         .filter(|corner| {
             game.tide
@@ -260,8 +315,8 @@ fn free_cities(game: &Game, seat: Seat) -> Vec<CornerId> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::resource::{Commodity, Resource};
-    use crate::rules::test_support::{put_city, tide_main};
+    use crate::resource::{Commodity, Resource, ResourceCounts};
+    use crate::rules::test_support::{give, put_city, tide_main};
 
     fn commodities(game: &mut Game, seat: Seat, counts: [u8; 3]) {
         let tide = game.tide.as_mut().unwrap();
@@ -638,5 +693,57 @@ mod tests {
             game.apply(3, raise).unwrap();
             assert_eq!(level(&game, 3, Track::Foundry), 1);
         }
+    }
+
+    #[test]
+    fn a_wall_costs_two_clay_on_an_own_city_one_per_city_and_three_per_seat() {
+        let mut game = tide_main(4, 3);
+        let cities: Vec<CornerId> = (0..4).map(|_| put_city(&mut game, 0)).collect();
+        let foreign = put_city(&mut game, 1);
+        give(&mut game, 0, ResourceCounts::single(Resource::Clay, 9));
+        let wall = |corner| Action::BuildWall { corner };
+
+        assert_eq!(
+            game.apply(0, wall(foreign)),
+            Err(GameError::InvalidLocation)
+        );
+        assert_eq!(legal_walls(&game, 0).len(), 4);
+        let events = game.apply(0, wall(cities[0])).unwrap();
+        assert!(events.contains(&Event::WallBuilt {
+            seat: 0,
+            corner: cities[0]
+        }));
+        assert_eq!(game.players[0].hand.get(Resource::Clay), 7);
+        assert_eq!(game.apply(0, wall(cities[0])), Err(GameError::Occupied));
+        game.apply(0, wall(cities[1])).unwrap();
+        game.apply(0, wall(cities[2])).unwrap();
+        assert_eq!(game.apply(0, wall(cities[3])), Err(GameError::NoPiecesLeft));
+        assert_eq!(walls_of(&game, 0), 3);
+        assert_eq!(discard_limit(&game, 0), 13);
+        assert_eq!(
+            game.view(None).players[0].city_works.clone().unwrap().walls,
+            3
+        );
+        assert!(legal_walls(&game, 0).is_empty());
+
+        let mut poor = tide_main(4, 3);
+        let city = put_city(&mut poor, 0);
+        give(&mut poor, 0, ResourceCounts::single(Resource::Clay, 1));
+        assert_eq!(
+            poor.apply(0, wall(city)),
+            Err(GameError::NotEnoughResources)
+        );
+    }
+
+    #[test]
+    fn classic_games_have_no_walls() {
+        let mut game = crate::rules::test_support::main_phase_game(4, 3);
+        let city = put_city(&mut game, 0);
+        give(&mut game, 0, ResourceCounts::single(Resource::Clay, 2));
+        assert_eq!(
+            game.apply(0, Action::BuildWall { corner: city }),
+            Err(GameError::NotInRuleset)
+        );
+        assert_eq!(discard_limit(&game, 0), 7);
     }
 }

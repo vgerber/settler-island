@@ -5,8 +5,8 @@ use crate::board::{Board, IslandId, Scenario};
 use crate::game::{DevelopmentCard, Game, RuleOptions, Ruleset, Seat};
 use crate::phase::Phase;
 use crate::resource::{CommodityCounts, ResourceCounts};
-use crate::rules::{improvements, scoring, trade};
-use crate::tide::Landmark;
+use crate::rules::{self, improvements, scoring, trade};
+use crate::tide::{Landmark, TIDE_PEAK};
 
 /// What one seat (or a spectator) may see of a game.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -48,6 +48,15 @@ pub struct TideView {
     pub commodity_bank: CommodityCounts,
     /// Per track, in the order of `Track::ALL`.
     pub landmarks: [Option<Landmark>; 3],
+    /// The tide gauge, 0 up to `gauge_peak`, where the tide arrives.
+    pub gauge: u8,
+    pub gauge_peak: u8,
+    /// Until the first arrival the robber neither moves nor steals.
+    pub calm: bool,
+    /// The tide's strength if it arrived now: every city on the board.
+    pub strength: u8,
+    /// Per seat the ranks of its lit watchfires.
+    pub defence: Vec<u8>,
 }
 
 /// What everyone sees of a seat's commodities and tracks under Tide and Watchfires.
@@ -56,6 +65,9 @@ pub struct PublicCityWorks {
     pub commodity_count: u8,
     /// Level per track, in the order of `Track::ALL`.
     pub levels: [u8; 3],
+    /// Walls on the seat's cities; each raises its discard limit by 2.
+    pub walls: u8,
+    pub keepers_marks: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -121,6 +133,8 @@ impl PlayerView {
                     city_works: player.city_works.as_ref().map(|works| PublicCityWorks {
                         commodity_count: u8::try_from(works.commodities.total()).unwrap_or(u8::MAX),
                         levels: works.levels,
+                        walls: improvements::walls_of(game, seat),
+                        keepers_marks: works.keepers_marks,
                     }),
                     points: if viewer == Some(seat) {
                         scoring::total_points(game, seat)
@@ -169,6 +183,11 @@ impl PlayerView {
             tide: game.tide.as_ref().map(|tide| TideView {
                 commodity_bank: tide.commodity_bank,
                 landmarks: tide.landmarks,
+                gauge: tide.gauge,
+                gauge_peak: TIDE_PEAK,
+                calm: tide.is_calm(),
+                strength: rules::tide::strength(game),
+                defence: rules::tide::defence(game),
             }),
         }
     }

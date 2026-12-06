@@ -365,6 +365,20 @@ static func _building_line(event: SiEvent, names: SeatNames) -> String:
 		return "Harbour master: %s" % names.subject(int(harbour.seat))
 	if event is SiEventTrackRaised: return "%s raised %s to level %d" % [names.subject((event as SiEventTrackRaised).seat), str((event as SiEventTrackRaised).track), (event as SiEventTrackRaised).level]
 	if event is SiEventLandmarkChanged: return "%s holds the %s landmark" % [names.subject((event as SiEventLandmarkChanged).seat), str((event as SiEventLandmarkChanged).track)]
+	if event is SiEventTideArrived: return "The tide arrived: %s" % ("held" if (event as SiEventTideArrived).held else "breached")
+	if event is SiEventKeepersMarkTaken: return "%s took a Keeper's mark" % names.subject((event as SiEventKeepersMarkTaken).seat)
+	if event is SiEventCityFlooded: return "%s lost a city to the tide" % names.subject((event as SiEventCityFlooded).seat)
+	if event is SiEventWallBuilt: return "%s built a wall" % names.subject((event as SiEventWallBuilt).seat)
+	if event is SiEventWatchfireBuilt: return "%s built a watchfire" % names.subject((event as SiEventWatchfireBuilt).seat)
+	if event is SiEventRobberChased: return "%s chased the robber" % names.subject((event as SiEventRobberChased).seat)
+	if event is SiEventEventDieRolled: return "Event die: %s" % str((event as SiEventEventDieRolled).face)
+	if event is SiEventTideRose: return "The tide rose to %d" % (event as SiEventTideRose).gauge
+	if event is SiEventWatchfiresDarkened: return "Every watchfire went dark"
+	if event is SiEventWallLost: return "%s lost a wall" % names.subject((event as SiEventWallLost).seat)
+	if event is SiEventWatchfireRaised: return "%s raised a watchfire to rank %d" % [names.subject((event as SiEventWatchfireRaised).seat), (event as SiEventWatchfireRaised).rank]
+	if event is SiEventWatchfireLit: return "%s lit a watchfire" % names.subject((event as SiEventWatchfireLit).seat)
+	if event is SiEventWatchfireMoved: return "%s moved a watchfire" % names.subject((event as SiEventWatchfireMoved).seat)
+	if event is SiEventWatchfireDisplaced: return "%s's watchfire was displaced" % names.subject((event as SiEventWatchfireDisplaced).seat)
 	return ""
 
 

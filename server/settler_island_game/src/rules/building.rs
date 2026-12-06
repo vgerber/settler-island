@@ -106,7 +106,7 @@ pub(crate) fn check_settlement_site(board: &Board, corner: CornerId) -> Result<(
     if !board.touches_land(corner) {
         return Err(GameError::InvalidLocation);
     }
-    if board.building(corner).is_some() {
+    if !board.is_empty_corner(corner) {
         return Err(GameError::Occupied);
     }
     if !board.is_settlement_site(corner) {

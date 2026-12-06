@@ -6,16 +6,23 @@ extends RefCounted
 var commodity_count: int = 0
 ## Level per track, in the order of `Track::ALL`.
 var levels: Array[int] = []
+## Walls on the seat's cities; each raises its discard limit by 2.
+var walls: int = 0
+var keepers_marks: int = 0
 
 static func from_dict(data: Dictionary) -> SiPublicCityWorks:
 	var decoded := SiPublicCityWorks.new()
 	decoded.commodity_count = int(data.get("commodity_count"))
 	decoded.levels.assign((data.get("levels") as Array).map(func(item0): return int(item0)))
+	decoded.walls = int(data.get("walls"))
+	decoded.keepers_marks = int(data.get("keepers_marks"))
 	return decoded
 
 func to_dict() -> Dictionary:
 	var encoded := {
 		"commodity_count": commodity_count,
 		"levels": levels.duplicate(),
+		"walls": walls,
+		"keepers_marks": keepers_marks,
 	}
 	return encoded

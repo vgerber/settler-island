@@ -1,7 +1,7 @@
 use proptest::prelude::*;
 use settler_island_bot::{bot_seed, create_bot, play_game, Bot, Difficulty};
 use settler_island_game::{
-    replay, Event, Game, GameSettings, Resource, RuleOptions, Ruleset, Scenario, TileKind,
+    replay, Action, Event, Game, GameSettings, Resource, RuleOptions, Ruleset, Scenario, TileKind,
 };
 
 /// 19 cards per resource on the small island, 24 on the large one.
@@ -65,6 +65,14 @@ struct TideOutcome {
     commodities_produced: u32,
     tracks_raised: usize,
     landmarks: usize,
+    arrivals: usize,
+    keepers_marks: usize,
+    floods: usize,
+    flood_choices: usize,
+    watchfire_moves: usize,
+    displaced: usize,
+    chases: usize,
+    walls: usize,
 }
 
 /// Plays `games` random games at each seat count from 3 to 6; any rejected listed action or empty legal list fails.
@@ -81,24 +89,36 @@ fn play_tide(games: u64, max_actions: u32) -> TideOutcome {
                     .unfinished
                     .push((seats, seed, view.turn_number, best.unwrap_or(0)));
             }
-            let events = outcome
-                .record
-                .entries
-                .iter()
-                .flat_map(|entry| &entry.events);
-            for event in events {
-                match event {
-                    Event::ResourcesProduced { commodities, .. } => {
-                        played.commodities_produced += commodities.total();
-                    }
-                    Event::TrackRaised { .. } => played.tracks_raised += 1,
-                    Event::LandmarkChanged { .. } => played.landmarks += 1,
-                    _ => {}
+            for entry in &outcome.record.entries {
+                if matches!(entry.action, Action::FloodCity { .. }) {
+                    played.flood_choices += 1;
                 }
+                entry
+                    .events
+                    .iter()
+                    .for_each(|event| count(&mut played, event));
             }
         }
     }
     played
+}
+
+fn count(played: &mut TideOutcome, event: &Event) {
+    match event {
+        Event::ResourcesProduced { commodities, .. } => {
+            played.commodities_produced += commodities.total();
+        }
+        Event::TrackRaised { .. } => played.tracks_raised += 1,
+        Event::LandmarkChanged { .. } => played.landmarks += 1,
+        Event::TideArrived { .. } => played.arrivals += 1,
+        Event::KeepersMarkTaken { .. } => played.keepers_marks += 1,
+        Event::CityFlooded { .. } => played.floods += 1,
+        Event::WatchfireMoved { .. } => played.watchfire_moves += 1,
+        Event::WatchfireDisplaced { .. } => played.displaced += 1,
+        Event::RobberChased { .. } => played.chases += 1,
+        Event::WallBuilt { .. } => played.walls += 1,
+        _ => {}
+    }
 }
 
 /// Random play in the mode never stalls or is refused, and reaches commodities, tracks and landmarks.
@@ -107,6 +127,8 @@ fn random_bots_play_the_tide_mode_at_three_to_six_seats() {
     let played = play_tide(3, 6000);
     assert!(played.commodities_produced > 0, "{played:?}");
     assert!(played.tracks_raised > 0, "{played:?}");
+    assert!(played.arrivals > 0, "{played:?}");
+    assert!(played.watchfire_moves > 0, "{played:?}");
 }
 
 /// Random play to 13 points without cards takes long; this many actions finish nearly every game.
@@ -120,8 +142,9 @@ const MOVING_GAME_TURNS: u32 = 2_000;
 fn random_bots_play_two_thousand_tide_games_at_each_seat_count_without_stalling() {
     let played = play_tide(2000, TIDE_ACTION_LIMIT);
     println!(
-        "{} commodities produced, {} tracks raised, {} landmark changes, unfinished (seats, seed, turns, best points) {:?}",
-        played.commodities_produced, played.tracks_raised, played.landmarks, played.unfinished
+        "{} unfinished (seats, seed, turns, best points) {:?}\n{played:?}",
+        played.unfinished.len(),
+        played.unfinished
     );
     let stalled: Vec<_> = played
         .unfinished
@@ -130,6 +153,16 @@ fn random_bots_play_two_thousand_tide_games_at_each_seat_count_without_stalling(
         .collect();
     assert!(stalled.is_empty(), "{stalled:?}");
     assert!(played.landmarks > 0);
+    for reached in [
+        played.keepers_marks,
+        played.floods,
+        played.flood_choices,
+        played.displaced,
+        played.chases,
+        played.walls,
+    ] {
+        assert!(reached > 0, "{played:?}");
+    }
 }
 
 const SCENARIOS: [Scenario; 3] = [

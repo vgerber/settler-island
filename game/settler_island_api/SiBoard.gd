@@ -16,6 +16,10 @@ var corsair: Variant = null
 var ships: Variant = null
 ## The islands that take setup settlements; `None` (maps without sea, one island) means every island.
 var start_islands: Variant = null
+## Tide and Watchfires: a wall per city corner; empty until the first wall, like `ships`.
+var walls: Variant = null
+## Tide and Watchfires: the watchfire per corner; empty until the first one, like `ships`.
+var watchfires: Variant = null
 
 static func from_dict(data: Dictionary) -> SiBoard:
 	var decoded := SiBoard.new()
@@ -28,6 +32,8 @@ static func from_dict(data: Dictionary) -> SiBoard:
 	decoded.corsair = (null if data.get("corsair") == null else int(data.get("corsair")))
 	decoded.ships = (null if data.get("ships") == null else (data.get("ships") as Array).map(func(item0): return (null if item0 == null else int(item0))))
 	decoded.start_islands = (null if data.get("start_islands") == null else (data.get("start_islands") as Array).map(func(item0): return int(item0)))
+	decoded.walls = (null if data.get("walls") == null else (data.get("walls") as Array).map(func(item0): return bool(item0)))
+	decoded.watchfires = (null if data.get("watchfires") == null else (data.get("watchfires") as Array).map(func(item0): return (null if item0 == null else SiWatchfire.from_dict(item0))))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -45,4 +51,8 @@ func to_dict() -> Dictionary:
 		encoded["ships"] = ships.map(func(item0): return (null if item0 == null else int(item0)))
 	if start_islands != null:
 		encoded["start_islands"] = start_islands.duplicate()
+	if walls != null:
+		encoded["walls"] = walls.duplicate()
+	if watchfires != null:
+		encoded["watchfires"] = watchfires.map(func(item0): return (null if item0 == null else item0.to_dict()))
 	return encoded

@@ -152,7 +152,7 @@ mod tests {
         let mut game = outer_reefs_main(4, 2);
         let start = game.board.corsair().unwrap();
         let robber = game.board.robber();
-        robber::on_seven(&mut game, 0);
+        robber::on_seven(&mut game);
         assert_eq!(game.phase, move_robber_phase(Resume::Main));
 
         let expected: Vec<Action> = sea_tiles(&game)

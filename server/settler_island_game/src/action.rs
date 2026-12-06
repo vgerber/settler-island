@@ -109,4 +109,37 @@ pub enum Action {
     PlaceLandmark {
         corner: CornerId,
     },
+    /// Tide and Watchfires: a wall on an own city without one, for 2 clay; at most 3 per seat.
+    BuildWall {
+        corner: CornerId,
+    },
+    /// Tide and Watchfires: a dark torch (rank 1) on an empty corner touching an own road, for 1 sheep and 1 ore.
+    BuildWatchfire {
+        corner: CornerId,
+    },
+    /// Tide and Watchfires: one rank up for 1 sheep and 1 ore; rank 3 needs Lamplighters level 3.
+    RaiseWatchfire {
+        corner: CornerId,
+    },
+    /// Tide and Watchfires: lights a dark watchfire for 1 wheat; it may act from the next turn on.
+    LightWatchfire {
+        corner: CornerId,
+    },
+    /// Tide and Watchfires: a lit, ready watchfire moves along own roads, past no other watchfire, to an empty corner
+    /// or onto a weaker enemy watchfire, which is displaced; it goes dark. In `Phase::Displaced` its owner relocates
+    /// the displaced watchfire from `from` instead.
+    MoveWatchfire {
+        from: CornerId,
+        to: CornerId,
+    },
+    /// Tide and Watchfires, after the first arrival: a lit, ready watchfire next to the robber's tile moves the robber
+    /// to `tile` and steals as after a 7; it goes dark.
+    ChaseRobber {
+        corner: CornerId,
+        tile: TileId,
+    },
+    /// Tide and Watchfires, in `Phase::Flooding`: the own city the tide takes.
+    FloodCity {
+        corner: CornerId,
+    },
 }

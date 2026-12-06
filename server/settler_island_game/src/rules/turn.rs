@@ -5,7 +5,7 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat, PAIRED_TURN_SEATS, PARTNER_OFFSET};
 use crate::phase::Phase;
-use crate::rules::{development, improvements, lode, production, robber, ships};
+use crate::rules::{development, improvements, lode, production, robber, ships, tide, watchfires};
 
 const ROBBER_NUMBER: u8 = 7;
 /// The deck is reshuffled when this many cards are left, so the last ones are never dealt.
@@ -39,16 +39,26 @@ pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameE
         first,
         second,
     }];
-    if first + second == ROBBER_NUMBER {
-        events.extend(robber::on_seven(game, seat));
+    let total = first + second;
+    events.extend(tide::roll_event_die(game, seat, first, total));
+    // A breach with a choice of city resolves the roll once every city is chosen.
+    if matches!(game.phase, Phase::Flooding { .. }) {
         return Ok(events);
     }
-    let produced = production::produce(game, first + second);
-    let aqueduct = improvements::aqueduct_owed(game, &produced);
-    events.extend(produced);
-    let next = lode::phase_after_roll(game, first + second, &aqueduct);
-    events.push(game.enter(next));
+    events.extend(resolve_roll(game, total));
     Ok(events)
+}
+
+/// The production of a rolled `total`, or the 7; after the event die and the tide.
+pub(crate) fn resolve_roll(game: &mut Game, total: u8) -> Vec<Event> {
+    if total == ROBBER_NUMBER {
+        return robber::on_seven(game);
+    }
+    let mut events = production::produce(game, total);
+    let aqueduct = improvements::aqueduct_owed(game, &events);
+    let next = lode::phase_after_roll(game, total, &aqueduct);
+    events.push(game.enter(next));
+    events
 }
 
 pub(crate) fn end_turn(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameError> {
@@ -56,6 +66,7 @@ pub(crate) fn end_turn(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameEr
 
     development::on_turn_end(game, seat)?;
     ships::on_turn_end(game, seat)?;
+    watchfires::on_turn_end(game, seat);
     let seats = game.settings.seats;
     if game.partner_turn {
         game.partner_turn = false;
@@ -445,6 +456,26 @@ mod tests {
         assert_eq!(game.dice_deck.len(), 5);
         roll_pairs(&mut game, 1);
         assert_eq!(game.dice_deck.len(), 35);
+    }
+
+    #[test]
+    fn with_the_event_die_even_dice_still_deal_the_deck_in_order() {
+        let mut game = crate::rules::test_support::tide_main(3, 4);
+        game.settings.rules.even_dice = true;
+        game.phase = Phase::Roll;
+        roll_pairs(&mut game, 1);
+        let mut deck = game.dice_deck.clone();
+
+        for _ in 0..25 {
+            game.tide.as_mut().unwrap().gauge = 0;
+            let events = game.apply(0, Action::RollDice).unwrap();
+            game.phase = Phase::Roll;
+            let Event::DiceRolled { first, second, .. } = events[0] else {
+                panic!("a roll starts with DiceRolled");
+            };
+            assert_eq!(Some((first, second)), deck.pop());
+            assert!(matches!(events[1], Event::EventDieRolled { seat: 0, .. }));
+        }
     }
 
     #[test]

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::coordinates::CubeCoordinates;
 use crate::game::Seat;
 use crate::resource::Resource;
+use crate::tide::Watchfire;
 
 pub(crate) use edge_set::EdgeSet;
 pub(crate) use generator::generate;
@@ -162,6 +163,14 @@ pub struct Board {
     /// The sea tile of the corsair on maps that have one; it blocks ships on the tile's six edges.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     corsair: Option<TileId>,
+    /// Tide and Watchfires: a wall per city corner; empty until the first wall, like `ships`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Option<Vec<bool>>")]
+    walls: Vec<bool>,
+    /// Tide and Watchfires: the watchfire per corner; empty until the first one, like `ships`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[schemars(with = "Option<Vec<Option<Watchfire>>>")]
+    watchfires: Vec<Option<Watchfire>>,
 }
 
 impl Board {
@@ -268,13 +277,35 @@ impl Board {
         self.buildings.get(usize::from(id.0)).copied().flatten()
     }
 
+    /// Whether a wall stands on the city at `id`.
+    pub fn wall(&self, id: CornerId) -> bool {
+        self.walls.get(usize::from(id.0)).copied().unwrap_or(false)
+    }
+
+    pub fn watchfire(&self, id: CornerId) -> Option<Watchfire> {
+        self.watchfires.get(usize::from(id.0)).copied().flatten()
+    }
+
+    /// Every watchfire with its corner, in corner order.
+    pub fn watchfires(&self) -> impl Iterator<Item = (CornerId, Watchfire)> + '_ {
+        self.watchfires
+            .iter()
+            .enumerate()
+            .filter_map(|(index, watchfire)| Some((CornerId(index as u16), (*watchfire)?)))
+    }
+
+    /// The corner holds neither a building nor a watchfire.
+    pub fn is_empty_corner(&self, id: CornerId) -> bool {
+        self.corner(id).is_some() && self.building(id).is_none() && self.watchfire(id).is_none()
+    }
+
     /// The corner exists, touches land, is empty and no neighbouring corner holds a building (the distance rule).
     pub fn is_settlement_site(&self, id: CornerId) -> bool {
         let Some(location) = self.corner(id) else {
             return false;
         };
         self.touches_land(id)
-            && self.building(id).is_none()
+            && self.is_empty_corner(id)
             && location
                 .neighbors
                 .iter()
@@ -394,6 +425,38 @@ impl Board {
         if let Some(slot) = self.buildings.get_mut(usize::from(id.0)) {
             *slot = Some(building);
         }
+    }
+
+    /// Callers validate `id` first; an unknown id changes nothing.
+    pub(crate) fn remove_building(&mut self, id: CornerId) {
+        if let Some(slot) = self.buildings.get_mut(usize::from(id.0)) {
+            *slot = None;
+        }
+    }
+
+    /// Callers validate `id` first; an unknown id changes nothing.
+    pub(crate) fn set_wall(&mut self, id: CornerId, wall: bool) {
+        if self.walls.is_empty() {
+            self.walls = vec![false; self.corners.len()];
+        }
+        if let Some(slot) = self.walls.get_mut(usize::from(id.0)) {
+            *slot = wall;
+        }
+    }
+
+    /// Callers validate `id` first; an unknown id changes nothing.
+    pub(crate) fn set_watchfire(&mut self, id: CornerId, watchfire: Option<Watchfire>) {
+        if self.watchfires.is_empty() {
+            self.watchfires = vec![None; self.corners.len()];
+        }
+        if let Some(slot) = self.watchfires.get_mut(usize::from(id.0)) {
+            *slot = watchfire;
+        }
+    }
+
+    /// Changes every watchfire in place.
+    pub(crate) fn update_watchfires(&mut self, change: impl Fn(&mut Watchfire)) {
+        self.watchfires.iter_mut().flatten().for_each(change);
     }
 
     /// Callers validate `id` first; an unknown id changes nothing.
