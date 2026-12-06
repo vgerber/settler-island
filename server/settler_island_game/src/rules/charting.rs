@@ -411,4 +411,26 @@ mod tests {
         let classic = new_game(3, 21);
         assert!(classic.uncharted.is_empty() && classic.uncharted_chips.is_empty());
     }
+    #[test]
+    #[ignore = "bug: a ship on a mist edge stays between two land tiles once the mist charts as land"]
+    fn a_ship_never_ends_up_on_an_edge_without_sea_after_charting() {
+        let mut game = misty_main(5);
+        let way = approach(&game, TileKind::Lode);
+        game.uncharted.push(HiddenTile::Resource(Resource::Wood));
+        game.uncharted_chips.push(9);
+        put_settlement(&mut game, 0, way.corner);
+        give(&mut game, 0, Purchase::Ship.cost());
+
+        let built = game.apply(0, Action::BuildShip { edge: way.edge });
+
+        // A ship needs sea on one side of its edge (ships-and-islands.md, Rules: Ships): either the build is refused or
+        // the ship does not stay on an edge between the lode and the new land.
+        let ship_on_land = game.board.ship(way.edge).is_some()
+            && !game.board.edge_touches(way.edge, TileKind::carries_ships);
+        assert!(
+            built.is_err() || !ship_on_land,
+            "ship left between {:?} and charted land",
+            kind_of(&game, way.tile)
+        );
+    }
 }
