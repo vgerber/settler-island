@@ -9,7 +9,7 @@ signal play_requested(card: String)
 var _player: EventPlayer = null
 var _selected := 0
 var _cards: Array[String] = []
-var _list := HudUi.vbox(4)
+var _list := HudUi.vbox(UiSpacing.SPACE_XS)
 var _face := ProgressCardFace.new()
 var _why := HudUi.label("", &"WellNote")
 var _revealed := HudUi.label("", &"WellNote")
@@ -21,22 +21,25 @@ var _empty := HudUi.label("You hold no progress cards. A track face of the event
 func _init() -> void:
 	super("Progress cards")
 	name = "ProgressHandPopup"
-	note("Hold up to %d. A card with a cut corner is one you play" % TideText.MAX_CARDS_IN_HAND)
-	var row := HudUi.hbox(14)
+	var hint := HudUi.label("Hold up to %d. A card with a cut corner is one you play." % TideText.MAX_CARDS_IN_HAND, &"WellNote")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hint.custom_minimum_size.x = UiSpacing.POPUP_WIDTH
+	body.add_child(hint)
+	var row := HudUi.hbox(UiSpacing.SPACE_M)
 	_list.custom_minimum_size.x = 170.0
 	row.add_child(_list)
-	var detail := HudUi.vbox(8)
+	var detail := HudUi.vbox(UiSpacing.GAP)
 	detail.add_child(_face)
 	_why.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_why.custom_minimum_size.x = ProgressCardFace.SIZE.x
 	detail.add_child(_why)
-	var buttons := HudUi.hbox(10)
+	var buttons := HudUi.hbox(UiSpacing.GAP)
 	buttons.add_child(_play)
 	buttons.add_child(_keep)
 	detail.add_child(buttons)
 	row.add_child(detail)
 	_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_empty.custom_minimum_size.x = 420.0
+	_empty.custom_minimum_size.x = UiSpacing.POPUP_WIDTH
 	body.add_child(_empty)
 	body.add_child(row)
 	_revealed.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

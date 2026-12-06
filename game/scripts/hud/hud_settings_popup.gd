@@ -9,13 +9,13 @@ signal leave_requested(quit_afterwards: bool)
 const VOLUMES := {"master_volume": "Volume", "sfx_volume": "Effects", "ambience_volume": "Ambience", "music_volume": "Music"}
 
 
-var _leave_box := HudUi.vbox(8)
+var _leave_box := HudUi.vbox(UiSpacing.GAP)
 
 
 func _init() -> void:
 	super("Settings")
-	body.custom_minimum_size = Vector2(420.0, 0.0)
-	body.add_theme_constant_override("separation", 10)
+	body.custom_minimum_size = Vector2(UiSpacing.POPUP_WIDTH, 0.0)
+	body.add_theme_constant_override("separation", UiSpacing.GAP)
 	var game := HudUi.well("Game")
 	game.content.add_child(_speed_row())
 	game.content.add_child(_tile_style_row())
@@ -35,7 +35,7 @@ func _init() -> void:
 
 
 func _speed_row() -> HBoxContainer:
-	var row := HudUi.hbox(12)
+	var row := HudUi.hbox(UiSpacing.SPACE_M)
 	var title := HudUi.label("Animation speed")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title)
@@ -43,7 +43,7 @@ func _speed_row() -> HBoxContainer:
 	for name: String in Settings.SPEED_NAMES:
 		choice.add_item(name)
 	choice.select(Settings.animation_speed)
-	choice.custom_minimum_size = Vector2(130.0, 40.0)
+	choice.custom_minimum_size = Vector2(130.0, UiSpacing.MIN_CONTROL_HEIGHT)
 	UiSounds.attach(choice)
 	choice.item_selected.connect(func(index: int) -> void: Settings.update("animation_speed", index))
 	row.add_child(choice)
@@ -51,7 +51,7 @@ func _speed_row() -> HBoxContainer:
 
 
 func _tile_style_row() -> HBoxContainer:
-	var row := HudUi.hbox(12)
+	var row := HudUi.hbox(UiSpacing.SPACE_M)
 	var title := HudUi.label("Tiles")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title)
@@ -59,7 +59,7 @@ func _tile_style_row() -> HBoxContainer:
 	for name: String in Settings.TILE_STYLE_NAMES:
 		choice.add_item(name)
 	choice.select(Settings.TILE_STYLE_NAMES.find(Settings.tile_style))
-	choice.custom_minimum_size = Vector2(130.0, 40.0)
+	choice.custom_minimum_size = Vector2(130.0, UiSpacing.MIN_CONTROL_HEIGHT)
 	UiSounds.attach(choice)
 	choice.item_selected.connect(func(index: int) -> void: Settings.update("tile_style", Settings.TILE_STYLE_NAMES[index]))
 	row.add_child(choice)
@@ -67,7 +67,7 @@ func _tile_style_row() -> HBoxContainer:
 
 
 func _graphics_row() -> HBoxContainer:
-	var row := HudUi.hbox(12)
+	var row := HudUi.hbox(UiSpacing.SPACE_M)
 	var title := HudUi.label("Graphics (applies after restart)")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title)
@@ -75,7 +75,7 @@ func _graphics_row() -> HBoxContainer:
 	for name: String in Settings.GRAPHICS_NAMES:
 		choice.add_item(name)
 	choice.select(Settings.GRAPHICS_NAMES.find(Settings.graphics_quality))
-	choice.custom_minimum_size = Vector2(130.0, 40.0)
+	choice.custom_minimum_size = Vector2(130.0, UiSpacing.MIN_CONTROL_HEIGHT)
 	UiSounds.attach(choice)
 	choice.item_selected.connect(func(index: int) -> void: Settings.update("graphics_quality", Settings.GRAPHICS_NAMES[index]))
 	row.add_child(choice)
@@ -84,7 +84,7 @@ func _graphics_row() -> HBoxContainer:
 
 ## A label and a switch.
 func _toggle_row(text: String, key: String) -> HBoxContainer:
-	var row := HudUi.hbox(12)
+	var row := HudUi.hbox(UiSpacing.SPACE_M)
 	var title := HudUi.label(text)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(title)
@@ -98,7 +98,7 @@ func _toggle_row(text: String, key: String) -> HBoxContainer:
 
 
 func _volume_row(key: String, text: String) -> HBoxContainer:
-	var row := HudUi.hbox(12)
+	var row := HudUi.hbox(UiSpacing.SPACE_M)
 	var title := HudUi.label(text)
 	title.custom_minimum_size = Vector2(100.0, 0.0)
 	row.add_child(title)
@@ -139,7 +139,7 @@ func _ask_to_leave(quit_afterwards: bool) -> void:
 	var label := HudUi.label(leave_question(Net.lobby, own_id))
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_leave_box.add_child(label)
-	var row := HudUi.hbox(12)
+	var row := HudUi.hbox(UiSpacing.SPACE_M)
 	var confirm := HudUi.button("Quit game" if quit_afterwards else "Leave game", leave_requested.emit.bind(quit_afterwards), &"DangerButton")
 	var stay := HudUi.button("Stay", _show_leave_buttons, &"SecondaryButton")
 	for button in [confirm, stay]:

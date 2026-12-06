@@ -2103,6 +2103,21 @@ fn lobby_screens_follow_the_spacing_scale() {
 }
 
 #[test]
+fn notice_and_corner_popups_share_the_hud_spacing() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "hud_popups_test.gd",
+        "",
+        "HUD_POPUPS_OK",
+    );
+}
+
+#[test]
 fn welcome_backdrop_follows_the_window_pixels_and_leaving_asks_first() {
     let Some(godot) = godot_binary() else {
         return;

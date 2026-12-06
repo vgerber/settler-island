@@ -9,7 +9,7 @@ var _player: EventPlayer = null
 
 func _init() -> void:
 	super("Dice")
-	body.custom_minimum_size = Vector2(440.0, 0.0)
+	body.custom_minimum_size = Vector2(UiSpacing.POPUP_WIDTH, 0.0)
 	body.add_child(chart)
 	show_view(null, false)
 

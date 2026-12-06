@@ -7,8 +7,8 @@ var _log := HudEventLog.new()
 
 func _init() -> void:
 	super("History")
-	body.custom_minimum_size = Vector2(420.0, 0.0)
-	var well := HudUi.well("Ledger")
+	body.custom_minimum_size = Vector2(UiSpacing.POPUP_WIDTH, 0.0)
+	var well := HudUi.well("Every event, newest last")
 	_log.custom_minimum_size = Vector2(0.0, 360.0)
 	well.content.add_child(_log)
 	body.add_child(well)

@@ -22,7 +22,7 @@ func _init() -> void:
 	super("City tracks")
 	name = "TracksPopup"
 	note("You raise a track with its commodity; level 4 [b]claims a landmark city[/b]")
-	var row := HudUi.hbox(14)
+	var row := HudUi.hbox(UiSpacing.SPACE_M)
 	body.add_child(row)
 	for index in SiTrack.VALUES.size():
 		row.add_child(_build_column(index))
@@ -49,7 +49,7 @@ func reason_text(track: String) -> String:
 
 
 func _build_column(index: int) -> VBoxContainer:
-	var column := HudUi.vbox(6)
+	var column := HudUi.vbox(UiSpacing.GAP)
 	var ladder := TideCanvas.new(Vector2(COLUMN_WIDTH, LADDER_TOP + 5.0 * RUNG_STEP - 4.0), _paint_column.bind(index))
 	_columns.append(ladder)
 	column.add_child(ladder)
