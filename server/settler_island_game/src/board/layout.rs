@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::Port;
+use crate::board::{HiddenTile, Port};
 use crate::coordinates::CubeCoordinates;
 use crate::game::{DevelopmentCard, DEFAULT_POINTS_TO_WIN};
 use crate::resource::Resource;
@@ -83,14 +83,29 @@ pub(crate) struct BoardLayout {
     pub deck: &'static [(DevelopmentCard, usize)],
     /// The corsair's start tile as `q`, `r` of a sea cell; `None` plays without the corsair.
     pub corsair: Option<(i32, i32)>,
+    /// Dealt face down onto the mist cells as they are charted.
+    pub hidden: HiddenPool,
 }
+
+/// The hidden stack of a map with mist: one terrain per mist cell, one chip per resource tile in it.
+#[derive(Debug)]
+pub(crate) struct HiddenPool {
+    pub terrain: &'static [(HiddenTile, usize)],
+    pub chips: &'static [u8],
+}
+
+/// Maps without mist.
+pub(crate) const NO_MIST: HiddenPool = HiddenPool {
+    terrain: &[],
+    chips: &[],
+};
 
 #[derive(Debug)]
 pub(crate) enum Shape {
     /// Land tiles per row, top to bottom, rows centred; every tile is land of pool 0 and there is no sea.
     Rows(&'static [u8]),
-    /// A cell map, top to bottom, one whitespace-separated token per cell: `~` sea, `?` mist (sea until charting
-    /// deals it from the hidden stack), `.` no tile, a digit the land pool. Rows have equal token counts; odd rows sit half a cell to the right (indented by one space).
+    /// A cell map, top to bottom, one whitespace-separated token per cell: `~` sea, `?` mist (an uncharted tile
+    /// until charting deals it from the hidden stack), `.` no tile, a digit the land pool. Rows have equal token counts; odd rows sit half a cell to the right (indented by one space).
     Cells(&'static [&'static str]),
 }
 
@@ -155,6 +170,7 @@ pub(crate) struct LayoutCell {
 pub(crate) enum CellKind {
     Land { pool: usize },
     Sea,
+    Uncharted,
 }
 
 const CLASSIC_DECK: &[(DevelopmentCard, usize)] = &[
@@ -186,6 +202,7 @@ const SMALL: BoardLayout = BoardLayout {
     bank_per_resource: 19,
     deck: CLASSIC_DECK,
     corsair: None,
+    hidden: NO_MIST,
 };
 
 const LARGE: BoardLayout = BoardLayout {
@@ -220,6 +237,7 @@ const LARGE: BoardLayout = BoardLayout {
         (DevelopmentCard::Monopoly, 3),
     ],
     corsair: None,
+    hidden: NO_MIST,
 };
 
 /// Outer Reefs (3–4 seats): a start island of 16 tiles in a sea frame and four islets of 2 to 4 tiles, one with a
@@ -342,10 +360,12 @@ pub(crate) const OUTER_REEFS: BoardLayout = BoardLayout {
     bank_per_resource: 19,
     deck: CLASSIC_DECK,
     corsair: Some((1, 1)),
+    hidden: NO_MIST,
 };
 
 /// Misty Reach (3–4 seats): the classic hexagon as the start island, a channel of sea, a mist area of 12 cells and a
-/// lode at the mist's far edge. The mist cells are sea until charting deals them; there is no corsair.
+/// lode at the mist's far edge. The mist cells are uncharted until a road or ship reaches them: 8 land tiles and 4
+/// sea from the hidden stack; there is no corsair.
 pub(crate) const MISTY_REACH: BoardLayout = BoardLayout {
     shape: Shape::Cells(&[
         "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
@@ -383,6 +403,17 @@ pub(crate) const MISTY_REACH: BoardLayout = BoardLayout {
     bank_per_resource: 19,
     deck: CLASSIC_DECK,
     corsair: None,
+    hidden: HiddenPool {
+        terrain: &[
+            (HiddenTile::Resource(Resource::Wood), 2),
+            (HiddenTile::Resource(Resource::Sheep), 1),
+            (HiddenTile::Resource(Resource::Wheat), 2),
+            (HiddenTile::Resource(Resource::Clay), 1),
+            (HiddenTile::Resource(Resource::Ore), 2),
+            (HiddenTile::Sea, 4),
+        ],
+        chips: &[3, 4, 5, 6, 8, 9, 10, 11],
+    },
 };
 
 /// Scattered Isles (3–4 seats): two start islands of 10 tiles (two seats each at 4 seats), each with a desert, and
@@ -452,6 +483,7 @@ pub(crate) const SCATTERED_ISLES: BoardLayout = BoardLayout {
     bank_per_resource: 19,
     deck: CLASSIC_DECK,
     corsair: Some((0, 0)),
+    hidden: NO_MIST,
 };
 
 const LODE_ISLAND: &[(Terrain, usize)] = &[
@@ -520,8 +552,11 @@ fn map_cells(map: &[&str]) -> Vec<LayoutCell> {
 }
 
 fn cell_kind(token: &str) -> Option<CellKind> {
-    if token == "~" || token == MIST {
+    if token == "~" {
         return Some(CellKind::Sea);
+    }
+    if token == MIST {
+        return Some(CellKind::Uncharted);
     }
     let pool = token.parse().ok()?;
     Some(CellKind::Land { pool })
@@ -614,10 +649,33 @@ mod tests {
                 .count();
             let land = cells
                 .iter()
-                .filter(|cell| cell.kind != CellKind::Sea)
+                .filter(|cell| matches!(cell.kind, CellKind::Land { .. }))
                 .count();
             assert_eq!(pooled, land, "{name}: a land cell names no pool");
         }
+    }
+
+    #[test]
+    fn the_hidden_stack_has_one_terrain_per_mist_cell_and_one_chip_per_resource_in_it() {
+        for (name, layout) in LAYOUTS {
+            let mist = layout
+                .cells()
+                .iter()
+                .filter(|cell| cell.kind == CellKind::Uncharted)
+                .count();
+            let terrain: usize = layout.hidden.terrain.iter().map(|(_, count)| count).sum();
+            let resources: usize = layout
+                .hidden
+                .terrain
+                .iter()
+                .filter(|(tile, _)| matches!(tile, HiddenTile::Resource(_)))
+                .map(|(_, count)| count)
+                .sum();
+            assert_eq!(terrain, mist, "{name}");
+            assert_eq!(layout.hidden.chips.len(), resources, "{name}");
+            assert!(!layout.hidden.chips.contains(&7), "{name}");
+        }
+        assert_eq!(MISTY_REACH.hidden.chips.len(), 8);
     }
 
     #[test]

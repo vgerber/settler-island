@@ -1568,6 +1568,63 @@
           "type": "object"
         },
         {
+          "description": "A road or ship of `finder` reached an uncharted tile, which turned up as this; `harvest` is the finder's free\ncard (none for sea and desert, or when the bank is out).",
+          "properties": {
+            "finder": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "harvest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Resource"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "$ref": "#/$defs/TileKind"
+            },
+            "number": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "resource": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Resource"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "TileCharted",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "tile",
+            "kind",
+            "finder"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "first": {
               "format": "uint8",
@@ -3028,6 +3085,13 @@
           "format": "uint32",
           "minimum": 0,
           "type": "integer"
+        },
+        "uncharted_left": {
+          "description": "Tiles left in the hidden stack of the mist; what they are and their order stay hidden.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -3041,6 +3105,7 @@
         "scenario",
         "bank",
         "development_cards_left",
+        "uncharted_left",
         "players"
       ],
       "type": "object"
@@ -3827,7 +3892,7 @@
         },
         {
           "const": "Uncharted",
-          "description": "A face-down tile as a view shows it; never in the game's own board.",
+          "description": "A face-down mist tile: what it is stays in the game's hidden stack until a road or ship charts it.",
           "type": "string"
         }
       ]

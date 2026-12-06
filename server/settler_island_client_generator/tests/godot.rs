@@ -20,7 +20,7 @@ use settler_island_client_generator::{default_client_directory, API_DIRECTORY};
 use settler_island_game::{
     replay, Action, CornerId, DevelopmentCard, EdgeId, Event, Game, GameError, GameSettings,
     IslandId, OwedLode, Phase, Port, Resource, ResourceCounts, Resume, RuleOptions, Scenario,
-    TileId,
+    TileId, TileKind,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo,
@@ -317,6 +317,22 @@ fn event_samples() -> Vec<Event> {
         Event::LandfallEarned {
             seat: 3,
             island: IslandId(57),
+        },
+        Event::TileCharted {
+            tile: TileId(48),
+            kind: TileKind::Land,
+            resource: Some(Resource::Ore),
+            number: Some(9),
+            finder: 1,
+            harvest: Some(Resource::Ore),
+        },
+        Event::TileCharted {
+            tile: TileId(49),
+            kind: TileKind::Sea,
+            resource: None,
+            number: None,
+            finder: 2,
+            harvest: None,
         },
         Event::DiceRolled {
             seat: 3,

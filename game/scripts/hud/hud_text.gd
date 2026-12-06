@@ -312,6 +312,8 @@ static func _building_line(event: SiEvent, names: SeatNames) -> String:
 		return "%s moved a ship" % names.subject((event as SiEventShipMoved).seat)
 	if event is SiEventLandfallEarned:
 		return "%s made landfall" % names.subject((event as SiEventLandfallEarned).seat)
+	if event is SiEventTileCharted:
+		return _charted_line(event as SiEventTileCharted, names)
 	if event is SiEventLongestRoadChanged:
 		var road := event as SiEventLongestRoadChanged
 		if road.holder == null:
@@ -328,6 +330,18 @@ static func _building_line(event: SiEvent, names: SeatNames) -> String:
 			return "Nobody is harbour master"
 		return "Harbour master: %s" % names.subject(int(harbour.seat))
 	return ""
+
+
+static func _charted_line(charted: SiEventTileCharted, names: SeatNames) -> String:
+	var finder := names.subject(charted.finder)
+	if charted.kind == SiTileKind.SEA:
+		return "%s charted open sea" % finder
+	if charted.resource == null:
+		return "%s charted a desert" % finder
+	var found := "%s charted %s (%d)" % [finder, str(charted.resource).to_lower(), int(charted.number)]
+	if charted.harvest == null:
+		return found
+	return "%s and took 1 %s" % [found, str(charted.harvest).to_lower()]
 
 
 static func _resource_line(event: SiEvent, names: SeatNames) -> String:

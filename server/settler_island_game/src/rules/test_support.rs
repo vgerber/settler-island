@@ -24,6 +24,7 @@ const WIDE_LAYOUT: BoardLayout = BoardLayout {
     bank_per_resource: 19,
     deck: &[],
     corsair: None,
+    hidden: board::NO_MIST,
 };
 
 pub(crate) fn wide_board(seed: u64) -> Board {

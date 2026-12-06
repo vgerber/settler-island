@@ -20,17 +20,18 @@ pub(crate) fn generate(layout: &BoardLayout, rng: &mut ChaCha8Rng) -> Board {
         .iter()
         .map(|cell| match cell.kind {
             CellKind::Land { pool } => Some(pool),
-            CellKind::Sea => None,
+            CellKind::Sea | CellKind::Uncharted => None,
         })
         .collect();
     let terrains = deal_terrain(layout.pools, &pools, rng);
 
     let mut tiles = Vec::with_capacity(topology.tiles.len());
     let mut robber = TileId(0);
-    for (index, (coordinates, corners)) in topology
+    for (index, ((coordinates, corners), cell)) in topology
         .tiles
         .iter()
         .zip(topology.tile_corners.iter())
+        .zip(&cells)
         .enumerate()
     {
         let terrain = terrains.get(index).copied().flatten();
@@ -41,6 +42,7 @@ pub(crate) fn generate(layout: &BoardLayout, rng: &mut ChaCha8Rng) -> Board {
             Some(Terrain::Resource(resource)) => (TileKind::Land, Some(resource)),
             Some(Terrain::Desert) => (TileKind::Land, None),
             Some(Terrain::Lode) => (TileKind::Lode, None),
+            None if cell.kind == CellKind::Uncharted => (TileKind::Uncharted, None),
             None => (TileKind::Sea, None),
         };
         tiles.push(Tile {
@@ -571,6 +573,7 @@ mod tests {
         layout: &'static BoardLayout,
         tiles: usize,
         sea: usize,
+        uncharted: usize,
         lodes: usize,
         deserts: usize,
         /// Sorted.
@@ -591,6 +594,7 @@ mod tests {
             layout: &OUTER_REEFS,
             tiles: 99,
             sea: 71,
+            uncharted: 0,
             lodes: 1,
             deserts: 1,
             island_sizes: &[2, 3, 3, 4, 16],
@@ -600,12 +604,12 @@ mod tests {
             lode_island_sizes: &[4],
             corsair: true,
         },
-        // The 12 mist cells count as sea until charting deals them.
         MapSpec {
             name: "misty reach",
             layout: &MISTY_REACH,
             tiles: 77,
-            sea: 57,
+            sea: 45,
+            uncharted: 12,
             lodes: 1,
             deserts: 1,
             island_sizes: &[1, 19],
@@ -620,6 +624,7 @@ mod tests {
             layout: &SCATTERED_ISLES,
             tiles: 117,
             sea: 85,
+            uncharted: 0,
             lodes: 2,
             deserts: 2,
             island_sizes: &[6, 6, 10, 10],
@@ -661,8 +666,12 @@ mod tests {
         };
         assert_eq!(board.tiles().len(), map.tiles, "{name} seed {seed}");
         assert_eq!(
-            (kinds(TileKind::Sea), kinds(TileKind::Lode)),
-            (map.sea, map.lodes),
+            (
+                kinds(TileKind::Sea),
+                kinds(TileKind::Uncharted),
+                kinds(TileKind::Lode)
+            ),
+            (map.sea, map.uncharted, map.lodes),
             "{name} seed {seed}"
         );
         for tile in board.tiles() {

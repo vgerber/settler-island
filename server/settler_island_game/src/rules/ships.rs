@@ -94,9 +94,9 @@ fn check_ship(game: &Game, seat: Seat, edge: EdgeId) -> Result<(), GameError> {
     Ok(())
 }
 
-/// An existing edge with sea on at least one side, not blocked by the corsair, holding neither a road nor a ship.
+/// An existing edge with sea or mist on at least one side, not blocked by the corsair, holding neither a road nor a ship.
 fn check_ship_site(board: &Board, edge: EdgeId) -> Result<(), GameError> {
-    if board.edge(edge).is_none() || !board.edge_touches(edge, |kind| kind == TileKind::Sea) {
+    if board.edge(edge).is_none() || !board.edge_touches(edge, TileKind::carries_ships) {
         return Err(GameError::InvalidLocation);
     }
     if blocked_by_corsair(board, edge) {

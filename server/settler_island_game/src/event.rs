@@ -1,7 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::{CornerId, EdgeId, IslandId, TileId};
+use crate::board::{CornerId, EdgeId, IslandId, TileId, TileKind};
 use crate::game::{DevelopmentCard, Seat};
 use crate::phase::Phase;
 use crate::resource::{Resource, ResourceCounts};
@@ -35,6 +35,16 @@ pub enum Event {
     LandfallEarned {
         seat: Seat,
         island: IslandId,
+    },
+    /// A road or ship of `finder` reached an uncharted tile, which turned up as this; `harvest` is the finder's free
+    /// card (none for sea and desert, or when the bank is out).
+    TileCharted {
+        tile: TileId,
+        kind: TileKind,
+        resource: Option<Resource>,
+        number: Option<u8>,
+        finder: Seat,
+        harvest: Option<Resource>,
     },
     DiceRolled {
         seat: Seat,

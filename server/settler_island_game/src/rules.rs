@@ -1,4 +1,5 @@
 pub(crate) mod building;
+pub(crate) mod charting;
 pub(crate) mod corsair;
 pub(crate) mod development;
 pub(crate) mod islands;

@@ -5,13 +5,13 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::action::Action;
-use crate::board::{self, Board, EdgeId, IslandId, Scenario};
+use crate::board::{self, Board, EdgeId, HiddenTile, IslandId, Scenario};
 use crate::error::GameError;
 use crate::event::Event;
 use crate::phase::{Phase, SetupRound};
 use crate::resource::ResourceCounts;
 use crate::rules::{
-    building, corsair, development, lode, robber, scoring, setup, ships, trade, turn,
+    building, charting, corsair, development, lode, robber, scoring, setup, ships, trade, turn,
 };
 use crate::view::PlayerView;
 
@@ -167,6 +167,12 @@ pub struct Game {
     /// Remaining two-dice results of the even dice option; hidden from every view and event.
     #[serde(default)]
     pub(crate) dice_deck: Vec<(u8, u8)>,
+    /// The hidden stack of the mist, drawn from the end as tiles are charted; hidden from every view and event.
+    #[serde(default)]
+    pub(crate) uncharted: Vec<HiddenTile>,
+    /// Chips for charted resource tiles, drawn from the end; hidden like `uncharted`.
+    #[serde(default)]
+    pub(crate) uncharted_chips: Vec<u8>,
 }
 
 impl Game {
@@ -191,6 +197,8 @@ impl Game {
             .flat_map(|(card, count)| std::iter::repeat_n(*card, *count))
             .collect();
         deck.shuffle(&mut rng);
+        // After the deck, so the board and deck of maps without mist stay as they were.
+        let (uncharted, uncharted_chips) = charting::shuffled_stacks(&layout.hidden, &mut rng);
         let player = PlayerState {
             hand: ResourceCounts::default(),
             roads_left: ROADS_PER_PLAYER,
@@ -224,6 +232,8 @@ impl Game {
             largest_army: None,
             harbour_master: None,
             dice_deck: Vec::new(),
+            uncharted,
+            uncharted_chips,
         })
     }
 
@@ -269,6 +279,7 @@ impl Game {
             }
             Action::PlayMonopoly { resource } => development::play_monopoly(self, seat, resource),
         }?;
+        events.extend(charting::after_action(self, seat));
         events.extend(scoring::after_action(self));
         Ok(events)
     }

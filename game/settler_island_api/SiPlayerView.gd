@@ -16,6 +16,8 @@ var rules: SiRuleOptions = null
 var scenario: String = ""
 var bank: Array[int] = []
 var development_cards_left: int = 0
+## Tiles left in the hidden stack of the mist; what they are and their order stay hidden.
+var uncharted_left: int = 0
 var players: Array[SiPublicPlayerView] = []
 ## Cards left in the dice deck under `RuleOptions::even_dice`, `None` without it; the order stays hidden.
 var dice_deck_left: Variant = null
@@ -38,6 +40,7 @@ static func from_dict(data: Dictionary) -> SiPlayerView:
 	decoded.scenario = str(data.get("scenario"))
 	decoded.bank.assign((data.get("bank") as Array).map(func(item0): return int(item0)))
 	decoded.development_cards_left = int(data.get("development_cards_left"))
+	decoded.uncharted_left = int(data.get("uncharted_left"))
 	decoded.players.assign((data.get("players") as Array).map(func(item0): return SiPublicPlayerView.from_dict(item0)))
 	decoded.dice_deck_left = (null if data.get("dice_deck_left") == null else int(data.get("dice_deck_left")))
 	decoded.harbour_master = (null if data.get("harbour_master") == null else int(data.get("harbour_master")))
@@ -58,6 +61,7 @@ func to_dict() -> Dictionary:
 		"scenario": scenario,
 		"bank": bank.duplicate(),
 		"development_cards_left": development_cards_left,
+		"uncharted_left": uncharted_left,
 		"players": players.map(func(item0): return item0.to_dict()),
 	}
 	if dice_deck_left != null:

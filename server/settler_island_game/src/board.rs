@@ -12,7 +12,9 @@ use crate::resource::Resource;
 
 pub(crate) use edge_set::EdgeSet;
 pub(crate) use generator::generate;
-pub(crate) use layout::BoardLayout;
+#[cfg(test)]
+pub(crate) use layout::NO_MIST;
+pub(crate) use layout::{BoardLayout, HiddenPool};
 pub use layout::{BoardSize, Scenario};
 #[cfg(test)]
 pub(crate) use layout::{
@@ -57,7 +59,7 @@ pub enum TileKind {
     Sea,
     /// Land whose owners choose the resource it yields.
     Lode,
-    /// A face-down tile as a view shows it; never in the game's own board.
+    /// A face-down mist tile: what it is stays in the game's hidden stack until a road or ship charts it.
     Uncharted,
 }
 
@@ -66,6 +68,19 @@ impl TileKind {
     pub fn is_land(self) -> bool {
         matches!(self, TileKind::Land | TileKind::Lode)
     }
+
+    /// Ships sail along sea and along the mist, which counts as sea until it is charted.
+    pub fn carries_ships(self) -> bool {
+        matches!(self, TileKind::Sea | TileKind::Uncharted)
+    }
+}
+
+/// What an uncharted tile turns out to be; lodes are never hidden, so charting never needs a choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum HiddenTile {
+    Sea,
+    Desert,
+    Resource(Resource),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -395,6 +410,21 @@ impl Board {
         }
         if let Some(slot) = self.ships.get_mut(usize::from(id.0)) {
             *slot = seat;
+        }
+    }
+
+    /// Turns an uncharted tile face up; callers pass an uncharted tile.
+    pub(crate) fn chart(
+        &mut self,
+        id: TileId,
+        kind: TileKind,
+        resource: Option<Resource>,
+        number: Option<u8>,
+    ) {
+        if let Some(tile) = self.tiles.get_mut(usize::from(id.0)) {
+            tile.kind = kind;
+            tile.resource = resource;
+            tile.number = number;
         }
     }
 

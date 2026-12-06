@@ -141,7 +141,12 @@ instead of adding a parallel board description.
    release benchmark in `settler_island_bot/tests/random_games.rs`).
 5. **Charting** (rules engine, most capable model; hidden information): hidden stacks, charting on build and move,
    first harvest, `Board::visible_to`, record header masking, leak tests across view, events, records and
-   `legal_actions`.
+   `legal_actions`. Landed (`RULES_VERSION` 7): `rules/charting.rs`. Mist cells are `TileKind::Uncharted` tiles in the
+   game's own board (no terrain, no chip), so views and the record header need no masking and `Board::visible_to` was
+   not added; `Game.uncharted` (Misty Reach: 2 wood, 1 sheep, 2 wheat, 1 clay, 2 ore, 4 sea) and `uncharted_chips`
+   (8 chips) are shuffled after the deck and drawn from the end. After every action each uncharted tile with a road or
+   ship on an edge turns up in id order (`TileCharted`), so builds, moves, free and setup pieces all chart. Ships may
+   sail along the mist (`TileKind::carries_ships`). Replay still starts from the seed, like every record.
 6. **Bots** (Sonnet): heuristic builds ships toward free coasts and unearned landfalls, moves open ships it no longer
    needs, values charting early, chooses lode resources by its plan, uses the corsair to block rivals' ships and steal. Benchmark 2000
    games per scenario.

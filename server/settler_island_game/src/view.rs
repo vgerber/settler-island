@@ -25,6 +25,8 @@ pub struct PlayerView {
     pub development_cards_left: u8,
     /// Cards left in the dice deck under `RuleOptions::even_dice`, `None` without it; the order stays hidden.
     pub dice_deck_left: Option<u8>,
+    /// Tiles left in the hidden stack of the mist; what they are and their order stay hidden.
+    pub uncharted_left: u8,
     pub longest_road: Option<Seat>,
     pub largest_army: Option<Seat>,
     /// Holder of the harbour master award; always `None` without the option.
@@ -120,6 +122,7 @@ impl PlayerView {
                 .rules
                 .even_dice
                 .then_some(game.dice_deck.len() as u8),
+            uncharted_left: game.uncharted.len() as u8,
             longest_road: game.longest_road,
             largest_army: game.largest_army,
             harbour_master: game.harbour_master,
