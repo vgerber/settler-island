@@ -184,7 +184,10 @@ fn update_harbour_master(game: &mut Game) -> Vec<Event> {
     if !game.settings.rules.harbour_master {
         return Vec::new();
     }
-    let mut holder = game.harbour_master;
+    // A holder that lost port points (a flooded city) below the minimum gives the award up.
+    let mut holder = game
+        .harbour_master
+        .filter(|current| port_points(&game.board, *current) >= MIN_HARBOUR_POINTS);
     for seat in 0..game.settings.seats {
         let needed = holder.map_or(MIN_HARBOUR_POINTS, |current| {
             port_points(&game.board, current).saturating_add(1)

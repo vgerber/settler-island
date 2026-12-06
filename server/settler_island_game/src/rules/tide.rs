@@ -619,7 +619,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "bug: the harbour master stays with a seat whose flooded port city left it below 3 port points"]
     fn a_flooded_port_city_below_three_port_points_gives_up_the_harbour_master() {
         let mut game = tide_main(3, 5);
         game.settings.rules.harbour_master = true;
