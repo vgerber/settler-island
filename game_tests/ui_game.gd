@@ -20,8 +20,8 @@ extends SceneTree
 ## were seen (at 5 and 6 seats only the turn cap matters). With `restart=` the restart happens on the first forced choice
 ## of the human (flooding, a landmark city, a progress deck or card, a displaced watchfire, a discard; the last is the one a
 ## seeded game reliably reaches) and the rejoined table must
-## offer the same choice. With `SETTLER_SHOTS` set a windowed run is 1280x720 and saves the arrivals, the tracks popup
-## and a progress card being played as PNGs named after the seat count.
+## offer the same choice. With `SETTLER_SHOTS` set a windowed run is 1280x720 and saves the arrivals, the tracks popup,
+## a progress card being played and an offer of another seat as PNGs named after the seat count.
 ## The optional second argument `resize` changes the window size every RESIZE_EVERY_STEPS steps (maximized and several sizes),
 ## so the canvas_items stretch maps window pixels to canvas pixels differently while the game is played.
 
@@ -381,6 +381,10 @@ func _watch_tide_popups(screen: Node) -> void:
 	var target := screen.find_child("ProgressTargetPanel", true, false) as Control
 	if target != null and target.visible and not _tide_done.has("shot card"):
 		_request_shot("tide%d-progress-card" % _seats, "shot card")
+		return
+	var trade := screen.find_child("TradePanel", true, false) as TradePanel
+	if trade != null and trade._frame.visible and not trade.opened and not _tide_done.has("shot offer"):
+		_request_shot("tide%d-trade-offer" % _seats, "shot offer")
 
 
 func _request_shot(name: String, key: String) -> void:
