@@ -183,8 +183,13 @@ func clickables() -> Array[Dictionary]:
 	if _roll_due() and not table_controls.is_modal():
 		found.append({"label": "Roll dice", "enabled": true, "sends": true, "screen_point": to_global * camera_rig.project(motion.tray_center())})
 	for target in [] if table_controls.is_modal() else _targets:
-		found.append({"label": "target %s" % target.action.to_dict()["type"], "enabled": true, "sends": true, "screen_point": screen_point(target)})
+		found.append({"label": "target %s" % target.action.to_dict()["type"], "enabled": true, "sends": _sends(target), "screen_point": screen_point(target)})
 	return found
+
+
+## A ship pick and a corsair tile with several victims only arm or ask; every other target sends its action.
+func _sends(target: BoardTarget) -> bool:
+	return target.kind != BoardTarget.Kind.SHIP and target.choices.size() <= 1
 
 
 ## The target under a pixel of this control, null when there is none (or a menu is held up).
