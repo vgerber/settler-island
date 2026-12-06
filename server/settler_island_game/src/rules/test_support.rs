@@ -1,18 +1,26 @@
 use rand::SeedableRng;
 use rand_chacha::ChaCha8Rng;
 
-use crate::board::{self, Board, BoardLayout, Building, BuildingKind, CornerId, EdgeId, TileId};
+use crate::board::{
+    self, Board, BoardLayout, Building, BuildingKind, CornerId, EdgeId, LandPool, Ports, Shape,
+    Terrain, TileId,
+};
 use crate::game::{Game, GameSettings, RuleOptions, Seat};
 use crate::phase::Phase;
 use crate::resource::{Resource, ResourceCounts};
 
 /// An all-wood island of rows 5 to 8 with 155 edges, wider than any real layout, so edge ids pass 127.
 const WIDE_LAYOUT: BoardLayout = BoardLayout {
-    rows: &[5, 6, 7, 8, 7, 6, 5],
-    terrain: &[(Some(Resource::Wood), 44)],
-    chips: &[5; 44],
-    generic_ports: 4,
-    extra_specific_ports: 0,
+    shape: Shape::Rows(&[5, 6, 7, 8, 7, 6, 5]),
+    pools: &[LandPool {
+        start: true,
+        terrain: &[(Terrain::Resource(Resource::Wood), 44)],
+        chips: &[5; 44],
+    }],
+    ports: Ports::Shuffled {
+        generic: 4,
+        extra_specific: 0,
+    },
     bank_per_resource: 19,
     deck: &[],
 };

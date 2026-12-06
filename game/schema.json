@@ -396,6 +396,16 @@
         "robber": {
           "$ref": "#/$defs/TileId"
         },
+        "start_islands": {
+          "description": "The islands that take setup settlements; `None` (maps without sea, one island) means every island.",
+          "items": {
+            "$ref": "#/$defs/IslandId"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "tiles": {
           "items": {
             "$ref": "#/$defs/Tile"
@@ -821,7 +831,7 @@
           ]
         },
         "tiles": {
-          "description": "Land tiles touching this corner (1 to 3).",
+          "description": "Tiles touching this corner (1 to 3), land or sea.",
           "items": {
             "$ref": "#/$defs/TileId"
           },
@@ -2205,6 +2215,13 @@
       ],
       "type": "object"
     },
+    "IslandId": {
+      "description": "An island: a connected group of land tiles, named by its lowest tile id.",
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+    },
     "KeycloakSignIn": {
       "description": "The Keycloak realm and public client a browser uses for the authorization code flow with PKCE.",
       "properties": {
@@ -3378,6 +3395,17 @@
           "minItems": 6,
           "type": "array"
         },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TileKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent means land: boards without sea leave it out, so their stored form is unchanged. The schema calls it\noptional so generated clients also leave it out (null) for land."
+        },
         "number": {
           "format": "uint8",
           "maximum": 255,
@@ -3396,7 +3424,7 @@
               "type": "null"
             }
           ],
-          "description": "`None` is the desert."
+          "description": "`None` on land is the desert."
         }
       },
       "required": [
@@ -3410,6 +3438,30 @@
       "maximum": 65535,
       "minimum": 0,
       "type": "integer"
+    },
+    "TileKind": {
+      "oneOf": [
+        {
+          "const": "Land",
+          "description": "A resource tile, or the desert when it has no resource.",
+          "type": "string"
+        },
+        {
+          "const": "Sea",
+          "description": "Produces nothing, never holds the robber or a number chip.",
+          "type": "string"
+        },
+        {
+          "const": "Lode",
+          "description": "Land whose owners choose the resource it yields.",
+          "type": "string"
+        },
+        {
+          "const": "Uncharted",
+          "description": "A face-down tile as a view shows it; never in the game's own board.",
+          "type": "string"
+        }
+      ]
     },
     "TradeOffer": {
       "description": "An open player trade (step 2a); it exists only inside the `TradeOffered` phase.",

@@ -9,6 +9,8 @@ var edges: Array[SiEdge] = []
 var buildings: Array[SiBuilding] = []
 var roads: Array = []
 var robber: int = 0
+## The islands that take setup settlements; `None` (maps without sea, one island) means every island.
+var start_islands: Variant = null
 
 static func from_dict(data: Dictionary) -> SiBoard:
 	var decoded := SiBoard.new()
@@ -18,6 +20,7 @@ static func from_dict(data: Dictionary) -> SiBoard:
 	decoded.buildings.assign((data.get("buildings") as Array).map(func(item0): return (null if item0 == null else SiBuilding.from_dict(item0))))
 	decoded.roads = (data.get("roads") as Array).map(func(item0): return (null if item0 == null else int(item0)))
 	decoded.robber = int(data.get("robber"))
+	decoded.start_islands = (null if data.get("start_islands") == null else (data.get("start_islands") as Array).map(func(item0): return int(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -29,4 +32,6 @@ func to_dict() -> Dictionary:
 		"roads": roads.map(func(item0): return (null if item0 == null else int(item0))),
 		"robber": robber,
 	}
+	if start_islands != null:
+		encoded["start_islands"] = start_islands.duplicate()
 	return encoded

@@ -1,3 +1,5 @@
+use crate::board::Port;
+use crate::coordinates::CubeCoordinates;
 use crate::game::DevelopmentCard;
 use crate::resource::Resource;
 
@@ -27,62 +29,138 @@ impl BoardSize {
     }
 }
 
-/// Everything that differs between board sizes: the shape, what is dealt onto it, and the supplies beside it.
+/// Everything that differs between boards: the shape, what is dealt onto it, and the supplies beside it.
 #[derive(Debug)]
 pub(crate) struct BoardLayout {
-    /// Tiles per row, top to bottom; rows are centred.
-    pub rows: &'static [u8],
-    /// Terrain tiles per resource; `None` is the desert.
-    pub terrain: &'static [(Option<Resource>, usize)],
-    /// One chip per non-desert tile.
-    pub chips: &'static [u8],
-    pub generic_ports: usize,
-    /// Specific 2:1 ports beyond one per resource; the seed picks their resources.
-    pub extra_specific_ports: usize,
+    pub shape: Shape,
+    /// Land pools, each dealt (terrain and chips shuffled) onto its own cells.
+    pub pools: &'static [LandPool],
+    pub ports: Ports,
     pub bank_per_resource: u8,
     pub deck: &'static [(DevelopmentCard, usize)],
 }
 
+#[derive(Debug)]
+pub(crate) enum Shape {
+    /// Land tiles per row, top to bottom, rows centred; every tile is land of pool 0 and there is no sea.
+    Rows(&'static [u8]),
+    /// A cell map, top to bottom, one whitespace-separated token per cell: `~` sea, `.` no tile, a digit the land
+    /// pool. Rows have equal token counts; odd rows sit half a cell to the right (indented by one space).
+    Cells(&'static [&'static str]),
+}
+
+/// What a land cell can be dealt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Terrain {
+    Resource(Resource),
+    Desert,
+    Lode,
+}
+
+impl Terrain {
+    /// Resource tiles and lodes carry a number chip.
+    pub(crate) fn takes_chip(self) -> bool {
+        self != Terrain::Desert
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct LandPool {
+    /// Its islands are start islands, where setup settlements go.
+    pub start: bool,
+    pub terrain: &'static [(Terrain, usize)],
+    /// One chip per tile that takes one.
+    pub chips: &'static [u8],
+}
+
+#[derive(Debug)]
+pub(crate) enum Ports {
+    /// Shuffled onto the one coast: `generic` 3:1 ports, one 2:1 port per resource and `extra_specific` 2:1 ports
+    /// whose resources the seed picks.
+    Shuffled {
+        generic: usize,
+        extra_specific: usize,
+    },
+    /// Fixed in the map.
+    Fixed(&'static [FixedPort]),
+}
+
+/// A port on the edge between the land tile at `q`, `r` and its neighbour in direction `side` (an index into
+/// `CubeCoordinates::neighbors`).
+#[derive(Debug)]
+pub(crate) struct FixedPort {
+    pub q: i32,
+    pub r: i32,
+    pub side: usize,
+    pub port: Port,
+}
+
+/// One cell of a layout's shape.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LayoutCell {
+    pub coordinates: CubeCoordinates,
+    pub kind: CellKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CellKind {
+    Land { pool: usize },
+    Sea,
+}
+
+const CLASSIC_DECK: &[(DevelopmentCard, usize)] = &[
+    (DevelopmentCard::Knight, 14),
+    (DevelopmentCard::VictoryPoint, 5),
+    (DevelopmentCard::RoadBuilding, 2),
+    (DevelopmentCard::YearOfPlenty, 2),
+    (DevelopmentCard::Monopoly, 2),
+];
+
 const SMALL: BoardLayout = BoardLayout {
-    rows: &[3, 4, 5, 4, 3],
-    terrain: &[
-        (Some(Resource::Wood), 4),
-        (Some(Resource::Sheep), 4),
-        (Some(Resource::Wheat), 4),
-        (Some(Resource::Clay), 3),
-        (Some(Resource::Ore), 3),
-        (None, 1),
-    ],
-    chips: &[2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12],
-    generic_ports: 4,
-    extra_specific_ports: 0,
+    shape: Shape::Rows(&[3, 4, 5, 4, 3]),
+    pools: &[LandPool {
+        start: true,
+        terrain: &[
+            (Terrain::Resource(Resource::Wood), 4),
+            (Terrain::Resource(Resource::Sheep), 4),
+            (Terrain::Resource(Resource::Wheat), 4),
+            (Terrain::Resource(Resource::Clay), 3),
+            (Terrain::Resource(Resource::Ore), 3),
+            (Terrain::Desert, 1),
+        ],
+        chips: &[2, 3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11, 11, 12],
+    }],
+    ports: Ports::Shuffled {
+        generic: 4,
+        extra_specific: 0,
+    },
     bank_per_resource: 19,
-    deck: &[
-        (DevelopmentCard::Knight, 14),
-        (DevelopmentCard::VictoryPoint, 5),
-        (DevelopmentCard::RoadBuilding, 2),
-        (DevelopmentCard::YearOfPlenty, 2),
-        (DevelopmentCard::Monopoly, 2),
-    ],
+    deck: CLASSIC_DECK,
 };
 
 const LARGE: BoardLayout = BoardLayout {
-    rows: &[3, 4, 5, 6, 5, 4, 3],
-    terrain: &[
-        (Some(Resource::Wood), 6),
-        (Some(Resource::Sheep), 6),
-        (Some(Resource::Wheat), 6),
-        (Some(Resource::Clay), 5),
-        (Some(Resource::Ore), 5),
-        (None, 2),
-    ],
-    // The small set, one more of 3 to 11 without 7, and a 6 and an 8 as fillers: of all filler pairs these keep each
-    // number's share closest to its dice odds (squared error over 28 chips).
-    chips: &[
-        2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 8, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11, 12,
-    ],
-    generic_ports: 5,
-    extra_specific_ports: 1,
+    shape: Shape::Rows(&[3, 4, 5, 6, 5, 4, 3]),
+    pools: &[LandPool {
+        start: true,
+        terrain: &[
+            (Terrain::Resource(Resource::Wood), 6),
+            (Terrain::Resource(Resource::Sheep), 6),
+            (Terrain::Resource(Resource::Wheat), 6),
+            (Terrain::Resource(Resource::Clay), 5),
+            (Terrain::Resource(Resource::Ore), 5),
+            (Terrain::Desert, 2),
+        ],
+        // The small set, one more of 3 to 11 without 7, and a 6 and an 8 as fillers: of all filler pairs these keep
+        // each number's share closest to its dice odds (squared error over 28 chips).
+        chips: &[
+            2, 3, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 6, 8, 8, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 11,
+            12,
+        ],
+    }],
+    ports: Ports::Shuffled {
+        generic: 5,
+        extra_specific: 1,
+    },
     bank_per_resource: 24,
     deck: &[
         (DevelopmentCard::Knight, 20),
@@ -93,15 +171,200 @@ const LARGE: BoardLayout = BoardLayout {
     ],
 };
 
+/// Outer Reefs (3–4 seats): a start island of 16 tiles in a sea frame and four islets of 2 to 4 tiles, one with a
+/// lode. Pool 0 is the start island, pools 1 to 4 the islets.
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "selectable once the scenario setting lands")
+)]
+pub(crate) const OUTER_REEFS: BoardLayout = BoardLayout {
+    shape: Shape::Cells(&[
+        "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
+        " ~ ~ 0 0 0 ~ ~ 1 1 ~ ~",
+        "~ ~ 0 0 0 0 ~ ~ 1 ~ ~",
+        " ~ 0 0 0 0 0 ~ ~ ~ 2 ~",
+        "~ ~ 0 0 0 0 ~ ~ ~ 2 ~",
+        " ~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
+        "~ ~ 3 3 ~ ~ 4 4 4 ~ ~",
+        " ~ ~ 3 ~ ~ ~ 4 ~ ~ ~ ~",
+        "~ ~ ~ ~ ~ ~ ~ ~ ~ ~ ~",
+    ]),
+    pools: &[
+        LandPool {
+            start: true,
+            terrain: &[
+                (Terrain::Resource(Resource::Wood), 4),
+                (Terrain::Resource(Resource::Sheep), 3),
+                (Terrain::Resource(Resource::Wheat), 3),
+                (Terrain::Resource(Resource::Clay), 3),
+                (Terrain::Resource(Resource::Ore), 2),
+                (Terrain::Desert, 1),
+            ],
+            chips: &[3, 3, 4, 4, 5, 5, 6, 6, 8, 8, 9, 9, 10, 10, 11],
+        },
+        LandPool {
+            start: false,
+            terrain: &[
+                (Terrain::Resource(Resource::Ore), 1),
+                (Terrain::Resource(Resource::Clay), 1),
+                (Terrain::Resource(Resource::Wheat), 1),
+            ],
+            // Islets of three touching tiles take at most one 6 or 8, so the no-touching rule can always hold.
+            chips: &[4, 6, 10],
+        },
+        LandPool {
+            start: false,
+            terrain: &[
+                (Terrain::Resource(Resource::Sheep), 1),
+                (Terrain::Resource(Resource::Ore), 1),
+            ],
+            chips: &[3, 8],
+        },
+        LandPool {
+            start: false,
+            terrain: &[
+                (Terrain::Resource(Resource::Wood), 1),
+                (Terrain::Resource(Resource::Clay), 1),
+                (Terrain::Resource(Resource::Wheat), 1),
+            ],
+            chips: &[5, 9, 11],
+        },
+        LandPool {
+            start: false,
+            terrain: &[
+                (Terrain::Lode, 1),
+                (Terrain::Resource(Resource::Ore), 1),
+                (Terrain::Resource(Resource::Wheat), 1),
+                (Terrain::Resource(Resource::Sheep), 1),
+            ],
+            chips: &[4, 6, 9, 11],
+        },
+    ],
+    // Around the start island, clockwise from its top left.
+    ports: Ports::Fixed(&[
+        FixedPort {
+            q: -1,
+            r: -3,
+            side: 4,
+            port: Port::Generic,
+        },
+        FixedPort {
+            q: 1,
+            r: -3,
+            side: 4,
+            port: Port::Specific(Resource::Wood),
+        },
+        FixedPort {
+            q: 1,
+            r: -2,
+            side: 5,
+            port: Port::Generic,
+        },
+        FixedPort {
+            q: 1,
+            r: -1,
+            side: 1,
+            port: Port::Specific(Resource::Ore),
+        },
+        FixedPort {
+            q: 0,
+            r: 0,
+            side: 2,
+            port: Port::Specific(Resource::Sheep),
+        },
+        FixedPort {
+            q: -2,
+            r: 0,
+            side: 2,
+            port: Port::Generic,
+        },
+        FixedPort {
+            q: -3,
+            r: 0,
+            side: 3,
+            port: Port::Specific(Resource::Clay),
+        },
+        FixedPort {
+            q: -2,
+            r: -2,
+            side: 3,
+            port: Port::Specific(Resource::Wheat),
+        },
+    ]),
+    bank_per_resource: 19,
+    deck: CLASSIC_DECK,
+};
+
 impl BoardLayout {
-    pub(crate) fn port_count(&self) -> usize {
-        self.generic_ports + Resource::ALL.len() + self.extra_specific_ports
+    /// Every cell of the shape in map order; tokens that are no cell are left out.
+    pub(crate) fn cells(&self) -> Vec<LayoutCell> {
+        match self.shape {
+            Shape::Rows(rows) => row_cells(rows),
+            Shape::Cells(map) => map_cells(map),
+        }
     }
+}
+
+/// Row `r` (0 is the middle row) starts at `q = -floor((length - 1 + r) / 2)`, which puts every row's centre on one
+/// vertical line; the rows 3-4-5-4-3 give the hexagon of radius 2 around the origin.
+fn row_cells(rows: &[u8]) -> Vec<LayoutCell> {
+    let middle = (rows.len() as i32 - 1) / 2;
+    rows.iter()
+        .enumerate()
+        .flat_map(|(index, length)| {
+            let r = index as i32 - middle;
+            let length = i32::from(*length);
+            let first_q = -(length - 1 + r).div_euclid(2);
+            (first_q..first_q + length).map(move |q| LayoutCell {
+                coordinates: CubeCoordinates::from_qr(q, r),
+                kind: CellKind::Land { pool: 0 },
+            })
+        })
+        .collect()
+}
+
+/// Row `r` (0 is the middle row) starts half a cell further right on odd map rows, so the map text shows the
+/// neighbours; the map's centre lies near the origin.
+fn map_cells(map: &[&str]) -> Vec<LayoutCell> {
+    let middle = (map.len() as i32 - 1) / 2;
+    let width = map
+        .first()
+        .map_or(0, |row| row.split_whitespace().count() as i32);
+    map.iter()
+        .enumerate()
+        .flat_map(|(index, row)| {
+            let index = index as i32;
+            let r = index - middle;
+            let first_q = -index.div_euclid(2) - ((width - 1) / 2 - middle / 2);
+            row.split_whitespace()
+                .zip(first_q..)
+                .filter_map(move |(token, q)| {
+                    Some(LayoutCell {
+                        coordinates: CubeCoordinates::from_qr(q, r),
+                        kind: cell_kind(token)?,
+                    })
+                })
+        })
+        .collect()
+}
+
+fn cell_kind(token: &str) -> Option<CellKind> {
+    if token == "~" {
+        return Some(CellKind::Sea);
+    }
+    let pool = token.parse().ok()?;
+    Some(CellKind::Land { pool })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const LAYOUTS: [(&str, &BoardLayout); 3] = [
+        ("small", &SMALL),
+        ("large", &LARGE),
+        ("outer reefs", &OUTER_REEFS),
+    ];
 
     #[test]
     fn board_size_follows_the_seat_count() {
@@ -112,20 +375,59 @@ mod tests {
     }
 
     #[test]
-    fn every_layout_has_one_terrain_per_tile_and_one_chip_per_land_tile() {
-        for size in [BoardSize::Small, BoardSize::Large] {
-            let layout = size.layout();
-            let tiles: usize = layout.rows.iter().map(|row| usize::from(*row)).sum();
-            let terrain: usize = layout.terrain.iter().map(|(_, count)| count).sum();
-            let deserts: usize = layout
-                .terrain
+    fn every_pool_has_one_terrain_per_cell_and_one_chip_per_tile_that_takes_one() {
+        for (name, layout) in LAYOUTS {
+            let cells = layout.cells();
+            for (index, pool) in layout.pools.iter().enumerate() {
+                let tiles = cells
+                    .iter()
+                    .filter(|cell| cell.kind == CellKind::Land { pool: index })
+                    .count();
+                let terrain: usize = pool.terrain.iter().map(|(_, count)| count).sum();
+                let taking_chips: usize = pool
+                    .terrain
+                    .iter()
+                    .filter(|(terrain, _)| terrain.takes_chip())
+                    .map(|(_, count)| count)
+                    .sum();
+                assert_eq!(terrain, tiles, "{name} pool {index}");
+                assert_eq!(pool.chips.len(), taking_chips, "{name} pool {index}");
+                assert!(!pool.chips.contains(&7), "{name} pool {index}");
+            }
+            let pooled = cells
                 .iter()
-                .filter(|(resource, _)| resource.is_none())
-                .map(|(_, count)| count)
-                .sum();
-            assert_eq!(terrain, tiles, "{size:?}");
-            assert_eq!(layout.chips.len(), tiles - deserts, "{size:?}");
-            assert!(!layout.chips.contains(&7), "{size:?}");
+                .filter(|cell| matches!(cell.kind, CellKind::Land { pool } if pool < layout.pools.len()))
+                .count();
+            let land = cells
+                .iter()
+                .filter(|cell| cell.kind != CellKind::Sea)
+                .count();
+            assert_eq!(pooled, land, "{name}: a land cell names no pool");
+        }
+    }
+
+    #[test]
+    fn a_cell_map_has_equal_rows_and_only_known_tokens() {
+        let Shape::Cells(map) = OUTER_REEFS.shape else {
+            panic!("outer reefs is a cell map");
+        };
+        let tokens: Vec<Vec<&str>> = map
+            .iter()
+            .map(|row| row.split_whitespace().collect())
+            .collect();
+        assert!(tokens.iter().all(|row| row.len() == tokens[0].len()));
+        let cells = tokens
+            .iter()
+            .flatten()
+            .filter(|token| **token != ".")
+            .count();
+        assert_eq!(OUTER_REEFS.cells().len(), cells);
+        for (index, row) in map.iter().enumerate() {
+            assert_eq!(
+                row.starts_with(' '),
+                index % 2 == 1,
+                "row {index} indentation"
+            );
         }
     }
 }

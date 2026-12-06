@@ -14,6 +14,8 @@ pub(crate) use edge_set::EdgeSet;
 pub(crate) use generator::generate;
 pub(crate) use layout::BoardLayout;
 pub use layout::BoardSize;
+#[cfg(test)]
+pub(crate) use layout::{LandPool, Ports, Shape, Terrain, OUTER_REEFS};
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
@@ -38,19 +40,54 @@ pub enum Port {
     Specific(Resource),
 }
 
+/// An island: a connected group of land tiles, named by its lowest tile id.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+pub struct IslandId(pub u16);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub enum TileKind {
+    /// A resource tile, or the desert when it has no resource.
+    #[default]
+    Land,
+    /// Produces nothing, never holds the robber or a number chip.
+    Sea,
+    /// Land whose owners choose the resource it yields.
+    Lode,
+    /// A face-down tile as a view shows it; never in the game's own board.
+    Uncharted,
+}
+
+impl TileKind {
+    /// Land and lode tiles form islands and hold settlements and the robber.
+    pub fn is_land(self) -> bool {
+        matches!(self, TileKind::Land | TileKind::Lode)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Tile {
     pub coordinates: CubeCoordinates,
-    /// `None` is the desert.
+    /// Absent means land: boards without sea leave it out, so their stored form is unchanged. The schema calls it
+    /// optional so generated clients also leave it out (null) for land.
+    #[serde(default, skip_serializing_if = "is_plain_land")]
+    #[schemars(with = "Option<TileKind>")]
+    pub kind: TileKind,
+    /// `None` on land is the desert.
     pub resource: Option<Resource>,
     pub number: Option<u8>,
     /// Corners going around the tile; corner `i` lies between neighbour `i` and `i + 1`.
     pub corners: [CornerId; 6],
 }
 
+fn is_plain_land(kind: &TileKind) -> bool {
+    *kind == TileKind::Land
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Corner {
-    /// Land tiles touching this corner (1 to 3).
+    /// Tiles touching this corner (1 to 3), land or sea.
     pub tiles: Vec<TileId>,
     pub neighbors: Vec<CornerId>,
     pub edges: Vec<EdgeId>,
@@ -97,6 +134,9 @@ pub struct Board {
     buildings: Vec<Option<Building>>,
     roads: Vec<Option<Seat>>,
     robber: TileId,
+    /// The islands that take setup settlements; `None` (maps without sea, one island) means every island.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    start_islands: Option<Vec<IslandId>>,
 }
 
 impl Board {
@@ -124,16 +164,92 @@ impl Board {
         self.edges.get(usize::from(id.0))
     }
 
+    /// The tile at `coordinates`; tiles are ordered by coordinates.
+    pub fn tile_at(&self, coordinates: CubeCoordinates) -> Option<TileId> {
+        let index = self
+            .tiles
+            .binary_search_by(|tile| tile.coordinates.cmp(&coordinates))
+            .ok()?;
+        Some(TileId(index as u16))
+    }
+
+    /// The island of a land tile; `None` for sea and unknown tiles.
+    pub fn island_of(&self, id: TileId) -> Option<IslandId> {
+        let land = |tile: TileId| self.tile(tile).is_some_and(|tile| tile.kind.is_land());
+        if !land(id) {
+            return None;
+        }
+        let mut found = vec![id];
+        let mut index = 0;
+        while let Some(tile) = found.get(index).and_then(|tile| self.tile(*tile)) {
+            let neighbours = tile
+                .coordinates
+                .neighbors()
+                .into_iter()
+                .filter_map(|coordinates| self.tile_at(coordinates))
+                .filter(|neighbour| land(*neighbour));
+            for neighbour in neighbours {
+                if !found.contains(&neighbour) {
+                    found.push(neighbour);
+                }
+            }
+            index += 1;
+        }
+        found.into_iter().min().map(|tile| IslandId(tile.0))
+    }
+
+    /// Every island, in id order.
+    pub fn islands(&self) -> Vec<IslandId> {
+        let mut islands: Vec<IslandId> = self
+            .tile_ids()
+            .filter_map(|tile| self.island_of(tile))
+            .collect();
+        islands.sort();
+        islands.dedup();
+        islands
+    }
+
+    pub fn is_start_island(&self, island: IslandId) -> bool {
+        self.start_islands
+            .as_ref()
+            .is_none_or(|start| start.contains(&island))
+    }
+
+    /// The corner touches a land tile.
+    pub fn touches_land(&self, id: CornerId) -> bool {
+        self.land_tiles_at(id).next().is_some()
+    }
+
+    /// The corner touches a land tile of a start island.
+    pub fn touches_start_island(&self, id: CornerId) -> bool {
+        let Some(start) = &self.start_islands else {
+            return self.touches_land(id);
+        };
+        self.land_tiles_at(id)
+            .filter_map(|tile| self.island_of(tile))
+            .any(|island| start.contains(&island))
+    }
+
+    fn land_tiles_at(&self, id: CornerId) -> impl Iterator<Item = TileId> + '_ {
+        self.corner(id)
+            .map(|corner| corner.tiles.as_slice())
+            .unwrap_or_default()
+            .iter()
+            .copied()
+            .filter(|tile| self.tile(*tile).is_some_and(|tile| tile.kind.is_land()))
+    }
+
     pub fn building(&self, id: CornerId) -> Option<Building> {
         self.buildings.get(usize::from(id.0)).copied().flatten()
     }
 
-    /// The corner exists, is empty and no neighbouring corner holds a building (the distance rule).
+    /// The corner exists, touches land, is empty and no neighbouring corner holds a building (the distance rule).
     pub fn is_settlement_site(&self, id: CornerId) -> bool {
         let Some(location) = self.corner(id) else {
             return false;
         };
-        self.building(id).is_none()
+        self.touches_land(id)
+            && self.building(id).is_none()
             && location
                 .neighbors
                 .iter()

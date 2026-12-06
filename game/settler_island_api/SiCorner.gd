@@ -2,7 +2,7 @@
 class_name SiCorner
 extends RefCounted
 
-## Land tiles touching this corner (1 to 3).
+## Tiles touching this corner (1 to 3), land or sea.
 var tiles: Array[int] = []
 var neighbors: Array[int] = []
 var edges: Array[int] = []
