@@ -4,6 +4,8 @@ extends SceneTree
 ## dice face table turns every value to the top with exactly that many pips on that face, and the Blender-modelled ore
 ## mountain has the plateau, robber ledge and tool shelf where the game puts the chip, robber and tools, and its
 ## colours, the model library paints every face of its models, and the committed palette.json for Blender is fresh.
+## The calm sea's lying robber rests on its tile from base to hood, clear of the chip and the slab edge, and the
+## Pedlar carries its pack on the side away from the camera.
 ## Usage: godot --headless --path <copy of game> -s clay_kit_test.gd
 
 const PROP_RING_LIMIT := 0.86
@@ -28,6 +30,10 @@ const ICON_CENTRE_TOLERANCE := 0.01
 const ICON_FILL_MIN := 0.8
 const ICON_FILL_MAX := 0.92
 const YAWS := [0.0, 0.7, 2.1, -1.3]
+## A lying robber's base and hood rest this close to the ground (the relief of the slab top is about 0.01).
+const LYING_GROUND_TOLERANCE := 0.02
+## The middle of the Pedlar's pack in its model (`TideArt.pedlar`).
+const PEDLAR_PACK := Vector3(-0.11, 0.2, 0.0)
 
 var _failures: PackedStringArray = []
 
@@ -48,6 +54,8 @@ func _init() -> void:
 	_check_ore_mountain()
 	_check_model_library()
 	_check_palette_file_is_fresh()
+	_check_lying_robber()
+	_check_pedlar_faces_the_camera()
 	if _failures.is_empty():
 		SiTestSupport.finish(self, 0, "CLAY_KIT_OK")
 		return
@@ -480,3 +488,38 @@ func _check_model(library: String, model: String) -> void:
 func _check_palette_file_is_fresh() -> void:
 	var committed := FileAccess.get_file_as_string(PaletteExport.PATH)
 	_expect(committed == PaletteExport.json(), "tools/blender/palette.json is stale: run `godot --headless --path game -s tools/export_palette.gd`")
+
+
+## While the sea is calm the robber lies on its tile: base and hood both on the ground (neither sunk nor floating),
+## every part inside the slab's flat top and off the number chip, on every terrain whose ground is the slab.
+func _check_lying_robber() -> void:
+	for terrain in [SiResource.WOOD, SiResource.SHEEP, SiResource.WHEAT, SiResource.CLAY, HexSlabArt.DESERT]:
+		var holder := TidePieces.robber(Vector2.ZERO, terrain, false, true)
+		var lying := holder.get_node("Lying") as MeshInstance3D
+		var placement := holder.transform * lying.transform
+		var base_low := INF
+		var hood_low := INF
+		var reach := 0.0
+		var chip_gap := INF
+		for point in ModelLibrary.triangles(RobberArt.LIBRARY, "robber"):
+			var placed := placement * point
+			if point.y < 0.1:
+				base_low = minf(base_low, placed.y)
+			if point.y > 0.45:
+				hood_low = minf(hood_low, placed.y)
+			reach = maxf(reach, _hex_reach(placed))
+			chip_gap = minf(chip_gap, Vector2(placed.x, placed.z).length() - ChipArt.RIM_RADIUS)
+		var label := "lying robber on %s" % terrain
+		_expect(absf(base_low - BoardArt.SURFACE_HEIGHT) < LYING_GROUND_TOLERANCE, "%s: base at %.3f, ground at %.3f" % [label, base_low, BoardArt.SURFACE_HEIGHT])
+		_expect(absf(hood_low - BoardArt.SURFACE_HEIGHT) < LYING_GROUND_TOLERANCE, "%s: hood at %.3f, ground at %.3f" % [label, hood_low, BoardArt.SURFACE_HEIGHT])
+		_expect(reach < HexSlabArt.APOTHEM - HexSlabArt.BEVEL * 0.5, "%s reaches %.3f, over the slab edge" % [label, reach])
+		_expect(chip_gap > 0.0, "%s lies %.3f over the chip" % [label, -chip_gap])
+		holder.free()
+
+
+## The Pedlar's pack is on its back: turned so the pack is away from the camera (-z), the figure faces the viewer.
+func _check_pedlar_faces_the_camera() -> void:
+	var node := TidePieces.pedlar(Vector2.ZERO)
+	var pack := node.basis * PEDLAR_PACK
+	_expect(pack.z < -0.03, "the Pedlar shows its pack to the camera (pack at z %.3f)" % pack.z)
+	node.free()

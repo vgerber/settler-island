@@ -12,7 +12,8 @@ var avatar := AvatarDisc.new()
 var _name_label := HudUi.label("", &"TileName")
 var _line_label := HudUi.label("", &"TileLine")
 var _hint_label := HudUi.label("", &"HintTag")
-var _row := HudUi.hbox(8)
+var _row := HudUi.hbox(UiSpacing.SPACE_S)
+var _builds_next := BuildsNextTag.new()
 
 
 func _init() -> void:
@@ -22,9 +23,9 @@ func _init() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 8)
-	margin.add_theme_constant_override("margin_right", 8)
-	margin.add_theme_constant_override("margin_bottom", 3)
+	margin.add_theme_constant_override("margin_left", UiSpacing.SPACE_S)
+	margin.add_theme_constant_override("margin_right", UiSpacing.SPACE_S)
+	margin.add_theme_constant_override("margin_bottom", UiSpacing.SPACE_XS)
 	add_child(margin)
 	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	margin.add_child(_row)
@@ -41,15 +42,27 @@ func _init() -> void:
 	_hint_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_hint_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_hint_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_hint_label.offset_top = -4.0
+	_hint_label.offset_top = -UiSpacing.SPACE_XS
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hint_label)
+	_builds_next.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_builds_next.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_builds_next.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_builds_next.offset_top = -UiSpacing.SPACE_XS
+	_builds_next.offset_right = -UiSpacing.SPACE_S
+	_builds_next.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_builds_next)
 
 
 ## An action inside the tile at the right (a lobby seat's "Remove bot"), so every tile keeps one width.
 func add_trailing(action: Control) -> void:
 	action.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_row.add_child(action)
+
+
+## The brass "builds next" tag on the top edge, for the partner of the seat on the move.
+func mark_builds_next(builds_next: bool) -> void:
+	_builds_next.visible = builds_next
 
 
 ## `line` is the state line under the name; `hint` only shows while the tile is ready.

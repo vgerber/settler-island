@@ -77,7 +77,7 @@ Cobalt triangle, Rose square, Plum diamond.
 | `accent_hover` | `#26807A` | | white 4.7:1 |
 | `accent_pressed` | `#15524C` | | white 9.0:1 |
 | `button` | `#E2D3B2` | secondary button | ink 10.3:1 |
-| `disabled_fill` / `disabled_text` | `#D9CDB5` / `#7A6E5E` | disabled controls | 3.2:1 (exempt, still legible) |
+| `disabled_fill` / `disabled_text` | `#D9CDB5` / `#61553F` | disabled controls | 4.6:1 |
 | `danger` | `#A3332A` | leave, reject, discard warnings | white 6.9:1 |
 | `focus` | `#E8A93A` on dark, `#8C5A0E` on light | focus ring, target highlight | 7.8:1 / 4.8:1 |
 | `hot_number` | `#B5281F` | 6 and 8 on chips | 5.5:1 on chip |
@@ -205,15 +205,29 @@ Set it as `gui/theme/custom` in `project.godot`; `default_font` = AtkinsonHyperl
 | `Panel`, `PanelContainer` | parchment | border (2) | 10 | 8, (0, 4), 0.35 | 16 14 16 14 |
 | `PopupPanel`, `AcceptDialog` panel | parchment | border (2) | 12 | 16, (0, 8), 0.45 | 20 18 20 18 |
 | `TooltipPanel` | `#2E241C` | none | 6 | 4, (0, 2), 0.4 | 10 6 10 6 |
-| `Button` normal | button | border (1) | 8 | 2, (0, 2), 0.30 | 16 8 16 8 |
-| `Button` hover | `#EADDBE` | `#6E5233` (1) | 8 | 3, (0, 2), 0.30 | same |
-| `Button` pressed | `#D3C29C` | `#6E5233` (1) | 8 | none, content shifted 1 px down | 16 9 16 7 |
-| `Button` disabled | disabled_fill | `#C2B597` (1) | 8 | none | same |
-| `Button` focus | transparent | focus `#8C5A0E` (2), `expand_margin` 3 | 10 | none | – |
-| `LineEdit` normal / focus | card_stock | border (1) / `#8C5A0E` (2) | 6 | none | 10 6 10 6 |
 | `ItemList`, `Tree` | card_stock | border (1) | 8 | none | 6 6 6 6 |
 | `ProgressBar` background / fill | `#D9CDB5` / accent | none | 6 | none | – |
 | `HSeparator` | line `#C9B48E`, 1 px | – | – | – | – |
+
+**One control family (`scripts/hud/ui_plate.gd`).** Every interactive control is the same raised plate: radius 8,
+border 2, and a 3 px lip (the bottom border is 2 + 3) in the edge colour; no drop shadow. Pressed, the plate sinks
+onto its lip: drawn 3 px lower (`expand_margin_top` -3), bottom border 2, content shifted 3 px down. Content margins
+16 6 16 7 plus the lip, 18 px text, so every button, dropdown, text field and spin box is 40 high. One focus ring for
+all: transparent, focus `#8C5A0E` (2), radius 10, `expand_margin` 3. Disabled: disabled_fill with `#C2B597`, lip kept.
+Role is carried by the fill (normal / hover / pressed) and the edge:
+
+| Role | Types | Fill | Edge |
+|---|---|---|---|
+| Neutral | `Button`, `DevCardButton`, `BuildButton` (armed: plum) | button / `#EADDBE` / `#D3C29C` | border, hover `#6E5233` |
+| Primary | `PrimaryButton` | plum / plum_hover / plum_pressed, white text | plum_dark |
+| Secondary | `SecondaryButton`, `DangerButton` | paper_light / card_stock / parchment_deep | walnut (danger) |
+| Field | `OptionButton`, `LineEdit`, `SpinBox` field, `LineEditDanger` | paper_light / card_stock / parchment_deep | border (danger) |
+
+Fields are raised like buttons; a text field reads as editable by regular-weight text, caret and placeholder (it has
+no pressed state), a dropdown by its ink chevron. The `SpinBox` arrows are one stepper plate 32 wide beside the
+field, split by a hairline: the up half has the top corners, the down half the bottom corners and the lip. The
+switch knob and the slider grabber are small paper plates with the walnut edge and lip, drawn as textures by
+`tools/theme_textures.gd`; glyphs (chevrons) are ink.
 
 Font colours: `Button` `font_color` ink, `font_hover_color` ink, `font_pressed_color` ink, `font_disabled_color`
 disabled_text, `font_focus_color` ink; `Label` `font_color` ink; `LineEdit` `font_color` ink,

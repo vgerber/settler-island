@@ -6,12 +6,16 @@ const VARIANT := "OfferTrade"
 
 var give: Array[int] = []
 var receive: Array[int] = []
+var give_commodities: Variant = null
+var receive_commodities: Variant = null
 var to: Variant = null
 
 static func from_dict(data: Variant) -> SiActionOfferTrade:
 	var decoded := SiActionOfferTrade.new()
 	decoded.give.assign((data.get("give") as Array).map(func(item0): return int(item0)))
 	decoded.receive.assign((data.get("receive") as Array).map(func(item0): return int(item0)))
+	decoded.give_commodities = (null if data.get("give_commodities") == null else (data.get("give_commodities") as Array).map(func(item0): return int(item0)))
+	decoded.receive_commodities = (null if data.get("receive_commodities") == null else (data.get("receive_commodities") as Array).map(func(item0): return int(item0)))
 	decoded.to = (null if data.get("to") == null else int(data.get("to")))
 	return decoded
 
@@ -21,6 +25,10 @@ func to_dict() -> Dictionary:
 		"give": give.duplicate(),
 		"receive": receive.duplicate(),
 	}
+	if give_commodities != null:
+		encoded["give_commodities"] = give_commodities.duplicate()
+	if receive_commodities != null:
+		encoded["receive_commodities"] = receive_commodities.duplicate()
 	if to != null:
 		encoded["to"] = int(to)
 	return encoded

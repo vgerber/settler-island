@@ -4,22 +4,25 @@ extends RefCounted
 
 var index: int = 0
 var seat: int = 0
-var action: SiAction = null
 var events: Array[SiEvent] = []
+## Absent only in a record sent during the game, for another seat's action that names a card of its hidden hand;
+## the entry's events say what may be seen.
+var action: SiAction = null
 
 static func from_dict(data: Dictionary) -> SiRecordEntry:
 	var decoded := SiRecordEntry.new()
 	decoded.index = int(data.get("index"))
 	decoded.seat = int(data.get("seat"))
-	decoded.action = SiAction.from_dict(data.get("action"))
 	decoded.events.assign((data.get("events") as Array).map(func(item0): return SiEvent.from_dict(item0)))
+	decoded.action = (null if data.get("action") == null else SiAction.from_dict(data.get("action")))
 	return decoded
 
 func to_dict() -> Dictionary:
 	var encoded := {
 		"index": index,
 		"seat": seat,
-		"action": action.to_dict(),
 		"events": events.map(func(item0): return item0.to_dict()),
 	}
+	if action != null:
+		encoded["action"] = action.to_dict()
 	return encoded

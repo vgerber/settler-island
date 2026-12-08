@@ -3,10 +3,12 @@ extends Button
 ## Roll dice while a roll is due, else End turn, each only when legal: the plum button that stands next to the dice
 ## tray of the 3D table. The keys (Space, Enter) are the HUD's. Reads only the `EventPlayer`.
 
-const GAP := 10.0
+const GAP := float(UiSpacing.GAP)
 ## Rolling is the move to find first, so its button is larger than End turn.
 const ROLL_SIZE := Vector2(170.0, 54.0)
 const END_SIZE := Vector2(120.0, 40.0)
+## "End build turn" with its clock is the longest text.
+const BUILD_END_SIZE := Vector2(190.0, 40.0)
 const ROLL_FONT := 22
 
 var _player: EventPlayer = null
@@ -42,7 +44,7 @@ func refresh() -> void:
 	visible = _script != null
 	var rolling := _script == SiActionRollDice
 	icon = HudGlyphs.dice() if rolling else null
-	custom_minimum_size = ROLL_SIZE if rolling else END_SIZE
+	custom_minimum_size = ROLL_SIZE if rolling else (BUILD_END_SIZE if _building() else END_SIZE)
 	if rolling:
 		add_theme_font_size_override("font_size", ROLL_FONT)
 	else:
@@ -57,13 +59,21 @@ func _show_clock() -> void:
 	var clocks := _player.clocks() if _player != null else null
 	var remaining := clocks.remaining_ms(_player.seat) if clocks != null else -1
 	var own_turn := remaining >= 0 and clocks.kind_of(_player.seat) == SiClockKind.TURN
-	var base := "Roll dice" if _script == SiActionRollDice else "End turn"
+	var base := "Roll dice" if _script == SiActionRollDice else _end_text()
 	text = "%s  %s" % [base, TurnClocks.format(remaining)] if own_turn else base
 	theme_type_variation = &"DangerButton" if own_turn and clocks.is_urgent(_player.seat) else &"PrimaryButton"
 	if own_turn and remaining <= TurnClocks.TICK_MS:
 		_tick(remaining)
 	else:
 		_ticked_second = -1
+
+
+func _end_text() -> String:
+	return "End build turn" if _building() else "End turn"
+
+
+func _building() -> bool:
+	return _player != null and _player.shown_view != null and _player.shown_view.partner_turn
 
 
 func _tick(remaining: int) -> void:

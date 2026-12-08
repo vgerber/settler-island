@@ -13,6 +13,16 @@ static func from_dict(data: Variant) -> SiEvent:
 				return SiEventRoadPlaced.from_dict(data)
 			"CityBuilt":
 				return SiEventCityBuilt.from_dict(data)
+			"ShipBuilt":
+				return SiEventShipBuilt.from_dict(data)
+			"ShipMoved":
+				return SiEventShipMoved.from_dict(data)
+			"ShipStranded":
+				return SiEventShipStranded.from_dict(data)
+			"LandfallEarned":
+				return SiEventLandfallEarned.from_dict(data)
+			"TileCharted":
+				return SiEventTileCharted.from_dict(data)
 			"DiceRolled":
 				return SiEventDiceRolled.from_dict(data)
 			"ResourcesProduced":
@@ -21,6 +31,10 @@ static func from_dict(data: Variant) -> SiEvent:
 				return SiEventResourcesPaid.from_dict(data)
 			"RobberMoved":
 				return SiEventRobberMoved.from_dict(data)
+			"CorsairMoved":
+				return SiEventCorsairMoved.from_dict(data)
+			"LodeChosen":
+				return SiEventLodeChosen.from_dict(data)
 			"CardsDiscarded":
 				return SiEventCardsDiscarded.from_dict(data)
 			"ResourceStolen":
@@ -49,6 +63,48 @@ static func from_dict(data: Variant) -> SiEvent:
 				return SiEventLargestArmyChanged.from_dict(data)
 			"HarbourMasterChanged":
 				return SiEventHarbourMasterChanged.from_dict(data)
+			"TrackRaised":
+				return SiEventTrackRaised.from_dict(data)
+			"LandmarkChanged":
+				return SiEventLandmarkChanged.from_dict(data)
+			"EventDieRolled":
+				return SiEventEventDieRolled.from_dict(data)
+			"TideRose":
+				return SiEventTideRose.from_dict(data)
+			"TideArrived":
+				return SiEventTideArrived.from_dict(data)
+			"KeepersMarkTaken":
+				return SiEventKeepersMarkTaken.from_dict(data)
+			"WatchfiresDarkened":
+				return SiEventWatchfiresDarkened.from_dict(data)
+			"CityFlooded":
+				return SiEventCityFlooded.from_dict(data)
+			"WallBuilt":
+				return SiEventWallBuilt.from_dict(data)
+			"WallLost":
+				return SiEventWallLost.from_dict(data)
+			"WatchfireBuilt":
+				return SiEventWatchfireBuilt.from_dict(data)
+			"WatchfireRaised":
+				return SiEventWatchfireRaised.from_dict(data)
+			"WatchfireLit":
+				return SiEventWatchfireLit.from_dict(data)
+			"WatchfireMoved":
+				return SiEventWatchfireMoved.from_dict(data)
+			"WatchfireDisplaced":
+				return SiEventWatchfireDisplaced.from_dict(data)
+			"RobberChased":
+				return SiEventRobberChased.from_dict(data)
+			"ProgressCardDrawn":
+				return SiEventProgressCardDrawn.from_dict(data)
+			"ProgressCardPlayed":
+				return SiEventProgressCardPlayed.from_dict(data)
+			"ProgressCardDiscarded":
+				return SiEventProgressCardDiscarded.from_dict(data)
+			"CardsTaken":
+				return SiEventCardsTaken.from_dict(data)
+			"PedlarMoved":
+				return SiEventPedlarMoved.from_dict(data)
 			"TurnEnded":
 				return SiEventTurnEnded.from_dict(data)
 			"TurnStarted":

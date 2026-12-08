@@ -268,7 +268,7 @@ impl GameStore for MemoryStore {
 
 #[cfg(test)]
 mod tests {
-    use settler_island_game::{Action, RuleOptions};
+    use settler_island_game::{Action, RuleOptions, Ruleset, Scenario};
     use settler_island_protocol::{PublicId, User, UserKind};
 
     use crate::identity::UserId;
@@ -282,6 +282,8 @@ mod tests {
                 points_to_win: 10,
                 seed: 5,
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
+                ruleset: Ruleset::Classic,
             },
             seats: vec![
                 SeatPlayer::Human(Player {
@@ -307,7 +309,7 @@ mod tests {
         RecordEntry {
             index,
             seat: 0,
-            action: Action::RollDice,
+            action: Some(Action::RollDice),
             events: Vec::new(),
         }
     }
@@ -374,7 +376,7 @@ mod tests {
             let stored = RecordEntry {
                 index,
                 seat,
-                action,
+                action: Some(action),
                 events,
             };
             record.push_entry(stored.clone());

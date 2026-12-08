@@ -14,12 +14,13 @@ const STATUS_WIDTH := 64.0
 const POINTS_WIDTH := 58.0
 const TURN_WIDTH := 52.0
 const CHEVRON_WIDTH := 14.0
-const GAP := 6
+const GAP := UiSpacing.SPACE_S
 
 var lobby_id := -1
 var _summary := HudUi.hbox(GAP)
 var _lock := HudStatIcon.new("lock", false)
 var _name := HudUi.label("", &"TileName")
+var _map := HudUi.label("", &"WellNote")
 var _players := HudUi.label("", &"RowNumber")
 var _bots := HudStatIcon.new("bot")
 var _status := HudUi.label("")
@@ -27,9 +28,10 @@ var _points := HudUi.label("", &"RowNumber")
 var _turn := HudUi.label("", &"RowNumber")
 var _chevron := TextureRect.new()
 var _details := MarginContainer.new()
-var _detail_rows := HudUi.vbox(8)
+var _detail_rows := HudUi.vbox(UiSpacing.SPACE_S)
 var _facts := GridContainer.new()
 var _host := HudUi.label("", &"SmallLabel")
+var _game_detail := HudUi.label("", &"SmallLabel")
 var _bot_level := HudUi.label("", &"SmallLabel")
 var _away := HudUi.label("", &"SmallLabel")
 var _rules := HudUi.label("", &"SmallLabel")
@@ -46,12 +48,12 @@ var _locked := false
 
 
 func _init() -> void:
-	var rows := HudUi.vbox(6)
+	var rows := HudUi.vbox(UiSpacing.SPACE_S)
 	add_child(rows)
 	rows.add_child(_summary)
 	_build_summary()
 	_build_details(rows)
-	for named: Array in [["Summary", _summary], ["LockIcon", _lock], ["NameLabel", _name], ["PlayersLabel", _players], ["BotIcon", _bots],
+	for named: Array in [["Summary", _summary], ["LockIcon", _lock], ["NameLabel", _name], ["MapLabel", _map], ["GameDetail", _game_detail], ["PlayersLabel", _players], ["BotIcon", _bots],
 			["StatusLabel", _status], ["PointsLabel", _points], ["TurnLabel", _turn], ["Details", _details],
 			["JoinPasswordEdit", _password], ["JoinProblemLabel", _problem], ["JoinButton", _join]]:
 		(named[1] as Node).name = named[0]
@@ -70,8 +72,14 @@ func _build_summary() -> void:
 	_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_name.custom_minimum_size.x = 40.0
 	_name.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_summary.add_child(_name)
-	var players := HudUi.hbox(6)
+	var title := HudUi.vbox(0)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_child(_name)
+	_map.visible = false
+	_map.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	title.add_child(_map)
+	_summary.add_child(title)
+	var players := HudUi.hbox(UiSpacing.SPACE_S)
 	players.add_child(_players)
 	players.add_child(_bots)
 	_summary.add_child(cell(players, PLAYERS_WIDTH))
@@ -100,17 +108,17 @@ func _build_details(rows: VBoxContainer) -> void:
 	_details.add_child(_detail_rows)
 	rows.add_child(_details)
 	_facts.columns = 2
-	_facts.add_theme_constant_override("h_separation", 14)
-	_facts.add_theme_constant_override("v_separation", 2)
+	_facts.add_theme_constant_override("h_separation", UiSpacing.SPACE_M)
+	_facts.add_theme_constant_override("v_separation", UiSpacing.SPACE_XS)
 	_detail_rows.add_child(_facts)
-	for fact: Array in [["Host", _host], ["Bots", _bot_level], ["If a player leaves", _away], ["Rules", _rules]]:
+	for fact: Array in [["Host", _host], ["Game", _game_detail], ["Bots", _bot_level], ["If a player leaves", _away], ["Rules", _rules]]:
 		_facts.add_child(HudUi.label(fact[0], &"WellNote"))
 		var value: Label = fact[1]
 		value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_facts.add_child(value)
 	_detail_rows.add_child(_running_note)
-	var join_row := HudUi.hbox(10)
+	var join_row := HudUi.hbox(UiSpacing.SPACE_M)
 	_password.placeholder_text = "Password"
 	_password.secret = true
 	_password.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -136,6 +144,10 @@ func show_lobby(lobby: SiLobbySummary, alternate: bool) -> void:
 	_lock.tooltip_text = "Needs a password"
 	_name.text = info.name
 	_summary.tooltip_text = info.name
+	var game_name := GameChoice.name_of(info.scenario, info.ruleset)
+	_map.visible = not GameChoice.summary(info.scenario, info.ruleset).is_empty()
+	_map.text = game_name
+	_game_detail.text = "%s: %s" % [game_name, GameChoice.hint_of(info.scenario, info.ruleset)] if _map.visible else game_name
 	_players.text = "%d / %d" % [lobby.seats - lobby.open_seats, lobby.seats]
 	_bots.visible = lobby.bots > 0
 	_bots.show_count(lobby.bots, "%d of the seats %s a bot" % [lobby.bots, "is" if lobby.bots == 1 else "are"])

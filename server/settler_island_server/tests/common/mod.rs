@@ -325,6 +325,20 @@ impl Client {
         None
     }
 
+    /// Reads on until the server's close frame; panics when the connection ends without one.
+    pub async fn close_frame_after_reading_again(&mut self) -> tungstenite::protocol::CloseFrame {
+        loop {
+            let next = tokio::time::timeout(RECEIVE_TIMEOUT, self.socket.next())
+                .await
+                .expect("timed out waiting for the close frame")
+                .expect("connection ended without a close frame")
+                .expect("connection reset without a close frame");
+            if let Message::Close(Some(frame)) = next {
+                return frame;
+            }
+        }
+    }
+
     /// The next server message; panics on timeout or close so a stuck server fails the test.
     pub async fn receive(&mut self) -> ServerMessage {
         loop {
@@ -336,6 +350,24 @@ impl Client {
             if let Message::Text(text) = next {
                 self.received.push(text.to_string());
                 return serde_json::from_str(text.as_str()).unwrap();
+            }
+        }
+    }
+
+    /// Every message until the connection ends, and whether it ended with an error such as a reset rather than a close.
+    pub async fn receive_until_closed(&mut self) -> (Vec<ServerMessage>, bool) {
+        let mut messages = Vec::new();
+        loop {
+            let next = tokio::time::timeout(RECEIVE_TIMEOUT, self.socket.next())
+                .await
+                .expect("timed out waiting for the server to close");
+            match next {
+                None | Some(Ok(Message::Close(_))) => return (messages, false),
+                Some(Err(_)) => return (messages, true),
+                Some(Ok(Message::Text(text))) => {
+                    messages.push(serde_json::from_str(text.as_str()).unwrap())
+                }
+                Some(Ok(_)) => {}
             }
         }
     }
@@ -442,6 +474,8 @@ impl Client {
                 away_policy: None,
                 turn_seconds: None,
                 rules: None,
+                scenario: None,
+                ruleset: None,
             })
             .await;
         lobby.info.id

@@ -6,30 +6,34 @@ extends Control
 
 signal leave_requested
 
-const MARGIN := 12.0
+const MARGIN := UiSpacing.SCREEN_MARGIN
 ## The strip over the table that the island is fitted below: the messages (the corner buttons are lower than that).
 const MESSAGE_HEIGHT := 48.0
+## Narrowest message; in the Tide mode the messages are as wide as the tide strip above them.
 const MESSAGE_WIDTH := 300.0
-const GAP := 6.0
+const GAP := UiSpacing.GAP
+## The walnut border of a card, which the label inside does not get.
+const CARD_BORDER := 3.0
 const RESERVED_HEIGHT := MARGIN + MESSAGE_HEIGHT
+## Panels that open over the table stand below this line, under the tide strip and the toast (the longest roll toast, a seven with the draws, ends above it).
+const BELOW_TOASTS := 212.0
 ## One message at a time, the newest replacing the last; the log keeps them all.
 const MAX_VISIBLE := 1
-## The prompt always has room for two lines, so the cards under the turn card (and the Roll dice and End turn
-## button on the own one) never move when the prompt changes between one and two lines.
+## The prompt takes one line, or two when it wraps; the status cards follow the card's height.
 const PROMPT_LINES := 2
 const HOLD_SECONDS := 2.6
 const FADE_SECONDS := 0.25
 
 ## How long a message stands before it fades out.
 var hold_seconds := HOLD_SECONDS
-## The turn card; the status cards stand under it.
-var turn_card := UiCard.new()
+## The turn card, as slim as a compact status card; the status cards stand under it.
+var turn_card := UiCard.new(PlayerStatusCard.COMPACT_PADDING)
 
 var _player: EventPlayer = null
 var _names := SeatNames.new()
 var _armed: Script = null
 var _chip := HudSeatChip.new(0, 24.0)
-var _who := HudUi.label("", &"SubheadingLabel")
+var _who := HudUi.label("", &"CardName")
 var _phase := HudUi.label("", &"CountLabel")
 var _prompt := HudUi.label("", &"SmallLabel")
 ## Stands under the prompt once the game is over: the one way back to the lobby browser.
@@ -40,6 +44,20 @@ var _banner := UiCard.new()
 var _banner_title := HudUi.label("", &"SubheadingLabel")
 var _banner_line := HudUi.label("", &"SmallLabel")
 var _sweep := TableTurnSweep.new()
+## The tide gauge above the messages, shown only in the Tide and Watchfires mode.
+var tide_strip := TideStrip.new()
+## The roll toast of the mode (two dice and the event die) and the pieces of its outcome line, which later events of the
+## same roll (the tide rising, cards drawn) add to; empty outside the roll.
+var _roll_label: Label = null
+var _roll_face := ""
+var _roll_dice: Array[int] = [0, 0]
+var _roll_parts: Array[String] = []
+var _roll_drawers: Array[String] = []
+## The clock of a build turn under the prompt: bar, time and hourglass; the row stands only on the own build turn.
+var _clock_row := HudUi.hbox(UiSpacing.SPACE_S)
+var _clock_bar := HudClockBar.new()
+var _clock_label := HudUi.label("", &"SmallLabel")
+var _clock_seat := -1
 var _refresh_queued := false
 
 
@@ -49,24 +67,28 @@ func _init() -> void:
 	turn_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	turn_card.custom_minimum_size = Vector2(PlayerStatusCard.WIDTH, 0.0)
 	turn_card.position = Vector2(MARGIN, MARGIN)
-	var title := HudUi.hbox(8)
+	var title := HudUi.hbox(UiSpacing.SPACE_S)
 	title.add_child(_chip)
 	_who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_who.clip_text = true
+	# A long name ends in an ellipsis instead of a cut-off word.
+	_who.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	title.add_child(_who)
 	title.add_child(_phase)
 	_prompt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_prompt.max_lines_visible = PROMPT_LINES
-	var column := HudUi.vbox(3)
+	var column := HudUi.vbox(UiSpacing.SPACE_XS)
 	column.add_child(title)
 	column.add_child(_prompt)
+	_build_clock_row()
+	column.add_child(_clock_row)
 	back_button.visible = false
 	column.add_child(back_button)
 	turn_card.add_content(column)
 	add_child(turn_card)
 	_messages.alignment = BoxContainer.ALIGNMENT_CENTER
 	_messages.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_messages.add_theme_constant_override("separation", 8)
+	_messages.add_theme_constant_override("separation", UiSpacing.SPACE_S)
 	_build_banner()
 	var top := VBoxContainer.new()
 	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -76,6 +98,8 @@ func _init() -> void:
 	top.offset_left = PlayerStatusCard.WIDTH + MARGIN * 2.0
 	top.offset_right = -(TableCornerButtons.WIDTH + MARGIN * 2.0)
 	top.offset_top = MARGIN
+	tide_strip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	top.add_child(tide_strip)
 	top.add_child(_banner)
 	top.add_child(_messages)
 	add_child(top)
@@ -84,11 +108,23 @@ func _init() -> void:
 	_sweep.visibility_changed.connect(func() -> void: _messages.visible = not _sweep.visible)
 
 
+func _build_clock_row() -> void:
+	_clock_row.visible = false
+	_clock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clock_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_clock_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_clock_label.name = &"Clock"
+	_clock_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clock_row.add_child(_clock_bar)
+	_clock_row.add_child(_clock_label)
+	_clock_row.add_child(HudHourglass.new())
+
+
 func _build_banner() -> void:
 	_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_banner.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_banner.visible = false
-	var column := HudUi.vbox(2)
+	var column := HudUi.vbox(UiSpacing.SPACE_XS)
 	for label: Label in [_banner_title, _banner_line]:
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -112,27 +148,25 @@ func _show_banner(view: SiPlayerView) -> void:
 	var pending := HudText.pending_seats(view)
 	var own := pending.has(_player.seat)
 	var stealing := view.phase is SiPhaseSteal
+	var mover := "the robber or the corsair" if view.board.corsair != null and not stealing else "the robber"
 	if not own:
-		_banner_title.text = "%s moves the robber" % _names.name_of(pending[0] if not pending.is_empty() else view.current)
+		_banner_title.text = "%s moves %s" % [_names.name_of(pending[0] if not pending.is_empty() else view.current), mover]
 		_banner_line.text = ""
 	else:
-		_banner_title.text = "Choose whom to rob" if stealing else "Move the robber"
-		_banner_line.text = "Pick one of the players next to it" if stealing else "Click a tile to place it"
+		_banner_title.text = "Choose whom to rob" if stealing else HudText.CORSAIR_BANNER if view.board.corsair != null else "Move the robber"
+		_banner_line.text = "Pick one of the players next to it" if stealing else ("Click a land or a sea tile" if view.board.corsair != null else "Click a tile to place it")
 	_banner_line.visible = not _banner_line.text.is_empty()
 	_banner.reset_size()
 
 
-func _ready() -> void:
-	_reserve_prompt()
-
-
-func _notification(what: int) -> void:
-	if what == NOTIFICATION_THEME_CHANGED and is_inside_tree():
-		_reserve_prompt()
-
-
-func _reserve_prompt() -> void:
-	_prompt.custom_minimum_size.y = (_prompt.get_line_height() + _prompt.get_theme_constant("line_spacing")) * PROMPT_LINES
+func _process(_delta: float) -> void:
+	if _player == null or _clock_seat < 0:
+		return
+	var clocks := _player.clocks()
+	var remaining := clocks.remaining_ms(_clock_seat)
+	_clock_bar.show_time(remaining, clocks.total_ms(_clock_seat))
+	_clock_label.text = TurnClocks.format(remaining) if remaining >= 0 else ""
+	_clock_label.theme_type_variation = &"DangerLabel" if clocks.is_urgent(_clock_seat) else &"SmallLabel"
 
 
 ## Where the status cards start: right under the turn card.
@@ -146,6 +180,7 @@ func bind(event_player: EventPlayer, seat_names: SeatNames) -> void:
 	_player.committed.connect(_queue_refresh)
 	_player.event_started.connect(_on_event_started)
 	_player.turn_cue.connect(_on_turn_cue)
+	tide_strip.bind(_player, _names)
 	_refresh()
 
 
@@ -162,6 +197,7 @@ func sweeps() -> int:
 
 func show_names(seat_names: SeatNames) -> void:
 	_names = seat_names
+	tide_strip.show_names(seat_names)
 	_queue_refresh()
 
 
@@ -194,14 +230,79 @@ func message_texts() -> Array[String]:
 		return texts
 	for message in _messages.get_children():
 		if not message.is_queued_for_deletion():
-			texts.append((message.find_children("*", "Label", true, false)[0] as Label).text)
+			var parts: Array[String] = []
+			for label in message.find_children("*", "Label", true, false):
+				parts.append((label as Label).text)
+			texts.append(" ".join(parts))
 	return texts
 
 
 func _on_event_started(event: SiEvent) -> void:
+	if TideText.is_tide(_player.shown_view) and _take_tide_roll_event(event):
+		return
 	var text := HudText.event_message(event, _player.shown_view, _names)
 	if not text.is_empty():
 		_push(text, &"info")
+
+
+## In the mode the roll is one toast: the dice, the event die and what the event die did. The dice wait for the event die
+## that follows them; the later events of the roll fill in the outcome. True when the event was part of that toast.
+func _take_tide_roll_event(event: SiEvent) -> bool:
+	if event is SiEventDiceRolled:
+		var rolled := event as SiEventDiceRolled
+		_roll_dice = [rolled.first, rolled.second]
+		_roll_parts = [_seven_part(rolled)]
+		_roll_label = null
+		return true
+	if event is SiEventEventDieRolled:
+		_push_roll(event as SiEventEventDieRolled)
+		return true
+	if not is_instance_valid(_roll_label):
+		return false
+	if event is SiEventTideRose:
+		_roll_parts[1] = "Tide rises to %d" % (event as SiEventTideRose).gauge
+	elif event is SiEventProgressCardDrawn:
+		_roll_drawers.append(_names.subject((event as SiEventProgressCardDrawn).seat))
+		_roll_parts[1] = "%s: %s draw%s a card" % [_roll_face, " and ".join(_roll_drawers), "s" if _roll_drawers.size() == 1 and _roll_drawers[0] != "You" else ""]
+	else:
+		_roll_label = null
+		return false
+	_roll_label.text = "  |  ".join(_roll_parts.filter(func(part: String) -> bool: return not part.is_empty()))
+	return true
+
+
+func _seven_part(rolled: SiEventDiceRolled) -> String:
+	return HudText.event_message(rolled, _player.shown_view, _names) if rolled.first + rolled.second == 7 else ""
+
+
+func _push_roll(rolled: SiEventEventDieRolled) -> void:
+	_roll_face = rolled.face
+	_roll_drawers = []
+	var outcome := "Tide rises" if rolled.face == SiDieFace.TIDE else "%s: nobody qualifies" % rolled.face
+	_roll_parts.append(outcome)
+	var card := UiCard.new()
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var row := HudUi.hbox(UiSpacing.SPACE_S)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var who := HudUi.label("%s rolled" % _names.subject(rolled.seat), &"ToastText")
+	who.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(who)
+	# The faces are bound by value: a later roll must not repaint the dice of a toast that is still showing.
+	row.add_child(TideCanvas.new(Vector2(112.0, 34.0), _paint_roll.bind(_roll_dice[0], _roll_dice[1], rolled.face)))
+	_roll_label = HudUi.label("  |  ".join(_roll_parts.filter(func(part: String) -> bool: return not part.is_empty())), &"ToastText")
+	_roll_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_roll_label.custom_minimum_size = Vector2(MESSAGE_WIDTH - 120.0, 0.0)
+	_roll_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_roll_label)
+	card.add_content(row)
+	_show(card)
+
+
+func _paint_roll(item: TideCanvas, first: int, second: int, face: String) -> void:
+	TideCanvas.die_face(item, Rect2(0.0, 1.0, 32.0, 32.0), first)
+	TideCanvas.die_face(item, Rect2(38.0, 1.0, 32.0, 32.0), second)
+	TideCanvas.event_face(item, Rect2(76.0, -1.0, 36.0, 36.0), face)
 
 
 func _queue_refresh() -> void:
@@ -226,11 +327,28 @@ func _refresh() -> void:
 		_who.text = "Game over"
 		_phase.text = ""
 	else:
-		_who.text = "Your turn" if _player.is_my_turn() else _names.name_of(view.current)
-		_phase.text = HudText.phase_name(view.phase)
+		_who.text = _turn_title(view)
+		_phase.text = HudText.turn_phase_name(view)
+	_show_build_clock(view, finished)
 	back_button.visible = finished
 	_show_banner(view)
 	_prompt.text = _result_line(view) if finished else HudText.prompt_line(_player, _names, _armed)
+
+
+func _turn_title(view: SiPlayerView) -> String:
+	var mine := _player.is_my_turn()
+	if view.partner_turn:
+		return "Your build turn" if mine else "%s builds" % _names.name_of(view.current)
+	return "Your turn" if mine else _names.name_of(view.current)
+
+
+## The clock row stands for the own build turn only.
+func _show_build_clock(view: SiPlayerView, finished: bool) -> void:
+	var own_build := view.partner_turn and _player.is_my_turn() and not finished
+	_clock_row.visible = own_build
+	_clock_seat = view.current if own_build else -1
+	if not own_build:
+		_clock_label.text = ""
 
 
 func _result_line(view: SiPlayerView) -> String:
@@ -240,7 +358,10 @@ func _result_line(view: SiPlayerView) -> String:
 
 
 func _push(text: String, kind: StringName) -> void:
-	var message := _build(text, kind)
+	_show(_build(text, kind))
+
+
+func _show(message: Control) -> void:
 	_messages.add_child(message)
 	# Dropped at once: a message that only fades stays a child, and the limit must hold within this call.
 	while _messages.get_child_count() > MAX_VISIBLE:
@@ -256,12 +377,20 @@ func _push(text: String, kind: StringName) -> void:
 func _build(text: String, kind: StringName) -> PanelContainer:
 	var message := UiCard.new()
 	message.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var label := HudUi.label(text, &"DangerLabel" if kind == &"error" else &"SmallLabel")
+	var label := HudUi.label(text, &"ToastText")
+	if kind == &"error":
+		label.add_theme_color_override("font_color", Palette.DANGER)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	label.custom_minimum_size = Vector2(MESSAGE_WIDTH, 0.0)
+	label.custom_minimum_size = Vector2(_message_width(), 0.0)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	message.add_content(label)
 	return message
+
+
+## As wide as the tide strip when it shows, less the card's border and padding.
+func _message_width() -> float:
+	var insets := UiCard.CARD_PADDING.x + UiCard.CARD_PADDING.z + CARD_BORDER * 2.0
+	return maxf(MESSAGE_WIDTH, tide_strip.get_combined_minimum_size().x - insets)
 
 
 ## Untyped: the timer of a message that was dropped for the limit fires with an instance that is already freed.

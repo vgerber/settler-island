@@ -5,13 +5,26 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::action::Action;
-use crate::board::{self, Board, BoardSize};
+use crate::board::{self, Board, BoardSize, EdgeId, HiddenTile, IslandId, Scenario};
 use crate::error::GameError;
 use crate::event::Event;
 use crate::phase::{Phase, SetupRound};
-use crate::resource::ResourceCounts;
-use crate::rules::{building, development, robber, scoring, setup, trade, turn};
+use crate::resource::{Cards, CommodityCounts, ResourceCounts};
+use crate::rules::{
+    building, charting, corsair, development, improvements, lode, progress, robber, scoring, setup,
+    ships, tide, trade, turn, watchfires,
+};
+use crate::tide::{CityWorks, TideState};
 use crate::view::PlayerView;
+
+/// Ships come with sea: a map without sea tiles gives none.
+pub(crate) fn starting_ships(board: &Board) -> u8 {
+    if board.has_sea() {
+        SHIPS_PER_PLAYER
+    } else {
+        0
+    }
+}
 
 /// Player index `0..seats`.
 pub type Seat = u8;
@@ -22,12 +35,14 @@ pub const MAX_SEATS: u8 = 6;
 pub const MIN_POINTS_TO_WIN: u8 = 3;
 pub const MAX_POINTS_TO_WIN: u8 = 15;
 pub const DEFAULT_POINTS_TO_WIN: u8 = 10;
+const TIDE_POINTS_TO_WIN: u8 = 13;
 /// From this many seats every turn is paired: the active seat's turn, then its partner's build turn.
 pub(crate) const PAIRED_TURN_SEATS: u8 = 5;
 pub(crate) const PARTNER_OFFSET: u8 = 3;
 const ROADS_PER_PLAYER: u8 = 15;
 const SETTLEMENTS_PER_PLAYER: u8 = 5;
 const CITIES_PER_PLAYER: u8 = 4;
+const SHIPS_PER_PLAYER: u8 = 15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub enum DevelopmentCard {
@@ -52,6 +67,25 @@ pub struct RuleOptions {
     pub harbour_master: bool,
 }
 
+/// The rules a lobby plays by. `Classic` is the base game; the others replace whole subsystems, so they are not options.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub enum Ruleset {
+    #[default]
+    Classic,
+    /// Commodities, city-improvement tracks and landmarks; the storm tide and watchfires follow.
+    TideAndWatchfires,
+}
+
+impl Ruleset {
+    /// The goal a lobby starts from; it may still be changed within the usual limits.
+    pub fn default_points_to_win(self) -> u8 {
+        match self {
+            Ruleset::Classic => DEFAULT_POINTS_TO_WIN,
+            Ruleset::TideAndWatchfires => TIDE_POINTS_TO_WIN,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct GameSettings {
     pub seats: u8,
@@ -60,6 +94,12 @@ pub struct GameSettings {
     /// Absent in snapshots and rows from before rule options, which were all off.
     #[serde(default)]
     pub rules: RuleOptions,
+    /// Absent in snapshots and rows from before scenarios, which were all classic.
+    #[serde(default)]
+    pub scenario: Scenario,
+    /// Absent in snapshots and rows from before rulesets, which were all classic.
+    #[serde(default)]
+    pub ruleset: Ruleset,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -76,6 +116,20 @@ pub struct PlayerState {
     /// How often this seat rolled each total, index 0 is a 2; defaulted for snapshots stored before it existed.
     #[serde(default)]
     pub dice_totals: [u32; 11],
+    /// 15 on maps with sea, 0 without; absent in snapshots from before ships.
+    #[serde(default)]
+    pub ships_left: u8,
+    /// Islands this seat earned the landfall points for, in the order earned.
+    #[serde(default)]
+    pub landfalls: Vec<IslandId>,
+    #[serde(default)]
+    pub ship_moved_this_turn: bool,
+    /// Ships built this turn may not move until the next turn.
+    #[serde(default)]
+    pub ships_built_this_turn: Vec<EdgeId>,
+    /// Commodities and track levels under Tide and Watchfires; absent in classic games.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub city_works: Option<CityWorks>,
 }
 
 /// An open player trade (step 2a); it exists only inside the `TradeOffered` phase.
@@ -84,6 +138,13 @@ pub struct TradeOffer {
     pub offerer: Seat,
     pub give: ResourceCounts,
     pub receive: ResourceCounts,
+    /// Always empty in classic games, which leave it out.
+    #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+    #[schemars(with = "Option<CommodityCounts>")]
+    pub give_commodities: CommodityCounts,
+    #[serde(default, skip_serializing_if = "CommodityCounts::is_empty")]
+    #[schemars(with = "Option<CommodityCounts>")]
+    pub receive_commodities: CommodityCounts,
     /// `None` asks every other seat.
     pub addressed: Option<Seat>,
     /// Who answered and whether they accepted, at most one entry per seat.
@@ -91,6 +152,14 @@ pub struct TradeOffer {
 }
 
 impl TradeOffer {
+    pub(crate) fn give_cards(&self) -> Cards {
+        Cards::new(self.give, self.give_commodities)
+    }
+
+    pub(crate) fn receive_cards(&self) -> Cards {
+        Cards::new(self.receive, self.receive_commodities)
+    }
+
     /// Whether `seat` is asked: the addressed seat, or anyone but the offerer when the offer is open to all.
     pub fn asks(&self, seat: Seat) -> bool {
         seat != self.offerer && self.addressed.is_none_or(|addressed| addressed == seat)
@@ -141,6 +210,15 @@ pub struct Game {
     /// Remaining two-dice results of the even dice option; hidden from every view and event.
     #[serde(default)]
     pub(crate) dice_deck: Vec<(u8, u8)>,
+    /// The hidden stack of the mist, drawn from the end as tiles are charted; hidden from every view and event.
+    #[serde(default)]
+    pub(crate) uncharted: Vec<HiddenTile>,
+    /// Chips for charted resource tiles, drawn from the end; hidden like `uncharted`.
+    #[serde(default)]
+    pub(crate) uncharted_chips: Vec<u8>,
+    /// The Tide and Watchfires state; absent in classic games, so their stored form is unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) tide: Option<TideState>,
 }
 
 impl Game {
@@ -151,9 +229,16 @@ impl Game {
         if !seats_supported || !points_supported {
             return Err(GameError::InvalidSettings);
         }
+        // No scenario map is designed for another ruleset yet.
+        if settings.scenario != Scenario::Classic && settings.ruleset != Ruleset::Classic {
+            return Err(GameError::InvalidSettings);
+        }
+        let layout = settings
+            .scenario
+            .layout(settings.seats)
+            .ok_or(GameError::InvalidSettings)?;
 
         let mut rng = ChaCha8Rng::seed_from_u64(settings.seed);
-        let layout = BoardSize::for_seats(settings.seats).layout();
         let board = board::generate(layout, &mut rng);
         let mut deck: Vec<DevelopmentCard> = layout
             .deck
@@ -161,6 +246,20 @@ impl Game {
             .flat_map(|(card, count)| std::iter::repeat_n(*card, *count))
             .collect();
         deck.shuffle(&mut rng);
+        let tide_mode = settings.ruleset == Ruleset::TideAndWatchfires;
+        // Progress cards replace the development cards in the mode; the shuffle above keeps the RNG in step anyway.
+        if tide_mode {
+            deck.clear();
+        }
+        let mut tide = tide_mode.then(|| TideState::new(BoardSize::for_seats(settings.seats)));
+        // After the deck, so the board and deck of maps without mist stay as they were.
+        let (uncharted, uncharted_chips) = charting::shuffled_stacks(&layout.hidden, &mut rng);
+        // Last, and only in the mode, so classic games draw exactly the random numbers they always did.
+        if let Some(state) = tide.as_mut() {
+            for deck in &mut state.progress_decks {
+                deck.shuffle(&mut rng);
+            }
+        }
         let player = PlayerState {
             hand: ResourceCounts::default(),
             roads_left: ROADS_PER_PLAYER,
@@ -171,6 +270,11 @@ impl Game {
             played_development_card_this_turn: false,
             knights_played: 0,
             dice_totals: [0; 11],
+            ships_left: starting_ships(&board),
+            landfalls: Vec::new(),
+            ship_moved_this_turn: false,
+            ships_built_this_turn: Vec::new(),
+            city_works: tide_mode.then(CityWorks::default),
         };
 
         Ok(Game {
@@ -190,6 +294,9 @@ impl Game {
             largest_army: None,
             harbour_master: None,
             dice_deck: Vec::new(),
+            uncharted,
+            uncharted_chips,
+            tide,
         })
     }
 
@@ -198,6 +305,9 @@ impl Game {
         if self.is_finished() {
             return Err(GameError::GameFinished);
         }
+        // In the mode a roll can flood a city off the board, which reopens the corner for other seats' routes.
+        let routes_changed =
+            scoring::changes_routes(&action) || (self.tide.is_some() && action == Action::RollDice);
         let mut events = match action {
             Action::PlaceSettlement { corner } => setup::place_settlement(self, seat, corner),
             Action::PlaceRoad { edge } => setup::place_road(self, seat, edge),
@@ -209,13 +319,43 @@ impl Game {
             Action::BuildRoad { edge } => building::build_road(self, seat, edge),
             Action::BuildSettlement { corner } => building::build_settlement(self, seat, corner),
             Action::BuildCity { corner } => building::build_city(self, seat, corner),
+            Action::BuildShip { edge } if matches!(self.phase, Phase::RoadBuilding { .. }) => {
+                development::build_free_ship(self, seat, edge)
+            }
+            Action::BuildShip { edge } => ships::build_ship(self, seat, edge),
+            Action::MoveShip { from, to } => ships::move_ship(self, seat, from, to),
             Action::MoveRobber { tile } => robber::move_robber(self, seat, tile),
             Action::Steal { victim } => robber::steal(self, seat, victim),
-            Action::Discard { resources } => robber::discard(self, seat, resources),
-            Action::BankTrade { give, receive } => trade::bank_trade(self, seat, give, receive),
-            Action::OfferTrade { give, receive, to } => {
-                trade::offer_trade(self, seat, give, receive, to)
-            }
+            Action::MoveCorsair { tile, victim } => corsair::move_corsair(self, seat, tile, victim),
+            Action::ChooseLode { resources } => lode::choose(self, seat, resources),
+            Action::Discard {
+                resources,
+                commodities,
+            } => robber::discard(self, seat, Cards::new(resources, commodities)),
+            Action::BankTrade {
+                give,
+                receive,
+                give_commodities,
+                receive_commodities,
+            } => trade::bank_trade(
+                self,
+                seat,
+                Cards::new(give, give_commodities),
+                Cards::new(receive, receive_commodities),
+            ),
+            Action::OfferTrade {
+                give,
+                receive,
+                to,
+                give_commodities,
+                receive_commodities,
+            } => trade::offer_trade(
+                self,
+                seat,
+                Cards::new(give, give_commodities),
+                Cards::new(receive, receive_commodities),
+                to,
+            ),
             Action::AcceptTrade => trade::answer_trade(self, seat, true),
             Action::RejectTrade => trade::answer_trade(self, seat, false),
             Action::ConfirmTrade { with } => trade::confirm_trade(self, seat, with),
@@ -227,8 +367,23 @@ impl Game {
                 development::play_year_of_plenty(self, seat, first, second)
             }
             Action::PlayMonopoly { resource } => development::play_monopoly(self, seat, resource),
+            Action::RaiseTrack { track } => improvements::raise_track(self, seat, track),
+            Action::PlaceLandmark { corner } => improvements::place_landmark(self, seat, corner),
+            Action::BuildWall { corner } => improvements::build_wall(self, seat, corner),
+            Action::BuildWatchfire { corner } => watchfires::build_watchfire(self, seat, corner),
+            Action::RaiseWatchfire { corner } => watchfires::raise_watchfire(self, seat, corner),
+            Action::LightWatchfire { corner } => watchfires::light_watchfire(self, seat, corner),
+            Action::MoveWatchfire { from, to } => watchfires::move_watchfire(self, seat, from, to),
+            Action::ChaseRobber { corner, tile } => {
+                watchfires::chase_robber(self, seat, corner, tile)
+            }
+            Action::FloodCity { corner } => tide::flood_city(self, seat, corner),
+            Action::PlayProgress { card, targets } => progress::play(self, seat, card, targets),
+            Action::DiscardProgress { card } => progress::discard(self, seat, card),
+            Action::ChooseProgressDeck { track } => progress::choose_deck(self, seat, track),
         }?;
-        events.extend(scoring::after_action(self));
+        events.extend(charting::after_action(self, seat));
+        events.extend(scoring::after_action(self, routes_changed));
         Ok(events)
     }
 
@@ -243,20 +398,36 @@ impl Game {
             Phase::Roll => {
                 let mut actions = vec![Action::RollDice];
                 actions.extend(development::legal_before_roll(self, seat));
+                actions.extend(progress::legal_plays(self, seat));
                 actions
             }
             Phase::Main => {
                 let mut actions = building::legal_builds(self, seat);
+                actions.extend(ships::legal_main(self, seat));
                 actions.extend(trade::legal_main(self, seat));
                 actions.extend(development::legal_main(self, seat));
+                actions.extend(improvements::legal_raises(self, seat));
+                actions.extend(improvements::legal_walls(self, seat));
+                actions.extend(watchfires::legal_main(self, seat));
+                actions.extend(progress::legal_plays(self, seat));
                 actions.push(Action::EndTurn);
                 actions
             }
-            Phase::MoveRobber { .. } => robber::legal_moves(self, seat),
+            Phase::MoveRobber { .. } => {
+                let mut actions = robber::legal_moves(self, seat);
+                actions.extend(corsair::legal_moves(self, seat));
+                actions
+            }
             Phase::Discard { .. } => robber::legal_discards(self, seat),
+            Phase::ChooseLode { .. } => lode::legal_choices(self, seat),
             Phase::Steal { .. } => robber::legal_steals(self, seat),
             Phase::RoadBuilding { .. } => development::legal_free_roads(self, seat),
             Phase::TradeOffered { offer } => trade::legal_answers(self, offer, seat),
+            Phase::PlaceLandmark { .. } => improvements::legal_landmarks(self, seat),
+            Phase::Flooding { .. } => tide::legal_floods(self, seat),
+            Phase::Displaced { .. } => watchfires::legal_relocations(self, seat),
+            Phase::DiscardProgress => progress::legal_discards(self, seat),
+            Phase::ChooseProgressDeck { .. } => progress::legal_deck_choices(self, seat),
             Phase::Finished { .. } => Vec::new(),
         }
     }
@@ -267,6 +438,9 @@ impl Game {
             Phase::Finished { .. } => Vec::new(),
             Phase::Discard { owed } => owed.iter().map(|entry| entry.seat).collect(),
             Phase::TradeOffered { offer } => trade::pending_seats(self, offer),
+            Phase::ChooseLode { owed } => lode::pending_seats(self, owed),
+            Phase::PlaceLandmark { seat, .. } | Phase::Displaced { seat, .. } => vec![*seat],
+            Phase::Flooding { owed, .. } | Phase::ChooseProgressDeck { owed, .. } => owed.clone(),
             _ => vec![self.current],
         }
     }
@@ -353,6 +527,66 @@ impl Game {
         *self.holdings_mut(from)? = source;
         *self.holdings_mut(to)? = target;
         Ok(())
+    }
+
+    /// Moves all of `amount`, resources and commodities, or nothing. Classic games hold no commodities, so a
+    /// commodity amount there is an invalid trade.
+    pub(crate) fn move_cards(
+        &mut self,
+        from: Holder,
+        to: Holder,
+        amount: Cards,
+    ) -> Result<(), GameError> {
+        if amount.commodities.is_empty() {
+            return self.move_resources(from, to, amount.resources);
+        }
+        let mut source = *self.commodity_holdings_mut(from)?;
+        let target = *self.commodity_holdings_mut(to)?;
+        source.try_remove(&amount.commodities)?;
+        if !self.holdings(from)?.contains(&amount.resources) {
+            return Err(GameError::NotEnoughResources);
+        }
+        if from == to {
+            return Ok(());
+        }
+        let target = target
+            .checked_add(&amount.commodities)
+            .ok_or(GameError::InvalidTrade)?;
+        self.move_resources(from, to, amount.resources)?;
+        *self.commodity_holdings_mut(from)? = source;
+        *self.commodity_holdings_mut(to)? = target;
+        Ok(())
+    }
+
+    /// The resources and commodities `holder` has; no commodities in classic games.
+    pub(crate) fn cards_of(&self, holder: Holder) -> Result<Cards, GameError> {
+        let commodities = match holder {
+            Holder::Bank => self.tide.as_ref().map(|tide| tide.commodity_bank),
+            Holder::Seat(seat) => self
+                .player(seat)?
+                .city_works
+                .as_ref()
+                .map(|works| works.commodities),
+        };
+        Ok(Cards::new(
+            self.holdings(holder)?,
+            commodities.unwrap_or_default(),
+        ))
+    }
+
+    fn commodity_holdings_mut(
+        &mut self,
+        holder: Holder,
+    ) -> Result<&mut CommodityCounts, GameError> {
+        let commodities = match holder {
+            Holder::Bank => self.tide.as_mut().map(|tide| &mut tide.commodity_bank),
+            Holder::Seat(seat) => self
+                .player_mut(seat)?
+                .city_works
+                .as_mut()
+                .map(|works| &mut works.commodities),
+        };
+        commodities.ok_or(GameError::InvalidTrade)
     }
 
     fn holdings(&self, holder: Holder) -> Result<ResourceCounts, GameError> {
@@ -477,8 +711,89 @@ mod tests {
                 points_to_win,
                 seed: 1,
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
+                ruleset: Ruleset::Classic,
             };
             assert_eq!(Game::new(settings), Err(GameError::InvalidSettings));
+        }
+    }
+
+    const SCENARIO_MAPS: [(Scenario, usize); 3] = [
+        (Scenario::OuterReefs, 99),
+        (Scenario::MistyReach, 77),
+        (Scenario::ScatteredIsles, 117),
+    ];
+
+    fn scenario_settings(seats: u8, scenario: Scenario) -> GameSettings {
+        GameSettings {
+            seats,
+            points_to_win: scenario.points_to_win(),
+            seed: 3,
+            rules: RuleOptions::default(),
+            scenario,
+            ruleset: Ruleset::Classic,
+        }
+    }
+
+    #[test]
+    fn new_rejects_the_tide_mode_on_a_scenario_map() {
+        for (scenario, _) in SCENARIO_MAPS {
+            let settings = GameSettings {
+                ruleset: Ruleset::TideAndWatchfires,
+                ..scenario_settings(3, scenario)
+            };
+            assert_eq!(Game::new(settings), Err(GameError::InvalidSettings));
+        }
+        let classic_map = GameSettings {
+            ruleset: Ruleset::TideAndWatchfires,
+            ..scenario_settings(3, Scenario::Classic)
+        };
+        assert!(Game::new(classic_map).is_ok());
+    }
+
+    #[test]
+    fn new_rejects_a_scenario_map_at_five_and_six_seats() {
+        for (scenario, _) in SCENARIO_MAPS {
+            for seats in [5, 6] {
+                let settings = scenario_settings(seats, scenario);
+                assert_eq!(
+                    Game::new(settings),
+                    Err(GameError::InvalidSettings),
+                    "{scenario:?}"
+                );
+            }
+        }
+    }
+
+    /// Each map at 3 and 4 seats: its board, 15 ships each, and a setup that plays out on the start islands only.
+    #[test]
+    fn a_scenario_game_deals_its_map_and_sets_up_on_the_start_islands() {
+        for (scenario, tiles) in SCENARIO_MAPS {
+            for seats in [3, 4] {
+                let mut game = Game::new(scenario_settings(seats, scenario)).unwrap();
+                assert_eq!(game.board.tiles().len(), tiles, "{scenario:?}");
+                assert!(game.players.iter().all(|player| player.ships_left == 15));
+                let view = game.view(None);
+                assert_eq!(view.scenario, scenario);
+                assert_eq!(view.points_to_win, scenario.points_to_win());
+                while game.phase != Phase::Roll {
+                    let seat = game.current;
+                    let action = game.legal_actions(seat)[0].clone();
+                    game.apply(seat, action).unwrap();
+                }
+                for corner in game.board.corner_ids() {
+                    if game.board.building(corner).is_none() {
+                        continue;
+                    }
+                    let on_start_island =
+                        game.board.corner(corner).unwrap().tiles.iter().any(|tile| {
+                            game.board
+                                .island_of(*tile)
+                                .is_some_and(|island| game.board.is_start_island(island))
+                        });
+                    assert!(on_start_island, "{scenario:?} {seats} seats");
+                }
+            }
         }
     }
 
@@ -624,6 +939,8 @@ mod tests {
                 points_to_win: 10,
                 seed: 2024,
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
+                ruleset: Ruleset::Classic,
             })
             .unwrap();
             let mut log = Vec::new();
@@ -642,6 +959,28 @@ mod tests {
         assert_eq!(run(), (game, log));
     }
 
+    fn commodity_total(game: &Game) -> u32 {
+        let held: u32 = game
+            .players
+            .iter()
+            .filter_map(|player| player.city_works.as_ref())
+            .map(|works| works.commodities.total())
+            .sum();
+        held + game
+            .tide
+            .as_ref()
+            .map_or(0, |tide| tide.commodity_bank.total())
+    }
+
+    #[test]
+    fn the_tide_mode_defaults_to_thirteen_points_and_classic_to_ten() {
+        assert_eq!(Ruleset::TideAndWatchfires.default_points_to_win(), 13);
+        assert_eq!(
+            Ruleset::Classic.default_points_to_win(),
+            DEFAULT_POINTS_TO_WIN
+        );
+    }
+
     proptest! {
         #![proptest_config(ProptestConfig::with_cases(64))]
 
@@ -649,15 +988,21 @@ mod tests {
         fn random_legal_play_never_fails(
             seed in any::<u64>(),
             seats in 3u8..=6,
+            tide in any::<bool>(),
             choices in proptest::collection::vec(any::<usize>(), ACTION_LIMIT),
         ) {
+            let ruleset = if tide { Ruleset::TideAndWatchfires } else { Ruleset::Classic };
             let mut game = Game::new(GameSettings {
                 seats,
-                points_to_win: 10,
+                points_to_win: ruleset.default_points_to_win(),
                 seed,
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
+                ruleset,
             }).unwrap();
             let cards_in_play = u32::from(BoardSize::for_seats(seats).layout().bank_per_resource) * 5;
+            let commodities_in_play = commodity_total(&game);
+            prop_assert_eq!(commodities_in_play > 0, tide);
             for choice in choices {
                 let pending = game.pending_seats();
                 if pending.is_empty() {
@@ -673,6 +1018,7 @@ mod tests {
                 let action = legal[choice % legal.len()].clone();
                 prop_assert!(game.apply(seat, action.clone()).is_ok(), "{:?} rejected", action);
                 prop_assert_eq!(resource_total(&game), cards_in_play);
+                prop_assert_eq!(commodity_total(&game), commodities_in_play);
             }
         }
     }

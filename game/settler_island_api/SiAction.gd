@@ -20,10 +20,18 @@ static func from_dict(data: Variant) -> SiAction:
 				return SiActionBuildSettlement.from_dict(data)
 			"BuildCity":
 				return SiActionBuildCity.from_dict(data)
+			"BuildShip":
+				return SiActionBuildShip.from_dict(data)
+			"MoveShip":
+				return SiActionMoveShip.from_dict(data)
 			"MoveRobber":
 				return SiActionMoveRobber.from_dict(data)
 			"Steal":
 				return SiActionSteal.from_dict(data)
+			"MoveCorsair":
+				return SiActionMoveCorsair.from_dict(data)
+			"ChooseLode":
+				return SiActionChooseLode.from_dict(data)
 			"Discard":
 				return SiActionDiscard.from_dict(data)
 			"BankTrade":
@@ -48,6 +56,30 @@ static func from_dict(data: Variant) -> SiAction:
 				return SiActionPlayYearOfPlenty.from_dict(data)
 			"PlayMonopoly":
 				return SiActionPlayMonopoly.from_dict(data)
+			"RaiseTrack":
+				return SiActionRaiseTrack.from_dict(data)
+			"PlaceLandmark":
+				return SiActionPlaceLandmark.from_dict(data)
+			"BuildWall":
+				return SiActionBuildWall.from_dict(data)
+			"BuildWatchfire":
+				return SiActionBuildWatchfire.from_dict(data)
+			"RaiseWatchfire":
+				return SiActionRaiseWatchfire.from_dict(data)
+			"LightWatchfire":
+				return SiActionLightWatchfire.from_dict(data)
+			"MoveWatchfire":
+				return SiActionMoveWatchfire.from_dict(data)
+			"ChaseRobber":
+				return SiActionChaseRobber.from_dict(data)
+			"FloodCity":
+				return SiActionFloodCity.from_dict(data)
+			"PlayProgress":
+				return SiActionPlayProgress.from_dict(data)
+			"DiscardProgress":
+				return SiActionDiscardProgress.from_dict(data)
+			"ChooseProgressDeck":
+				return SiActionChooseProgressDeck.from_dict(data)
 	push_warning("SiAction: unknown variant %s" % [JSON.stringify(data)])
 	return null
 

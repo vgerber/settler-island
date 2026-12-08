@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use schemars::{schema_for, JsonSchema};
@@ -18,15 +18,18 @@ use serde_json::{json, Value};
 use settler_island_bot::{create_bot, play_game, Difficulty};
 use settler_island_client_generator::{default_client_directory, API_DIRECTORY};
 use settler_island_game::{
-    replay, Action, CornerId, DevelopmentCard, EdgeId, Event, Game, GameError, GameSettings, Phase,
-    Port, Resource, ResourceCounts, Resume, RuleOptions, TileId,
+    replay, Action, Commodity, CommodityCounts, CornerId, DevelopmentCard, DieFace, EdgeId, Event,
+    Game, GameError, GameSettings, IslandId, OwedLode, Phase, Port, ProgressCard, ProgressTarget,
+    Resource, ResourceCounts, Resume, RuleOptions, Ruleset, Scenario, TileId, TileKind, Track,
+    Watchfire,
 };
 use settler_island_protocol::{
     AwayPolicy, ClientMessage, ClockKind, ErrorCode, LobbyDetails, LobbyId, LobbyInfo,
     LobbySummary, PublicId, SeatClock, SeatOccupant, ServerLimit, ServerMessage, User, UserKind,
 };
 use settler_island_server::{
-    serve, Config, KeycloakConfig, MemoryIdentityStore, MemoryStore, SessionSecret,
+    serve, Config, GameId, GameStore, KeycloakConfig, MemoryIdentityStore, MemoryStore, NewGame,
+    SessionSecret, StoreError, StoredGame,
 };
 
 const GODOT_TIMEOUT: Duration = Duration::from_secs(240);
@@ -163,8 +166,14 @@ fn run_godot(godot: &Path, root: &Path, home: &Path, arguments: &[&str]) -> Stri
     fs::create_dir_all(home).unwrap();
     let log = home.join("godot.log");
     let output = File::create(&log).unwrap();
-    let mut child = Command::new(godot)
-        .arg("--headless")
+    let mut command = Command::new(godot);
+    // A windowed run (screenshots through SETTLER_SHOTS) goes to the left monitor.
+    if std::env::var_os("SETTLER_SHOTS").is_none() || !arguments.contains(&"-s") {
+        command.arg("--headless");
+    } else {
+        command.args(["--position", "200,200"]);
+    }
+    let mut child = command
         .arg("--path")
         .arg(root.join("project"))
         .args(arguments)
@@ -297,6 +306,39 @@ fn event_samples() -> Vec<Event> {
             seat: 2,
             corner: CornerId(9),
         },
+        Event::ShipBuilt {
+            seat: 1,
+            edge: EdgeId(140),
+        },
+        Event::ShipMoved {
+            seat: 2,
+            from: EdgeId(140),
+            to: EdgeId(141),
+        },
+        Event::ShipStranded {
+            seat: 2,
+            edge: EdgeId(141),
+        },
+        Event::LandfallEarned {
+            seat: 3,
+            island: IslandId(57),
+        },
+        Event::TileCharted {
+            tile: TileId(48),
+            kind: TileKind::Land,
+            resource: Some(Resource::Ore),
+            number: Some(9),
+            finder: 1,
+            harvest: Some(Resource::Ore),
+        },
+        Event::TileCharted {
+            tile: TileId(49),
+            kind: TileKind::Sea,
+            resource: None,
+            number: None,
+            finder: 2,
+            harvest: None,
+        },
         Event::DiceRolled {
             seat: 3,
             first: 3,
@@ -305,6 +347,7 @@ fn event_samples() -> Vec<Event> {
         Event::ResourcesProduced {
             seat: 0,
             resources: cards,
+            commodities: CommodityCounts::EMPTY,
         },
         Event::ResourcesPaid {
             seat: 1,
@@ -314,36 +357,59 @@ fn event_samples() -> Vec<Event> {
             seat: 2,
             tile: TileId(5),
         },
+        Event::CorsairMoved {
+            seat: 1,
+            tile: TileId(60),
+            victim: Some(2),
+        },
+        Event::CorsairMoved {
+            seat: 0,
+            tile: TileId(61),
+            victim: None,
+        },
+        Event::LodeChosen {
+            seat: 2,
+            resources: cards,
+        },
         Event::CardsDiscarded {
             seat: 3,
             resources: cards,
+            commodities: CommodityCounts::EMPTY,
         },
         Event::ResourceStolen {
             thief: 0,
             victim: 1,
             resource: Some(Resource::Ore),
+            commodity: None,
         },
         Event::ResourceStolen {
             thief: 2,
             victim: 3,
             resource: None,
+            commodity: None,
         },
         Event::BankTraded {
             seat: 1,
             gave: ResourceCounts::new([4, 0, 0, 0, 0]),
             received: ResourceCounts::new([0, 0, 0, 0, 1]),
+            gave_commodities: CommodityCounts::EMPTY,
+            received_commodities: CommodityCounts::EMPTY,
         },
         Event::TradeOffered {
             seat: 0,
             give: one_brick,
             receive: one_lumber,
             to: None,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         },
         Event::TradeOffered {
             seat: 0,
             give: one_brick,
             receive: one_lumber,
             to: Some(1),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         },
         Event::TradeAnswered {
             seat: 2,
@@ -354,6 +420,8 @@ fn event_samples() -> Vec<Event> {
             with: 2,
             gave: one_brick,
             received: one_lumber,
+            gave_commodities: CommodityCounts::EMPTY,
+            received_commodities: CommodityCounts::EMPTY,
         },
         Event::TradeCancelled { seat: 0 },
         Event::DevelopmentCardBought {
@@ -401,12 +469,153 @@ fn event_samples() -> Vec<Event> {
                 resume: Resume::Main,
             },
         },
+        Event::PhaseChanged {
+            phase: Phase::ChooseLode {
+                owed: vec![OwedLode { seat: 1, cards: 2 }],
+            },
+        },
         Event::TurnStarted { seat: 2 },
         Event::PartnerTurnStarted { seat: 1 },
         Event::TurnEnded { seat: 2 },
         Event::GameWon {
             seat: 1,
             points: 10,
+        },
+        Event::ResourcesProduced {
+            seat: 1,
+            resources: one_lumber,
+            commodities: CommodityCounts::new([1, 0, 0]),
+        },
+        Event::ResourceStolen {
+            thief: 0,
+            victim: 1,
+            resource: None,
+            commodity: Some(Commodity::Sailcloth),
+        },
+        Event::TrackRaised {
+            seat: 2,
+            track: Track::Lamplighters,
+            level: 3,
+        },
+        Event::LandmarkChanged {
+            track: Track::Harbour,
+            seat: 1,
+            corner: Some(CornerId(12)),
+        },
+        Event::LandmarkChanged {
+            track: Track::Foundry,
+            seat: 0,
+            corner: None,
+        },
+        Event::EventDieRolled {
+            seat: 1,
+            face: DieFace::Lamplighters,
+        },
+        Event::TideRose { gauge: 7 },
+        Event::TideArrived {
+            strength: 5,
+            defence: vec![2, 0, 3],
+            held: true,
+        },
+        Event::KeepersMarkTaken { seat: 2 },
+        Event::WatchfiresDarkened,
+        Event::CityFlooded {
+            seat: 0,
+            corner: CornerId(12),
+            removed: false,
+        },
+        Event::WallBuilt {
+            seat: 1,
+            corner: CornerId(14),
+        },
+        Event::WallLost {
+            seat: 1,
+            corner: CornerId(14),
+        },
+        Event::WatchfireBuilt {
+            seat: 2,
+            corner: CornerId(20),
+        },
+        Event::WatchfireRaised {
+            seat: 2,
+            corner: CornerId(20),
+            rank: 2,
+        },
+        Event::WatchfireLit {
+            seat: 2,
+            corner: CornerId(20),
+        },
+        Event::WatchfireMoved {
+            seat: 2,
+            from: CornerId(20),
+            to: CornerId(22),
+        },
+        Event::WatchfireDisplaced {
+            seat: 0,
+            from: CornerId(22),
+            to: None,
+        },
+        Event::RobberChased {
+            seat: 2,
+            corner: CornerId(22),
+        },
+        Event::PhaseChanged {
+            phase: Phase::Flooding {
+                owed: vec![0, 2],
+                total: 8,
+            },
+        },
+        Event::ProgressCardDrawn {
+            seat: 1,
+            track: Track::Harbour,
+            card: Some(ProgressCard::Pedlar),
+        },
+        Event::ProgressCardDrawn {
+            seat: 2,
+            track: Track::Foundry,
+            card: None,
+        },
+        Event::ProgressCardPlayed {
+            seat: 1,
+            card: ProgressCard::CargoClaim,
+        },
+        Event::ProgressCardDiscarded {
+            seat: 0,
+            track: Track::Lamplighters,
+            card: None,
+        },
+        Event::CardsTaken {
+            seat: 1,
+            from: Some(2),
+            resources: ResourceCounts::EMPTY,
+            commodities: CommodityCounts::new([0, 1, 0]),
+        },
+        Event::PedlarMoved {
+            seat: 2,
+            tile: TileId(4),
+            from: Some(1),
+        },
+        Event::PhaseChanged {
+            phase: Phase::DiscardProgress,
+        },
+        Event::PhaseChanged {
+            phase: Phase::ChooseProgressDeck {
+                owed: vec![1, 2],
+                total: 6,
+            },
+        },
+        Event::PhaseChanged {
+            phase: Phase::Displaced {
+                seat: 0,
+                watchfire: Watchfire {
+                    seat: 0,
+                    rank: 1,
+                    lit: true,
+                    ready: false,
+                },
+                from: CornerId(22),
+                resume: Resume::Main,
+            },
         },
     ]
 }
@@ -428,19 +637,40 @@ fn action_samples() -> Vec<Action> {
         Action::BuildCity {
             corner: CornerId(5),
         },
+        Action::BuildShip { edge: EdgeId(140) },
+        Action::MoveShip {
+            from: EdgeId(140),
+            to: EdgeId(9),
+        },
         Action::MoveRobber { tile: TileId(3) },
         Action::Steal { victim: 2 },
+        Action::MoveCorsair {
+            tile: TileId(60),
+            victim: Some(1),
+        },
+        Action::MoveCorsair {
+            tile: TileId(61),
+            victim: None,
+        },
+        Action::ChooseLode {
+            resources: one_lumber,
+        },
         Action::Discard {
             resources: one_brick,
+            commodities: CommodityCounts::EMPTY,
         },
         Action::BankTrade {
             give: ResourceCounts::new([6, 0, 0, 0, 0]),
             receive: ResourceCounts::new([0, 0, 0, 1, 1]),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         },
         Action::OfferTrade {
             give: one_brick,
             receive: one_lumber,
             to: Some(1),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         },
         Action::AcceptTrade,
         Action::RejectTrade,
@@ -456,6 +686,72 @@ fn action_samples() -> Vec<Action> {
         Action::PlayMonopoly {
             resource: Resource::Sheep,
         },
+        Action::RaiseTrack {
+            track: Track::Foundry,
+        },
+        Action::PlaceLandmark {
+            corner: CornerId(12),
+        },
+        Action::BuildWall {
+            corner: CornerId(12),
+        },
+        Action::BuildWatchfire {
+            corner: CornerId(20),
+        },
+        Action::RaiseWatchfire {
+            corner: CornerId(20),
+        },
+        Action::LightWatchfire {
+            corner: CornerId(20),
+        },
+        Action::MoveWatchfire {
+            from: CornerId(20),
+            to: CornerId(22),
+        },
+        Action::ChaseRobber {
+            corner: CornerId(22),
+            tile: TileId(4),
+        },
+        Action::FloodCity {
+            corner: CornerId(12),
+        },
+        Action::PlayProgress {
+            card: ProgressCard::Turncoat,
+            targets: vec![
+                ProgressTarget::Corner {
+                    corner: CornerId(20),
+                },
+                ProgressTarget::Seat { seat: 2 },
+                ProgressTarget::Resource {
+                    resource: Resource::Ore,
+                },
+                ProgressTarget::Commodity {
+                    commodity: Commodity::Resin,
+                },
+                ProgressTarget::Track {
+                    track: Track::Foundry,
+                },
+                ProgressTarget::Tile { tile: TileId(4) },
+                ProgressTarget::Edge { edge: EdgeId(9) },
+                ProgressTarget::Die { value: 6 },
+            ],
+        },
+        Action::PlayProgress {
+            card: ProgressCard::Muster,
+            targets: Vec::new(),
+        },
+        Action::DiscardProgress {
+            card: ProgressCard::Hoist,
+        },
+        Action::ChooseProgressDeck {
+            track: Track::Lamplighters,
+        },
+        Action::BankTrade {
+            give: ResourceCounts::EMPTY,
+            receive: one_brick,
+            give_commodities: CommodityCounts::new([0, 2, 0]),
+            receive_commodities: CommodityCounts::EMPTY,
+        },
     ]
 }
 
@@ -466,6 +762,8 @@ fn fixtures() -> Value {
         points_to_win: 10,
         seed: 11,
         rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
     };
     let bots = (0..4)
         .map(|seat| {
@@ -482,7 +780,7 @@ fn fixtures() -> Value {
         .record
         .entries
         .iter()
-        .map(|entry| (entry.seat, entry.action.clone()))
+        .map(|entry| (entry.seat, entry.action.clone().unwrap()))
         .collect();
     let middle = replay(
         Game::new(settings).unwrap(),
@@ -516,6 +814,8 @@ fn fixtures() -> Value {
                 even_dice: false,
                 harbour_master: true,
             }),
+            scenario: Some(Scenario::MistyReach),
+            ruleset: None,
         },
         ClientMessage::CreateLobby {
             request_id: 4,
@@ -527,6 +827,8 @@ fn fixtures() -> Value {
             away_policy: None,
             turn_seconds: None,
             rules: None,
+            scenario: None,
+            ruleset: None,
         },
         ClientMessage::JoinLobby {
             request_id: 5,
@@ -572,6 +874,8 @@ fn fixtures() -> Value {
             even_dice: true,
             harbour_master: true,
         },
+        scenario: Scenario::ScatteredIsles,
+        ruleset: Ruleset::Classic,
     };
     let lobby = LobbyDetails {
         info: info.clone(),
@@ -816,6 +1120,298 @@ fn main_scene_plays_a_full_game_with_mouse_clicks_only() {
     run_script(&godot, Project::Game, "ui_game.gd", &server, "UI_GAME_OK");
 }
 
+/// With this server seed the four-seat tide game of the mouse player sees a held and a breached arrival (turn 81).
+const TIDE_SEED: u64 = 10;
+const TIDE_TURNS: u32 = 40;
+
+fn play_mouse_game_with_seats(seats: u8) {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let runtime = test_runtime();
+    let server = start_server(&runtime, Some(4));
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[&server, &format!("seats={seats}")],
+        "UI_GAME_OK",
+    );
+}
+
+#[test]
+fn main_scene_plays_a_five_seat_game_with_mouse_clicks_only() {
+    play_mouse_game_with_seats(5);
+}
+
+#[test]
+fn main_scene_plays_a_six_seat_game_with_mouse_clicks_only() {
+    play_mouse_game_with_seats(6);
+}
+
+/// A store two servers in a row share, so the second one restores the games of the first.
+#[derive(Clone, Default)]
+struct SharedStore(Arc<MemoryStore>);
+
+impl GameStore for SharedStore {
+    async fn create_game(&self, game: NewGame) -> Result<GameId, StoreError> {
+        self.0.create_game(game).await
+    }
+
+    async fn append_action(
+        &self,
+        game: GameId,
+        action: settler_island_game::RecordEntry,
+        snapshot: Option<Game>,
+    ) -> Result<(), StoreError> {
+        self.0.append_action(game, action, snapshot).await
+    }
+
+    async fn load_running(&self) -> Result<Vec<StoredGame>, StoreError> {
+        self.0.load_running().await
+    }
+
+    async fn finish(&self, game: GameId, winner: u8) -> Result<(), StoreError> {
+        self.0.finish(game, winner).await
+    }
+
+    async fn abandon(&self, game: GameId) -> Result<(), StoreError> {
+        self.0.abandon(game).await
+    }
+
+    async fn set_attended(&self, game: GameId, attended: bool) -> Result<(), StoreError> {
+        self.0.set_attended(game, attended).await
+    }
+}
+
+fn start_server_on(
+    runtime: &tokio::runtime::Runtime,
+    port: u16,
+    store: SharedStore,
+    scenarios_enabled: bool,
+    tide_mode_enabled: bool,
+    seed: u64,
+) -> std::net::SocketAddr {
+    let config = Config {
+        // Zero-delay bots finish a whole round of setup moves while the client still builds its table; the
+        // queued state answers pass the outbox budget (256 KB) and the server drops the slow client.
+        bot_delay: Duration::from_millis(20),
+        messages_per_second: 10_000,
+        seed: Some(seed),
+        scenarios_enabled,
+        tide_mode_enabled,
+        ..Config::new(Some(
+            SessionSecret::new((0..32).collect::<Vec<u8>>()).unwrap(),
+        ))
+    };
+    runtime.block_on(async {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(serve(
+            listener,
+            config,
+            store,
+            MemoryIdentityStore::default(),
+            std::future::pending(),
+        ));
+        address
+    })
+}
+
+/// The mouse player reaches its own build turn in a six-seat game, the server is dropped and started again on the
+/// same port, and the client connects again, lands in the same build turn with a fresh clock and plays on to the end.
+#[test]
+fn main_scene_rejoins_its_build_turn_after_a_server_restart() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let store = SharedStore::default();
+    let first = test_runtime();
+    let address = start_server_on(&first, 0, store.clone(), false, false, 4);
+    let directory = fresh_root("restart-build-turn");
+    let argument = format!("restart={}", directory.display());
+    let server = format!("http://{address}");
+    let marker = directory.join("build_turn");
+    let watcher = std::thread::spawn(move || {
+        let started = Instant::now();
+        while !marker.exists() {
+            assert!(started.elapsed() < GODOT_TIMEOUT, "no build turn reached");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        // Deliberate wait: the clock's run before the restart must not carry over.
+        std::thread::sleep(Duration::from_secs(3));
+        drop(first);
+        let second = test_runtime();
+        start_server_on(&second, address.port(), store, false, false, 4);
+        fs::write(directory.join("restarted"), "").unwrap();
+        second
+    });
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[&server, "seats=6", &argument],
+        "UI_GAME_OK",
+    );
+    drop(watcher.join().unwrap());
+}
+
+/// One human and two bots on a scenario map, played through the mouse: the human builds and moves a ship and takes the
+/// corsair when it is offered. The game stops at `turns` (a full game on a map takes too long for the gate).
+fn play_mouse_map(map: &str, turns: u32) {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let store = SharedStore::default();
+    let runtime = test_runtime();
+    let address = start_server_on(&runtime, 0, store, true, false, 3);
+    let server = format!("http://{address}");
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[
+            &server,
+            "seats=3",
+            &format!("map={map}"),
+            &format!("turns={turns}"),
+        ],
+        "UI_GAME_OK",
+    );
+}
+
+#[test]
+fn main_scene_plays_outer_reefs_with_ships_and_the_corsair_through_the_mouse() {
+    play_mouse_map("OuterReefs", 40);
+}
+
+#[test]
+fn main_scene_plays_misty_reach_with_ships_through_the_mouse() {
+    play_mouse_map("MistyReach", 40);
+}
+
+#[test]
+fn main_scene_plays_scattered_isles_with_ships_and_the_corsair_through_the_mouse() {
+    play_mouse_map("ScatteredIsles", 40);
+}
+
+/// A scenario game with a ship is stopped on the human's own main phase, the server restarts on the same port and the
+/// rejoined game has the same turn and the same ships.
+#[test]
+fn main_scene_rejoins_a_scenario_game_after_a_server_restart() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let store = SharedStore::default();
+    let first = test_runtime();
+    let address = start_server_on(&first, 0, store.clone(), true, false, 3);
+    let directory = fresh_root("restart-scenario");
+    let argument = format!("restart={}", directory.display());
+    let server = format!("http://{address}");
+    let marker = directory.join("build_turn");
+    let watcher = std::thread::spawn(move || {
+        let started = Instant::now();
+        while !marker.exists() {
+            assert!(started.elapsed() < GODOT_TIMEOUT, "no ship built");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        drop(first);
+        let second = test_runtime();
+        start_server_on(&second, address.port(), store, true, false, 3);
+        fs::write(directory.join("restarted"), "").unwrap();
+        second
+    });
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[&server, "seats=3", "map=MistyReach", "turns=30", &argument],
+        "UI_GAME_OK",
+    );
+    drop(watcher.join().unwrap());
+}
+
+/// One human and `seats - 1` bots in the Tide and Watchfires mode, played through the mouse. With four seats the human
+/// raises a track, builds and lights a watchfire and plays a progress card with a target, and a held and a breached
+/// arrival happen; the game stops at turn `turns`.
+fn play_mouse_tide(seats: u8, turns: u32, seed: u64) {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let runtime = test_runtime();
+    let address = start_server_on(&runtime, 0, SharedStore::default(), false, true, seed);
+    let server = format!("http://{address}");
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[
+            &server,
+            "tide",
+            &format!("seats={seats}"),
+            &format!("turns={turns}"),
+        ],
+        "UI_GAME_OK",
+    );
+}
+
+#[test]
+fn main_scene_plays_a_four_seat_tide_game_through_the_mouse() {
+    play_mouse_tide(4, TIDE_TURNS, TIDE_SEED);
+}
+
+#[test]
+fn main_scene_plays_a_six_seat_tide_game_to_a_turn_cap() {
+    play_mouse_tide(6, 40, TIDE_SEED);
+}
+
+/// The human stops on its first forced choice of a tide game (flooding or another), the server restarts on the same port
+/// and the rejoined table offers the same choice.
+#[test]
+fn main_scene_rejoins_a_tide_game_after_a_restart_in_a_forced_choice() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let store = SharedStore::default();
+    let first = test_runtime();
+    let address = start_server_on(&first, 0, store.clone(), false, true, TIDE_SEED);
+    let directory = fresh_root("restart-tide");
+    let argument = format!("restart={}", directory.display());
+    let server = format!("http://{address}");
+    let marker = directory.join("build_turn");
+    let watcher = std::thread::spawn(move || {
+        let started = Instant::now();
+        while !marker.exists() {
+            assert!(
+                started.elapsed() < GODOT_TIMEOUT,
+                "no forced choice reached"
+            );
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        drop(first);
+        let second = test_runtime();
+        start_server_on(&second, address.port(), store, false, true, TIDE_SEED);
+        fs::write(directory.join("restarted"), "").unwrap();
+        second
+    });
+
+    run_script_with(
+        &godot,
+        Project::Game,
+        "ui_game.gd",
+        &[&server, "tide", "seats=4", "turns=30", &argument],
+        "UI_GAME_OK",
+    );
+    drop(watcher.join().unwrap());
+}
+
 #[test]
 fn main_scene_plays_a_full_game_while_the_window_is_resized() {
     let Some(godot) = godot_binary() else {
@@ -856,6 +1452,23 @@ fn has_adjacent_generic_ports(game: &Game) -> bool {
     generic_edges > 4
 }
 
+/// Fresh five- and six-seat games on the large island, as the seat that acts first sees them.
+fn large_board_fixtures() -> Value {
+    let started = |seats: u8| {
+        let game = Game::new(GameSettings {
+            seats,
+            points_to_win: 10,
+            seed: 23,
+            rules: RuleOptions::default(),
+            scenario: Scenario::Classic,
+            ruleset: Ruleset::Classic,
+        })
+        .unwrap();
+        game_started(&game, game.pending_seats()[0])
+    };
+    json!({"five": started(5), "six": started(6)})
+}
+
 /// A fresh game in its setup phase on a board with adjacent generic ports, and a late bot game where
 /// the robber is about to move, so the board shows roads, settlements, cities and robber targets.
 fn board_fixtures() -> Value {
@@ -864,6 +1477,8 @@ fn board_fixtures() -> Value {
         points_to_win: 10,
         seed: 23,
         rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
     };
     let setup = (0..)
         .map(|seed| {
@@ -884,7 +1499,7 @@ fn board_fixtures() -> Value {
         .record
         .entries
         .iter()
-        .map(|entry| (entry.seat, entry.action.clone()))
+        .map(|entry| (entry.seat, entry.action.clone().unwrap()))
         .collect();
     let last_robber_move = actions
         .iter()
@@ -899,6 +1514,108 @@ fn board_fixtures() -> Value {
         "setup": game_started(&setup, setup.pending_seats()[0]),
         "middle": game_started(&middle, actions[last_robber_move].0),
     })
+}
+
+/// The first state of a heuristic bot game on `scenario` where some seat may take an action that `wanted` accepts,
+/// as that seat sees it; `None` when the game never offers one.
+fn first_state_offering(
+    scenario: Scenario,
+    seed: u64,
+    wanted: impl Fn(&Action) -> bool,
+) -> Option<Value> {
+    let settings = GameSettings {
+        seats: 4,
+        points_to_win: scenario.points_to_win(),
+        seed,
+        rules: RuleOptions::default(),
+        scenario,
+        ruleset: Ruleset::Classic,
+    };
+    let bots = (0..4)
+        .map(|seat| create_bot(Difficulty::Heuristic, seat))
+        .collect();
+    let outcome = play_game(settings.clone(), bots, 4000).unwrap();
+    let mut game = Game::new(settings).unwrap();
+    for entry in &outcome.record.entries {
+        for seat in game.pending_seats() {
+            if game.legal_actions(seat).iter().any(&wanted) {
+                return Some(game_started(&game, seat));
+            }
+        }
+        game.apply(entry.seat, entry.action.clone().unwrap())
+            .unwrap();
+    }
+    None
+}
+
+/// A state of a scenario game half way through, as the seat on the move sees it: ships, landfalls and charted tiles
+/// on the board.
+fn scenario_middle(scenario: Scenario, seed: u64) -> Value {
+    let settings = GameSettings {
+        seats: 4,
+        points_to_win: scenario.points_to_win(),
+        seed,
+        rules: RuleOptions::default(),
+        scenario,
+        ruleset: Ruleset::Classic,
+    };
+    let bots = (0..4)
+        .map(|seat| create_bot(Difficulty::Heuristic, seat))
+        .collect();
+    let outcome = play_game(settings.clone(), bots, 4000).unwrap();
+    let entries = &outcome.record.entries;
+    let middle = replay(
+        Game::new(settings).unwrap(),
+        &entries[..entries.len() * 2 / 3],
+    )
+    .unwrap();
+    game_started(&middle, middle.pending_seats()[0])
+}
+
+/// Per scenario: the board half way through a bot game, and the first states where a seat may build a ship, move a
+/// ship and (on maps with the corsair) move the corsair; plus a fresh classic game that must look as it always did.
+fn scenario_fixtures() -> Value {
+    let mut maps = serde_json::Map::new();
+    for (name, scenario) in [
+        ("outer_reefs", Scenario::OuterReefs),
+        ("misty_reach", Scenario::MistyReach),
+        ("scattered_isles", Scenario::ScatteredIsles),
+    ] {
+        let fixture = json!({
+            "middle": scenario_middle(scenario, 5),
+            "build_ship": first_state_offering(scenario, 5, |action| matches!(action, Action::BuildShip { .. })),
+            "move_ship": first_state_offering(scenario, 5, |action| matches!(action, Action::MoveShip { .. })),
+            "corsair": first_state_offering(scenario, 5, |action| matches!(action, Action::MoveCorsair { .. })),
+        });
+        maps.insert(name.to_string(), fixture);
+    }
+    let classic = Game::new(GameSettings {
+        seats: 4,
+        points_to_win: 10,
+        seed: 23,
+        rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
+    })
+    .unwrap();
+    json!({"maps": maps, "classic": game_started(&classic, classic.pending_seats()[0])})
+}
+
+#[test]
+fn scenario_boards_draw_sea_ships_and_corsair_and_pick_ship_and_corsair_moves() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-scenario-fixtures.json");
+    fs::write(&fixtures_path, scenario_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "scenario_board_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "SCENARIO_BOARD_OK",
+    );
 }
 
 #[test]
@@ -1008,6 +1725,23 @@ fn seat_stations_show_every_opponent_hand_and_supply_at_the_anchors_the_motion_f
 }
 
 #[test]
+fn large_table_keeps_five_and_six_stations_apart_and_in_view() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-large-fixtures.json");
+    fs::write(&fixtures_path, large_board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "large_table_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "LARGE_TABLE_OK",
+    );
+}
+
+#[test]
 fn table_menus_leave_no_widget_over_the_board_and_keep_every_label_readable_at_1280x720() {
     let Some(godot) = godot_binary() else {
         return;
@@ -1044,6 +1778,34 @@ fn rule_option_switches_send_the_choice_and_the_lobby_room_names_the_active_opti
     let home = root.join("homes").join("rule_options_test.gd");
     let output = run_godot(&godot, root, &home, &["-s", "rule_options_test.gd"]);
     assert!(output.contains("RULE_OPTIONS_OK"), "{output}");
+}
+
+#[test]
+fn game_choice_form_sends_one_pair_per_entry_and_shows_the_refusal_inline() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let root = project_root(&godot, Project::Game);
+    let home = root.join("homes").join("tide_lobby_test.gd");
+    let output = run_godot(&godot, root, &home, &["-s", "tide_lobby_test.gd"]);
+    assert!(output.contains("TIDE_LOBBY_OK"), "{output}");
+}
+
+#[test]
+fn tide_hud_panels_send_their_actions_and_show_only_the_own_hidden_cards() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-tide-hud-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "tide_hud_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "TIDE_HUD_OK",
+    );
 }
 
 #[test]
@@ -1096,6 +1858,25 @@ fn table_corner_buttons_open_settings_and_history_clear_of_the_board() {
         "table_corner_test.gd",
         fixtures_path.to_str().unwrap(),
         "CORNER_OK",
+    );
+}
+
+/// The camera pans freely with the mouse, and the Roll dice / End turn button is docked to the projected dice tray,
+/// so a panned table carries the button out of the window and the turn can only go on with a key or a camera reset.
+#[test]
+fn turn_button_stays_inside_the_window_when_the_camera_is_panned() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-camera-turn-button-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+    run_script(
+        &godot,
+        Project::Game,
+        "camera_turn_button_bug.gd",
+        fixtures_path.to_str().unwrap(),
+        "CAMERA_BUTTON_OK",
     );
 }
 
@@ -1271,6 +2052,24 @@ fn hud_steal_list_sends_the_steal_of_the_clicked_victim() {
 }
 
 #[test]
+fn hud_ship_buttons_lode_panel_corsair_prompt_and_route_award_follow_the_legal_actions() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-hud-ships-fixtures.json");
+    fs::write(&fixtures_path, board_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "hud_ships_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "HUD_SHIPS_OK",
+    );
+}
+
+#[test]
 fn hud_robs_the_only_victim_at_once_and_asks_when_there_are_several() {
     let Some(godot) = godot_binary() else {
         return;
@@ -1295,6 +2094,66 @@ fn ui_frame_shows_title_note_header_button_and_body() {
     };
 
     run_script(&godot, Project::Game, "ui_frame_test.gd", "", "UI_FRAME_OK");
+}
+
+#[test]
+fn hud_spacing_foundation_sets_card_padding_band_height_and_control_minimums() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "hud_spacing_test.gd",
+        "",
+        "HUD_SPACING_OK",
+    );
+}
+
+#[test]
+fn every_interactive_control_is_one_plate_family_forty_high() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "control_family_test.gd",
+        "",
+        "CONTROL_FAMILY_OK",
+    );
+}
+
+#[test]
+fn lobby_screens_follow_the_spacing_scale() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "lobby_spacing_test.gd",
+        "",
+        "LOBBY_SPACING_OK",
+    );
+}
+
+#[test]
+fn notice_and_corner_popups_share_the_hud_spacing() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "hud_popups_test.gd",
+        "",
+        "HUD_POPUPS_OK",
+    );
 }
 
 #[test]
@@ -1337,6 +2196,8 @@ fn game_state_offers_a_rate_limited_act_again() {
         points_to_win: 10,
         seed: 5,
         rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
     })
     .unwrap();
     let fixture_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-game-state.json");
@@ -1367,6 +2228,8 @@ fn turn_clocks_count_down_locally_and_end_when_the_human_leaves_the_seat() {
         points_to_win: 10,
         seed: 5,
         rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
     })
     .unwrap();
     let fixture_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-turn-clocks.json");
@@ -1391,6 +2254,8 @@ fn event_player_shows_a_view_only_after_its_events() {
         points_to_win: 10,
         seed: 5,
         rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
     })
     .unwrap();
     let fixture_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-event-player.json");
@@ -1607,4 +2472,112 @@ fn error_codes_read_as_plain_sentences_and_connection_trouble_shows_a_notice() {
     let home = root.join("homes").join("error_notice_test.gd");
     let output = run_godot(&godot, root, &home, &["-s", "error_notice_test.gd"]);
     assert!(output.contains("NOTICE_TEST_OK"), "{output}");
+}
+
+fn tide_settings(seats: u8, seed: u64) -> GameSettings {
+    GameSettings {
+        seats,
+        points_to_win: Ruleset::TideAndWatchfires.default_points_to_win(),
+        seed,
+        rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::TideAndWatchfires,
+    }
+}
+
+fn tide_bot_game(seats: u8, seed: u64) -> (GameSettings, Vec<settler_island_game::RecordEntry>) {
+    let settings = tide_settings(seats, seed);
+    let bots = (0..seats)
+        .map(|seat| create_bot(Difficulty::Heuristic, u64::from(seat)))
+        .collect();
+    let outcome = play_game(settings.clone(), bots, 6000).unwrap();
+    (settings, outcome.record.entries)
+}
+
+/// The first state of a heuristic Tide and Watchfires game (seeds tried in turn) where a seat may act as `wanted`.
+fn tide_state_offering(seats: u8, wanted: impl Fn(&Action) -> bool) -> Value {
+    for seed in 1..40 {
+        let (settings, entries) = tide_bot_game(seats, seed);
+        let mut game = Game::new(settings).unwrap();
+        for entry in &entries {
+            for seat in game.pending_seats() {
+                if game.legal_actions(seat).iter().any(&wanted) {
+                    return game_started(&game, seat);
+                }
+            }
+            game.apply(entry.seat, entry.action.clone().unwrap())
+                .unwrap();
+        }
+    }
+    panic!("no Tide and Watchfires game offered the action");
+}
+
+/// A Tide and Watchfires game two thirds through, as the seat on the move sees it.
+fn tide_middle(seats: u8) -> Value {
+    let (settings, entries) = tide_bot_game(seats, 5);
+    let middle = replay(
+        Game::new(settings).unwrap(),
+        &entries[..entries.len() * 2 / 3],
+    )
+    .unwrap();
+    game_started(&middle, middle.pending_seats()[0])
+}
+
+/// Mid-game Tide and Watchfires tables at 3 to 6 seats, the first states offering each board-picked action of the
+/// mode, and a fresh classic game that must look as it always did.
+fn tide_fixtures() -> Value {
+    let board_target = |targets: &[ProgressTarget]| {
+        !targets.is_empty()
+            && targets.iter().all(|target| {
+                matches!(
+                    target,
+                    ProgressTarget::Tile { .. }
+                        | ProgressTarget::Corner { .. }
+                        | ProgressTarget::Edge { .. }
+                )
+            })
+    };
+    let classic = Game::new(GameSettings {
+        seats: 4,
+        points_to_win: 10,
+        seed: 23,
+        rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
+    })
+    .unwrap();
+    json!({
+        "middle": {
+            "3": tide_middle(3), "4": tide_middle(4), "5": tide_middle(5), "6": tide_middle(6),
+        },
+        "offers": {
+            "BuildWatchfire": tide_state_offering(4, |action| matches!(action, Action::BuildWatchfire { .. })),
+            "RaiseWatchfire": tide_state_offering(4, |action| matches!(action, Action::RaiseWatchfire { .. })),
+            "LightWatchfire": tide_state_offering(4, |action| matches!(action, Action::LightWatchfire { .. })),
+            "MoveWatchfire": tide_state_offering(4, |action| matches!(action, Action::MoveWatchfire { .. })),
+            "ChaseRobber": tide_state_offering(4, |action| matches!(action, Action::ChaseRobber { .. })),
+            "BuildWall": tide_state_offering(4, |action| matches!(action, Action::BuildWall { .. })),
+            "PlaceLandmark": tide_state_offering(4, |action| matches!(action, Action::PlaceLandmark { .. })),
+            "FloodCity": tide_state_offering(4, |action| matches!(action, Action::FloodCity { .. })),
+            "PlayProgress": tide_state_offering(4, |action| matches!(action, Action::PlayProgress { targets, .. } if board_target(targets))),
+        },
+        "classic": game_started(&classic, classic.pending_seats()[0]),
+    })
+}
+
+#[test]
+fn tide_table_renders_its_pieces_places_the_gauge_clear_and_picks_its_actions() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let fixtures_path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("godot-tide-fixtures.json");
+    fs::write(&fixtures_path, tide_fixtures().to_string()).unwrap();
+
+    run_script(
+        &godot,
+        Project::Game,
+        "tide_table_test.gd",
+        fixtures_path.to_str().unwrap(),
+        "TIDE_TABLE_OK",
+    );
 }

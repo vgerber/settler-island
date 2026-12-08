@@ -1,5 +1,7 @@
 # Ships and islands
 
+Status: landed on feature/expansions.
+
 User request 2026-12-05, after the expansion research: a seafaring expansion. The sea becomes part of the board,
 players build ships to reach other islands, and three hand-made scenario maps of our own use it. Mechanics and numbers
 follow the published seafaring expansion rules (ships, the island bonus, hidden sea tiles, the gold-field choice tile, the
@@ -39,13 +41,15 @@ instead of adding a parallel board description.
   are public points and are never lost.
 - **Lode tile** (published gold field). On its number, each adjacent settlement takes 1 resource of the owner's choice,
   a city 2 (the robber blocks it as usual). Owners choose in a short choice phase after production; every owed seat is
-  pending at once; choices are limited by the bank, like normal production shortages. Lodes are always face up (never
+  pending at once; choices are limited by the bank, like normal production shortages (when the bank cannot cover
+  every owed seat in every resource, they choose one at a time from the roller on). Lodes are always face up (never
   in the hidden stack), so charting never needs a choice.
 - **Corsair** (published pirate; a placed piece on a sea tile, scenario setting): on a 7 the roller moves either the
   robber (to land) or the corsair (to a sea tile that is not uncharted). The corsair blocks building ships on, and
   moving ships from or along, the six edges of its tile. The mover steals one random card from a seat that has a ship
-  on an edge of the corsair's tile (none: no steal). The newcomer shelter applies as for the robber. With the corsair
-  off (Misty Reach) a 7 moves the robber as today. It starts on a sea tile fixed in the map.
+  on an edge of the corsair's tile (none: no steal). The newcomer shelter applies to the steal: a sheltered seat is never
+  the victim (the corsair may still block its ships). With the corsair off (Misty Reach) a 7 moves the robber as
+  today. It starts on a sea tile fixed in the map.
 - **Charting.** Some sea-area tiles start face down (uncharted). They are drawn from a hidden stack (terrain plus,
   for producing land, a number chip from a hidden chip stack), shuffled from the game RNG at game start. When a road
   or ship is built or moved onto an edge touching an uncharted tile, the tile is turned up in id order. The finder
@@ -119,18 +123,40 @@ instead of adding a parallel board description.
    `scoring.rs`.
 3. **Scenario setting and maps** (Sonnet; shared: protocol, `connection.rs`, lobby, stores — one agent): `Scenario`
    through settings, record, protocol, lobby, stores, `scenarios_enabled`; Misty Reach and Scattered Isles map data
-   (uncharted cells drawn as visible sea until wave 5).
+   (uncharted cells drawn as visible sea until wave 5). Landed: the maps in `board/layout.rs` mark mist cells `?`
+   (parsed as sea; wave 5 turns them into uncharted cells and adds the hidden stack's pool), and have no corsair start
+   tile yet (wave 4 adds one to Outer Reefs and Scattered Isles). Misty Reach: the 19-tile classic hexagon, 12 mist
+   cells, a one-tile lode islet. Scattered Isles: start islands of 10 (one desert each), two lode islands of 6. A
+   scenario at 5–6 seats is refused with `InvalidSeatCount` at lobby creation, `InvalidSettings` in `Game::new`;
+   `SETTLER_SCENARIOS` (default false) refuses map lobbies with `ScenariosDisabled`.
 4. **Corsair and lode** (two agents in sequence; corsair most capable model since it changes the 7 flow in
-   `robber.rs`; lode most capable model since it adds a phase and an action in shared files).
+   `robber.rs`; lode most capable model since it adds a phase and an action in shared files). Landed (`RULES_VERSION`
+   6): `rules/corsair.rs` and `rules/lode.rs`. The corsair starts at `BoardLayout.corsair` (Outer Reefs: the channel
+   tile at q 1, r 1; Scattered Isles: the central strait at q 0, r 0; Misty Reach and classic: none). `MoveRobber`
+   lists `MoveCorsair { tile, victim }` next to the robber moves after a 7 and a knight; the victim is chosen in the
+   same action (event `CorsairMoved`, then `ResourceStolen`). Newcomer shelter: a sheltered seat is never the corsair's
+   victim, but the corsair may still go next to its ships, since it never touches production (what the shelter
+   protects on land). Lode: `Phase::ChooseLode { owed }` after production, owed seats in seat order from the roller;
+   all are pending together while the bank holds at least the total owed of every resource, otherwise one at a time
+   in that order, each taking its count capped at what the bank holds; an empty bank ends the phase. The server's
+   side clock (and stand-in) covers lode choices like discards. Random bots win 200 of 200 games on each map (ignored
+   release benchmark in `settler_island_bot/tests/random_games.rs`).
 5. **Charting** (rules engine, most capable model; hidden information): hidden stacks, charting on build and move,
    first harvest, `Board::visible_to`, record header masking, leak tests across view, events, records and
-   `legal_actions`.
+   `legal_actions`. Landed (`RULES_VERSION` 7): `rules/charting.rs`. Mist cells are `TileKind::Uncharted` tiles in the
+   game's own board (no terrain, no chip), so views and the record header need no masking and `Board::visible_to` was
+   not added; `Game.uncharted` (Misty Reach: 2 wood, 1 sheep, 2 wheat, 1 clay, 2 ore, 4 sea) and `uncharted_chips`
+   (8 chips) are shuffled after the deck and drawn from the end. After every action each uncharted tile with a road or
+   ship on an edge turns up in id order (`TileCharted`), so builds, moves, free and setup pieces all chart. Ships may
+   sail along the mist (`TileKind::carries_ships`). Replay still starts from the seed, like every record. A ship whose
+   edge has no sea left on either side once the mist charts as land (a lode or land coast, or two mist tiles) goes back
+   to its owner's supply (`ShipStranded`), since a ship needs sea on one side; placement stays open along the mist.
 6. **Bots** (Sonnet): heuristic builds ships toward free coasts and unearned landfalls, moves open ships it no longer
    needs, values charting early, chooses lode resources by its plan, uses the corsair to block rivals' ships and steal. Benchmark 2000
    games per scenario.
 7. **Design pass** (design agent, read-only drafts, then the user decides): low-poly clay ship per seat colour, sea
    tiles as board tiles next to the outer decorative water, uncharted tile look (mist slab), the corsair piece, lode tile, landfall marker, ship move interaction (pick ship, then target edges), scenario picker in
-   the create-lobby form. Drafts in `~/table-ui-drafts/ships/`.
+   the create-lobby form. Drafts in `.build/drafts/ships/`.
 8. **3D client** (one agent per area, file-disjoint): sea and uncharted tiles in `board_scene.gd` / `water_art.gd`
    (water decoration skips cells that are sea tiles), ship model and picking, corsair and lode art, charting reveal
    animation, HUD (ships left, landfalls, lode choice dialog), lobby scenario picker. Then `scenarios_enabled` true.

@@ -25,6 +25,9 @@ class Pile:
 	var seen := false
 
 var piles: Array[Pile] = []
+## Tide and Watchfires: behind the rack, a row of commodity heaps (track order) and a row of the three progress decks.
+var tide_heaps: Array[Node3D] = []
+var _tide_rows := Node3D.new()
 
 var _life: CardLife
 
@@ -46,6 +49,68 @@ func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 		_life.watch_chip(pile.chip)
 		controls.add(pile)
 		add_child(pile)
+	_tide_rows.name = "TideRows"
+	_tide_rows.visible = false
+	add_child(_tide_rows)
+	for index in TIDE_HEAPS:
+		var heap := Node3D.new()
+		heap.name = "TideHeap%d" % index
+		heap.position = tide_heap_point(index)
+		_tide_rows.add_child(heap)
+		tide_heaps.append(heap)
+
+
+## Three commodity heaps, then the three progress decks.
+const TIDE_HEAPS := 6
+## The tide rows start this far behind the rack and stand this far apart, in rack units.
+const TIDE_ROW_GAP := 0.32
+const TIDE_ROW_PITCH := 0.6
+## Cards drawn per heap; the HUD tells the exact count.
+const TIDE_HEAP_LAYERS := 12
+
+
+## Where tide heap `index` stands on the table, in rack units.
+static func tide_heap_point(index: int) -> Vector3:
+	var row := index / 3
+	var column := index % 3
+	return Vector3((column - 1) * BankArt.RACK_PITCH_X, 0.0, -(BankArt.RACK_HALF_DEPTH + TIDE_ROW_GAP + CardArt.HALF.y + row * TIDE_ROW_PITCH))
+
+
+## How far the tide rows reach behind the rack, in rack units.
+static func tide_rows_depth() -> float:
+	return TIDE_ROW_GAP + CardArt.HALF.y * 2.0 + TIDE_ROW_PITCH
+
+
+## Shows the commodity bank and the progress decks of `tide`; hides both outside the mode.
+func show_tide(tide: SiTideView) -> void:
+	_tide_rows.visible = tide != null
+	if tide == null:
+		return
+	for index in TIDE_HEAPS:
+		var commodity: String = Palette.COMMODITY_TRACKS.keys()[index] if index < 3 else ""
+		var count := 0
+		var mesh: Mesh = null
+		if index < 3:
+			count = tide.commodity_bank[SiCommodity.VALUES.find(commodity)] if tide.commodity_bank.size() == 3 else 0
+			mesh = CardArt.commodity_card(commodity)
+		else:
+			count = tide.progress_decks_left[index - 3] if tide.progress_decks_left.size() == 3 else 0
+			mesh = CardArt.progress_back(SiTrack.VALUES[index - 3])
+		_fill_heap(tide_heaps[index], mini(count, TIDE_HEAP_LAYERS), mesh)
+
+
+func _fill_heap(heap: Node3D, count: int, mesh: Mesh) -> void:
+	while heap.get_child_count() > count:
+		var top := heap.get_child(heap.get_child_count() - 1)
+		heap.remove_child(top)
+		top.queue_free()
+	while heap.get_child_count() < count:
+		var layer := heap.get_child_count()
+		var card := MeshInstance3D.new()
+		card.mesh = mesh
+		card.material_override = ClayMaterials.stock()
+		card.transform = Transform3D(Basis(Vector3.UP, 0.05 * sin(layer * 2.3)), Vector3(CARD_JITTER * sin(layer * 1.7), layer * CardArt.THICKNESS, 0.0))
+		heap.add_child(card)
 
 
 ## The pile of `resource`, or the development deck for "".

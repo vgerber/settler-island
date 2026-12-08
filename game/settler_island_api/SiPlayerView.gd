@@ -12,8 +12,14 @@ var turn_number: int = 0
 var points_to_win: int = 0
 ## The variants this game plays with.
 var rules: SiRuleOptions = null
+## The map this game plays on.
+var scenario: String = ""
+## The rules this game plays by.
+var ruleset: String = ""
 var bank: Array[int] = []
 var development_cards_left: int = 0
+## Tiles left in the hidden stack of the mist; what they are and their order stay hidden.
+var uncharted_left: int = 0
 var players: Array[SiPublicPlayerView] = []
 ## Cards left in the dice deck under `RuleOptions::even_dice`, `None` without it; the order stays hidden.
 var dice_deck_left: Variant = null
@@ -23,6 +29,8 @@ var largest_army: Variant = null
 var longest_road: Variant = null
 ## `None` for spectators.
 var own: SiOwnView = null
+## The Tide and Watchfires state; `None` (left out) in classic games.
+var tide: SiTideView = null
 
 static func from_dict(data: Dictionary) -> SiPlayerView:
 	var decoded := SiPlayerView.new()
@@ -33,14 +41,18 @@ static func from_dict(data: Dictionary) -> SiPlayerView:
 	decoded.turn_number = int(data.get("turn_number"))
 	decoded.points_to_win = int(data.get("points_to_win"))
 	decoded.rules = SiRuleOptions.from_dict(data.get("rules"))
+	decoded.scenario = str(data.get("scenario"))
+	decoded.ruleset = str(data.get("ruleset"))
 	decoded.bank.assign((data.get("bank") as Array).map(func(item0): return int(item0)))
 	decoded.development_cards_left = int(data.get("development_cards_left"))
+	decoded.uncharted_left = int(data.get("uncharted_left"))
 	decoded.players.assign((data.get("players") as Array).map(func(item0): return SiPublicPlayerView.from_dict(item0)))
 	decoded.dice_deck_left = (null if data.get("dice_deck_left") == null else int(data.get("dice_deck_left")))
 	decoded.harbour_master = (null if data.get("harbour_master") == null else int(data.get("harbour_master")))
 	decoded.largest_army = (null if data.get("largest_army") == null else int(data.get("largest_army")))
 	decoded.longest_road = (null if data.get("longest_road") == null else int(data.get("longest_road")))
 	decoded.own = (null if data.get("own") == null else SiOwnView.from_dict(data.get("own")))
+	decoded.tide = (null if data.get("tide") == null else SiTideView.from_dict(data.get("tide")))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -52,8 +64,11 @@ func to_dict() -> Dictionary:
 		"turn_number": turn_number,
 		"points_to_win": points_to_win,
 		"rules": rules.to_dict(),
+		"scenario": scenario,
+		"ruleset": ruleset,
 		"bank": bank.duplicate(),
 		"development_cards_left": development_cards_left,
+		"uncharted_left": uncharted_left,
 		"players": players.map(func(item0): return item0.to_dict()),
 	}
 	if dice_deck_left != null:
@@ -66,4 +81,6 @@ func to_dict() -> Dictionary:
 		encoded["longest_road"] = int(longest_road)
 	if own != null:
 		encoded["own"] = own.to_dict()
+	if tide != null:
+		encoded["tide"] = tide.to_dict()
 	return encoded

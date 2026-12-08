@@ -1,9 +1,12 @@
 mod evaluation;
 mod hand;
+mod progress;
+mod sea;
+mod tide;
 
 use settler_island_game::{
-    Action, OwnView, Phase, PlayerView, Purchase, Resource, ResourceCounts, Seat, TradeOffer,
-    DISCARD_ABOVE_CARDS, MIN_LARGEST_ARMY,
+    Action, CommodityCounts, OwnView, Phase, PlayerView, Purchase, Resource, ResourceCounts,
+    Ruleset, Seat, TradeOffer, DISCARD_ABOVE_CARDS, MIN_LARGEST_ARMY,
 };
 
 use crate::Bot;
@@ -32,6 +35,7 @@ impl HeuristicBot {
 
     fn decide(&mut self, view: &PlayerView, own: &OwnView, legal: &[Action]) -> Option<Action> {
         let seat = own.seat;
+        let tide_mode = view.ruleset == Ruleset::TideAndWatchfires;
         match &view.phase {
             Phase::SetupSettlement { .. } => {
                 let existing = seat_production(&view.board, seat);
@@ -46,15 +50,26 @@ impl HeuristicBot {
                 })
             }
             Phase::SetupRoad { .. } | Phase::RoadBuilding { .. } => best_road(view, seat, legal),
+            Phase::Roll if tide_mode => Some(tide::before_roll(view, seat, legal)),
             Phase::Roll => Some(before_roll(view, seat, legal)),
+            Phase::Main if tide_mode => Some(self.tide_main_action(view, own, legal)),
             Phase::Main => Some(self.main_action(view, own, legal)),
             Phase::Discard { .. } => discard(view, own, legal),
+            Phase::ChooseLode { .. } => lode_choice(view, own, legal),
             Phase::MoveRobber { .. } => best(legal, |action| match action {
                 Action::MoveRobber { tile } => Some(robber_value(view, seat, *tile)),
+                Action::MoveCorsair { tile, victim } => {
+                    Some(sea::corsair_value(view, seat, *tile, *victim))
+                }
                 _ => None,
             }),
             Phase::Steal { .. } => steal(view, legal),
             Phase::TradeOffered { offer } => Some(answer_trade(view, own, offer, legal)),
+            Phase::PlaceLandmark { .. } => tide::landmark_choice(view, seat, legal),
+            Phase::Flooding { .. } => tide::flood_choice(view, seat, legal),
+            Phase::Displaced { .. } => tide::relocation(view, legal),
+            Phase::DiscardProgress => progress::discard_choice(view, seat, legal),
+            Phase::ChooseProgressDeck { .. } => progress::deck_choice(view, seat, legal),
             Phase::Finished { .. } => None,
         }
     }
@@ -74,16 +89,17 @@ impl HeuristicBot {
                 _ => None,
             }),
             best(legal, |action| match action {
-                Action::BuildSettlement { corner } => Some(site_value(
-                    &view.board,
+                Action::BuildSettlement { corner } => Some(sea::settlement_value(
+                    view,
+                    seat,
                     *corner,
                     &seat_production(&view.board, seat),
-                    port_point_worth(view, seat),
                 )),
                 _ => None,
             }),
             year_of_plenty(&hand, target, legal),
             monopoly(view, seat, &hand, target, legal),
+            sea::ship_move(view, seat, legal),
             expansion(view, seat, legal),
             buy_card(&hand, target, legal),
             bank_trade(view, own, &hand, target, legal),
@@ -94,6 +110,16 @@ impl HeuristicBot {
             .flatten()
             .next()
             .or_else(|| self.offer(view, seat, &hand, target))
+            .unwrap_or(Action::EndTurn)
+    }
+
+    /// Under Tide and Watchfires the goal model chooses; the open offer and the end of the turn come last.
+    fn tide_main_action(&mut self, view: &PlayerView, own: &OwnView, legal: &[Action]) -> Action {
+        if let Some(action) = tide::main_choice(view, own, legal) {
+            return action;
+        }
+        let target = goal_of(view, own);
+        self.offer(view, own.seat, &own.hand, target)
             .unwrap_or(Action::EndTurn)
     }
 
@@ -117,6 +143,8 @@ impl HeuristicBot {
             give: ResourceCounts::single(give, 1),
             receive: ResourceCounts::single(receive, 1),
             to: None,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         })
     }
 }
@@ -156,6 +184,7 @@ fn best_road(view: &PlayerView, seat: Seat, legal: &[Action]) -> Option<Action> 
             *edge,
             port_point_worth(view, seat),
         )),
+        Action::BuildShip { edge } => Some(sea::ship_value(view, seat, *edge, None)),
         _ => None,
     })
 }
@@ -230,7 +259,8 @@ fn monopoly(
 /// Roads (bought or from the card) only while no free site touches an own road.
 fn expansion(view: &PlayerView, seat: Seat, legal: &[Action]) -> Option<Action> {
     let player = view.players.get(usize::from(seat))?;
-    if player.settlements_left == 0 || has_open_site(&view.board, seat) {
+    let open_site = has_open_site(&view.board, seat) && !sea::explores(view, seat);
+    if player.settlements_left == 0 || open_site {
         return None;
     }
     let road = best(legal, |action| match action {
@@ -245,7 +275,24 @@ fn expansion(view: &PlayerView, seat: Seat, legal: &[Action]) -> Option<Action> 
     });
     let card = (player.roads_left >= 2 && legal.contains(&Action::PlayRoadBuilding))
         .then_some(Action::PlayRoadBuilding);
-    card.or(road)
+    let ship = sea::best_ship_build(view, seat, legal);
+    let sailing = match (road, ship) {
+        (Some(road), Some((ship, ship_worth))) => {
+            let road_worth = road_worth(view, seat, &road);
+            Some(if ship_worth > road_worth { ship } else { road })
+        }
+        (road, ship) => road.or(ship.map(|(ship, _)| ship)),
+    };
+    card.or(sailing)
+}
+
+fn road_worth(view: &PlayerView, seat: Seat, action: &Action) -> f64 {
+    match action {
+        Action::BuildRoad { edge } => {
+            road_value(&view.board, seat, *edge, port_point_worth(view, seat))
+        }
+        _ => 0.0,
+    }
 }
 
 /// When the card is the goal, or when paying for it leaves the goal no further away.
@@ -279,18 +326,55 @@ fn bank_trade(
     let action = Action::BankTrade {
         give: ResourceCounts::single(give, own.bank_rates.get(give)),
         receive: ResourceCounts::single(receive, 1),
+        give_commodities: CommodityCounts::EMPTY,
+        receive_commodities: CommodityCounts::EMPTY,
     };
     legal.contains(&action).then_some(action)
 }
 
+/// The build to save for: the goal model's under Tide and Watchfires, else the classic one.
+fn goal_of(view: &PlayerView, own: &OwnView) -> Purchase {
+    let classic = || goal(view, own.seat, &own.hand);
+    if view.ruleset != Ruleset::TideAndWatchfires {
+        return classic();
+    }
+    tide::saving_target(view, own).unwrap_or_else(classic)
+}
+
 fn discard(view: &PlayerView, own: &OwnView, legal: &[Action]) -> Option<Action> {
-    let target = goal(view, own.seat, &own.hand);
+    let target = goal_of(view, own);
     let scored = legal.iter().filter_map(|action| {
-        let Action::Discard { resources } = action else {
+        let Action::Discard {
+            resources,
+            commodities,
+        } = action
+        else {
             return None;
         };
         let mut kept = own.hand;
         kept.try_remove(resources).ok()?;
+        let commodity_score = match own.commodities {
+            Some(mut kept_commodities) => {
+                kept_commodities.try_remove(commodities).ok()?;
+                tide::commodity_keep_score(view, own.seat, &kept_commodities)
+            }
+            None => 0,
+        };
+        Some((action, keep_score(&kept, target) + commodity_score))
+    });
+    scored
+        .max_by_key(|(_, score)| *score)
+        .map(|(action, _)| action.clone())
+}
+
+/// The pick that leaves the hand closest to the goal.
+fn lode_choice(view: &PlayerView, own: &OwnView, legal: &[Action]) -> Option<Action> {
+    let target = goal_of(view, own);
+    let scored = legal.iter().filter_map(|action| {
+        let Action::ChooseLode { resources } = action else {
+            return None;
+        };
+        let kept = own.hand.checked_add(resources)?;
         Some((action, keep_score(&kept, target)))
     });
     scored
@@ -349,6 +433,10 @@ fn helps_goal(view: &PlayerView, own: &OwnView, offer: &TradeOffer) -> bool {
     if after.try_remove(&offer.receive).is_err() || near_win(view, offerer.points) {
         return false;
     }
+    // Commodities are not weighed yet, so the bot never pays them.
+    if !offer.receive_commodities.is_empty() {
+        return false;
+    }
     // A gift costs nothing, so any card is welcome.
     if offer.receive.is_empty() {
         return true;
@@ -359,7 +447,7 @@ fn helps_goal(view: &PlayerView, own: &OwnView, offer: &TradeOffer) -> bool {
             after.get(resource).saturating_add(offer.give.get(resource)),
         );
     }
-    let cost = goal(view, own.seat, &own.hand).cost();
+    let cost = goal_of(view, own).cost();
     let (before, now) = (missing(&own.hand, &cost), missing(&after, &cost));
     let opens_gap = Resource::ALL
         .into_iter()
@@ -372,7 +460,8 @@ mod tests {
     use super::*;
     use evaluation::corner_production;
     use settler_island_game::{
-        BuildingKind, CornerId, Game, GameSettings, OwedDiscard, Resume, RuleOptions, TileId,
+        BuildingKind, CornerId, Game, GameSettings, OwedDiscard, OwedLode, Resume, RuleOptions,
+        Ruleset, Scenario, TileId,
     };
 
     /// A real board after four heuristic bots placed their setup pieces.
@@ -382,6 +471,8 @@ mod tests {
             points_to_win: 10,
             seed,
             rules: RuleOptions::default(),
+            scenario: Scenario::Classic,
+            ruleset: Ruleset::Classic,
         };
         let mut game = Game::new(settings).unwrap();
         let mut bots: Vec<HeuristicBot> = (0..4).map(|_| HeuristicBot::new()).collect();
@@ -436,6 +527,8 @@ mod tests {
                 points_to_win: 10,
                 seed,
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
+                ruleset: Ruleset::Classic,
             })
             .unwrap();
             let view = game.view(Some(0));
@@ -494,6 +587,8 @@ mod tests {
                     points_to_win: 10,
                     seed,
                     rules: RuleOptions::default(),
+                    scenario: Scenario::Classic,
+                    ruleset: Ruleset::Classic,
                 })
                 .unwrap();
                 let view = game.view(Some(0));
@@ -572,6 +667,30 @@ mod tests {
         .into_iter()
         .map(|counts| Action::Discard {
             resources: ResourceCounts::new(counts),
+            commodities: CommodityCounts::EMPTY,
+        })
+        .collect();
+
+        assert_eq!(HeuristicBot::new().choose(&view, &legal), legal[2]);
+    }
+
+    #[test]
+    fn lode_choice_completes_the_city() {
+        let game = after_setup(2);
+        let hand = ResourceCounts::new([0, 0, 0, 2, 1]);
+        let phase = Phase::ChooseLode {
+            owed: vec![OwedLode { seat: 0, cards: 2 }],
+        };
+        let view = view_with(&game, phase, hand);
+        let legal: Vec<Action> = [
+            [1, 1, 0, 0, 0],
+            [0, 0, 0, 1, 1],
+            [0, 0, 0, 0, 2],
+            [0, 0, 2, 0, 0],
+        ]
+        .into_iter()
+        .map(|counts| Action::ChooseLode {
+            resources: ResourceCounts::new(counts),
         })
         .collect();
 
@@ -642,6 +761,8 @@ mod tests {
                 give: ResourceCounts::single(Resource::Clay, 1),
                 receive: ResourceCounts::single(Resource::Ore, 1),
                 to: None,
+                give_commodities: CommodityCounts::EMPTY,
+                receive_commodities: CommodityCounts::EMPTY,
             }
         );
         assert_eq!(second, Action::EndTurn);
@@ -681,6 +802,8 @@ mod tests {
             offerer: 1,
             give: ResourceCounts::single(give, 1),
             receive: ResourceCounts::single(receive, 1),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
             addressed: None,
             answers: Vec::new(),
         };

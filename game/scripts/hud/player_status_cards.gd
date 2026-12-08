@@ -9,7 +9,7 @@ var _cards: Array[PlayerStatusCard] = []
 
 
 func _init() -> void:
-	add_theme_constant_override("separation", 6)
+	add_theme_constant_override("separation", UiSpacing.GAP)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
@@ -32,7 +32,10 @@ func refresh() -> void:
 		_create_cards(view.players.size())
 	var playing := not view.phase is SiPhaseFinished
 	var pending := HudText.pending_seats(view)
+	var next := HudText.builds_next(view)
+	_player.clocks().build_turn_seat = view.current if view.partner_turn else -1
 	for card in _cards:
+		card.show_builds_next(card.seat == next)
 		var player := view.players[card.seat]
 		card.show_player(player, view, _names, _status(view, card.seat))
 		card.mark(playing and view.current == card.seat, playing and pending.has(card.seat), _names.is_bot(card.seat), _player.animated())
@@ -49,7 +52,7 @@ func _status(view: SiPlayerView, seat: int) -> String:
 
 func _create_cards(seat_count: int) -> void:
 	for offset in seat_count:
-		var card := PlayerStatusCard.new((_player.seat + offset) % seat_count)
+		var card := PlayerStatusCard.new((_player.seat + offset) % seat_count, seat_count >= HudText.PAIRED_TURN_SEATS)
 		card.bind_clocks(_player.clocks())
 		_cards.append(card)
 		add_child(card)

@@ -54,6 +54,8 @@ var _clock := 0.0
 ## When each cue last sounded, on the deal clock.
 var _last_cue: Dictionary = {}
 var _tiles: Array[Node3D] = []
+## Per dealt tile its centre on the table; a map with sea deals only its land (`BoardScene.dealt_tiles`).
+var _centres: Array[Vector2] = []
 var _order: Array[int] = []
 var _backs: Array[MeshInstance3D] = []
 var _stack: Array[Vector3] = []
@@ -118,7 +120,11 @@ func _begin() -> void:
 	_landed.clear()
 	_flipped.clear()
 	_chipped.clear()
-	_tiles = scene.tile_nodes().duplicate()
+	_tiles.clear()
+	_centres.clear()
+	for index in scene.dealt_tiles():
+		_tiles.append(scene.tile_node(index))
+		_centres.append(layout.geometry.tile_centers[index])
 	_collect_parts()
 	_plan_stack()
 	_apply(0.0)
@@ -155,7 +161,7 @@ func _plan_stack() -> void:
 	for index in _tiles.size():
 		_order.append(index)
 	_order.sort_custom(func(first: int, second: int) -> bool:
-		return _spiral_key(geometry.tile_centers[first] - middle) < _spiral_key(geometry.tile_centers[second] - middle))
+		return _spiral_key(_centres[first] - middle) < _spiral_key(_centres[second] - middle))
 	var middle_point := layout.center()
 	var base := Vector3(middle_point.x - geometry.bounds.size.x / 2.0 - STACK_GAP, 0.0, middle_point.z)
 	_stack.resize(_tiles.size())
@@ -198,7 +204,7 @@ func _apply(time: float) -> void:
 
 
 func _place_tile(index: int, slot: int, time: float) -> void:
-	var spot := layout.geometry.tile_centers[index]
+	var spot := _centres[index]
 	var rest := Vector3(spot.x, SLAB_HALF, spot.y)
 	var fly := _progress(time, FLY_START + slot * FLY_GAP, FLY_SECONDS)
 	var flip := _progress(time, FLIP_START + slot * FLIP_GAP, FLIP_SECONDS)

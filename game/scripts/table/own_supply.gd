@@ -3,13 +3,14 @@ extends Node3D
 ## The own supply rack on the 3D table: it holds exactly the roads, settlements and cities the seat still has, and a
 ## row of it is the build control. Under each row its cost stands as mini cards, one per resource with its count; one
 ## the hand cannot pay is greyed out in place. Clicking a row arms that build kind (`build_requested`);
-## the armed row stays lifted.
+## the armed row stays lifted. On a map with sea a ship dock joins the rack's left end with a ship row of its own.
 
 signal build_requested(kind: Script)
 
 const KINDS: Array[String] = ["road", "settlement", "city"]
-static var build_actions := {"road": SiActionBuildRoad, "settlement": SiActionBuildSettlement, "city": SiActionBuildCity}
-const COST_KEYS := {"road": "Road", "settlement": "Settlement", "city": "City"}
+const SHIP := "ship"
+static var build_actions := {"road": SiActionBuildRoad, "settlement": SiActionBuildSettlement, "city": SiActionBuildCity, SHIP: SiActionBuildShip}
+const COST_KEYS := {"road": "Road", "settlement": "Settlement", "city": "City", SHIP: "Ship"}
 const ROW_PICK_RADIUS := 0.4
 ## The cost cards are drawn larger and wider apart than the art's default so they read at the rack's scale.
 const COST_CARD_SCALE := 0.5
@@ -26,7 +27,10 @@ var _life: CardLife
 var _rows: Dictionary[String, TableControl] = {}
 var _costs := Node3D.new()
 var _seat := 0
-var _left := {"road": 0, "settlement": 0, "city": 0}
+var _left := {"road": 0, "settlement": 0, "city": 0, SHIP: 0}
+## Whether the ship dock and its row are shown (a map with sea).
+var _with_ships := false
+var _dock: MeshInstance3D = null
 ## What the pieces and cost cards were last built from; an unchanged rack keeps its nodes (a rebuilt one blinks).
 var _built := 0
 ## Per kind, the cost card nodes by resource index: a hand change only regreys them.
@@ -52,19 +56,21 @@ func _init(controls: TableControls, card_life := CardLife.new()) -> void:
 		_build_row(kind)
 
 
-## Shows the pieces `public` still has, the cost cards `own`'s hand pays, and which rows can be armed now.
-func show_supply(public: SiPublicPlayerView, own: SiOwnView, buildable: Dictionary[String, bool], armed: Script) -> void:
+## Shows the pieces `public` still has, the cost cards `own`'s hand pays, and which rows can be armed now; `with_ships`
+## adds the ship dock (maps with sea).
+func show_supply(public: SiPublicPlayerView, own: SiOwnView, buildable: Dictionary[String, bool], armed: Script, with_ships := false) -> void:
 	_seat = public.seat
-	_left = {"road": public.roads_left, "settlement": public.settlements_left, "city": public.cities_left}
+	_left = {"road": public.roads_left, "settlement": public.settlements_left, "city": public.cities_left, SHIP: public.ships_left}
+	_show_dock(with_ships)
 	var hand: Array[int] = [0, 0, 0, 0, 0] if own == null else own.hand
-	var built := hash([_seat, _left])
+	var built := hash([_seat, _left, _with_ships])
 	var rebuild := built != _built
 	_built = built
 	if rebuild:
 		for child in _costs.get_children():
 			_costs.remove_child(child)
 			child.queue_free()
-	for kind in KINDS:
+	for kind in kinds():
 		if rebuild:
 			_fill_row(kind)
 			_show_cost(kind)
@@ -80,13 +86,39 @@ func set_active(active: bool) -> void:
 
 
 func row_control(kind: String) -> TableControl:
-	return _rows[kind]
+	return _rows.get(kind)
+
+
+## The rows shown: the ship row too on a map with sea.
+func kinds() -> Array[String]:
+	var shown := KINDS.duplicate()
+	if _with_ships:
+		shown.append(SHIP)
+	return shown
+
+
+## The ship dock and its row appear on a map with sea and stay away on the classic island.
+func _show_dock(with_ships: bool) -> void:
+	_with_ships = with_ships
+	if with_ships and _dock == null:
+		_dock = MeshInstance3D.new()
+		_dock.name = "ShipDock"
+		_dock.mesh = OwnSideArt.ship_dock()
+		_dock.material_override = ClayMaterials.terrain()
+		add_child(_dock)
+		_build_row(SHIP)
+	if _dock == null:
+		return
+	_dock.visible = with_ships
+	_rows[SHIP].visible = with_ships
+	if not with_ships:
+		_rows[SHIP].enabled = false
 
 
 ## The pieces standing in the rack for `kind`, as the slot indices they fill.
 func piece_slots(kind: String) -> Array[int]:
 	var slots: Array[int] = []
-	var total: int = OwnSideArt.RACK_ROWS[kind]["count"]
+	var total: int = OwnSideArt.row_of(kind)["count"]
 	for index in range(total - int(_left[kind]), total):
 		slots.append(index)
 	return slots
@@ -98,7 +130,7 @@ func _build_row(kind: String) -> void:
 	control.name = "Row%s" % COST_KEYS[kind]
 	control.label = COST_KEYS[kind]
 	control.sends_action = false
-	var centre := Vector3(OwnSideArt.RACK_ROWS[kind]["x"], OwnSideArt.RACK_BASE_HEIGHT, OwnSideArt.RACK_ROWS_CENTRE_Z)
+	var centre := Vector3(OwnSideArt.row_of(kind)["x"], OwnSideArt.RACK_BASE_HEIGHT, OwnSideArt.RACK_ROWS_CENTRE_Z)
 	control.position = centre
 	control.pick_radius = ROW_PICK_RADIUS * scale.x
 	control.pick_offset = Vector3(0.0, 0.05, 0.0)
@@ -115,7 +147,7 @@ func _fill_row(kind: String) -> void:
 	for child in control.visual.get_children():
 		control.visual.remove_child(child)
 		child.queue_free()
-	var mesh: Mesh = {"road": PieceArt.road(), "settlement": PieceArt.settlement(), "city": PieceArt.city()}[kind]
+	var mesh: Mesh = {"road": PieceArt.road(), "settlement": PieceArt.settlement(), "city": PieceArt.city(), SHIP: ShipArt.ship_stowed()}[kind]
 	for index in piece_slots(kind):
 		var piece := MeshInstance3D.new()
 		piece.mesh = mesh

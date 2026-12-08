@@ -1,0 +1,56 @@
+extends SceneTree
+## Runs inside a copy of the game project: the shared HUD spacing foundation. Cards pad 8/6/8/8, a title band is 48 high
+## with a one-line note, inputs and dropdowns are 40 high, and the toast and card text variations exist in the theme.
+## Usage: godot --headless --path <copy of game> -s hud_spacing_test.gd
+
+
+func _initialize() -> void:
+	var failure := await _failure()
+	SiTestSupport.finish(self, 0 if failure.is_empty() else 1, "HUD_SPACING_OK" if failure.is_empty() else "HUD_SPACING_FAILED " + failure)
+
+
+func _failure() -> String:
+	if UiCard.CARD_PADDING != Vector4(8.0, 6.0, 8.0, 8.0):
+		return "card padding is %s" % UiCard.CARD_PADDING
+	if UiSpacing.SCALE != [4, 8, 12, 16, 24, 40]:
+		return "spacing scale is %s" % [UiSpacing.SCALE]
+	var theme := load("res://theme/main_theme.tres") as Theme
+	for variation in [&"ToastText", &"CardName", &"CardNameCompact", &"CardPoints"]:
+		if not theme.is_type_variation(variation, &"Label"):
+			return "theme lacks the label variation %s" % variation
+	var controls := VBoxContainer.new()
+	var edit := LineEdit.new()
+	var dropdown := OptionButton.new()
+	dropdown.add_item("Choice")
+	controls.add_child(edit)
+	controls.add_child(dropdown)
+	var frame := UiFrame.create("Short")
+	frame.note("A long note that would wrap onto a second line in a narrow band when it is laid out at this width")
+	frame.custom_minimum_size.x = 300.0
+	var card := UiCard.new()
+	var label := Label.new()
+	label.text = "x"
+	card.add_content(label)
+	for node in [controls, frame, card]:
+		root.add_child(node)
+	await process_frame
+	await process_frame
+	var failure := _measure(edit, dropdown, frame, card, label)
+	for node in [controls, frame, card]:
+		node.free()
+	return failure
+
+
+func _measure(edit: LineEdit, dropdown: OptionButton, frame: UiFrame, card: UiCard, label: Label) -> String:
+	if edit.get_combined_minimum_size().y < UiSpacing.MIN_CONTROL_HEIGHT:
+		return "line edit is %s high" % edit.get_combined_minimum_size().y
+	if dropdown.get_combined_minimum_size().y < UiSpacing.MIN_CONTROL_HEIGHT:
+		return "dropdown is %s high" % dropdown.get_combined_minimum_size().y
+	var band := frame.find_children("*", "PanelContainer", true, false)[0] as PanelContainer
+	if not is_equal_approx(band.size.y, UiSpacing.BAND_MIN_HEIGHT):
+		return "title band is %s high, a long note must not grow it" % band.size.y
+	# Frame border 3 plus the card padding.
+	var inset := label.global_position.x - card.global_position.x
+	if not is_equal_approx(inset, 3.0 + UiCard.CARD_PADDING.x):
+		return "card content starts %s from the left edge" % inset
+	return ""

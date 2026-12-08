@@ -4,6 +4,8 @@ extends RefCounted
 ## one a seat is "Seat N". `subject`/`object` say "You"/"you" for the own seat, as the log needs.
 
 var own_seat := 0
+## True on a scenario map: the road award is the longest trade route there.
+var seafaring := false
 var _names: Array[String] = []
 var _bots: Array[bool] = []
 ## Players who left a game that waits for them.
@@ -15,6 +17,7 @@ static func from_lobby(lobby: SiLobbyDetails, own_seat_index: int) -> SeatNames:
 	names.own_seat = own_seat_index
 	if lobby == null:
 		return names
+	names.seafaring = ScenarioText.is_map(lobby.info.scenario)
 	for index in lobby.seats.size():
 		var occupant := lobby.seats[index]
 		names._bots.append(occupant is SiSeatOccupantBot)

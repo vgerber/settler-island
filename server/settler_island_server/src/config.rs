@@ -15,6 +15,10 @@ const DEFAULT_TRADE_ANSWER_SECONDS: u64 = 20;
 /// Covers the client's opening deal animation (about 8 s) with room for a slow machine.
 const DEFAULT_READY_WAIT: Duration = Duration::from_secs(20);
 const DEFAULT_MESSAGES_PER_SECOND: u32 = 20;
+const DEFAULT_STALLED_CLOSE_TIMEOUT: Duration = Duration::from_millis(250);
+/// A client building its table or on a slow machine may stop reading for seconds; its outbox keeps only the newest
+/// state meanwhile, so it is dropped only once it has accepted nothing for this long.
+const DEFAULT_WRITE_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_SESSION_REQUESTS_PER_MINUTE: u32 = 10;
 const DEFAULT_SESSION_BURST: u32 = 5;
 /// The planning numbers of the load review: a few hundred concurrent players with large headroom.
@@ -27,7 +31,7 @@ const DEFAULT_UNATTENDED_ABANDON_MINUTES: u64 = 30;
 const DEFAULT_DB_MAX_CONNECTIONS: u32 = 8;
 const DEFAULT_DB_ACQUIRE_TIMEOUT_SECONDS: u64 = 5;
 /// The 3D table seats four until its six-seat wave ships; 5 and 6 seats are for tests and bot games until then.
-const DEFAULT_MAX_SEATS: u8 = 4;
+const DEFAULT_MAX_SEATS: u8 = 6;
 /// One year; larger values would overflow `Instant` arithmetic in the lobby task.
 pub const MAX_ABANDON_AFTER_HOURS: u64 = 24 * 365;
 /// HMAC-SHA256 gains nothing from longer keys, and shorter ones are guessable.
@@ -37,7 +41,7 @@ const MIN_SESSION_SECRET_DISTINCT_BYTES: usize = 8;
 /// Marks a placeholder from an example file, which is public.
 const PLACEHOLDER_MARKER: &[u8] = b"change-me";
 /// Every environment variable the server reads; a test keeps `.env.example` in step with it.
-pub const VARIABLES: [&str; 27] = [
+pub const VARIABLES: [&str; 29] = [
     "SETTLER_ALLOWED_ORIGINS",
     "SETTLER_GUESTS",
     "SETTLER_SESSION_SECRET",
@@ -65,6 +69,8 @@ pub const VARIABLES: [&str; 27] = [
     "SETTLER_DB_MAX_CONNECTIONS",
     "SETTLER_DB_ACQUIRE_TIMEOUT_SECONDS",
     "SETTLER_MAX_SEATS",
+    "SETTLER_SCENARIOS",
+    "SETTLER_TIDE_MODE",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +88,10 @@ pub struct Config {
     /// A connection that sends nothing (not even a ping) for this long is closed.
     pub idle_timeout: Duration,
     pub messages_per_second: u32,
+    /// How long a client that fell behind gets to read up to the close frame before its socket is dropped.
+    pub stalled_close_timeout: Duration,
+    /// How long one message may wait for the client to accept it before the connection is closed.
+    pub write_timeout: Duration,
     /// A running game whose lobby had no connected human for this long is closed and never restored.
     pub abandon_after: Duration,
     /// Like `abandon_after` (and never longer), for a running game in which no human seat has moved yet.
@@ -98,6 +108,10 @@ pub struct Config {
     pub max_games_per_user: usize,
     /// The most seats a new lobby may have, between the game's `MIN_SEATS` and `MAX_SEATS`.
     pub max_seats: u8,
+    /// Whether lobbies may pick a scenario map; `SETTLER_SCENARIOS=false` turns it off.
+    pub scenarios_enabled: bool,
+    /// Whether lobbies may pick the Tide and Watchfires ruleset; `SETTLER_TIDE_MODE=false` turns it off.
+    pub tide_mode_enabled: bool,
     /// Sustained rate of `/api/v1/sessions/*` requests per client address.
     pub session_requests_per_minute: u32,
     /// Session requests a client address may send at once before the rate applies.
@@ -276,6 +290,8 @@ impl Config {
             ready_wait: DEFAULT_READY_WAIT,
             idle_timeout: DEFAULT_IDLE_TIMEOUT,
             messages_per_second: DEFAULT_MESSAGES_PER_SECOND,
+            stalled_close_timeout: DEFAULT_STALLED_CLOSE_TIMEOUT,
+            write_timeout: DEFAULT_WRITE_TIMEOUT,
             abandon_after: Duration::from_secs(DEFAULT_ABANDON_AFTER_HOURS * 3600),
             unattended_abandon_after: Duration::from_secs(DEFAULT_UNATTENDED_ABANDON_MINUTES * 60),
             max_connections: DEFAULT_MAX_CONNECTIONS,
@@ -284,6 +300,8 @@ impl Config {
             max_running_games: DEFAULT_MAX_RUNNING_GAMES,
             max_games_per_user: DEFAULT_MAX_GAMES_PER_USER,
             max_seats: DEFAULT_MAX_SEATS,
+            scenarios_enabled: true,
+            tide_mode_enabled: true,
             session_requests_per_minute: DEFAULT_SESSION_REQUESTS_PER_MINUTE,
             session_burst: DEFAULT_SESSION_BURST,
             trust_forwarded_for: false,
@@ -383,6 +401,8 @@ impl Config {
             )?,
             session_burst: vars.number("SETTLER_SESSION_BURST", DEFAULT_SESSION_BURST)?,
             max_seats: max_seats(&vars)?,
+            scenarios_enabled: vars.parsed("SETTLER_SCENARIOS", true)?,
+            tide_mode_enabled: vars.parsed("SETTLER_TIDE_MODE", true)?,
             trust_forwarded_for,
             trusted_proxies,
             allowed_origins: vars.list("SETTLER_ALLOWED_ORIGINS")?,
@@ -595,6 +615,8 @@ mod tests {
             ("SETTLER_DB_MAX_CONNECTIONS", "16"),
             ("SETTLER_DB_ACQUIRE_TIMEOUT_SECONDS", "2"),
             ("SETTLER_MAX_SEATS", "6"),
+            ("SETTLER_SCENARIOS", "false"),
+            ("SETTLER_TIDE_MODE", "false"),
         ]);
 
         assert_eq!(
@@ -625,6 +647,8 @@ mod tests {
                 db_max_connections: 16,
                 db_acquire_timeout: Duration::from_secs(2),
                 max_seats: 6,
+                scenarios_enabled: false,
+                tide_mode_enabled: false,
                 keycloak: Some(KeycloakConfig {
                     issuer: "http://kc/realms/r".to_string(),
                     audience: "game".to_string(),

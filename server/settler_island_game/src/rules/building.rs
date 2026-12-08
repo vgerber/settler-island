@@ -1,10 +1,11 @@
 use crate::action::Action;
-use crate::board::{Board, Building, BuildingKind, CornerId, EdgeId};
+use crate::board::{Board, Building, BuildingKind, CornerId, EdgeId, TileKind};
 use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat};
 use crate::resource::ResourceCounts;
 use crate::rules::purchase::Purchase;
+use crate::rules::{improvements, islands};
 
 pub(crate) fn build_road(
     game: &mut Game,
@@ -25,6 +26,7 @@ pub(crate) fn build_settlement(
     check_settlement(game, seat, corner)?;
     let mut events = vec![game.pay_to_bank(seat, Purchase::Settlement.cost())?];
     events.push(place_settlement(game, seat, corner));
+    events.extend(islands::earn_landfall(game, seat, corner));
     Ok(events)
 }
 
@@ -35,7 +37,16 @@ pub(crate) fn build_city(
 ) -> Result<Vec<Event>, GameError> {
     check_city(game, seat, corner)?;
     let mut events = vec![game.pay_to_bank(seat, Purchase::City.cost())?];
-    // Paying resolved the seat, so this lookup cannot fail after the payment.
+    events.extend(place_city(game, seat, corner)?);
+    Ok(events)
+}
+
+/// Turns the seat's settlement into a city from the supply; callers have validated the corner with `check_city_site`.
+pub(crate) fn place_city(
+    game: &mut Game,
+    seat: Seat,
+    corner: CornerId,
+) -> Result<Vec<Event>, GameError> {
     let player = game.player_mut(seat)?;
     player.cities_left -= 1;
     player.settlements_left += 1;
@@ -46,7 +57,8 @@ pub(crate) fn build_city(
             kind: BuildingKind::City,
         },
     );
-    events.push(Event::CityBuilt { seat, corner });
+    let mut events = vec![Event::CityBuilt { seat, corner }];
+    events.extend(improvements::place_waiting_claim(game, seat, corner));
     Ok(events)
 }
 
@@ -98,10 +110,12 @@ pub(crate) fn place_road(game: &mut Game, seat: Seat, edge: EdgeId) -> Event {
     Event::RoadPlaced { seat, edge }
 }
 
-/// The corner exists, is free and no neighbouring corner holds a building (distance rule).
+/// The corner exists, touches land, is free and no neighbouring corner holds a building (distance rule).
 pub(crate) fn check_settlement_site(board: &Board, corner: CornerId) -> Result<(), GameError> {
-    board.corner(corner).ok_or(GameError::InvalidLocation)?;
-    if board.building(corner).is_some() {
+    if !board.touches_land(corner) {
+        return Err(GameError::InvalidLocation);
+    }
+    if !board.is_empty_corner(corner) {
         return Err(GameError::Occupied);
     }
     if !board.is_settlement_site(corner) {
@@ -110,10 +124,13 @@ pub(crate) fn check_settlement_site(board: &Board, corner: CornerId) -> Result<(
     Ok(())
 }
 
-/// The edge exists and holds no road.
+/// The edge exists, has land on at least one side and holds neither a road nor a ship.
 pub(crate) fn check_road_site(board: &Board, edge: EdgeId) -> Result<[CornerId; 2], GameError> {
     let location = board.edge(edge).ok_or(GameError::InvalidLocation)?;
-    if board.road(edge).is_some() {
+    if !board.edge_touches(edge, TileKind::is_land) {
+        return Err(GameError::InvalidLocation);
+    }
+    if board.road(edge).is_some() || board.ship(edge).is_some() {
         return Err(GameError::Occupied);
     }
     Ok(location.corners)
@@ -140,10 +157,19 @@ pub(crate) fn check_road_placement(game: &Game, seat: Seat, edge: EdgeId) -> Res
     Ok(())
 }
 
-/// A road may start at an own building, or at an own road unless an opponent's building sits on the corner.
-fn road_continues_from(board: &Board, seat: Seat, corner: CornerId, new_edge: EdgeId) -> bool {
+/// A road may start at an own building, or at an own road other than `except` unless an opponent's building or
+/// watchfire sits on the corner.
+pub(crate) fn road_continues_from(
+    board: &Board,
+    seat: Seat,
+    corner: CornerId,
+    except: EdgeId,
+) -> bool {
     if let Some(building) = board.building(corner) {
         return building.seat == seat;
+    }
+    if board.blocks_route(seat, corner) {
+        return false;
     }
     let Some(location) = board.corner(corner) else {
         return false;
@@ -151,19 +177,16 @@ fn road_continues_from(board: &Board, seat: Seat, corner: CornerId, new_edge: Ed
     location
         .edges
         .iter()
-        .any(|edge| *edge != new_edge && board.road(*edge) == Some(seat))
+        .any(|edge| *edge != except && board.road(*edge) == Some(seat))
 }
 
 fn check_settlement(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError> {
     game.require_main_turn(seat)?;
     check_settlement_site(&game.board, corner)?;
-    let touches_own_road = game.board.corner(corner).is_some_and(|location| {
-        location
-            .edges
-            .iter()
-            .any(|edge| game.board.road(*edge) == Some(seat))
-    });
-    if !touches_own_road {
+    // A route of ships may end on land: a settlement there connects like one at the end of a road.
+    let connected =
+        game.board.touches_road(seat, corner) || game.board.touches_ship(seat, corner, None);
+    if !connected {
         return Err(GameError::NotConnected);
     }
     let player = game.player(seat)?;
@@ -174,6 +197,12 @@ fn check_settlement(game: &Game, seat: Seat, corner: CornerId) -> Result<(), Gam
 }
 
 fn check_city(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError> {
+    check_city_site(game, seat, corner)?;
+    require_resources(&game.player(seat)?.hand, &Purchase::City.cost())
+}
+
+/// Everything a city needs but its cost: the seat's turn, its own settlement and a city left in the supply.
+pub(crate) fn check_city_site(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError> {
     game.require_main_turn(seat)?;
     let own_settlement = Building {
         seat,
@@ -182,11 +211,10 @@ fn check_city(game: &Game, seat: Seat, corner: CornerId) -> Result<(), GameError
     if game.board.building(corner) != Some(own_settlement) {
         return Err(GameError::InvalidLocation);
     }
-    let player = game.player(seat)?;
-    if player.cities_left == 0 {
+    if game.player(seat)?.cities_left == 0 {
         return Err(GameError::NoPiecesLeft);
     }
-    require_resources(&player.hand, &Purchase::City.cost())
+    Ok(())
 }
 
 fn require_resources(hand: &ResourceCounts, cost: &ResourceCounts) -> Result<(), GameError> {
@@ -201,7 +229,7 @@ mod tests {
     use super::*;
     use crate::phase::Phase;
     use crate::rules::test_support::{
-        edge_between, give, main_phase_game, put_road, put_settlement,
+        edge_between, give, main_phase_game, outer_reefs_game, put_road, put_settlement,
     };
 
     /// A corner with three neighbours, so a path `start - middle - far` exists along edges.
@@ -448,5 +476,35 @@ mod tests {
             Err(GameError::NotConnected)
         );
         assert_eq!(game, before);
+    }
+
+    #[test]
+    fn a_corner_touching_only_sea_is_no_settlement_site() {
+        let game = outer_reefs_game(3, 5);
+        let board = &game.board;
+        let sea_only: Vec<CornerId> = board
+            .corner_ids()
+            .filter(|corner| !board.touches_land(*corner))
+            .collect();
+        let coast = board
+            .corner_ids()
+            .find(|corner| {
+                let tiles = &board.corner(*corner).unwrap().tiles;
+                board.touches_land(*corner)
+                    && tiles
+                        .iter()
+                        .any(|tile| !board.tile(*tile).unwrap().kind.is_land())
+            })
+            .unwrap();
+
+        assert!(!sea_only.is_empty());
+        for corner in sea_only {
+            assert!(!board.is_settlement_site(corner), "{corner:?}");
+            assert_eq!(
+                check_settlement_site(board, corner),
+                Err(GameError::InvalidLocation)
+            );
+        }
+        assert_eq!(check_settlement_site(board, coast), Ok(()));
     }
 }

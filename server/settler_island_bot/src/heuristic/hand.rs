@@ -1,6 +1,7 @@
 use settler_island_game::{BuildingKind, PlayerView, Purchase, Resource, ResourceCounts, Seat};
 
 use super::evaluation::has_open_site;
+use super::sea;
 
 /// A seven takes half of a hand above this size.
 /// The goal's missing cards weigh more than those of the other builds when discarding.
@@ -40,6 +41,9 @@ pub(crate) fn goal(view: &PlayerView, seat: Seat, hand: &ResourceCounts) -> Purc
         })
     });
     let open_site = player.settlements_left > 0 && has_open_site(&view.board, seat);
+    if player.settlements_left > 0 && sea::explores(view, seat) {
+        return Purchase::Ship;
+    }
     let mut candidates = Vec::new();
     if player.cities_left > 0 && has_settlement {
         candidates.push(Purchase::City);
@@ -52,6 +56,9 @@ pub(crate) fn goal(view: &PlayerView, seat: Seat, hand: &ResourceCounts) -> Purc
         .min_by_key(|build| missing(hand, &build.cost()).total());
     if let Some(build) = cheapest {
         return build;
+    }
+    if player.settlements_left > 0 && player.ships_left > 0 && sea::ship_beats_road(view, seat) {
+        return Purchase::Ship;
     }
     if player.settlements_left > 0 && player.roads_left > 0 {
         return Purchase::Road;
@@ -120,7 +127,13 @@ pub(crate) fn keep_score(kept: &ResourceCounts, goal: Purchase) -> i64 {
             weight * missing(kept, &build.cost()).total()
         })
         .sum();
-    -i64::from(penalty)
+    // Ships are no standing candidate: only a goal of ships makes their cards precious.
+    let ship_penalty = if goal == Purchase::Ship {
+        GOAL_WEIGHT * missing(kept, &Purchase::Ship.cost()).total()
+    } else {
+        0
+    };
+    -i64::from(penalty + ship_penalty)
 }
 
 #[cfg(test)]

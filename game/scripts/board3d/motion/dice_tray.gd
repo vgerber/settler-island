@@ -28,6 +28,13 @@ var _glow_material := StandardMaterial3D.new()
 var _glow_clock := 0.0
 var _rolls := 0
 var _last: Array[Dictionary] = []
+## The event die of the Tide and Watchfires mode lies third in the tray, right of the two production dice.
+var _event_die := Node3D.new()
+var _event_mesh := MeshInstance3D.new()
+var _event_shadow := BlobShadow.create(SHADOW_RADIUS)
+var _event_plan: Dictionary = {}
+## Dice in the tray: 3 while the game has a tide (the production dice move left to make room), else 2.
+var _count := 2
 
 
 func _init() -> void:
@@ -58,6 +65,13 @@ func _init() -> void:
 		_dice.append(die)
 		_meshes.append(mesh)
 		_shadows.append(shadow)
+	_event_mesh.mesh = TideArt.event_die()
+	_event_mesh.material_override = ClayMaterials.stock()
+	_event_die.name = "EventDie"
+	_event_die.add_child(_event_mesh)
+	_event_die.add_child(_event_shadow)
+	_event_die.visible = false
+	add_child(_event_die)
 
 
 ## Places the tray for a layout; the tray always stays, a new game takes the dice off it.
@@ -68,7 +82,13 @@ func place(new_layout: TableLayout, new_game: bool) -> void:
 	_glow.position = layout.tray_center() + Vector3(0.0, TableArt.TRAY_FLOOR + 0.02, 0.0)
 	if new_game:
 		_last.clear()
-	if moved and not _last.is_empty():
+		_event_plan.clear()
+		_event_die.visible = false
+	var count := 3 if player != null and player.shown_view != null and player.shown_view.tide != null else 2
+	if count != _count:
+		_count = count
+		moved = true
+	if moved and (not _last.is_empty() or not _event_plan.is_empty()):
 		_rest_on_tray()
 
 
@@ -76,7 +96,9 @@ func place(new_layout: TableLayout, new_game: bool) -> void:
 func _rest_on_tray() -> void:
 	finish_all()
 	for index in _last.size():
-		_last[index]["land"] = layout.dice_rest(index)
+		_last[index]["land"] = layout.dice_rest(index, _count)
+	if not _event_plan.is_empty():
+		_event_plan["land"] = layout.dice_rest(2, _count)
 	_snap()
 
 
@@ -144,12 +166,59 @@ func finish_all() -> void:
 	_snap()
 
 
+## The face on top of the event die, "" before its first roll (for tests).
+func event_face() -> String:
+	if _event_plan.is_empty() or not _event_die.visible:
+		return ""
+	return TideArt.event_die_top(_event_mesh.basis)
+
+
+## Throws the event die after the production dice; without `animated` it lies on its face at once.
+func roll_event_die(event: SiEventEventDieRolled, animated: bool) -> void:
+	_count = 3
+	var salt := float(_rolls * 2 + 7)
+	var yaw := fposmod(sin(salt * 12.9898) * 43758.5453, 1.0) * TAU
+	var start := layout.seat_point(event.seat) + Vector3(0.2, DieArt.HALF, 0.0)
+	_event_plan = {
+		"start": start, "land": layout.dice_rest(2, _count), "axis": Vector3(sin(salt * 3.1), 0.6, cos(salt * 1.7)).normalized(),
+		"final": TideArt.event_die_orientation(event.face, yaw),
+	}
+	_event_die.visible = true
+	if not animated:
+		_snap_event_die()
+		return
+	var tween := _tween()
+	tween.tween_method(_pose_event_die, 0.0, TOTAL_MILLISECONDS, TOTAL_MILLISECONDS / 1000.0)
+	tween.parallel().tween_callback(player.play_sound.bind(&"sfx_dice_land")).set_delay(CONTACT_MILLISECONDS / 1000.0)
+	tween.tween_callback(_snap_event_die)
+
+
+func _snap_event_die() -> void:
+	if _event_plan.is_empty():
+		return
+	_place_event_die(_event_plan["land"], _event_plan["final"])
+	_event_shadow.scale = Vector3(SHADOW_RADIUS * 2.0, 1.0, SHADOW_RADIUS * 2.0)
+
+
+func _pose_event_die(milliseconds: float) -> void:
+	var position := _position(_event_plan, milliseconds)
+	var spin := Basis(_event_plan["axis"], TAU * EXTRA_TURNS * _spin_left(milliseconds))
+	_place_event_die(position, Basis(Vector3.RIGHT, _wobble(milliseconds)) * spin * (_event_plan["final"] as Basis))
+
+
+func _place_event_die(position: Vector3, basis: Basis) -> void:
+	_event_die.position = position
+	_event_mesh.basis = basis
+	var land: Vector3 = _event_plan["land"]
+	_event_shadow.position = Vector3(0.0, land.y - position.y + BlobShadow.LIFT, 0.0)
+
+
 ## Start, landing, spin axis and final orientation of a die; yaw and axis come from the roll counter, so replays match.
 func _plan(index: int, value: int, seat: int) -> Dictionary:
 	var salt := float(_rolls * 2 + index)
 	var yaw := fposmod(sin(salt * 12.9898) * 43758.5453, 1.0) * TAU
 	var axis := Vector3(sin(salt * 3.1), 0.6, cos(salt * 1.7)).normalized()
-	var land := layout.dice_rest(index)
+	var land := layout.dice_rest(index, _count)
 	var start := layout.seat_point(seat) + Vector3((index - 0.5) * 0.2, DieArt.HALF, 0.0)
 	return {"start": start, "land": land, "axis": axis, "final": DieArt.orientation(value, yaw)}
 
@@ -158,6 +227,7 @@ func _snap() -> void:
 	for index in _last.size():
 		_set_die(index, _last[index]["land"], _last[index]["final"])
 		_shadows[index].scale = Vector3(SHADOW_RADIUS * 2.0, 1.0, SHADOW_RADIUS * 2.0)
+	_snap_event_die()
 
 
 func _pose(milliseconds: float) -> void:

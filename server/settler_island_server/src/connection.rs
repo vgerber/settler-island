@@ -1,15 +1,15 @@
 use std::net::IpAddr;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use axum::extract::ws::{Message, WebSocket};
+use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use settler_island_protocol::{
-    AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, RuleOptions, ServerLimit,
-    ServerMessage, DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY, DEFAULT_POINTS_TO_WIN,
+    AwayPolicy, ClientMessage, Difficulty, ErrorCode, GameError, LobbyId, RuleOptions, Ruleset,
+    Scenario, ServerLimit, ServerMessage, DEFAULT_AWAY_POLICY, DEFAULT_BOT_DIFFICULTY,
     DEFAULT_TURN_SECONDS, MAX_LOBBIES_PER_PAGE, MAX_LOBBY_NAME_CHARS, MAX_MESSAGE_BYTES,
     MAX_POINTS_TO_WIN, MIN_POINTS_TO_WIN, TURN_SECONDS_CHOICES,
 };
@@ -26,9 +26,6 @@ use crate::password::{self, GuessLimiter, Guesser};
 use crate::rate_limit::TokenBucket;
 use crate::registry::{LobbyEntry, NewLobby, RegistryHandle};
 
-/// How long one message may wait for the client to accept it before the connection is closed.
-const WRITE_TIMEOUT: Duration = Duration::from_secs(10);
-
 /// The unvalidated settings of a `CreateLobby` request.
 struct LobbyOptions {
     seats: u8,
@@ -37,6 +34,8 @@ struct LobbyOptions {
     away_policy: Option<AwayPolicy>,
     turn_seconds: Option<u16>,
     rules: Option<RuleOptions>,
+    scenario: Option<Scenario>,
+    ruleset: Option<Ruleset>,
 }
 
 /// The one field `probe_request_id` reads.
@@ -59,12 +58,19 @@ struct Connection<I> {
     metrics: Arc<Metrics>,
     /// The configured `max_seats`: the largest lobby this connection may create.
     max_seats: u8,
+    /// The configured `scenarios_enabled`: whether this connection may create a lobby on a scenario map.
+    scenarios_enabled: bool,
+    /// The configured `tide_mode_enabled`: whether this connection may create a lobby with the Tide and Watchfires rules.
+    tide_mode_enabled: bool,
 }
 
-/// Runs one client until it disconnects, idles out or falls behind.
 /// How long a closing connection may take to write its queued messages.
 const WRITER_FLUSH_TIMEOUT: Duration = Duration::from_secs(1);
 
+/// WebSocket close code "policy violation": the client could not keep up with the server.
+const CLOSE_CODE_TOO_SLOW: u16 = 1008;
+
+/// Runs one client until it disconnects, idles out or falls behind.
 pub(crate) async fn run<I: IdentityStore>(
     socket: WebSocket,
     registry: RegistryHandle,
@@ -75,11 +81,16 @@ pub(crate) async fn run<I: IdentityStore>(
     guesses: Arc<GuessLimiter>,
 ) {
     metrics.connections.inc();
-    let (sink, stream) = socket.split();
+    let (sink, mut stream) = socket.split();
     let kick = Arc::new(Notify::new());
     let (outbox, receiver) = Outbox::channel(kick.clone());
     let stalled = outbox.stalled_flag();
-    let mut writer = tokio::spawn(write_loop(sink, receiver));
+    let mut writer = tokio::spawn(write_loop(
+        sink,
+        receiver,
+        stalled.clone(),
+        config.write_timeout,
+    ));
     let mut connection = Connection {
         outbox,
         registry,
@@ -95,8 +106,10 @@ pub(crate) async fn run<I: IdentityStore>(
         ),
         metrics: metrics.clone(),
         max_seats: config.max_seats,
+        scenarios_enabled: config.scenarios_enabled,
+        tide_mode_enabled: config.tide_mode_enabled,
     };
-    connection.read_loop(stream, &kick, &config).await;
+    connection.read_loop(&mut stream, &kick, &config).await;
     if let (Some(lobby), Some(user)) = (connection.lobby.take(), &connection.user) {
         lobby
             .leave(user.id.clone(), connection.outbox.clone())
@@ -105,26 +118,48 @@ pub(crate) async fn run<I: IdentityStore>(
     // Dropping the senders ends the writer once it has flushed what is queued, e.g. a takeover notice.
     let authenticated = connection.user.is_some();
     drop(connection);
-    // A client that stopped reading cannot take a flush; waiting would only keep its socket open.
-    let flushed = !stalled.load(Ordering::Relaxed)
-        && tokio::time::timeout(WRITER_FLUSH_TIMEOUT, &mut writer)
-            .await
-            .is_ok();
+    // A client that stopped reading gets no flush, only a short chance to see the close frame.
+    let wait = if stalled.load(Ordering::Relaxed) {
+        config.stalled_close_timeout
+    } else {
+        WRITER_FLUSH_TIMEOUT
+    };
+    let flushed = tokio::time::timeout(wait, &mut writer).await.is_ok();
     if !flushed {
         writer.abort();
     }
+    drain(&mut stream).await;
     metrics.connections.dec();
     if authenticated {
         metrics.authenticated_connections.dec();
     }
 }
 
-/// Stops the connection when a write fails or the client takes longer than `WRITE_TIMEOUT` to
+/// Reads and drops what the client still sends until it answers the close frame: closing a socket with unread data
+/// resets it, and the client then loses what it had not read yet, e.g. a takeover notice.
+async fn drain(stream: &mut SplitStream<WebSocket>) {
+    let deadline = tokio::time::Instant::now() + WRITER_FLUSH_TIMEOUT;
+    while let Ok(Some(Ok(message))) = tokio::time::timeout_at(deadline, stream.next()).await {
+        if matches!(message, Message::Close(_)) {
+            return;
+        }
+    }
+}
+
+/// Stops the connection when a write fails or the client takes longer than `write_timeout` to
 /// accept one message.
-async fn write_loop(mut sink: SplitSink<WebSocket, Message>, mut outbox: OutboxReceiver) {
+async fn write_loop(
+    mut sink: SplitSink<WebSocket, Message>,
+    mut outbox: OutboxReceiver,
+    stalled: Arc<AtomicBool>,
+    write_timeout: Duration,
+) {
     while let Some(text) = outbox.recv().await {
+        if stalled.load(Ordering::Relaxed) {
+            break;
+        }
         let bytes = text.len();
-        let sent = tokio::time::timeout(WRITE_TIMEOUT, sink.send(Message::Text(text.into()))).await;
+        let sent = tokio::time::timeout(write_timeout, sink.send(Message::Text(text.into()))).await;
         if !matches!(sent, Ok(Ok(()))) {
             debug!("write failed or stalled, disconnecting the client");
             outbox.disconnect();
@@ -132,12 +167,30 @@ async fn write_loop(mut sink: SplitSink<WebSocket, Message>, mut outbox: OutboxR
         }
         outbox.written(bytes);
     }
+    if !stalled.load(Ordering::Relaxed) {
+        // The client answers with its own close frame, which ends `drain`; without one it waits out its timeout.
+        if sink.send(Message::Close(None)).await.is_err() {
+            debug!("close frame not delivered");
+        }
+        return;
+    }
+    let frame = CloseFrame {
+        code: CLOSE_CODE_TOO_SLOW,
+        reason: "outbox over its budget".into(),
+    };
+    // The caller aborts this task after the close timeout, so no timeout of its own here.
+    if sink.send(Message::Close(Some(frame))).await.is_err() {
+        debug!("close frame not delivered to the stalled client");
+        return;
+    }
+    // Dropping the socket now would reset it and discard the frame before the client reads it.
+    std::future::pending::<()>().await;
 }
 
 impl<I: IdentityStore> Connection<I> {
     async fn read_loop(
         &mut self,
-        mut stream: SplitStream<WebSocket>,
+        stream: &mut SplitStream<WebSocket>,
         kick: &Notify,
         config: &Config,
     ) {
@@ -146,6 +199,8 @@ impl<I: IdentityStore> Connection<I> {
         loop {
             let deadline = self.read_deadline(auth_deadline, config.idle_timeout);
             let next = tokio::select! {
+                // A kicked connection, e.g. one taken over, must not act on a message that arrived meanwhile.
+                biased;
                 () = kick.notified() => return,
                 next = tokio::time::timeout_at(deadline, stream.next()) => next,
             };
@@ -235,6 +290,8 @@ impl<I: IdentityStore> Connection<I> {
                 away_policy,
                 turn_seconds,
                 rules,
+                scenario,
+                ruleset,
             } => {
                 let options = LobbyOptions {
                     seats,
@@ -243,6 +300,8 @@ impl<I: IdentityStore> Connection<I> {
                     away_policy,
                     turn_seconds,
                     rules,
+                    scenario,
+                    ruleset,
                 };
                 self.create(user, request_id, &name, password, options)
                     .await
@@ -339,7 +398,28 @@ impl<I: IdentityStore> Connection<I> {
         }
         let name = clean_name(name, MAX_LOBBY_NAME_CHARS).ok_or(ErrorCode::InvalidLobbyName)?;
         let seats = SeatCount::new(options.seats, self.max_seats)?;
-        let points_to_win = options.points_to_win.unwrap_or(DEFAULT_POINTS_TO_WIN);
+        let scenario = options.scenario.unwrap_or_default();
+        if scenario != Scenario::Classic && !self.scenarios_enabled {
+            return Err(ErrorCode::ScenariosDisabled);
+        }
+        if !scenario.supports_seats(options.seats) {
+            return Err(ErrorCode::InvalidSeatCount);
+        }
+        let ruleset = options.ruleset.unwrap_or_default();
+        if ruleset != Ruleset::Classic && !self.tide_mode_enabled {
+            return Err(ErrorCode::TideModeDisabled);
+        }
+        // No scenario map is designed for another ruleset yet; `Game::new` would refuse the first game.
+        if ruleset != Ruleset::Classic && scenario != Scenario::Classic {
+            return Err(ErrorCode::Game {
+                error: GameError::InvalidSettings,
+            });
+        }
+        let default_points = match ruleset {
+            Ruleset::Classic => scenario.points_to_win(),
+            _ => ruleset.default_points_to_win(),
+        };
+        let points_to_win = options.points_to_win.unwrap_or(default_points);
         if !(MIN_POINTS_TO_WIN..=MAX_POINTS_TO_WIN).contains(&points_to_win) {
             return Err(ErrorCode::InvalidPointsToWin);
         }
@@ -363,6 +443,8 @@ impl<I: IdentityStore> Connection<I> {
             away_policy: options.away_policy.unwrap_or(DEFAULT_AWAY_POLICY),
             turn_seconds,
             rules: options.rules.unwrap_or_default(),
+            scenario,
+            ruleset,
         };
         self.lobby = Some(self.registry.create(lobby).await?);
         Ok(())
@@ -447,6 +529,7 @@ impl<I: IdentityStore> Connection<I> {
         let result = lobby
             .call(|reply| LobbyCommand::Request {
                 user,
+                outbox: self.outbox.clone(),
                 request_id,
                 request,
                 reply,

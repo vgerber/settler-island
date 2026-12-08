@@ -97,7 +97,7 @@ func send_list_lobbies(page: int, per_page: int) -> int:
 	message.per_page = per_page
 	return send_message(message)
 
-func send_create_lobby(name_value: String, seats: int, away_policy: Variant = null, bot_difficulty: Variant = null, password: Variant = null, points_to_win: Variant = null, rules: SiRuleOptions = null, turn_seconds: Variant = null) -> int:
+func send_create_lobby(name_value: String, seats: int, away_policy: Variant = null, bot_difficulty: Variant = null, password: Variant = null, points_to_win: Variant = null, rules: SiRuleOptions = null, scenario: Variant = null, turn_seconds: Variant = null, ruleset: Variant = null) -> int:
 	var message := SiClientMessageCreateLobby.new()
 	message.name = name_value
 	message.seats = seats
@@ -106,7 +106,9 @@ func send_create_lobby(name_value: String, seats: int, away_policy: Variant = nu
 	message.password = password
 	message.points_to_win = points_to_win
 	message.rules = rules
+	message.scenario = scenario
 	message.turn_seconds = turn_seconds
+	message.ruleset = ruleset
 	return send_message(message)
 
 func send_join_lobby(lobby: int, password: Variant = null) -> int:

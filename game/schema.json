@@ -109,6 +109,44 @@
           "type": "object"
         },
         {
+          "description": "Paid in `Main`, free in `RoadBuilding` (the card places roads or ships).",
+          "properties": {
+            "edge": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "type": {
+              "const": "BuildShip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "edge"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Once per turn, a ship at an open end of a route that was not built this turn.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "to": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "type": {
+              "const": "MoveShip",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
           "properties": {
             "tile": {
               "$ref": "#/$defs/TileId"
@@ -144,7 +182,61 @@
           "type": "object"
         },
         {
+          "description": "Instead of `MoveRobber` on maps with the corsair: the corsair to another sea tile, and the seat robbed of one\nrandom card among those with a ship on the tile's edges (`None` when there is nobody to rob).",
           "properties": {
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "MoveCorsair",
+              "type": "string"
+            },
+            "victim": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "tile"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The cards a seat takes from the bank for its buildings at a rolled lode.",
+          "properties": {
+            "resources": {
+              "$ref": "#/$defs/ResourceCounts"
+            },
+            "type": {
+              "const": "ChooseLode",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "resources"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Resources and, under Tide and Watchfires, commodities; together exactly the owed count.",
+          "properties": {
+            "commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "resources": {
               "$ref": "#/$defs/ResourceCounts"
             },
@@ -160,13 +252,33 @@
           "type": "object"
         },
         {
-          "description": "Each given resource in whole multiples of its rate (from the seat's ports, 4:1 by default), one card back per\nmultiple, nothing on both sides: 6 wood at 3:1 buys 2 cards. `legal_actions` lists only the single-card trades;\ntheir multiples and mixes are valid all the same.",
+          "description": "Each given resource in whole multiples of its rate (from the seat's ports, 4:1 by default), one card back per\nmultiple, nothing on both sides: 6 wood at 3:1 buys 2 cards. `legal_actions` lists only the single-card trades;\ntheir multiples and mixes are valid all the same. Under Tide and Watchfires commodities trade too, 4:1 or 2:1\nfrom Harbour level 3, never at ports.",
           "properties": {
             "give": {
               "$ref": "#/$defs/ResourceCounts"
             },
+            "give_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "receive": {
               "$ref": "#/$defs/ResourceCounts"
+            },
+            "receive_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "type": {
               "const": "BankTrade",
@@ -185,8 +297,28 @@
             "give": {
               "$ref": "#/$defs/ResourceCounts"
             },
+            "give_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "receive": {
               "$ref": "#/$defs/ResourceCounts"
+            },
+            "receive_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "to": {
               "format": "uint8",
@@ -335,6 +467,225 @@
             "resource"
           ],
           "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: raises the track one level for as many of its commodity as the new level; needs a city.",
+          "properties": {
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "RaiseTrack",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "track"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires, in `Phase::PlaceLandmark`: the city that becomes the landmark.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "PlaceLandmark",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a wall on an own city without one, for 2 clay; at most 3 per seat.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "BuildWall",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a dark torch (rank 1) on an empty corner touching an own road, for 1 sheep and 1 ore.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "BuildWatchfire",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: one rank up for 1 sheep and 1 ore; rank 3 needs Lamplighters level 3.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "RaiseWatchfire",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: lights a dark watchfire for 1 wheat; it may act from the next turn on.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "LightWatchfire",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a lit, ready watchfire moves along own roads, past no other watchfire, to an empty corner\nor onto a weaker enemy watchfire, which is displaced; it goes dark. In `Phase::Displaced` its owner relocates\nthe displaced watchfire from `from` instead.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "to": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "MoveWatchfire",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires, after the first arrival: a lit, ready watchfire next to the robber's tile moves the robber\nto `tile` and steals as after a 7; it goes dark.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "ChaseRobber",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner",
+            "tile"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires, in `Phase::Flooding`: the own city the tide takes.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "FloodCity",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: plays a progress card from the hand, after the roll (the pre-roll card before it), with\nthe targets its effect names in order; the card goes under its deck.",
+          "properties": {
+            "card": {
+              "$ref": "#/$defs/ProgressCard"
+            },
+            "targets": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/ProgressTarget"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "PlayProgress",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "card"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires, in `Phase::DiscardProgress`: a card from a hand above the limit goes under its deck.",
+          "properties": {
+            "card": {
+              "$ref": "#/$defs/ProgressCard"
+            },
+            "type": {
+              "const": "DiscardProgress",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "card"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires, in `Phase::ChooseProgressDeck`: the deck a seat tied for the top defence draws from.",
+          "properties": {
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "ChooseProgressDeck",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "track"
+          ],
+          "type": "object"
         }
       ]
     },
@@ -375,6 +726,17 @@
           },
           "type": "array"
         },
+        "corsair": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TileId"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The sea tile of the corsair on maps that have one; it blocks ships on the tile's six edges."
+        },
         "edges": {
           "items": {
             "$ref": "#/$defs/Edge"
@@ -396,11 +758,64 @@
         "robber": {
           "$ref": "#/$defs/TileId"
         },
+        "ships": {
+          "description": "Ships per edge; empty until the first ship, so boards without ships keep their stored form. The schema calls it\noptional so generated clients also leave it out (null) when there are none.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "start_islands": {
+          "description": "The islands that take setup settlements; `None` (maps without sea, one island) means every island.",
+          "items": {
+            "$ref": "#/$defs/IslandId"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "tiles": {
           "items": {
             "$ref": "#/$defs/Tile"
           },
           "type": "array"
+        },
+        "walls": {
+          "description": "Tide and Watchfires: a wall per city corner; empty until the first wall, like `ships`.",
+          "items": {
+            "type": "boolean"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "watchfires": {
+          "description": "Tide and Watchfires: the watchfire per corner; empty until the first one, like `ships`.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Watchfire"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "type": [
+            "array",
+            "null"
+          ]
         }
       },
       "required": [
@@ -557,6 +972,31 @@
               ],
               "default": null,
               "description": "Fixed for the lobby's games; `None` means every option off."
+            },
+            "ruleset": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Ruleset"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The rules; `None` means `Classic`. Other rulesets need a server with them enabled, take the classic map\nonly, and set the default of `points_to_win` to `Ruleset::default_points_to_win`. The last parameter of\nthe generated `send_create_lobby`, so older positional callers keep working.",
+              "x-appended": true
+            },
+            "scenario": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Scenario"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The map; `None` means `Classic`. Other maps take 3 or 4 seats, need a server with scenarios enabled, and\nset the default of `points_to_win` to `Scenario::points_to_win`."
             },
             "seats": {
               "format": "uint8",
@@ -796,6 +1236,27 @@
         }
       ]
     },
+    "Commodity": {
+      "description": "What a city on a wood, sheep or ore tile yields besides one resource under Tide and Watchfires; each raises one\nimprovement track.",
+      "enum": [
+        "Resin",
+        "Sailcloth",
+        "Ironware"
+      ],
+      "type": "string"
+    },
+    "CommodityCounts": {
+      "description": "Counts per commodity, in the order of `Commodity::ALL`.",
+      "items": {
+        "format": "uint8",
+        "maximum": 255,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "maxItems": 3,
+      "minItems": 3,
+      "type": "array"
+    },
     "Corner": {
       "properties": {
         "edges": {
@@ -821,7 +1282,7 @@
           ]
         },
         "tiles": {
-          "description": "Land tiles touching this corner (1 to 3).",
+          "description": "Tiles touching this corner (1 to 3), land or sea.",
           "items": {
             "$ref": "#/$defs/TileId"
           },
@@ -871,6 +1332,16 @@
         "YearOfPlenty",
         "Monopoly",
         "VictoryPoint"
+      ],
+      "type": "string"
+    },
+    "DieFace": {
+      "description": "The face of the event die rolled after the production dice: three tide faces and one per track.",
+      "enum": [
+        "Tide",
+        "Harbour",
+        "Lamplighters",
+        "Foundry"
       ],
       "type": "string"
     },
@@ -1091,6 +1562,32 @@
           "properties": {
             "type": {
               "const": "InvalidTurnSeconds",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Scenario maps are turned off on this server.",
+          "properties": {
+            "type": {
+              "const": "ScenariosDisabled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The Tide and Watchfires ruleset is turned off on this server.",
+          "properties": {
+            "type": {
+              "const": "TideModeDisabled",
               "type": "string"
             }
           },
@@ -1352,6 +1849,161 @@
         },
         {
           "properties": {
+            "edge": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "ShipBuilt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "edge"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "to": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "type": {
+              "const": "ShipMoved",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Charting left the ship's edge with no sea on either side, so the ship went back to the seat's supply.",
+          "properties": {
+            "edge": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "ShipStranded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "edge"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The seat's first settlement on an island it did not start on.",
+          "properties": {
+            "island": {
+              "$ref": "#/$defs/IslandId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "LandfallEarned",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "island"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A road or ship of `finder` reached an uncharted tile, which turned up as this; `harvest` is the finder's free\ncard (none for sea and desert, or when the bank is out).",
+          "properties": {
+            "finder": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "harvest": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Resource"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "$ref": "#/$defs/TileKind"
+            },
+            "number": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "resource": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Resource"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "TileCharted",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "tile",
+            "kind",
+            "finder"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
             "first": {
               "format": "uint8",
               "maximum": 255,
@@ -1385,6 +2037,17 @@
         },
         {
           "properties": {
+            "commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Tide and Watchfires only; classic events leave it out."
+            },
             "resources": {
               "$ref": "#/$defs/ResourceCounts"
             },
@@ -1454,6 +2117,71 @@
         },
         {
           "properties": {
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "CorsairMoved",
+              "type": "string"
+            },
+            "victim": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "tile"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "resources": {
+              "$ref": "#/$defs/ResourceCounts"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "LodeChosen",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "resources"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "resources": {
               "$ref": "#/$defs/ResourceCounts"
             },
@@ -1476,7 +2204,18 @@
           "type": "object"
         },
         {
+          "description": "`resource` or, under Tide and Watchfires, `commodity` names the card for thief and victim; both are `None` for\neveryone else.",
           "properties": {
+            "commodity": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Commodity"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "resource": {
               "anyOf": [
                 {
@@ -1516,8 +2255,28 @@
             "gave": {
               "$ref": "#/$defs/ResourceCounts"
             },
+            "gave_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "received": {
               "$ref": "#/$defs/ResourceCounts"
+            },
+            "received_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "seat": {
               "format": "uint8",
@@ -1543,8 +2302,28 @@
             "give": {
               "$ref": "#/$defs/ResourceCounts"
             },
+            "give_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "receive": {
               "$ref": "#/$defs/ResourceCounts"
+            },
+            "receive_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "seat": {
               "format": "uint8",
@@ -1602,8 +2381,28 @@
             "gave": {
               "$ref": "#/$defs/ResourceCounts"
             },
+            "gave_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "received": {
               "$ref": "#/$defs/ResourceCounts"
+            },
+            "received_commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "seat": {
               "format": "uint8",
@@ -1756,6 +2555,7 @@
           "type": "object"
         },
         {
+          "description": "The longest road, or on maps with sea the longest trade route of roads and ships.",
           "properties": {
             "holder": {
               "format": "uint8",
@@ -1829,6 +2629,587 @@
           },
           "required": [
             "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The seat paid `level` of the track's commodity and raised the track to `level`.",
+          "properties": {
+            "level": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "TrackRaised",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "track",
+            "level"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The track's landmark went to `seat`; `corner` is its city, `None` while the seat has no free city or still\nchooses one in `Phase::PlaceLandmark`.",
+          "properties": {
+            "corner": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CornerId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "LandmarkChanged",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "track",
+            "seat"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: the event die, rolled right after the production dice of the active seat's roll.",
+          "properties": {
+            "face": {
+              "$ref": "#/$defs/DieFace"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "EventDieRolled",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "face"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The tide gauge rose to `gauge`; at `TIDE_PEAK` the tide arrives.",
+          "properties": {
+            "gauge": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "TideRose",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "gauge"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The tide arrived: `strength` is every city on the board, `defence` the lit watchfire ranks per seat; held when\ntheir sum reached the strength.",
+          "properties": {
+            "defence": {
+              "items": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "held": {
+              "type": "boolean"
+            },
+            "strength": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "TideArrived",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "strength",
+            "defence",
+            "held"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The unique top defence of a held tide earned a Keeper's mark (1 point).",
+          "properties": {
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "KeepersMarkTaken",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "After an arrival every watchfire is dark and the gauge is back at 0.",
+          "properties": {
+            "type": {
+              "const": "WatchfiresDarkened",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The tide took the city: a settlement again, or an empty corner when no settlement piece was left (`removed`).",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "removed": {
+              "type": "boolean"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "CityFlooded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner",
+            "removed"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "WallBuilt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The wall went down with its city.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "WallLost",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "WatchfireBuilt",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "rank": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "WatchfireRaised",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner",
+            "rank"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "WatchfireLit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The watchfire moved and went dark.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "to": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "WatchfireMoved",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "`seat`'s watchfire was pushed off `from`; `to` is where it went, `None` when it was lost (no free corner). With\nseveral free corners it comes after the owner's choice in `Phase::Displaced`.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "to": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CornerId"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "const": "WatchfireDisplaced",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "from"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "The watchfire at `corner` chased the robber and went dark; `RobberMoved` follows.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "RobberChased",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: `seat` drew from `track`'s deck; `card` only for the drawer, and for everyone when it is\na point card, which is revealed at once.",
+          "properties": {
+            "card": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ProgressCard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "ProgressCardDrawn",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "track"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: the card went under its deck; the effect's events follow.",
+          "properties": {
+            "card": {
+              "$ref": "#/$defs/ProgressCard"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "ProgressCardPlayed",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "card"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a card from a hand above the limit went under its deck; `card` only for its owner.",
+          "properties": {
+            "card": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ProgressCard"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "ProgressCardDiscarded",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "track"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a card effect gave `seat` these cards from `from` (`None` is the bank); cards from a hand\nare named only for the two seats, everyone else gets empty counts.",
+          "properties": {
+            "commodities": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/CommodityCounts"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "from": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "resources": {
+              "$ref": "#/$defs/ResourceCounts"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "CardsTaken",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "resources"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a Pedlar card put the Pedlar on `tile` next to `seat`'s building; `from` held it before.",
+          "properties": {
+            "from": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "PedlarMoved",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "tile"
           ],
           "type": "object"
         },
@@ -2131,7 +3512,127 @@
         {
           "properties": {
             "code": {
+              "const": "ShipNotMovable",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "InvalidLodeChoice",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
               "const": "GameFinished",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "NotInRuleset",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "TrackComplete",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "NeedsCity",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "WatchfireNotReady",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "RankUnavailable",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "CalmSea",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "CardNotImplemented",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "code": {
+              "const": "InvalidTargets",
               "type": "string"
             }
           },
@@ -2205,6 +3706,13 @@
       ],
       "type": "object"
     },
+    "IslandId": {
+      "description": "An island: a connected group of land tiles, named by its lowest tile id.",
+      "format": "uint16",
+      "maximum": 65535,
+      "minimum": 0,
+      "type": "integer"
+    },
     "KeycloakSignIn": {
       "description": "The Keycloak realm and public client a browser uses for the authorization code flow with PKCE.",
       "properties": {
@@ -2219,6 +3727,31 @@
       "required": [
         "issuer",
         "client_id"
+      ],
+      "type": "object"
+    },
+    "Landmark": {
+      "description": "The holder of a track's landmark; `corner` is `None` while the holder has no free city to put it on.",
+      "properties": {
+        "corner": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CornerId"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "seat": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seat"
       ],
       "type": "object"
     },
@@ -2273,6 +3806,12 @@
         "rules": {
           "$ref": "#/$defs/RuleOptions"
         },
+        "ruleset": {
+          "$ref": "#/$defs/Ruleset"
+        },
+        "scenario": {
+          "$ref": "#/$defs/Scenario"
+        },
         "started": {
           "type": "boolean"
         },
@@ -2294,7 +3833,9 @@
         "bot_difficulty",
         "away_policy",
         "turn_seconds",
-        "rules"
+        "rules",
+        "scenario",
+        "ruleset"
       ],
       "type": "object"
     },
@@ -2353,11 +3894,55 @@
       ],
       "type": "object"
     },
+    "OwedLode": {
+      "description": "A seat that takes `cards` cards of its choice for its buildings at a rolled lode.",
+      "properties": {
+        "cards": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "seat": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seat",
+        "cards"
+      ],
+      "type": "object"
+    },
     "OwnView": {
       "properties": {
         "bank_rates": {
           "$ref": "#/$defs/ResourceCounts",
           "description": "Cards given to the bank for one card, per resource (4, or 3 and 2 with ports)."
+        },
+        "commodities": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommodityCounts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Tide and Watchfires only, left out in classic games."
+        },
+        "commodity_rates": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommodityCounts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Commodities given to the bank for one card (4, or 2 from Harbour level 3); left out in classic games."
         },
         "development_cards": {
           "items": {
@@ -2375,6 +3960,16 @@
           },
           "type": "array"
         },
+        "progress_cards": {
+          "description": "The own progress hand; left out in classic games.",
+          "items": {
+            "$ref": "#/$defs/ProgressCard"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "seat": {
           "format": "uint8",
           "maximum": 255,
@@ -2388,6 +3983,25 @@
         "development_cards",
         "new_development_cards",
         "bank_rates"
+      ],
+      "type": "object"
+    },
+    "Pedlar": {
+      "description": "The Pedlar token: it stands on a land tile next to its holder's building, gives the holder 2:1 bank trades for\nthat tile's resource and `PEDLAR_POINTS`.",
+      "properties": {
+        "seat": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "tile": {
+          "$ref": "#/$defs/TileId"
+        }
+      },
+      "required": [
+        "seat",
+        "tile"
       ],
       "type": "object"
     },
@@ -2474,7 +4088,27 @@
           "type": "object"
         },
         {
-          "description": "After a 7 or a knight.",
+          "description": "Seats with a building at a rolled lode, or under Tide and Watchfires seats with Foundry level 3 that a\nproduction roll gave no resource, choose their cards, then `Main` (all owed seats at once while the bank covers\neveryone, otherwise one at a time from the roller on).",
+          "properties": {
+            "owed": {
+              "items": {
+                "$ref": "#/$defs/OwedLode"
+              },
+              "type": "array"
+            },
+            "type": {
+              "const": "ChooseLode",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "owed"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "After a 7 or a knight; on maps with the corsair the mover may move the corsair instead.",
           "properties": {
             "resume": {
               "$ref": "#/$defs/Resume"
@@ -2553,6 +4187,139 @@
           "required": [
             "type",
             "offer"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: `seat` earned the track's landmark and chooses which of its cities holds it.",
+          "properties": {
+            "resume": {
+              "$ref": "#/$defs/Resume"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "PlaceLandmark",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "track",
+            "resume"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: the tide broke through; each listed seat gives up one of its cities (all at once), then the\nroll of `total` is resolved (production or the 7).",
+          "properties": {
+            "owed": {
+              "items": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "total": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "Flooding",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "owed",
+            "total"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a stronger watchfire took `from`; `seat` moves its displaced `watchfire` to a free corner\nits roads reach from there.",
+          "properties": {
+            "from": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "resume": {
+              "$ref": "#/$defs/Resume"
+            },
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "Displaced",
+              "type": "string"
+            },
+            "watchfire": {
+              "$ref": "#/$defs/Watchfire"
+            }
+          },
+          "required": [
+            "type",
+            "seat",
+            "watchfire",
+            "from",
+            "resume"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: the current seat ends its turn above the progress hand limit and gives cards back until\nit holds 4, then the turn ends.",
+          "properties": {
+            "type": {
+              "const": "DiscardProgress",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "Tide and Watchfires: a held tide's top defence is tied; each listed seat picks the deck it draws one progress\ncard from (all at once), then the roll of `total` is resolved.",
+          "properties": {
+            "owed": {
+              "items": {
+                "format": "uint8",
+                "maximum": 255,
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "total": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "ChooseProgressDeck",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "owed",
+            "total"
           ],
           "type": "object"
         },
@@ -2670,8 +4437,34 @@
           "$ref": "#/$defs/RuleOptions",
           "description": "The variants this game plays with."
         },
+        "ruleset": {
+          "$ref": "#/$defs/Ruleset",
+          "description": "The rules this game plays by."
+        },
+        "scenario": {
+          "$ref": "#/$defs/Scenario",
+          "description": "The map this game plays on."
+        },
+        "tide": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TideView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Tide and Watchfires state; `None` (left out) in classic games."
+        },
         "turn_number": {
           "format": "uint32",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "uncharted_left": {
+          "description": "Tiles left in the hidden stack of the mist; what they are and their order stay hidden.",
+          "format": "uint8",
+          "maximum": 255,
           "minimum": 0,
           "type": "integer"
         }
@@ -2684,8 +4477,11 @@
         "turn_number",
         "points_to_win",
         "rules",
+        "scenario",
+        "ruleset",
         "bank",
         "development_cards_left",
+        "uncharted_left",
         "players"
       ],
       "type": "object"
@@ -2712,6 +4508,237 @@
         }
       ]
     },
+    "ProgressCard": {
+      "description": "The 25 kinds of the 54 progress cards, 18 per track's deck (Tide and Watchfires).",
+      "enum": [
+        "MarketBell",
+        "CargoClaim",
+        "Pedlar",
+        "SailBargain",
+        "GuildFactor",
+        "HarbourExchange",
+        "WatchPatrol",
+        "SeaCharter",
+        "Turncoat",
+        "Envoy",
+        "Whisper",
+        "Sapper",
+        "Lookout",
+        "Muster",
+        "Banquet",
+        "SetTheDice",
+        "Hoist",
+        "StoneMason",
+        "SwapChips",
+        "GoodHarvest",
+        "RaiseTheBeams",
+        "DeepSeam",
+        "Cornerstone",
+        "RoadCrew",
+        "ForgeHands"
+      ],
+      "type": "string"
+    },
+    "ProgressTarget": {
+      "description": "One thing a played card points at. A card takes a list of them, in the order its effect names them, so every\ncard shares one action: e.g. `[Corner, Corner]` for a watchfire taken and the corner of its replacement.",
+      "oneOf": [
+        {
+          "properties": {
+            "seat": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": {
+              "const": "Seat",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "seat"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "resource": {
+              "$ref": "#/$defs/Resource"
+            },
+            "type": {
+              "const": "Resource",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "resource"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "commodity": {
+              "$ref": "#/$defs/Commodity"
+            },
+            "type": {
+              "const": "Commodity",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "commodity"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "track": {
+              "$ref": "#/$defs/Track"
+            },
+            "type": {
+              "const": "Track",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "track"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "tile": {
+              "$ref": "#/$defs/TileId"
+            },
+            "type": {
+              "const": "Tile",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "tile"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A corner, also the corner of a watchfire.",
+          "properties": {
+            "corner": {
+              "$ref": "#/$defs/CornerId"
+            },
+            "type": {
+              "const": "Corner",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "corner"
+          ],
+          "type": "object"
+        },
+        {
+          "properties": {
+            "edge": {
+              "$ref": "#/$defs/EdgeId"
+            },
+            "type": {
+              "const": "Edge",
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "edge"
+          ],
+          "type": "object"
+        },
+        {
+          "description": "A production die's value, 1 to 6.",
+          "properties": {
+            "type": {
+              "const": "Die",
+              "type": "string"
+            },
+            "value": {
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "type",
+            "value"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "PublicCityWorks": {
+      "description": "What everyone sees of a seat's commodities and tracks under Tide and Watchfires.",
+      "properties": {
+        "commodity_count": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keepers_marks": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "levels": {
+          "description": "Level per track, in the order of `Track::ALL`.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "point_cards": {
+          "description": "Point cards, revealed when drawn.",
+          "items": {
+            "$ref": "#/$defs/ProgressCard"
+          },
+          "type": "array"
+        },
+        "progress_card_count": {
+          "description": "Progress cards in the hand; which ones only the owner sees.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "walls": {
+          "description": "Walls on the seat's cities; each raises its discard limit by 2.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "commodity_count",
+        "levels",
+        "walls",
+        "keepers_marks",
+        "progress_card_count",
+        "point_cards"
+      ],
+      "type": "object"
+    },
     "PublicId": {
       "description": "How clients know a user: random, stable across restarts, and not derivable from the server's own user id.",
       "type": "string"
@@ -2723,6 +4750,17 @@
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
+        },
+        "city_works": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PublicCityWorks"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`None` (left out) in classic games."
         },
         "development_card_count": {
           "format": "uint8",
@@ -2746,6 +4784,13 @@
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
+        },
+        "landfalls": {
+          "description": "Islands whose landfall points this seat holds.",
+          "items": {
+            "$ref": "#/$defs/IslandId"
+          },
+          "type": "array"
         },
         "points": {
           "description": "Without hidden victory point cards, except in the viewer's own entry.",
@@ -2777,6 +4822,13 @@
           "maximum": 255,
           "minimum": 0,
           "type": "integer"
+        },
+        "ships_left": {
+          "description": "Always 0 on maps without sea.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
         }
       },
       "required": [
@@ -2788,14 +4840,24 @@
         "cities_left",
         "knights_played",
         "points",
-        "dice_totals"
+        "dice_totals",
+        "ships_left",
+        "landfalls"
       ],
       "type": "object"
     },
     "RecordEntry": {
       "properties": {
         "action": {
-          "$ref": "#/$defs/Action"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Action"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent only in a record sent during the game, for another seat's action that names a card of its hidden hand;\nthe entry's events say what may be seen."
         },
         "events": {
           "items": {
@@ -2818,7 +4880,6 @@
       "required": [
         "index",
         "seat",
-        "action",
         "events"
       ],
       "type": "object"
@@ -2869,6 +4930,16 @@
             "newcomer_shelter": false
           },
           "description": "Absent in records and rows from before rule options, which were all off."
+        },
+        "ruleset": {
+          "$ref": "#/$defs/Ruleset",
+          "default": "Classic",
+          "description": "Absent in records and rows from before rulesets, which were all classic."
+        },
+        "scenario": {
+          "$ref": "#/$defs/Scenario",
+          "default": "Classic",
+          "description": "Absent in records and rows from before scenarios, which were all classic."
         },
         "seats": {
           "format": "uint8",
@@ -2933,6 +5004,32 @@
         }
       },
       "type": "object"
+    },
+    "Ruleset": {
+      "description": "The rules a lobby plays by. `Classic` is the base game; the others replace whole subsystems, so they are not options.",
+      "oneOf": [
+        {
+          "enum": [
+            "Classic"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "TideAndWatchfires",
+          "description": "Commodities, city-improvement tracks and landmarks; the storm tide and watchfires follow.",
+          "type": "string"
+        }
+      ]
+    },
+    "Scenario": {
+      "description": "The map a game is played on. `Classic` is the generated island without sea; the others are hand-made maps with\nsea, ships and landfall, for 3 and 4 seats.",
+      "enum": [
+        "Classic",
+        "OuterReefs",
+        "MistyReach",
+        "ScatteredIsles"
+      ],
+      "type": "string"
     },
     "SeatClock": {
       "description": "Time left on a seat's clock when the message was sent, so clients need not share the server's clock. Only seats a\nconnected human holds (`SeatOccupant::Human`) are timed; a later `LobbyState` that shows the seat otherwise ends it.",
@@ -3364,6 +5461,98 @@
       ],
       "type": "string"
     },
+    "TideView": {
+      "description": "What everyone sees of the Tide and Watchfires state.",
+      "properties": {
+        "calm": {
+          "description": "Until the first arrival the robber neither moves nor steals.",
+          "type": "boolean"
+        },
+        "commodity_bank": {
+          "$ref": "#/$defs/CommodityCounts"
+        },
+        "defence": {
+          "description": "Per seat the ranks of its lit watchfires.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": "array"
+        },
+        "gauge": {
+          "description": "The tide gauge, 0 up to `gauge_peak`, where the tide arrives.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gauge_peak": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "landmarks": {
+          "description": "Per track, in the order of `Track::ALL`.",
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Landmark"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "pedlar": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pedlar"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The Pedlar's holder and tile; `None` until a Pedlar card places it."
+        },
+        "progress_decks_left": {
+          "description": "Cards left per progress deck, in the order of `Track::ALL`; their order stays hidden.",
+          "items": {
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "maxItems": 3,
+          "minItems": 3,
+          "type": "array"
+        },
+        "strength": {
+          "description": "The tide's strength if it arrived now: every city on the board.",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "commodity_bank",
+        "landmarks",
+        "gauge",
+        "gauge_peak",
+        "calm",
+        "strength",
+        "defence",
+        "progress_decks_left"
+      ],
+      "type": "object"
+    },
     "Tile": {
       "properties": {
         "coordinates": {
@@ -3377,6 +5566,17 @@
           "maxItems": 6,
           "minItems": 6,
           "type": "array"
+        },
+        "kind": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TileKind"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Absent means land: boards without sea leave it out, so their stored form is unchanged. The schema calls it\noptional so generated clients also leave it out (null) for land."
         },
         "number": {
           "format": "uint8",
@@ -3396,7 +5596,7 @@
               "type": "null"
             }
           ],
-          "description": "`None` is the desert."
+          "description": "`None` on land is the desert."
         }
       },
       "required": [
@@ -3410,6 +5610,50 @@
       "maximum": 65535,
       "minimum": 0,
       "type": "integer"
+    },
+    "TileKind": {
+      "oneOf": [
+        {
+          "const": "Land",
+          "description": "A resource tile, or the desert when it has no resource.",
+          "type": "string"
+        },
+        {
+          "const": "Sea",
+          "description": "Produces nothing, never holds the robber or a number chip.",
+          "type": "string"
+        },
+        {
+          "const": "Lode",
+          "description": "Land whose owners choose the resource it yields.",
+          "type": "string"
+        },
+        {
+          "const": "Uncharted",
+          "description": "A face-down mist tile: what it is stays in the game's hidden stack until a road or ship charts it.",
+          "type": "string"
+        }
+      ]
+    },
+    "Track": {
+      "description": "A city-improvement track, raised with one commodity.",
+      "oneOf": [
+        {
+          "const": "Harbour",
+          "description": "Raised with sailcloth; level 3 trades commodities 2:1 with the bank; landmark: the Tide Exchange.",
+          "type": "string"
+        },
+        {
+          "const": "Lamplighters",
+          "description": "Raised with ironware; level 3 allows rank-3 watchfires; landmark: the Lighthouse.",
+          "type": "string"
+        },
+        {
+          "const": "Foundry",
+          "description": "Raised with resin; level 3 gives a resource of choice on a production roll that gave none; landmark: the Bell\nFoundry.",
+          "type": "string"
+        }
+      ]
     },
     "TradeOffer": {
       "description": "An open player trade (step 2a); it exists only inside the `TradeOffered` phase.",
@@ -3447,6 +5691,17 @@
         "give": {
           "$ref": "#/$defs/ResourceCounts"
         },
+        "give_commodities": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommodityCounts"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Always empty in classic games, which leave it out."
+        },
         "offerer": {
           "format": "uint8",
           "maximum": 255,
@@ -3455,6 +5710,16 @@
         },
         "receive": {
           "$ref": "#/$defs/ResourceCounts"
+        },
+        "receive_commodities": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CommodityCounts"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
@@ -3520,6 +5785,37 @@
         "Account"
       ],
       "type": "string"
+    },
+    "Watchfire": {
+      "description": "A defender on a corner: rank 1 torch, 2 brazier, 3 beacon. Only a lit watchfire defends or acts.",
+      "properties": {
+        "lit": {
+          "type": "boolean"
+        },
+        "rank": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "ready": {
+          "description": "False while built or lit this turn: it acts from the end of its owner's turn on.",
+          "type": "boolean"
+        },
+        "seat": {
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "seat",
+        "rank",
+        "lit",
+        "ready"
+      ],
+      "type": "object"
     }
   },
   "$schema": "https://json-schema.org/draft/2020-12/schema",

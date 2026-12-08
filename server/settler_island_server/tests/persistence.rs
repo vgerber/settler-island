@@ -7,11 +7,11 @@ use common::{
 };
 use settler_island_bot::create_bot;
 use settler_island_game::{
-    replay, Action, Game, GameRecord, GameSettings, Phase, RecordEntry, Resource, ResourceCounts,
-    RuleOptions, Seat,
+    replay, Action, Game, GameRecord, GameSettings, Phase, PlayerView, RecordEntry, Resource,
+    ResourceCounts, RuleOptions, Ruleset, Scenario, Seat,
 };
 use settler_island_protocol::{
-    AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, PublicId, SeatOccupant,
+    AwayPolicy, ClientMessage, Difficulty, ErrorCode, LobbyId, LobbyInfo, PublicId, SeatOccupant,
     ServerMessage, User, UserKind,
 };
 use settler_island_server::{
@@ -47,6 +47,9 @@ fn new_game() -> NewGame {
             seed: 5,
             // Not all off, so a reload proves the options are stored.
             rules: STORED_RULES,
+            // Not classic, so a reload proves the map is stored.
+            scenario: Scenario::OuterReefs,
+            ruleset: Ruleset::Classic,
         },
         seats: vec![
             SeatPlayer::Bot(Difficulty::Random),
@@ -90,7 +93,7 @@ async fn postgres_snapshot_plus_replay_equals_the_live_game() {
         let stored = RecordEntry {
             index,
             seat,
-            action,
+            action: Some(action),
             events,
         };
         record.push_entry(stored.clone());
@@ -99,7 +102,7 @@ async fn postgres_snapshot_plus_replay_equals_the_live_game() {
     let duplicate = RecordEntry {
         index: 3,
         seat: 0,
-        action: Action::RollDice,
+        action: Some(Action::RollDice),
         events: Vec::new(),
     };
     let rejected = store.append_action(id, duplicate, None).await;
@@ -123,11 +126,89 @@ async fn postgres_snapshot_plus_replay_equals_the_live_game() {
     let late = RecordEntry {
         index: 2 * SNAPSHOT_INTERVAL + 9,
         seat: 0,
-        action: Action::RollDice,
+        action: Some(Action::RollDice),
         events: Vec::new(),
     };
     let after_finish = store.append_action(id, late, None).await;
     assert!(matches!(after_finish, Err(StoreError::UnknownGame(_))));
+}
+
+/// Random bots play the tide mode from `seed` until seats choose cities for the tide; the actions up to there, or
+/// `None` when no game reaches it within the limit.
+fn tide_game_until_flooding(settings: &GameSettings) -> Option<Vec<RecordEntry>> {
+    let mut game = Game::new(settings.clone()).unwrap();
+    let mut bots: Vec<_> = (0..settings.seats)
+        .map(|seat| create_bot(Difficulty::Random, u64::from(seat) + settings.seed))
+        .collect();
+    let mut entries = Vec::new();
+    for index in 0..30_000 {
+        if matches!(game.phase(), Phase::Flooding { .. }) {
+            return Some(entries);
+        }
+        let seat = *game.pending_seats().first()?;
+        let legal = game.legal_actions(seat);
+        let action = bots[usize::from(seat)].choose(&game.view(Some(seat)), &legal);
+        let events = game.apply(seat, action.clone()).unwrap();
+        entries.push(RecordEntry {
+            index,
+            seat,
+            action: Some(action),
+            events,
+        });
+    }
+    None
+}
+
+#[tokio::test]
+async fn postgres_a_tide_game_waiting_for_flooded_cities_reloads_with_its_pending_seats() {
+    let Some(database) = test_database().await else {
+        return;
+    };
+    let store = PostgresStore::connect(database.options(), pool_settings())
+        .await
+        .unwrap();
+    let (settings, entries) = (0..40)
+        .find_map(|seed| {
+            let settings = GameSettings {
+                seats: 4,
+                points_to_win: 13,
+                seed,
+                rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
+                ruleset: Ruleset::TideAndWatchfires,
+            };
+            Some((settings.clone(), tide_game_until_flooding(&settings)?))
+        })
+        .expect("a random game reaches a flooding with a choice");
+    let id = store
+        .create_game(NewGame {
+            settings: settings.clone(),
+            ..new_game()
+        })
+        .await
+        .unwrap();
+    let mut live = Game::new(settings).unwrap();
+    for entry in entries {
+        live.apply(entry.seat, entry.action.clone().unwrap())
+            .unwrap();
+        let snapshot = wants_snapshot(entry.index).then(|| live.clone());
+        store.append_action(id, entry, snapshot).await.unwrap();
+    }
+
+    let stored = store.load_running().await.unwrap().remove(0);
+    let (game, _) = stored.rebuild().unwrap();
+
+    assert_eq!(game, live);
+    assert!(matches!(game.phase(), Phase::Flooding { .. }));
+    let pending = game.pending_seats();
+    assert!(!pending.is_empty());
+    for seat in pending {
+        assert!(game
+            .legal_actions(seat)
+            .iter()
+            .all(|action| matches!(action, Action::FloodCity { .. })));
+        assert!(game.legal_actions(seat).len() >= 2);
+    }
 }
 
 #[tokio::test]
@@ -219,7 +300,8 @@ async fn postgres_games_from_before_the_turn_limit_load_with_it_off() {
 }
 
 #[tokio::test]
-async fn postgres_games_from_before_rule_options_load_with_every_option_off() {
+async fn postgres_games_from_before_rule_options_and_scenarios_load_classic_with_every_option_off()
+{
     let Some(database) = test_database().await else {
         return;
     };
@@ -229,8 +311,8 @@ async fn postgres_games_from_before_rule_options_load_with_every_option_off() {
         .unwrap();
     let id = store.create_game(new_game()).await.unwrap();
     let mut connection = options.connect().await.unwrap();
-    // The settings JSON as rows from before rule options hold it.
-    sqlx::query("UPDATE games SET settings = settings - 'rules' WHERE id = $1")
+    // The settings JSON as rows from before rule options and scenarios hold it.
+    sqlx::query("UPDATE games SET settings = settings - 'rules' - 'scenario' WHERE id = $1")
         .bind(i64::try_from(id.0).unwrap())
         .execute(&mut connection)
         .await
@@ -238,6 +320,7 @@ async fn postgres_games_from_before_rule_options_load_with_every_option_off() {
 
     let stored = store.load_running().await.unwrap().remove(0);
     assert_eq!(stored.game.settings.rules, RuleOptions::default());
+    assert_eq!(stored.game.settings.scenario, Scenario::Classic);
     assert_eq!(
         stored.game.settings.points_to_win,
         new_game().settings.points_to_win
@@ -272,7 +355,7 @@ async fn postgres_bank_trades_stored_with_one_resource_each_way_replay_after_the
             .iter()
             .position(|action| matches!(action, Action::BankTrade { .. }));
         let action = legal.remove(trade.unwrap_or(legal.len() - 1));
-        if let Action::BankTrade { give, receive } = &action {
+        if let Action::BankTrade { give, receive, .. } = &action {
             let old = serde_json::json!({
                 "type": "BankTrade", "give": old_bank_side(give), "receive": old_bank_side(receive)
             });
@@ -282,7 +365,7 @@ async fn postgres_bank_trades_stored_with_one_resource_each_way_replay_after_the
         let entry = RecordEntry {
             index,
             seat,
-            action,
+            action: Some(action),
             events,
         };
         store.append_action(id, entry, None).await.unwrap();
@@ -499,6 +582,8 @@ fn a_game_survives_a_server_restart_and_finishes_like_an_uninterrupted_replay() 
         points_to_win: POINTS_TO_WIN,
         seed: SEED,
         rules: RuleOptions::default(),
+        scenario: Scenario::Classic,
+        ruleset: Ruleset::Classic,
     };
     let replayed = replay(Game::new(settings).unwrap(), &record.entries).unwrap();
     assert!(matches!(replayed.phase(), Phase::Finished { .. }));
@@ -549,19 +634,26 @@ fn a_game_its_last_human_left_is_not_restored_after_a_restart() {
     });
 }
 
-#[test]
-fn rule_options_survive_a_server_restart() {
+/// Creates a 3-seat lobby with `STORED_RULES` and the given map and ruleset on one server, starts a bot game, restarts
+/// on a second server and returns what the rejoining owner sees; `None` without a test database.
+fn rejoin_after_restart(
+    scenario: Option<Scenario>,
+    ruleset: Option<Ruleset>,
+) -> Option<(LobbyInfo, PlayerView)> {
     let client_runtime = server_runtime();
-    let Some(database) = client_runtime.block_on(test_database()) else {
-        return;
-    };
+    let database = client_runtime.block_on(test_database())?;
     let options = database.options();
     let start_server = |runtime: &tokio::runtime::Runtime| {
         runtime.block_on(async {
             let store = PostgresStore::connect(options.clone(), pool_settings())
                 .await
                 .unwrap();
-            start_with(test_config(), store.clone(), store).await
+            let config = Config {
+                scenarios_enabled: true,
+                tide_mode_enabled: true,
+                ..test_config()
+            };
+            start_with(config, store.clone(), store).await
         })
     };
     let server_a = server_runtime();
@@ -579,6 +671,8 @@ fn rule_options_survive_a_server_restart() {
             away_policy: None,
             turn_seconds: None,
             rules: Some(STORED_RULES),
+            scenario,
+            ruleset,
         };
         let lobby = client.expect_lobby(create).await.info.id;
         for _ in 0..2 {
@@ -599,12 +693,36 @@ fn rule_options_survive_a_server_restart() {
 
     let server_b = server_runtime();
     let address_b = start_server(&server_b);
-    client_runtime.block_on(async {
+    Some(client_runtime.block_on(async {
         let (mut client, _) = Client::authenticated(address_b, &token).await;
         let details = client.try_join(lobby, None).await.unwrap();
-        assert_eq!(details.info.rules, STORED_RULES);
-        assert_eq!(client.next_game_started().await.view.rules, STORED_RULES);
-    });
+        let view = client.next_game_started().await.view;
+        (details.info, view)
+    }))
+}
+
+#[test]
+fn rule_options_and_the_scenario_survive_a_server_restart() {
+    let Some((info, view)) = rejoin_after_restart(Some(Scenario::OuterReefs), None) else {
+        return;
+    };
+    assert_eq!(info.rules, STORED_RULES);
+    assert_eq!(info.scenario, Scenario::OuterReefs);
+    assert_eq!(info.points_to_win, 13);
+    assert_eq!(view.rules, STORED_RULES);
+    assert_eq!(view.scenario, Scenario::OuterReefs);
+    assert_eq!(view.board.tiles().len(), 99);
+}
+
+#[test]
+fn the_tide_mode_survives_a_server_restart() {
+    let Some((info, view)) = rejoin_after_restart(None, Some(Ruleset::TideAndWatchfires)) else {
+        return;
+    };
+    assert_eq!(info.ruleset, Ruleset::TideAndWatchfires);
+    assert_eq!(info.points_to_win, 13);
+    assert_eq!(view.ruleset, Ruleset::TideAndWatchfires);
+    assert_eq!(view.rules, STORED_RULES);
 }
 
 #[tokio::test]

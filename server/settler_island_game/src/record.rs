@@ -2,10 +2,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::action::Action;
-use crate::board::Board;
+use crate::board::{Board, Scenario};
 use crate::error::GameError;
 use crate::event::Event;
-use crate::game::{Game, RuleOptions, Seat};
+use crate::game::{Game, RuleOptions, Ruleset, Seat};
 
 // 2: the open trade moved into `Phase::TradeOffered { offer }`, so phase events carry the offer.
 // 3: setup rounds are `First`/`Second`, discard entries are `{ seat, cards }`, and the first turn starts with
@@ -15,7 +15,14 @@ const FORMAT_VERSION: u16 = 4;
 // Rules 2: rule options exist; a version-1 record replays unchanged, since all options off is the version-1 game.
 // Rules 3: 5 and 6 seats on the large island with their own bank and deck; ids are u16, 3–4 seat games unchanged.
 // Rules 4: paired turns for 5 and 6 seats (the partner's build turn); 3–4 seat games unchanged.
-const RULES_VERSION: u16 = 4;
+// Rules 5: ships, ship moves, the longest trade route and landfall on maps with sea; games without sea unchanged.
+// Rules 6: the corsair and the lode choice on scenario maps; classic games unchanged.
+// Rules 7: charting the mist of Misty Reach from a hidden stack; maps without mist unchanged.
+// Rules 8: the Tide and Watchfires ruleset (commodities, improvement tracks, landmarks); classic games unchanged.
+// Rules 9: the event die, storm tide, watchfires and walls of Tide and Watchfires; classic games unchanged.
+// Rules 10: the progress decks of Tide and Watchfires, drawn on track faces, with the hand limit; classic games
+// unchanged.
+const RULES_VERSION: u16 = 10;
 
 /// A game as header plus ordered entries; random outcomes are in the events, the seed is never stored.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -40,14 +47,49 @@ pub struct RecordSettings {
     /// Absent in records and rows from before rule options, which were all off.
     #[serde(default)]
     pub rules: RuleOptions,
+    /// Absent in records and rows from before scenarios, which were all classic.
+    #[serde(default)]
+    pub scenario: Scenario,
+    /// Absent in records and rows from before rulesets, which were all classic.
+    #[serde(default)]
+    pub ruleset: Ruleset,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct RecordEntry {
     pub index: u32,
     pub seat: Seat,
-    pub action: Action,
+    /// Absent only in a record sent during the game, for another seat's action that names a card of its hidden hand;
+    /// the entry's events say what may be seen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<Action>,
     pub events: Vec<Event>,
+}
+
+impl RecordEntry {
+    /// The entry as `viewer` may see it during the game (`None` is a spectator), like the updates it got.
+    pub fn visible_to(&self, viewer: Option<Seat>) -> RecordEntry {
+        let own = viewer == Some(self.seat);
+        RecordEntry {
+            index: self.index,
+            seat: self.seat,
+            action: self
+                .action
+                .clone()
+                .filter(|action| own || !names_a_hidden_card(action)),
+            events: self
+                .events
+                .iter()
+                .map(|event| event.visible_to(viewer))
+                .collect(),
+        }
+    }
+}
+
+/// Played cards are shown face up and robber discards go to the bank face up; a progress card given back over the
+/// hand limit goes under its deck unseen.
+fn names_a_hidden_card(action: &Action) -> bool {
+    matches!(action, Action::DiscardProgress { .. })
 }
 
 impl GameRecord {
@@ -61,6 +103,8 @@ impl GameRecord {
                     seats: game.settings.seats,
                     points_to_win: game.settings.points_to_win,
                     rules: game.settings.rules,
+                    scenario: game.settings.scenario,
+                    ruleset: game.settings.ruleset,
                 },
                 board: game.board.clone(),
             },
@@ -79,12 +123,18 @@ pub enum ReplayError {
     Game(#[from] GameError),
     #[error("replaying entry {0} produced other events than recorded")]
     Diverged(u32),
+    #[error("entry {0} has no action, as in a record filtered for one seat during the game")]
+    HiddenAction(u32),
 }
 
 /// Applies `entries` to `game` in order and checks each one yields exactly its recorded events.
 pub fn replay(mut game: Game, entries: &[RecordEntry]) -> Result<Game, ReplayError> {
     for entry in entries {
-        let events = game.apply(entry.seat, entry.action.clone())?;
+        let action = entry
+            .action
+            .clone()
+            .ok_or(ReplayError::HiddenAction(entry.index))?;
+        let events = game.apply(entry.seat, action)?;
         if events != entry.events {
             return Err(ReplayError::Diverged(entry.index));
         }
@@ -103,12 +153,18 @@ mod tests {
             points_to_win: 10,
             seed: 99,
             rules: RuleOptions::default(),
+            scenario: Scenario::Classic,
+            ruleset: Ruleset::Classic,
         }
     }
 
     /// Plays `count` actions, always the last legal one so that turns end and dice are rolled often.
     fn play(count: usize) -> (Game, GameRecord) {
-        let mut game = Game::new(settings()).unwrap();
+        play_with(settings(), count)
+    }
+
+    fn play_with(settings: GameSettings, count: usize) -> (Game, GameRecord) {
+        let mut game = Game::new(settings).unwrap();
         let mut record = GameRecord::new(&game);
         for _ in 0..count {
             let seat = game.pending_seats()[0];
@@ -117,7 +173,7 @@ mod tests {
             record.push_entry(RecordEntry {
                 index: record.entries.len() as u32,
                 seat,
-                action,
+                action: Some(action),
                 events,
             });
         }
@@ -130,6 +186,51 @@ mod tests {
         let fresh = Game::new(settings()).unwrap();
         assert_eq!(record.header.board, fresh.board);
         assert_eq!(replay(fresh, &record.entries), Ok(game));
+    }
+
+    /// The discarded card is in the action as well as the event; both must be hidden from the other seats.
+    #[test]
+    fn an_entry_hides_a_progress_discard_from_other_seats_but_not_a_played_card() {
+        let card = crate::progress::ProgressCard::Hoist;
+        let discarded = Event::ProgressCardDiscarded {
+            seat: 1,
+            track: crate::tide::Track::Foundry,
+            card: Some(card),
+        };
+        let discard = RecordEntry {
+            index: 5,
+            seat: 1,
+            action: Some(Action::DiscardProgress { card }),
+            events: vec![discarded.clone()],
+        };
+
+        assert_eq!(discard.visible_to(Some(1)), discard);
+        for viewer in [Some(0), None] {
+            let seen = discard.visible_to(viewer);
+            assert_eq!(seen.action, None, "{viewer:?}");
+            assert_eq!(seen.events, vec![discarded.visible_to(viewer)]);
+        }
+        let played = RecordEntry {
+            action: Some(Action::PlayProgress {
+                card,
+                targets: Vec::new(),
+            }),
+            events: Vec::new(),
+            ..discard
+        };
+        assert_eq!(played.visible_to(Some(0)), played);
+    }
+
+    #[test]
+    fn replay_stops_at_an_entry_without_its_action() {
+        let (_, mut record) = play(40);
+        record.entries[9].action = None;
+
+        let fresh = Game::new(settings()).unwrap();
+        assert_eq!(
+            replay(fresh, &record.entries),
+            Err(ReplayError::HiddenAction(9))
+        );
     }
 
     #[test]
@@ -203,6 +304,8 @@ mod tests {
             points_to_win: header_settings.points_to_win,
             seed: fixture["seed"].as_u64().unwrap(),
             rules: header_settings.rules,
+            scenario: header_settings.scenario,
+            ruleset: header_settings.ruleset,
         })
         .unwrap();
         assert_eq!(record.header.board, fresh.board);
@@ -225,6 +328,8 @@ mod tests {
             points_to_win: header_settings.points_to_win,
             seed: fixture["seed"].as_u64().unwrap(),
             rules: header_settings.rules,
+            scenario: header_settings.scenario,
+            ruleset: header_settings.ruleset,
         })
         .unwrap();
         assert_eq!(record.header.board, fresh.board);
@@ -251,6 +356,8 @@ mod tests {
                 points_to_win: 10,
                 seed: fields[1].parse().unwrap(),
                 rules: RuleOptions::default(),
+                scenario: Scenario::Classic,
+                ruleset: Ruleset::Classic,
             })
             .unwrap();
             let start = (&game.board, &game.deck, &game.bank, &game.rng);
@@ -270,6 +377,91 @@ mod tests {
         let restored: Game = serde_json::from_value(value).unwrap();
         assert_eq!(restored.settings.rules, RuleOptions::default());
         assert_eq!(restored, game);
+    }
+
+    #[test]
+    fn settings_and_records_stored_before_scenarios_load_as_classic() {
+        let (game, record) = play(40);
+        let mut value = serde_json::to_value(&game).unwrap();
+        value["settings"]
+            .as_object_mut()
+            .unwrap()
+            .remove("scenario");
+        let restored: Game = serde_json::from_value(value).unwrap();
+        assert_eq!(restored, game);
+
+        let mut value = serde_json::to_value(&record.header.settings_without_seed).unwrap();
+        value.as_object_mut().unwrap().remove("scenario");
+        let restored: RecordSettings = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.scenario, Scenario::Classic);
+    }
+
+    #[test]
+    fn settings_and_records_stored_before_rulesets_load_as_classic() {
+        let (game, record) = play(40);
+        let mut value = serde_json::to_value(&game).unwrap();
+        value["settings"].as_object_mut().unwrap().remove("ruleset");
+        let restored: Game = serde_json::from_value(value).unwrap();
+        assert_eq!(restored, game);
+
+        let mut value = serde_json::to_value(&record.header.settings_without_seed).unwrap();
+        value.as_object_mut().unwrap().remove("ruleset");
+        let restored: RecordSettings = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.ruleset, Ruleset::Classic);
+    }
+
+    /// A scenario game's record names its map and replays from the header's settings and the same seed.
+    #[test]
+    fn a_scenario_record_names_its_map_and_replays() {
+        let settings = GameSettings {
+            points_to_win: 13,
+            scenario: Scenario::OuterReefs,
+            ..settings()
+        };
+        let (game, record) = play_with(settings.clone(), 300);
+
+        let header = &record.header.settings_without_seed;
+        assert_eq!(header.scenario, Scenario::OuterReefs);
+        let fresh = Game::new(GameSettings {
+            seats: header.seats,
+            points_to_win: header.points_to_win,
+            seed: settings.seed,
+            rules: header.rules,
+            scenario: header.scenario,
+            ruleset: header.ruleset,
+        })
+        .unwrap();
+        assert_eq!(record.header.board, fresh.board);
+        assert_eq!(replay(fresh, &record.entries), Ok(game));
+    }
+
+    /// A Tide and Watchfires record names its ruleset and replays from the header's settings and the same seed.
+    #[test]
+    fn a_tide_record_names_its_ruleset_and_replays() {
+        for seats in [4, 6] {
+            let settings = GameSettings {
+                seats,
+                points_to_win: 13,
+                ruleset: Ruleset::TideAndWatchfires,
+                ..settings()
+            };
+            let (game, record) = play_with(settings.clone(), 600);
+            assert_eq!(record.header.rules_version, RULES_VERSION);
+            let header = &record.header.settings_without_seed;
+            assert_eq!(header.ruleset, Ruleset::TideAndWatchfires);
+            let fresh = Game::new(GameSettings {
+                seats: header.seats,
+                points_to_win: header.points_to_win,
+                seed: settings.seed,
+                rules: header.rules,
+                scenario: header.scenario,
+                ruleset: header.ruleset,
+            })
+            .unwrap();
+            assert_eq!(replay(fresh, &record.entries), Ok(game.clone()));
+            let json = serde_json::to_string(&game).unwrap();
+            assert_eq!(serde_json::from_str::<Game>(&json).unwrap(), game);
+        }
     }
 
     #[test]

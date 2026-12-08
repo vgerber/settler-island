@@ -31,80 +31,191 @@ impl Resource {
     }
 }
 
+/// What a city on a wood, sheep or ore tile yields besides one resource under Tide and Watchfires; each raises one
+/// improvement track.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema,
+)]
+#[repr(u8)]
+pub enum Commodity {
+    Resin,
+    Sailcloth,
+    Ironware,
+}
+
+impl Commodity {
+    pub const ALL: [Commodity; 3] = [Commodity::Resin, Commodity::Sailcloth, Commodity::Ironware];
+
+    /// The position in `ALL` and in `CommodityCounts`.
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+
+    /// Resin from wood, sailcloth from sheep, ironware from ore; clay and wheat yield none.
+    pub fn from_resource(resource: Resource) -> Option<Commodity> {
+        match resource {
+            Resource::Wood => Some(Commodity::Resin),
+            Resource::Sheep => Some(Commodity::Sailcloth),
+            Resource::Ore => Some(Commodity::Ironware),
+            Resource::Clay | Resource::Wheat => None,
+        }
+    }
+}
+
+/// The methods of a counts type over the card kind `$kind`, held as `[u8; $size]` in the order of `$kind::ALL`.
+macro_rules! card_counts {
+    ($counts:ident, $kind:ident, $size:literal) => {
+        impl $counts {
+            pub const EMPTY: $counts = $counts([0; $size]);
+
+            pub const fn new(counts: [u8; $size]) -> Self {
+                $counts(counts)
+            }
+
+            /// Names the kind, so call sites need no positional array: `EMPTY.with(Wheat, 2).with(Ore, 3)`.
+            pub const fn with(self, kind: $kind, amount: u8) -> Self {
+                let mut counts = self.0;
+                counts[kind.index()] = amount;
+                $counts(counts)
+            }
+
+            pub const fn single(kind: $kind, amount: u8) -> Self {
+                $counts::EMPTY.with(kind, amount)
+            }
+
+            pub fn get(&self, kind: $kind) -> u8 {
+                self.0[kind.index()]
+            }
+
+            pub fn set(&mut self, kind: $kind, amount: u8) {
+                self.0[kind.index()] = amount;
+            }
+
+            pub fn total(&self) -> u32 {
+                self.0.iter().map(|count| u32::from(*count)).sum()
+            }
+
+            pub fn is_empty(&self) -> bool {
+                self.total() == 0
+            }
+
+            pub fn contains(&self, other: &$counts) -> bool {
+                $kind::ALL
+                    .iter()
+                    .all(|kind| self.get(*kind) >= other.get(*kind))
+            }
+
+            pub fn checked_add(&self, other: &$counts) -> Option<$counts> {
+                let mut sum = *self;
+                for kind in $kind::ALL {
+                    sum.set(kind, self.get(kind).checked_add(other.get(kind))?);
+                }
+                Some(sum)
+            }
+
+            /// Removes all of `other` or nothing.
+            pub fn try_remove(&mut self, other: &$counts) -> Result<(), GameError> {
+                if !self.contains(other) {
+                    return Err(GameError::NotEnoughResources);
+                }
+                for kind in $kind::ALL {
+                    self.set(kind, self.get(kind) - other.get(kind));
+                }
+                Ok(())
+            }
+
+            pub(crate) const fn to_array(self) -> [u8; $size] {
+                self.0
+            }
+
+            /// Adds `other`; saturates, which cannot happen in a game because far fewer cards exist.
+            pub(crate) fn deposit(&mut self, other: &$counts) {
+                for kind in $kind::ALL {
+                    self.set(kind, self.get(kind).saturating_add(other.get(kind)));
+                }
+            }
+
+            /// Every way to pick exactly `count` cards out of these counts (discards from a hand, lode picks from
+            /// the bank).
+            pub(crate) fn selections(&self, count: u8) -> Vec<$counts> {
+                let mut found = Vec::new();
+                collect_selections(&self.0, 0, count, [0; $size], &mut found);
+                found.into_iter().map($counts).collect()
+            }
+        }
+    };
+}
+
 /// Counts per resource, in the order of `Resource::ALL`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 pub struct ResourceCounts([u8; 5]);
 
-impl ResourceCounts {
-    pub const EMPTY: ResourceCounts = ResourceCounts([0; 5]);
+card_counts!(ResourceCounts, Resource, 5);
 
-    pub const fn new(counts: [u8; 5]) -> Self {
-        ResourceCounts(counts)
+/// Counts per commodity, in the order of `Commodity::ALL`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+pub struct CommodityCounts([u8; 3]);
+
+card_counts!(CommodityCounts, Commodity, 3);
+
+/// Resources and commodities together: a hand, a payment or one side of a trade. Commodities stay empty in classic
+/// games.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Cards {
+    pub resources: ResourceCounts,
+    pub commodities: CommodityCounts,
+}
+
+impl Cards {
+    pub(crate) fn new(resources: ResourceCounts, commodities: CommodityCounts) -> Cards {
+        Cards {
+            resources,
+            commodities,
+        }
     }
 
-    /// Names the resource, so call sites need no positional array: `EMPTY.with(Wheat, 2).with(Ore, 3)`.
-    pub const fn with(self, resource: Resource, amount: u8) -> Self {
-        let mut counts = self.0;
-        counts[resource.index()] = amount;
-        ResourceCounts(counts)
+    pub(crate) fn total(&self) -> u32 {
+        self.resources.total() + self.commodities.total()
     }
 
-    pub const fn single(resource: Resource, amount: u8) -> Self {
-        ResourceCounts::EMPTY.with(resource, amount)
-    }
-
-    pub fn get(&self, resource: Resource) -> u8 {
-        self.0[resource.index()]
-    }
-
-    pub fn set(&mut self, resource: Resource, amount: u8) {
-        self.0[resource.index()] = amount;
-    }
-
-    pub fn total(&self) -> u32 {
-        self.0.iter().map(|count| u32::from(*count)).sum()
-    }
-
-    pub fn is_empty(&self) -> bool {
+    pub(crate) fn is_empty(&self) -> bool {
         self.total() == 0
     }
 
-    pub fn contains(&self, other: &ResourceCounts) -> bool {
-        Resource::ALL
+    pub(crate) fn contains(&self, other: &Cards) -> bool {
+        self.resources.contains(&other.resources) && self.commodities.contains(&other.commodities)
+    }
+
+    /// Whether some resource or commodity appears on both sides.
+    pub(crate) fn shares_a_kind(&self, other: &Cards) -> bool {
+        let resource = Resource::ALL
             .iter()
-            .all(|resource| self.get(*resource) >= other.get(*resource))
+            .any(|kind| self.resources.get(*kind) > 0 && other.resources.get(*kind) > 0);
+        let commodity = Commodity::ALL
+            .iter()
+            .any(|kind| self.commodities.get(*kind) > 0 && other.commodities.get(*kind) > 0);
+        resource || commodity
     }
+}
 
-    pub fn checked_add(&self, other: &ResourceCounts) -> Option<ResourceCounts> {
-        let mut sum = *self;
-        for resource in Resource::ALL {
-            sum.set(
-                resource,
-                self.get(resource).checked_add(other.get(resource))?,
-            );
+/// Fills `found` with every array that sums to `left` from `index` on and stays within `counts` slot by slot.
+fn collect_selections<const SIZE: usize>(
+    counts: &[u8; SIZE],
+    index: usize,
+    left: u8,
+    chosen: [u8; SIZE],
+    found: &mut Vec<[u8; SIZE]>,
+) {
+    let Some(available) = counts.get(index).copied() else {
+        if left == 0 {
+            found.push(chosen);
         }
-        Some(sum)
-    }
-
-    /// Removes all of `other` or nothing.
-    pub fn try_remove(&mut self, other: &ResourceCounts) -> Result<(), GameError> {
-        if !self.contains(other) {
-            return Err(GameError::NotEnoughResources);
-        }
-        for resource in Resource::ALL {
-            self.set(resource, self.get(resource) - other.get(resource));
-        }
-        Ok(())
-    }
-
-    /// Adds `other`; saturates, which cannot happen in a game because only 95 cards exist.
-    pub(crate) fn deposit(&mut self, other: &ResourceCounts) {
-        for resource in Resource::ALL {
-            self.set(
-                resource,
-                self.get(resource).saturating_add(other.get(resource)),
-            );
-        }
+        return;
+    };
+    for take in 0..=available.min(left) {
+        let mut next = chosen;
+        next[index] = take;
+        collect_selections(counts, index + 1, left - take, next, found);
     }
 }
 

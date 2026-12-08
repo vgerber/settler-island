@@ -3,8 +3,8 @@ use std::time::Duration;
 
 use settler_island_bot::{bot_seed, create_bot, Bot, Difficulty};
 use settler_island_game::{
-    Action, Event, Game, GameRecord, GameSettings, RecordEntry, RuleOptions, Seat, MAX_SEATS,
-    MIN_SEATS,
+    Action, Event, Game, GameRecord, GameSettings, Phase, RecordEntry, RuleOptions, Ruleset,
+    Scenario, Seat, MAX_SEATS, MIN_SEATS,
 };
 
 use crate::store::StoredGame;
@@ -45,8 +45,10 @@ pub(crate) enum LobbyCommand {
         outbox: Outbox,
         reply: Option<Reply>,
     },
+    /// Refused unless `outbox` is the member's current connection, so a replaced connection cannot act for the seat.
     Request {
         user: UserId,
+        outbox: Outbox,
         request_id: u32,
         request: LobbyRequest,
         reply: Reply,
@@ -160,6 +162,8 @@ pub(crate) struct LobbySetup {
     pub away_policy: AwayPolicy,
     pub turn_seconds: u16,
     pub rules: RuleOptions,
+    pub scenario: Scenario,
+    pub ruleset: Ruleset,
 }
 
 struct Member {
@@ -263,7 +267,8 @@ impl Clock {
     }
 }
 
-/// What a clock times for `seat` now: its own turn, or a discard after another seat rolled a 7.
+/// What a clock times for `seat` now: its own turn, or a step in another seat's turn (a discard after a 7, a lode
+/// choice, a city given to the tide, a displaced watchfire, a tied keeper's deck).
 fn obligation(game: &Game, seat: Seat) -> Option<ClockKind> {
     if game.is_finished() {
         return None;
@@ -271,7 +276,15 @@ fn obligation(game: &Game, seat: Seat) -> Option<ClockKind> {
     if game.current_seat() == seat {
         return Some(ClockKind::Turn);
     }
-    game.phase().owed_discard(seat).map(|_| ClockKind::Side)
+    let side_step = matches!(
+        game.phase(),
+        Phase::Discard { .. }
+            | Phase::ChooseLode { .. }
+            | Phase::Flooding { .. }
+            | Phase::Displaced { .. }
+            | Phase::ChooseProgressDeck { .. }
+    );
+    (side_step && game.pending_seats().contains(&seat)).then_some(ClockKind::Side)
 }
 
 /// A new game's pause until the humans have their board on screen.
@@ -328,6 +341,8 @@ struct Lobby<S> {
     /// Seconds each human turn may take; 0 means no limit.
     turn_seconds: u16,
     rules: RuleOptions,
+    scenario: Scenario,
+    ruleset: Ruleset,
     /// Indexed by seat while a game runs.
     clocks: Vec<Clock>,
     /// While `Some`, a new game holds its clocks and bots until its humans are ready.
@@ -383,6 +398,8 @@ fn open<S: GameStore>(
         abandoned: false,
         turn_seconds: setup.turn_seconds,
         rules: setup.rules,
+        scenario: setup.scenario,
+        ruleset: setup.ruleset,
         clocks: Vec::new(),
         opening: None,
         store,
@@ -453,6 +470,8 @@ pub(crate) fn restore<S: GameStore>(
         abandoned: false,
         turn_seconds: stored.game.turn_seconds,
         rules: stored.game.settings.rules,
+        scenario: stored.game.settings.scenario,
+        ruleset: stored.game.settings.ruleset,
         clocks: vec![Clock::Idle; stored.game.seats.len()],
         opening: None,
         store,
@@ -565,11 +584,12 @@ impl<S: GameStore> Lobby<S> {
             }
             LobbyCommand::Request {
                 user,
+                outbox,
                 request_id,
                 request,
                 reply,
             } => {
-                let result = self.request(&user, request_id, request).await;
+                let result = self.request(&user, &outbox, request_id, request).await;
                 // The connection may have closed while waiting.
                 let _ = reply.send(result);
             }
@@ -686,11 +706,15 @@ impl<S: GameStore> Lobby<S> {
     async fn request(
         &mut self,
         user: &UserId,
+        outbox: &Outbox,
         request_id: u32,
         request: LobbyRequest,
     ) -> Result<(), ErrorCode> {
-        let Some(seat) = self.seat_of(user) else {
-            // A ready that arrives after its sender left needs no answer.
+        let current = self
+            .member(user)
+            .is_some_and(|member| member.outbox.same_connection(outbox));
+        let Some(seat) = self.seat_of(user).filter(|_| current) else {
+            // A ready that arrives after its sender left or was replaced needs no answer.
             return match request {
                 LobbyRequest::GameReady => Ok(()),
                 _ => Err(ErrorCode::NotInLobby),
@@ -761,6 +785,8 @@ impl<S: GameStore> Lobby<S> {
             points_to_win: self.points_to_win,
             seed: self.config.seed.unwrap_or_else(rand::random),
             rules: self.rules,
+            scenario: self.scenario,
+            ruleset: self.ruleset,
         };
         let game = Game::new(settings.clone()).map_err(|error| ErrorCode::Game { error })?;
         let admission = self.ask_to_start();
@@ -1183,14 +1209,11 @@ impl<S: GameStore> Lobby<S> {
         let running = self.game.as_ref().ok_or(ErrorCode::NoGame)?;
         let mut record = running.record.clone();
         if !running.game.is_finished() {
-            let viewer = Some(seat);
-            for entry in &mut record.entries {
-                entry.events = entry
-                    .events
-                    .iter()
-                    .map(|event| event.visible_to(viewer))
-                    .collect();
-            }
+            record.entries = record
+                .entries
+                .iter()
+                .map(|entry| entry.visible_to(Some(seat)))
+                .collect();
         }
         if let Some(member) = self.member(user) {
             member
@@ -1347,6 +1370,8 @@ impl<S: GameStore> Lobby<S> {
             away_policy: self.away_policy,
             turn_seconds: self.turn_seconds,
             rules: self.rules,
+            scenario: self.scenario,
+            ruleset: self.ruleset,
         }
     }
 
@@ -1392,7 +1417,7 @@ async fn apply_and_store<S: GameStore>(
     let entry = RecordEntry {
         index,
         seat,
-        action,
+        action: Some(action),
         events: events.clone(),
     };
     store
@@ -1514,13 +1539,19 @@ mod tests {
 
     use settler_island_bot::{create_bot, Bot, Difficulty};
     use settler_island_game::{
-        Action, Phase, PlayerView, Resource, ResourceCounts, RuleOptions, Seat,
+        Action, CommodityCounts, Game, GameSettings, Phase, PlayerView, Resource, ResourceCounts,
+        RuleOptions, Ruleset, Scenario, Seat,
     };
-    use settler_island_protocol::{AwayPolicy, ClockKind, LobbyId, PublicId, User, UserKind};
+    use settler_island_protocol::{
+        AwayPolicy, ClockKind, ErrorCode, LobbyId, PublicId, User, UserKind,
+    };
     use tokio::sync::{mpsc, Notify};
     use tokio::time::Instant;
 
-    use super::{open, Clock, Lobby, LobbyNotice, LobbySetup, Member, Occupant, SeatCount};
+    use super::{
+        obligation, open, Clock, Lobby, LobbyNotice, LobbyRequest, LobbySetup, Member, Occupant,
+        SeatCount,
+    };
     use crate::config::{Config, SessionSecret};
     use crate::identity::{Player, UserId};
     use crate::metrics::Metrics;
@@ -1534,6 +1565,7 @@ mod tests {
         fn choose(&mut self, _view: &PlayerView, _legal: &[Action]) -> Action {
             Action::Discard {
                 resources: ResourceCounts::default(),
+                commodities: CommodityCounts::EMPTY,
             }
         }
     }
@@ -1580,6 +1612,8 @@ mod tests {
             away_policy: AwayPolicy::BotTakesOver,
             turn_seconds: 0,
             rules: RuleOptions::default(),
+            scenario: Scenario::Classic,
+            ruleset: Ruleset::Classic,
         };
         let store = Arc::new(MemoryStore::default());
         let mut lobby = open(setup, store, Arc::new(config), metrics, notices);
@@ -1639,6 +1673,30 @@ mod tests {
 
         assert!(lobby.members.is_empty());
         assert_eq!(lobby.abandon_at, None);
+    }
+
+    /// The lobby handles one command at a time, so a request the replaced connection had already sent arrives after
+    /// the takeover and must be refused there, whatever its read loop did.
+    #[tokio::test]
+    async fn a_request_from_a_replaced_connection_is_refused() {
+        let mut lobby = started_lobby(Arc::new(Metrics::new().unwrap()), config()).await;
+        let member = &lobby.members[0];
+        let (owner, replaced) = (member.player.clone(), member.outbox.clone());
+        let (successor, _) = Outbox::channel(Arc::new(Notify::new()));
+        lobby.join(owner.clone(), successor.clone(), 2).unwrap();
+        let action = lobby.game.as_ref().unwrap().game.legal_actions(0)[0].clone();
+
+        let late = LobbyRequest::Act {
+            action: action.clone(),
+        };
+        let refused = lobby.request(&owner.id, &replaced, 3, late).await;
+
+        assert_eq!(refused, Err(ErrorCode::NotInLobby));
+        assert!(lobby.game.as_ref().unwrap().record.entries.is_empty());
+        let current = lobby
+            .request(&owner.id, &successor, 4, LobbyRequest::Act { action })
+            .await;
+        assert_eq!(current, Ok(()));
     }
 
     /// A card `seat` holds while it is in its main turn.
@@ -1702,6 +1760,8 @@ mod tests {
             give: gives,
             receive: receives,
             to,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         }
     }
 
@@ -1736,6 +1796,65 @@ mod tests {
                 .find(|action| legal.contains(action))
                 .unwrap_or_else(|| legal[0].clone())
         }
+    }
+
+    #[test]
+    fn a_lode_choice_is_timed_on_the_side_clock_for_each_seat_that_owes_one() {
+        let game = Game::new(GameSettings {
+            seats: 3,
+            points_to_win: 13,
+            seed: 1,
+            rules: RuleOptions::default(),
+            scenario: Scenario::OuterReefs,
+            ruleset: Ruleset::Classic,
+        })
+        .unwrap();
+        let mut stored = serde_json::to_value(&game).unwrap();
+        stored["phase"] = serde_json::json!({
+            "type": "ChooseLode",
+            "owed": [{ "seat": 2, "cards": 2 }],
+        });
+        let game: Game = serde_json::from_value(stored).unwrap();
+
+        assert_eq!(obligation(&game, 0), Some(ClockKind::Turn));
+        assert_eq!(obligation(&game, 1), None);
+        assert_eq!(obligation(&game, 2), Some(ClockKind::Side));
+    }
+
+    #[test]
+    fn a_flooded_city_and_a_displaced_watchfire_are_timed_on_the_side_clock() {
+        let game = Game::new(GameSettings {
+            seats: 4,
+            points_to_win: 13,
+            seed: 1,
+            rules: RuleOptions::default(),
+            scenario: Scenario::Classic,
+            ruleset: Ruleset::TideAndWatchfires,
+        })
+        .unwrap();
+        let with_phase = |phase: serde_json::Value| {
+            let mut stored = serde_json::to_value(&game).unwrap();
+            stored["phase"] = phase;
+            serde_json::from_value::<Game>(stored).unwrap()
+        };
+        let flooding = with_phase(serde_json::json!({
+            "type": "Flooding",
+            "owed": [0, 2],
+            "total": 8,
+        }));
+        let displaced = with_phase(serde_json::json!({
+            "type": "Displaced",
+            "seat": 3,
+            "watchfire": { "seat": 3, "rank": 1, "lit": true, "ready": true },
+            "from": 4,
+            "resume": "Main",
+        }));
+
+        assert_eq!(obligation(&flooding, 0), Some(ClockKind::Turn));
+        assert_eq!(obligation(&flooding, 1), None);
+        assert_eq!(obligation(&flooding, 2), Some(ClockKind::Side));
+        assert_eq!(obligation(&displaced, 3), Some(ClockKind::Side));
+        assert_eq!(obligation(&displaced, 1), None);
     }
 
     /// Seat 0 (Ada) owes a discard after another seat rolled a 7.
@@ -1803,7 +1922,7 @@ mod tests {
             .rev()
             .find(|entry| entry.seat == 0);
         assert!(matches!(
-            last_of_ada.map(|entry| &entry.action),
+            last_of_ada.and_then(|entry| entry.action.as_ref()),
             Some(Action::Discard { .. })
         ));
     }

@@ -14,11 +14,16 @@ signal pick_requested(script: Script)
 signal notified(text: String, kind: StringName)
 ## A log line of an event that just started; the 3D table keeps them in its ledger.
 signal line_logged(text: String, seat: int)
+## A progress card asks for a target on the board (a tile, a corner or an edge): the card and the legal targets of that
+## step. The 3D table marks them and answers a click with `choose_progress_target`; `progress_pick_ended` drops the marks.
+signal progress_pick_requested(card: String, options: Array[SiProgressTarget])
+signal progress_pick_ended
 
 var player: EventPlayer = null
-var _build_keys := {KEY_1: SiActionBuildRoad, KEY_2: SiActionBuildSettlement, KEY_3: SiActionBuildCity}
+var _build_keys := {KEY_1: SiActionBuildRoad, KEY_2: SiActionBuildSettlement, KEY_3: SiActionBuildCity, KEY_4: SiActionBuildShip}
 var names := SeatNames.new()
 var _legal: HudLegal = null
+var _progress: ProgressTargetPanel = null
 var _steal_list := HudActionList.new()
 ## The build kind (an action variant) that board clicks place, or null.
 var _armed: Script = null
@@ -39,6 +44,7 @@ func bind(event_player: EventPlayer, seat_names: SeatNames = null) -> void:
 	player = event_player
 	names = seat_names if seat_names != null else SeatNames.new()
 	names.own_seat = player.seat
+	names.seafaring = names.seafaring or HudText.is_seafaring(player.shown_view)
 	_legal = HudLegal.new(player)
 	player.names = names
 	player.beat_started.connect(_on_beat_started)
@@ -49,6 +55,19 @@ func bind(event_player: EventPlayer, seat_names: SeatNames = null) -> void:
 	_refresh()
 
 
+## Takes the panel that plays progress cards; its board steps and its end are passed on through the signals above.
+func attach_progress(panel: ProgressTargetPanel) -> void:
+	_progress = panel
+	panel.board_pick_requested.connect(progress_pick_requested.emit)
+	panel.ended.connect(progress_pick_ended.emit)
+
+
+## The board picked `target` for the progress card being played (a legal one; anything else is ignored).
+func choose_progress_target(target: SiProgressTarget) -> void:
+	if _progress != null:
+		_progress.choose(target)
+
+
 ## Passes `text` to the table's status bar.
 func notify(text: String, kind: StringName = &"info") -> void:
 	notified.emit(text, kind)
@@ -57,6 +76,7 @@ func notify(text: String, kind: StringName = &"info") -> void:
 ## Takes the seats of a newer `LobbyState`, as players leave and rejoin during the game.
 func show_names(seat_names: SeatNames) -> void:
 	names = seat_names
+	names.seafaring = names.seafaring or HudText.is_seafaring(player.shown_view)
 	player.names = names
 	_queue_refresh()
 
@@ -125,6 +145,8 @@ func _on_committed() -> void:
 func _built_by_own_seat(events: Array[SiEvent]) -> bool:
 	for event in events:
 		var built := event is SiEventSettlementPlaced or event is SiEventRoadPlaced or event is SiEventCityBuilt
+		built = built or event is SiEventShipBuilt or event is SiEventShipMoved
+		built = built or event is SiEventWallBuilt or event is SiEventWatchfireBuilt or event is SiEventWatchfireLit or event is SiEventWatchfireRaised
 		if built and int(event.get("seat")) == names.own_seat:
 			return true
 	return false
@@ -175,7 +197,7 @@ func _refresh_target_filter() -> void:
 
 func _refresh_steal() -> void:
 	# Between an action and its answer nothing is legal; the list stays until the answer says otherwise.
-	if not player.shown_legal_actions.is_empty() and _steal_list.visible and not _legal.has(SiActionSteal):
+	if not player.shown_legal_actions.is_empty() and _steal_list.visible and not _legal.has(_steal_list.depends_on):
 		_steal_list.hide()
 	var steals := player.legal_of(SiActionSteal)
 	if steals.size() == 1:
@@ -202,7 +224,7 @@ func _disarm() -> void:
 	_queue_refresh()
 
 
-## Arms the build kind, or disarms it when it is the armed one.
+## Arms the build kind (or the ship move, which the board picks in two clicks), or disarms it when it is the armed one.
 func toggle_build(script: Script) -> void:
 	if _armed == script:
 		_disarm()
@@ -235,6 +257,16 @@ func play_card(card: String) -> void:
 func _steal_from_only_victim(steal: SiActionSteal) -> void:
 	notify("You rob %s" % names.name_of(steal.victim))
 	_act(steal)
+
+
+## The board found a corsair tile with several victims: the player picks whom to rob, and the choice sends the move.
+func choose_corsair_victim(moves: Array[SiAction]) -> void:
+	var entries: Array = []
+	for action in moves:
+		var victim := int((action as SiActionMoveCorsair).victim)
+		var cards := player.shown_view.players[victim].resource_count
+		entries.append([names.name_of(victim), "%d cards" % cards, action, victim])
+	_steal_list.open("Whom to rob?", entries, SiActionMoveCorsair)
 
 
 func _open_steal(steals: Array[SiAction]) -> void:

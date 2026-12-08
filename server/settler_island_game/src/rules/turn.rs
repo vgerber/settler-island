@@ -5,7 +5,9 @@ use crate::error::GameError;
 use crate::event::Event;
 use crate::game::{Game, Seat, PAIRED_TURN_SEATS, PARTNER_OFFSET};
 use crate::phase::Phase;
-use crate::rules::{development, production, robber};
+use crate::rules::{
+    development, improvements, lode, production, progress, robber, ships, tide, watchfires,
+};
 
 const ROBBER_NUMBER: u8 = 7;
 /// The deck is reshuffled when this many cards are left, so the last ones are never dealt.
@@ -31,6 +33,11 @@ pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameE
     }
 
     let (first, second) = next_dice(game);
+    Ok(roll_these(game, seat, first, second))
+}
+
+/// The roll of `first` (the red die) and `second`: the event die, the tide, then production or the 7.
+pub(crate) fn roll_these(game: &mut Game, seat: Seat, first: u8, second: u8) -> Vec<Event> {
     if let Some(player) = game.players.get_mut(usize::from(seat)) {
         player.dice_totals[usize::from(first + second - 2)] += 1;
     }
@@ -39,19 +46,42 @@ pub(crate) fn roll_dice(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameE
         first,
         second,
     }];
-    if first + second == ROBBER_NUMBER {
-        events.extend(robber::on_seven(game, seat));
-        return Ok(events);
+    let total = first + second;
+    events.extend(tide::roll_event_die(game, seat, first, total));
+    // A choice the event die raised (a city for the tide, a deck for a tied keeper) resolves the roll once made.
+    if game.phase != Phase::Roll {
+        return events;
     }
-    events.extend(production::produce(game, first + second));
-    events.push(game.enter(Phase::Main));
-    Ok(events)
+    events.extend(resolve_roll(game, total));
+    events
+}
+
+/// The production of a rolled `total`, or the 7; after the event die and the tide.
+pub(crate) fn resolve_roll(game: &mut Game, total: u8) -> Vec<Event> {
+    if total == ROBBER_NUMBER {
+        return robber::on_seven(game);
+    }
+    let mut events = production::produce(game, total);
+    let aqueduct = improvements::aqueduct_owed(game, &events);
+    let next = lode::phase_after_roll(game, total, &aqueduct);
+    events.push(game.enter(next));
+    events
 }
 
 pub(crate) fn end_turn(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameError> {
     game.require_main_turn(seat)?;
+    if progress::above_limit(game, seat) {
+        return Ok(vec![game.enter(Phase::DiscardProgress)]);
+    }
+    finish_turn(game, seat)
+}
 
+/// Ends a turn whose `Main` is over, the progress hand back within the limit.
+pub(crate) fn finish_turn(game: &mut Game, seat: Seat) -> Result<Vec<Event>, GameError> {
     development::on_turn_end(game, seat)?;
+    progress::on_turn_end(game, seat);
+    ships::on_turn_end(game, seat)?;
+    watchfires::on_turn_end(game, seat);
     let seats = game.settings.seats;
     if game.partner_turn {
         game.partner_turn = false;
@@ -83,8 +113,8 @@ mod tests {
     use crate::action::Action;
     use crate::game::DevelopmentCard;
     use crate::phase::Resume;
-    use crate::resource::{Resource, ResourceCounts};
-    use crate::rules::scoring::{road_length, total_points};
+    use crate::resource::{CommodityCounts, Resource, ResourceCounts};
+    use crate::rules::scoring::{route_length, total_points};
     use crate::rules::test_support::{after_setup, give, main_phase_game};
 
     /// Rolls until `wanted` accepts the total, resetting the phase after each roll.
@@ -231,6 +261,8 @@ mod tests {
             give: ResourceCounts::single(Resource::Wood, 1),
             receive: ResourceCounts::single(Resource::Ore, 1),
             to: None,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         };
         assert_eq!(game.apply(3, offer), Err(GameError::WrongPhase));
         assert_eq!(game, before);
@@ -333,6 +365,8 @@ mod tests {
         let bank_trade = Action::BankTrade {
             give: ResourceCounts::single(Resource::Wood, 4),
             receive: ResourceCounts::single(Resource::Ore, 1),
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         };
         game.apply(0, bank_trade).unwrap();
         assert!(!game.is_finished());
@@ -377,7 +411,7 @@ mod tests {
                 .max_by_key(|action| {
                     let mut attempt = game.clone();
                     attempt.apply(3, action.clone()).unwrap();
-                    road_length(&attempt.board, 3)
+                    route_length(&attempt.board, 3)
                 });
             let Some(road) = longest else { break };
             events.extend(game.apply(3, road).unwrap());
@@ -437,6 +471,26 @@ mod tests {
         assert_eq!(game.dice_deck.len(), 5);
         roll_pairs(&mut game, 1);
         assert_eq!(game.dice_deck.len(), 35);
+    }
+
+    #[test]
+    fn with_the_event_die_even_dice_still_deal_the_deck_in_order() {
+        let mut game = crate::rules::test_support::tide_main(3, 4);
+        game.settings.rules.even_dice = true;
+        game.phase = Phase::Roll;
+        roll_pairs(&mut game, 1);
+        let mut deck = game.dice_deck.clone();
+
+        for _ in 0..25 {
+            game.tide.as_mut().unwrap().gauge = 0;
+            let events = game.apply(0, Action::RollDice).unwrap();
+            game.phase = Phase::Roll;
+            let Event::DiceRolled { first, second, .. } = events[0] else {
+                panic!("a roll starts with DiceRolled");
+            };
+            assert_eq!(Some((first, second)), deck.pop());
+            assert!(matches!(events[1], Event::EventDieRolled { seat: 0, .. }));
+        }
     }
 
     #[test]

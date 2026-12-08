@@ -14,6 +14,8 @@ var away_policy: String = ""
 ## Seconds each human turn may take; 0 means no limit.
 var turn_seconds: int = 0
 var rules: SiRuleOptions = null
+var scenario: String = ""
+var ruleset: String = ""
 
 static func from_dict(data: Dictionary) -> SiLobbyInfo:
 	var decoded := SiLobbyInfo.new()
@@ -27,6 +29,8 @@ static func from_dict(data: Dictionary) -> SiLobbyInfo:
 	decoded.away_policy = str(data.get("away_policy"))
 	decoded.turn_seconds = int(data.get("turn_seconds"))
 	decoded.rules = SiRuleOptions.from_dict(data.get("rules"))
+	decoded.scenario = str(data.get("scenario"))
+	decoded.ruleset = str(data.get("ruleset"))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -41,5 +45,7 @@ func to_dict() -> Dictionary:
 		"away_policy": away_policy,
 		"turn_seconds": turn_seconds,
 		"rules": rules.to_dict(),
+		"scenario": scenario,
+		"ruleset": ruleset,
 	}
 	return encoded

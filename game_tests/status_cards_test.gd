@@ -30,7 +30,7 @@ func _process(_delta: float) -> bool:
 
 func _run() -> void:
 	var failure := ""
-	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _rule_options_failure, _fit_failure, _refresh_failure]:
+	for check: Callable in [_order_failure, _values_failure, _status_failure, _turn_button_failure, _rule_options_failure, _fit_failure, _six_seat_failure, _build_turn_failure, _refresh_failure]:
 		if failure.is_empty():
 			failure = await check.call()
 	_finish(failure)
@@ -229,6 +229,60 @@ func _fit_failure() -> String:
 	if column.size.y > 720.0 - 16.0 or column.size.x > 1280.0 * 0.25:
 		return "the column is %s in a window of 1280x720" % column.size
 	return ""
+
+
+## Six compact cards and the turn card fit a 1280x720 window, and only the partner of the seat on the move carries
+## the brass "builds next" tag (none on a build turn).
+func _six_seat_failure() -> String:
+	var message := SiTestSupport.six_seats(_message(1))
+	message["legal_actions"] = [{"type": "EndTurn"}]
+	var column := await _column(message)
+	var bar := await _turn_card()
+	var bottom := bar.cards_top() + column.size.y
+	if column.get_child_count() != 6 or bottom > 545.0:
+		return "six cards end at y %s (%d cards, column %s)" % [bottom, column.get_child_count(), column.size]
+	for card: PlayerStatusCard in column.get_children():
+		if card.size.y > PlayerStatusCard.COMPACT_HEIGHT + 0.5 or card.size.x > PlayerStatusCard.WIDTH + 0.5:
+			return "seat %d card is %s, wider or taller than the compact card" % [card.seat, card.size]
+		var tagged := (card.find_child("BuildsNext", true, false) as Control).visible
+		if tagged != (card.seat == 4):
+			return "seat %d builds-next tag visible=%s with seat 1 on the move" % [card.seat, tagged]
+		var tabbed := (card.find_child("EdgeTab", true, false) as Control).visible
+		if tabbed != tagged:
+			return "seat %d edge tab visible=%s, builds-next tag visible=%s" % [card.seat, tabbed, tagged]
+		var tab := card.find_child("EdgeTab", true, false) as Control
+		if tab.size.x > BrassEdgeTab.WIDTH + 0.5 or tab.size.y > BrassEdgeTab.HEIGHT + 0.5 or tab.get_global_rect().position.x >= card.get_global_rect().position.x:
+			return "seat %d edge tab is %s at %s, not a tab on the card's left edge" % [card.seat, tab.size, tab.get_global_rect().position]
+	return ""
+
+
+func _build_turn_failure() -> String:
+	var message := SiTestSupport.six_seats(_message(1), true)
+	message["legal_actions"] = [{"type": "EndTurn"}]
+	var column := await _column(message)
+	for card: PlayerStatusCard in column.get_children():
+		if (card.find_child("BuildsNext", true, false) as Control).visible:
+			return "seat %d carries the builds-next tag on a build turn" % card.seat
+		if (card.find_child("EdgeTab", true, false) as Control).visible:
+			return "seat %d carries the edge tab on a build turn" % card.seat
+	var button := TableTurnButton.new()
+	_nodes.append(button)
+	root.add_child(button)
+	button.bind(_player)
+	if button.text != "End build turn":
+		return "the end button reads '%s' on a build turn" % button.text
+	return ""
+
+
+## The turn card above `column`, so the height under it is the real one.
+func _turn_card() -> TableStatusBar:
+	var bar := TableStatusBar.new()
+	_nodes.append(bar)
+	root.add_child(bar)
+	bar.bind(_player, SeatNames.new())
+	await process_frame
+	await process_frame
+	return bar
 
 
 ## The `middle` fixture seen from seat `own`, on the move.

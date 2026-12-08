@@ -5,14 +5,18 @@ extends RefCounted
 var coordinates: SiCubeCoordinates = null
 ## Corners going around the tile; corner `i` lies between neighbour `i` and `i + 1`.
 var corners: Array[int] = []
+## Absent means land: boards without sea leave it out, so their stored form is unchanged. The schema calls it
+## optional so generated clients also leave it out (null) for land.
+var kind: Variant = null
 var number: Variant = null
-## `None` is the desert.
+## `None` on land is the desert.
 var resource: Variant = null
 
 static func from_dict(data: Dictionary) -> SiTile:
 	var decoded := SiTile.new()
 	decoded.coordinates = SiCubeCoordinates.from_dict(data.get("coordinates"))
 	decoded.corners.assign((data.get("corners") as Array).map(func(item0): return int(item0)))
+	decoded.kind = (null if data.get("kind") == null else str(data.get("kind")))
 	decoded.number = (null if data.get("number") == null else int(data.get("number")))
 	decoded.resource = (null if data.get("resource") == null else str(data.get("resource")))
 	return decoded
@@ -22,6 +26,8 @@ func to_dict() -> Dictionary:
 		"coordinates": coordinates.to_dict(),
 		"corners": corners.duplicate(),
 	}
+	if kind != null:
+		encoded["kind"] = kind
 	if number != null:
 		encoded["number"] = int(number)
 	if resource != null:

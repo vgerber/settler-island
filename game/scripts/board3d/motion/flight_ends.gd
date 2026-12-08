@@ -8,6 +8,8 @@ const HEAP_CLEARANCE := 0.01
 const DISCARD_OFFSET := Vector3(0.0, 0.0, 0.5)
 ## Cards leave a tile from this far above it.
 const TILE_LIFT := 0.3
+## An opponent's ship stands this far inside the end of its rack before it sails.
+const SHIP_RACK_INSET := 0.25
 
 var player: EventPlayer = null
 var table: BankAnchors = null
@@ -54,14 +56,23 @@ func _own_dev(fresh: bool, card: String) -> Dictionary:
 
 ## The piece of `kind` that leaves (the lowest filled slot) or comes back to (the next free slot) the supply of `seat`.
 func supply(seat: int, kind: String, arriving: bool) -> Dictionary:
-	var total: int = OwnSideArt.RACK_ROWS[kind]["count"]
+	var total: int = OwnSideArt.row_of(kind)["count"]
 	var key := CountHolds.supply_key(seat, kind)
 	var left := _projected(key, _supply_left(seat, kind))
 	var index := clampi(total - left - (1 if arriving else 0), 0, total - 1)
 	if seat == player.seat:
 		var scale := Vector3.ONE * TableAnchors.RACK_SCALE * OwnSideArt.SUPPLY_PIECE_SCALE
 		return {"pose": Transform3D(Basis.IDENTITY.scaled(scale), table.supply_slot(seat, kind, index)), "key": key}
+	if kind == OwnSupply.SHIP:
+		return {"pose": seats.rack(seat) * _rack_end_ship(), "key": key}
 	return {"pose": seats.rack(seat) * OwnSideArt.supply_piece(kind, index), "key": key}
+
+
+## An opponent's rack has no ship dock, so its ships set out from the end of the rack and glide on from there.
+func _rack_end_ship() -> Transform3D:
+	var slot := OwnSideArt.supply_slot("road", 0)
+	var origin := Vector3(-OwnSideArt.RACK_HALF_WIDTH + SHIP_RACK_INSET, slot.y, slot.z)
+	return Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * OwnSideArt.SUPPLY_PIECE_SCALE), origin)
 
 
 ## Where the award `kind` rests for `holder` (a seat, or null for where an unheld award waits).
@@ -114,4 +125,4 @@ func _projected(key: String, count: int) -> int:
 
 func _supply_left(seat: int, kind: String) -> int:
 	var public := player.shown_view.players[seat]
-	return {"road": public.roads_left, "settlement": public.settlements_left, "city": public.cities_left}[kind]
+	return {"road": public.roads_left, "settlement": public.settlements_left, "city": public.cities_left, "ship": public.ships_left}[kind]

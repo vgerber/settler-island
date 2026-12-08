@@ -20,7 +20,8 @@ var _face := Control.new()
 var _count := HudUi.label("", &"SmallLabel")
 
 
-## `kind` is one of cards, dev, knight, roads (the road building shape), road, town, city, harbour, lock, bot.
+## `kind` is one of cards, dev, knight, roads (the road building shape), route (a plank with a small ship), road, town,
+## city, ship, landfall (a pennant on a post), harbour, lock, bot.
 func _init(icon_kind: String, with_count := true, is_award := false) -> void:
 	kind = icon_kind
 	award = is_award
@@ -39,6 +40,14 @@ func _init(icon_kind: String, with_count := true, is_award := false) -> void:
 func show_count(value: int, tooltip: String) -> void:
 	_count.text = str(value)
 	tooltip_text = tooltip
+
+
+## Draws another icon in the same place (the road award reads as a trade route on a scenario map).
+func show_kind(icon_kind: String) -> void:
+	if icon_kind == kind:
+		return
+	kind = icon_kind
+	_face.queue_redraw()
 
 
 func warn(on: bool) -> void:
@@ -76,12 +85,21 @@ func _draw_face() -> void:
 			_draw_lock(center)
 		"bot":
 			_draw_bot(center)
+		"route":
+			_draw_route(center)
+		"ship":
+			_draw_ship(center)
+		"landfall":
+			_draw_landfall(center)
 		"road":
 			_poly(_slanted_bar(center), _tint)
 		"town":
 			_poly(_house(center, 0.34, 0.2), _tint)
 		"city":
 			_poly(_house(center, 0.42, 0.3), _tint)
+		_:
+			# The glyphs of the tide mode (bale, pcard, flame_solid, wall, star, mark) are ink shapes of `TideGlyphs`.
+			TideGlyphs.draw(_face, kind, center, SIZE * 0.9, _grade(_tint if _tint != Color.WHITE else Palette.INK))
 
 
 ## A sail over a hull: flat polygons in the style of the other award icons.
@@ -92,6 +110,31 @@ func _draw_harbour(center: Vector2) -> void:
 		_face.draw_colored_polygon(part[0], _grade(part[1]))
 		_outline(part[0], _grade(Palette.INK))
 
+
+
+## A plank with a small sail above it: the trade route, a road and a ship in one.
+func _draw_route(center: Vector2) -> void:
+	var plank := PackedVector2Array([center + Vector2(-7.5, 4.0), center + Vector2(7.5, 4.0), center + Vector2(7.5, 7.0), center + Vector2(-7.5, 7.0)])
+	var sail := PackedVector2Array([center + Vector2(-0.5, -7.0), center + Vector2(4.5, 0.5), center + Vector2(-0.5, 0.5)])
+	var hull := PackedVector2Array([center + Vector2(-4.5, 1.5), center + Vector2(5.0, 1.5), center + Vector2(3.0, 3.8), center + Vector2(-3.0, 3.8)])
+	for part: Array in [[plank, Color("#8A6A3E")], [sail, Palette.CREAM], [hull, Color("#6B3A5E")]]:
+		_face.draw_colored_polygon(part[0], _grade(part[1]))
+		_outline(part[0], _grade(Palette.INK))
+
+
+## A ship in the seat colour: hull and sail.
+func _draw_ship(center: Vector2) -> void:
+	var sail := PackedVector2Array([center + Vector2(-0.5, -7.0), center + Vector2(5.5, 1.5), center + Vector2(-0.5, 1.5)])
+	var hull := PackedVector2Array([center + Vector2(-7.0, 2.5), center + Vector2(7.0, 2.5), center + Vector2(4.0, 6.5), center + Vector2(-4.0, 6.5)])
+	_poly(sail, Palette.CREAM)
+	_poly(hull, _tint)
+
+
+## A post with a pennant in the seat colour: the landfall flag.
+func _draw_landfall(center: Vector2) -> void:
+	var flag := PackedVector2Array([center + Vector2(-3.0, -7.0), center + Vector2(6.0, -4.0), center + Vector2(-3.0, -1.0)])
+	_face.draw_line(center + Vector2(-3.0, -8.0), center + Vector2(-3.0, 7.0), _grade(Palette.INK), 1.5)
+	_poly(flag, _tint)
 
 
 ## A padlock in the text colour: shackle, outlined body and a keyhole.

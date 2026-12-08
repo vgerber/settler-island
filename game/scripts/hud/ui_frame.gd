@@ -4,6 +4,8 @@ extends PanelContainer
 ## at the right) over a paper body. Fill `body`; the look comes from the theme variations FramePanel and TitleBand.
 
 const HEADER_BUTTON := Vector2(34.0, 34.0)
+## Height of the one note line; a longer note is cut at the band's edge, never wrapped.
+const NOTE_HEIGHT := 24.0
 const BODY_MARGIN := Vector4(14.0, 10.0, 14.0, 12.0)
 
 var body := HudUi.vbox()
@@ -51,8 +53,13 @@ func fill_height() -> void:
 	body.get_parent().size_flags_vertical = Control.SIZE_EXPAND_FILL
 
 
+## The close button of the band: the header plate with the ink cross.
+func add_close_button(tooltip: String, on_pressed: Callable) -> Button:
+	return add_header_button(HudGlyphs.cross(), tooltip, on_pressed)
+
+
 func add_header_button(icon: Texture2D, tooltip: String, on_pressed: Callable) -> Button:
-	var created := HudUi.button("", on_pressed, &"IconButton")
+	var created := HudUi.button("", on_pressed, &"HeaderButton")
 	created.icon = icon
 	# The default left alignment parks a small icon at the left of the plate.
 	created.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -65,13 +72,16 @@ func add_header_button(icon: Texture2D, tooltip: String, on_pressed: Callable) -
 
 func _band() -> PanelContainer:
 	var band := HudUi.panel(&"TitleBand")
+	band.custom_minimum_size.y = UiSpacing.BAND_MIN_HEIGHT
 	band.add_child(header)
 	_title_label.theme_type_variation = &"BandTitle"
 	_title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(_title_label)
 	_note_label.theme_type_variation = &"TitleNote"
 	_note_label.bbcode_enabled = true
-	_note_label.fit_content = true
+	_note_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_note_label.clip_contents = true
+	_note_label.custom_minimum_size = Vector2(0.0, NOTE_HEIGHT)
 	_note_label.scroll_active = false
 	_note_label.visible = false
 	_note_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL

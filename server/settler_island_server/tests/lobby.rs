@@ -2,8 +2,8 @@ mod common;
 
 use common::{guest_session, start, test_config, Client};
 use settler_island_protocol::{
-    AwayPolicy, ClientMessage, Difficulty, ErrorCode, Event, RuleOptions, SeatOccupant,
-    ServerLimit, ServerMessage,
+    AwayPolicy, ClientMessage, Difficulty, ErrorCode, Event, GameError, RuleOptions, Ruleset,
+    Scenario, SeatOccupant, ServerLimit, ServerMessage,
 };
 use settler_island_server::Config;
 
@@ -21,6 +21,8 @@ fn create_with(
         away_policy: None,
         turn_seconds: None,
         rules: None,
+        scenario: None,
+        ruleset: None,
     }
 }
 
@@ -319,6 +321,8 @@ async fn a_user_is_in_at_most_one_lobby() {
         away_policy: None,
         turn_seconds: None,
         rules: None,
+        scenario: None,
+        ruleset: None,
     };
     assert_eq!(first.expect_error(create).await, ErrorCode::AlreadyInLobby);
     assert_eq!(
@@ -459,11 +463,41 @@ async fn requests_need_authenticate_first_and_valid_names() {
         away_policy: None,
         turn_seconds: None,
         rules: None,
+        scenario: None,
+        ruleset: None,
     };
     assert_eq!(
         client.expect_error(long_lobby).await,
         ErrorCode::InvalidLobbyName
     );
+    let seven_seats = |request_id| ClientMessage::CreateLobby {
+        request_id,
+        name: "Table".to_string(),
+        password: None,
+        seats: 7,
+        points_to_win: None,
+        bot_difficulty: None,
+        away_policy: None,
+        turn_seconds: None,
+        rules: None,
+        scenario: None,
+        ruleset: None,
+    };
+    // The game takes 6 seats at most, which is also the `max_seats` default.
+    assert_eq!(
+        client.expect_error(seven_seats).await,
+        ErrorCode::InvalidSeatCount
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_lower_max_seats_refuses_a_larger_lobby() {
+    let config = Config {
+        max_seats: 4,
+        ..test_config()
+    };
+    let address = start(config).await;
+    let (mut client, _) = Client::welcomed(address, "Ada").await;
     let five_seats = |request_id| ClientMessage::CreateLobby {
         request_id,
         name: "Table".to_string(),
@@ -474,8 +508,9 @@ async fn requests_need_authenticate_first_and_valid_names() {
         away_policy: None,
         turn_seconds: None,
         rules: None,
+        scenario: None,
+        ruleset: None,
     };
-    // The game takes 5 seats, but `max_seats` defaults to 4 until the client shows six seats.
     assert_eq!(
         client.expect_error(five_seats).await,
         ErrorCode::InvalidSeatCount
@@ -501,6 +536,8 @@ async fn with_max_seats_six_a_six_seat_lobby_starts_on_the_large_island_and_seve
             away_policy: None,
             turn_seconds: None,
             rules: None,
+            scenario: None,
+            ruleset: None,
         }
     };
     assert_eq!(
@@ -564,6 +601,8 @@ async fn rule_options_show_in_the_lobby_list_the_room_and_the_game() {
         away_policy: None,
         turn_seconds: None,
         rules: Some(rules),
+        scenario: None,
+        ruleset: None,
     };
     let room = owner.expect_lobby(create).await;
     assert_eq!(room.info.rules, rules);
@@ -582,6 +621,142 @@ async fn rule_options_show_in_the_lobby_list_the_room_and_the_game() {
     owner.expect_lobby(add_bot).await;
     owner.expect_lobby(start_game).await;
     assert_eq!(owner.next_game_started().await.view.rules, rules);
+}
+
+fn create_on(
+    scenario: Option<Scenario>,
+    ruleset: Option<Ruleset>,
+    seats: u8,
+    points_to_win: Option<u8>,
+) -> impl Fn(u32) -> ClientMessage {
+    move |request_id| ClientMessage::CreateLobby {
+        request_id,
+        name: "Isles".to_string(),
+        password: None,
+        seats,
+        points_to_win,
+        bot_difficulty: None,
+        away_policy: None,
+        turn_seconds: None,
+        rules: None,
+        scenario,
+        ruleset,
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn scenario_maps_are_refused_while_the_server_has_them_off() {
+    let config = Config {
+        scenarios_enabled: false,
+        ..test_config()
+    };
+    let address = start(config).await;
+    let (mut client, _) = Client::welcomed(address, "Ada").await;
+    for scenario in [
+        Scenario::OuterReefs,
+        Scenario::MistyReach,
+        Scenario::ScatteredIsles,
+    ] {
+        assert_eq!(
+            client
+                .expect_error(create_on(Some(scenario), None, 3, None))
+                .await,
+            ErrorCode::ScenariosDisabled
+        );
+    }
+    let classic = client
+        .expect_lobby(create_on(Some(Scenario::Classic), None, 3, None))
+        .await;
+    assert_eq!(classic.info.scenario, Scenario::Classic);
+    assert_eq!(classic.info.points_to_win, 10);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_scenario_lobby_takes_three_or_four_seats_defaults_its_goal_and_plays_its_map() {
+    let config = Config {
+        scenarios_enabled: true,
+        ..test_config()
+    };
+    let address = start(config).await;
+    let (mut client, _) = Client::welcomed(address, "Ada").await;
+    for seats in [5, 6] {
+        assert_eq!(
+            client
+                .expect_error(create_on(Some(Scenario::OuterReefs), None, seats, None))
+                .await,
+            ErrorCode::InvalidSeatCount
+        );
+    }
+    let chosen = client
+        .expect_lobby(create_on(Some(Scenario::MistyReach), None, 4, Some(9)))
+        .await;
+    assert_eq!(chosen.info.points_to_win, 9);
+    client.request(leave).await;
+
+    let room = client
+        .expect_lobby(create_on(Some(Scenario::ScatteredIsles), None, 3, None))
+        .await;
+    assert_eq!(room.info.scenario, Scenario::ScatteredIsles);
+    assert_eq!(room.info.points_to_win, 14);
+    client.expect_lobby(add_bot).await;
+    client.expect_lobby(add_bot).await;
+    client.expect_lobby(start_game).await;
+    let dealt = client.next_game_started().await;
+    assert_eq!(dealt.view.scenario, Scenario::ScatteredIsles);
+    assert_eq!(dealt.view.points_to_win, 14);
+    assert_eq!(dealt.view.board.tiles().len(), 117);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_tide_mode_is_refused_while_the_server_has_it_off() {
+    let config = Config {
+        tide_mode_enabled: false,
+        ..test_config()
+    };
+    let address = start(config).await;
+    let (mut client, _) = Client::welcomed(address, "Ada").await;
+    let tide = Some(Ruleset::TideAndWatchfires);
+    assert_eq!(
+        client.expect_error(create_on(None, tide, 4, None)).await,
+        ErrorCode::TideModeDisabled
+    );
+    let classic = client
+        .expect_lobby(create_on(None, Some(Ruleset::Classic), 3, None))
+        .await;
+    assert_eq!(classic.info.ruleset, Ruleset::Classic);
+}
+
+/// The mode defaults its goal to 13, takes 3 to 6 seats, refuses a scenario map and deals its game.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_tide_lobby_defaults_its_goal_refuses_a_scenario_map_and_deals_the_mode() {
+    let config = Config {
+        tide_mode_enabled: true,
+        scenarios_enabled: true,
+        ..test_config()
+    };
+    let address = start(config).await;
+    let (mut client, _) = Client::welcomed(address, "Ada").await;
+    let tide = Some(Ruleset::TideAndWatchfires);
+    assert_eq!(
+        client
+            .expect_error(create_on(Some(Scenario::OuterReefs), tide, 3, None))
+            .await,
+        ErrorCode::Game {
+            error: GameError::InvalidSettings
+        }
+    );
+    let six = client.expect_lobby(create_on(None, tide, 6, None)).await;
+    assert_eq!(six.info.points_to_win, 13);
+    client.request(leave).await;
+
+    let room = client.expect_lobby(create_on(None, tide, 3, None)).await;
+    assert_eq!(room.info.ruleset, Ruleset::TideAndWatchfires);
+    client.expect_lobby(add_bot).await;
+    client.expect_lobby(add_bot).await;
+    client.expect_lobby(start_game).await;
+    let dealt = client.next_game_started().await;
+    assert_eq!(dealt.view.ruleset, Ruleset::TideAndWatchfires);
+    assert_eq!(dealt.view.points_to_win, 13);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

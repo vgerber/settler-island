@@ -5,7 +5,7 @@ extends Control
 
 var _frame := UiFrame.create("Lobby")
 var _menu := MenuColumn.new()
-var _seat_rows := HudUi.vbox(8)
+var _seat_rows := HudUi.vbox(UiSpacing.SPACE_S)
 var _rules_label := HudUi.label("", &"MutedLabel")
 var _bot_difficulty_option := OptionButton.new()
 var _add_bot_button := HudUi.button("Add bot", _on_add_bot, &"SecondaryButton")
@@ -24,12 +24,12 @@ func _build_frame() -> void:
 	_menu.column.add_child(_frame)
 	_frame.body.add_child(_rules_label)
 	_frame.body.add_child(_seat_rows)
-	var bots := HudUi.hbox(12)
+	var bots := HudUi.hbox(UiSpacing.SPACE_M)
 	_bot_difficulty_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bots.add_child(_bot_difficulty_option)
 	bots.add_child(_add_bot_button)
 	_frame.body.add_child(bots)
-	var buttons := HudUi.hbox(12)
+	var buttons := HudUi.hbox(UiSpacing.SPACE_M)
 	_leave_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_start_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	buttons.add_child(_leave_button)
@@ -51,7 +51,11 @@ func show_lobby(lobby: SiLobbyDetails) -> void:
 		info.points_to_win, TurnTimeText.summary(info.turn_seconds), AwayPolicyText.summary(info.away_policy),
 		"  -  password protected" if info.has_password else "",
 	])
-	_rules_label.text = RuleOptionsText.summary(info.rules)
+	var rule_lines: Array[String] = []
+	for line in [GameChoice.summary(info.scenario, info.ruleset), RuleOptionsText.summary(info.rules)]:
+		if not line.is_empty():
+			rule_lines.append(line)
+	_rules_label.text = "  -  ".join(rule_lines)
 	_rules_label.visible = not _rules_label.text.is_empty()
 	if _seat_rows.get_child_count() == 0:
 		_bot_difficulty_option.select(SiDifficulty.VALUES.find(info.bot_difficulty))

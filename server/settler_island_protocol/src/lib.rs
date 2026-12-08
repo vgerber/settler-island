@@ -5,8 +5,9 @@ use serde::{Deserialize, Serialize};
 
 pub use settler_island_bot::Difficulty;
 pub use settler_island_game::{
-    Action, Event, GameError, GameRecord, PlayerView, Purchase, Resource, RuleOptions, Seat,
-    DEFAULT_POINTS_TO_WIN, MAX_POINTS_TO_WIN, MAX_SEATS, MIN_POINTS_TO_WIN, MIN_SEATS,
+    Action, Event, GameError, GameRecord, PlayerView, Purchase, Resource, RuleOptions, Ruleset,
+    Scenario, Seat, DEFAULT_POINTS_TO_WIN, MAX_POINTS_TO_WIN, MAX_SEATS, MIN_POINTS_TO_WIN,
+    MIN_SEATS,
 };
 
 /// Larger text frames are answered with `ErrorCode::MessageTooLarge`.
@@ -157,6 +158,16 @@ pub enum ClientMessage {
         /// Fixed for the lobby's games; `None` means every option off.
         #[serde(default)]
         rules: Option<RuleOptions>,
+        /// The map; `None` means `Classic`. Other maps take 3 or 4 seats, need a server with scenarios enabled, and
+        /// set the default of `points_to_win` to `Scenario::points_to_win`.
+        #[serde(default)]
+        scenario: Option<Scenario>,
+        /// The rules; `None` means `Classic`. Other rulesets need a server with them enabled, take the classic map
+        /// only, and set the default of `points_to_win` to `Ruleset::default_points_to_win`. The last parameter of
+        /// the generated `send_create_lobby`, so older positional callers keep working.
+        #[serde(default)]
+        #[schemars(extend("x-appended" = true))]
+        ruleset: Option<Ruleset>,
     },
     JoinLobby {
         request_id: u32,
@@ -291,6 +302,8 @@ pub struct LobbyInfo {
     /// Seconds each human turn may take; 0 means no limit.
     pub turn_seconds: u16,
     pub rules: RuleOptions,
+    pub scenario: Scenario,
+    pub ruleset: Ruleset,
 }
 
 /// Which obligation a seat's clock times.
@@ -366,6 +379,10 @@ pub enum ErrorCode {
     InvalidSeatCount,
     InvalidPointsToWin,
     InvalidTurnSeconds,
+    /// Scenario maps are turned off on this server.
+    ScenariosDisabled,
+    /// The Tide and Watchfires ruleset is turned off on this server.
+    TideModeDisabled,
     InvalidPage,
     LobbyNotFound,
     LobbyFull,
@@ -427,7 +444,7 @@ impl ErrorCode {
             }
             ErrorCode::InvalidSeatCount => {
                 return format!(
-                    "a lobby has {MIN_SEATS} to {MAX_SEATS} seats, or fewer where the server sets a lower limit"
+                    "a lobby has {MIN_SEATS} to {MAX_SEATS} seats, or fewer where the server sets a lower limit; scenario maps take 3 or 4"
                 )
             }
             ErrorCode::InvalidPointsToWin => {
@@ -443,6 +460,8 @@ impl ErrorCode {
                     choices.join(", ")
                 );
             }
+            ErrorCode::ScenariosDisabled => "this server does not offer scenario maps yet",
+            ErrorCode::TideModeDisabled => "this server does not offer the Tide and Watchfires rules yet",
             ErrorCode::InvalidPage => {
                 return format!("per_page must be between 1 and {MAX_LOBBIES_PER_PAGE}")
             }
@@ -480,7 +499,7 @@ impl ServerLimit {
 mod tests {
     use super::*;
     use serde_json::json;
-    use settler_island_game::ResourceCounts;
+    use settler_island_game::{CommodityCounts, ResourceCounts};
 
     #[test]
     fn client_message_is_a_flat_object_tagged_by_type() {
@@ -514,6 +533,8 @@ mod tests {
                 action: Action::BankTrade {
                     give: ResourceCounts::single(Resource::Sheep, 6),
                     receive: ResourceCounts::single(Resource::Wheat, 1).with(Resource::Ore, 1),
+                    give_commodities: CommodityCounts::EMPTY,
+                    receive_commodities: CommodityCounts::EMPTY,
                 },
             }
         );
@@ -601,6 +622,8 @@ mod tests {
                 away_policy: None,
                 turn_seconds: None,
                 rules: None,
+                scenario: None,
+                ruleset: None,
             }
         );
     }
@@ -612,6 +635,8 @@ mod tests {
             points_to_win: 10,
             seed: 4,
             rules: RuleOptions::default(),
+            scenario: settler_island_game::Scenario::Classic,
+            ruleset: Ruleset::Classic,
         })
         .unwrap();
         let rolls = |game: &settler_island_game::Game| -> u32 {

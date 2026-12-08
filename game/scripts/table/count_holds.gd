@@ -111,6 +111,7 @@ func shown_public(public: SiPublicPlayerView, view: SiPlayerView) -> SiPublicPla
 	copy.roads_left = shown(supply_key(seat, "road"), public.roads_left, view)
 	copy.settlements_left = shown(supply_key(seat, "settlement"), public.settlements_left, view)
 	copy.cities_left = shown(supply_key(seat, "city"), public.cities_left, view)
+	copy.ships_left = shown(supply_key(seat, "ship"), public.ships_left, view)
 	copy.points = shown(points_key(seat), public.points, view)
 	return copy
 

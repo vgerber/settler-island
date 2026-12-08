@@ -751,8 +751,14 @@ func _render_size_failure() -> String:
 	var failure := ""
 	var fit := Rect2()
 	var changes := [0]
-	(board.find_children("*", "SubViewport", true, false)[0] as SubViewport).size_changed.connect(func() -> void: changes[0] += 1)
+	var viewport := board.find_children("*", "SubViewport", true, false)[0] as SubViewport
+	viewport.size_changed.connect(func() -> void: changes[0] += 1)
+	# Fewer samples left stair steps on the hex rims and chips (the "pixelated" table).
+	if viewport.msaa_3d < Viewport.MSAA_4X:
+		failure = "msaa %d below 4x" % viewport.msaa_3d
 	for window in [Vector2i(1600, 900), Vector2i(2560, 1440), Vector2i(1600, 1000), Vector2i(1280, 720), Vector2i(2560, 1440), Vector2i(1600, 900)]:
+		if not failure.is_empty():
+			break
 		changes[0] = 0
 		root.size = window
 		for _frame in 10:

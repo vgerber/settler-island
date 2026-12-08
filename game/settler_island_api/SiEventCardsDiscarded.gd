@@ -6,11 +6,13 @@ const VARIANT := "CardsDiscarded"
 
 var seat: int = 0
 var resources: Array[int] = []
+var commodities: Variant = null
 
 static func from_dict(data: Variant) -> SiEventCardsDiscarded:
 	var decoded := SiEventCardsDiscarded.new()
 	decoded.seat = int(data.get("seat"))
 	decoded.resources.assign((data.get("resources") as Array).map(func(item0): return int(item0)))
+	decoded.commodities = (null if data.get("commodities") == null else (data.get("commodities") as Array).map(func(item0): return int(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -19,4 +21,6 @@ func to_dict() -> Dictionary:
 		"seat": seat,
 		"resources": resources.duplicate(),
 	}
+	if commodities != null:
+		encoded["commodities"] = commodities.duplicate()
 	return encoded

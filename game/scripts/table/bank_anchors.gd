@@ -5,6 +5,8 @@ extends TableAnchors
 ## that ends here lands on the pile whose count it changes.
 
 const BANK_SHARE := Vector2(0.9, 0.72)
+## At five and six seats the near right station stands where the bank would, so the rack moves outward and down.
+const LARGE_BANK_SHARE := Vector2(0.95, 0.8)
 ## The fixtures are drawn larger than the art's units so cards and text read from the default camera.
 const BANK_SCALE := 1.1
 ## Room around the rack for the cards that stand on it and the count chips above them, in world units.
@@ -19,8 +21,14 @@ const OVERLAY_SHARE := Vector2(0.5, 0.5)
 const CANCEL_OFFSET := Vector3(0.0, 0.0, 1.45)
 
 
+## Whether the island is the large one (five and six seats).
+var large := false
+## Whether the bank keeps the Tide and Watchfires rows behind its rack.
+var tide := false
+
+
 func bank_origin() -> Vector3:
-	return _ground(BANK_SHARE)
+	return _ground(LARGE_BANK_SHARE if large else BANK_SHARE)
 
 
 func menu_point() -> Vector3:
@@ -37,7 +45,10 @@ func footprints() -> Array[Rect2]:
 	var origin := bank_origin()
 	var half := Vector2(BankArt.RACK_HALF_WIDTH, BankArt.RACK_HALF_DEPTH) * BANK_SCALE + Vector2.ONE * BANK_CLEAR_MARGIN
 	var found := tray_footprints()
-	found.append(Rect2(Vector2(origin.x, origin.z) - half, half * 2.0))
+	var rack := Rect2(Vector2(origin.x, origin.z) - half, half * 2.0)
+	if tide:
+		rack = rack.expand(Vector2(origin.x, origin.z - (BankArt.RACK_HALF_DEPTH + BankRack.tide_rows_depth()) * BANK_SCALE))
+	found.append(rack)
 	return found
 
 

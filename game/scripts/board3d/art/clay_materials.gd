@@ -11,6 +11,9 @@ const WATER_SHADER := "res://shaders/water.gdshader"
 const RIM_LIGHT := Palette.KEYLINE
 const RIM_DARK := Palette.OUTLINE
 
+## Seat colours (by index modulo the palette) too light for a light rim: Rose and Glacier get the dark outline.
+const LIGHT_SEATS: Array[int] = [Palette.LIGHT_SEAT, 5]
+
 ## Brightness of the inlay of a seat that is not on the move.
 const STAND_DIM := 0.5
 ## Brightness of the tile under the robber (design: 60%).
@@ -26,7 +29,7 @@ static func terrain() -> ShaderMaterial:
 
 ## A seat's pieces: the muted seat colour with the rim of its outline rule.
 static func piece(seat_index: int) -> ShaderMaterial:
-	var rim := RIM_DARK if seat_index % Palette.SEAT_COLORS.size() == Palette.LIGHT_SEAT else RIM_LIGHT
+	var rim := RIM_DARK if LIGHT_SEATS.has(seat_index % Palette.SEAT_COLORS.size()) else RIM_LIGHT
 	return _clay("piece%d" % seat_index, ClayPalette.seat(seat_index), 0.7, rim, 0.018)
 
 
@@ -51,7 +54,7 @@ static func stock_greyed() -> ShaderMaterial:
 
 ## The inlay of a seat stand: the seat colour, dimmed unless the seat is lit (current or pending).
 static func stand(seat_index: int, lit: bool) -> ShaderMaterial:
-	var rim := RIM_DARK if seat_index % Palette.SEAT_COLORS.size() == Palette.LIGHT_SEAT else RIM_LIGHT
+	var rim := RIM_DARK if LIGHT_SEATS.has(seat_index % Palette.SEAT_COLORS.size()) else RIM_LIGHT
 	var tint := ClayPalette.seat(seat_index)
 	return _clay("stand%d%s" % [seat_index, lit], tint if lit else ClayPalette.shade(tint, STAND_DIM), 0.7, rim, 0.018)
 

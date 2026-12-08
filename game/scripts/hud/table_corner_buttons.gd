@@ -6,7 +6,7 @@ signal dice_requested
 signal ledger_requested
 signal settings_requested
 
-const GAP := 8.0
+const GAP := float(UiSpacing.GAP)
 const WIDTH := HudIconButton.SIZE * 3.0 + GAP * 2.0
 
 var chart := HudIconButton.new(HudIconButton.Icon.CHART, "Dice")

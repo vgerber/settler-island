@@ -57,7 +57,7 @@ const BUTTON_PRESSED := Color("#D3C29C")
 const BUTTON_HOVER_BORDER := Color("#6E5233")
 const DISABLED_FILL := Color("#D9CDB5")
 const DISABLED_BORDER := Color("#C2B597")
-const DISABLED_TEXT := Color("#7A6E5E")
+const DISABLED_TEXT := Color("#61553F")
 const RULE := Color("#C9B48E")
 const RULE_FAINT := Color("#C9B48E66")
 const PLUM_SELECTION := Color("#5B3FA066")
@@ -124,6 +124,24 @@ const PINE_LIGHT := Color("#4F8457")
 const DESERT_ROCK := Color("#B9A777")
 const PEAK_SNOW := Color("#DCE0E5")
 const CLEAR := Color(0, 0, 0, 0)
+## Tide and Watchfires: a track and its commodity share one colour; its glyph (`TideGlyphs`) carries it too. Lamplighters
+## is iron slate rather than the drafted indigo, which sat at CIEDE2000 14 from the Cobalt seat (now 21 from Plum, the
+## nearest seat); Foundry amber keeps 16 from wheat, Harbour is the port teal.
+const TRACK_HARBOUR := Color("#2F7A8A")
+const TRACK_LAMPLIGHTERS := Color("#545460")
+const TRACK_FOUNDRY := Color("#C98A1E")
+const TRACK_COLORS := {
+	SiTrack.HARBOUR: TRACK_HARBOUR, SiTrack.LAMPLIGHTERS: TRACK_LAMPLIGHTERS, SiTrack.FOUNDRY: TRACK_FOUNDRY,
+}
+const COMMODITY_TRACKS := {
+	SiCommodity.SAILCLOTH: SiTrack.HARBOUR, SiCommodity.IRONWARE: SiTrack.LAMPLIGHTERS, SiCommodity.RESIN: SiTrack.FOUNDRY,
+}
+## Watchfire flames, outer to core; lit fire only, never the lantern rim of a target.
+const FLAME_OUTER := Color("#F0953A")
+const FLAME_MID := Color("#FFD36A")
+const FLAME_CORE := Color("#FFF3C9")
+## The last socket of the tide gauge, where the tide arrives.
+const TIDE_DANGER := Color("#6E1F19")
 
 
 ## WCAG contrast ratio of two colours, 1 to 21.
@@ -159,3 +177,11 @@ static func resource_pattern_color(resource: String) -> Color:
 		push_error("Palette: unknown resource '%s'" % resource)
 		return Color.MAGENTA
 	return RESOURCE_PATTERN_COLORS[resource]
+
+
+static func track_color(track: String) -> Color:
+	return TRACK_COLORS.get(track, Color.MAGENTA)
+
+
+static func commodity_color(commodity: String) -> Color:
+	return track_color(COMMODITY_TRACKS.get(commodity, ""))

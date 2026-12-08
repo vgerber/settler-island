@@ -1,7 +1,8 @@
 use std::collections::VecDeque;
 
 use settler_island_game::{
-    Board, BuildingKind, CornerId, EdgeId, PlayerView, Port, Seat, TileId, CITY_PRODUCTION_FACTOR,
+    Board, BuildingKind, CornerId, EdgeId, PlayerView, Port, Seat, TileId, TileKind,
+    CITY_PRODUCTION_FACTOR,
 };
 
 /// Pips are summed across corners; one new resource is worth about a mid-sized number.
@@ -53,6 +54,21 @@ pub(crate) fn corner_production(board: &Board, corner: CornerId) -> Production {
     production
 }
 
+/// Pips of the lode tiles at the corner: their owners take any resource, so they count like a produced one.
+fn lode_pips(board: &Board, corner: CornerId) -> u32 {
+    let Some(location) = board.corner(corner) else {
+        return 0;
+    };
+    location
+        .tiles
+        .iter()
+        .filter_map(|tile| board.tile(*tile))
+        .filter(|tile| tile.kind == TileKind::Lode)
+        .filter_map(|tile| tile.number)
+        .map(pips)
+        .sum()
+}
+
 /// Cities count twice.
 pub(crate) fn seat_production(board: &Board, seat: Seat) -> Production {
     let mut total = [0; 5];
@@ -86,7 +102,8 @@ fn is_port_corner(board: &Board, corner: CornerId) -> bool {
 
 /// Pips the upgrade doubles, plus the port point a city on a port corner adds.
 pub(crate) fn city_value(board: &Board, corner: CornerId, port_point_worth: f64) -> f64 {
-    let pip_sum: u32 = corner_production(board, corner).iter().sum();
+    let pip_sum: u32 =
+        corner_production(board, corner).iter().sum::<u32>() + lode_pips(board, corner);
     let port = if is_port_corner(board, corner) {
         port_point_worth
     } else {
@@ -103,7 +120,7 @@ pub(crate) fn site_value(
     port_point_worth: f64,
 ) -> f64 {
     let production = corner_production(board, corner);
-    let pip_sum: u32 = production.iter().sum();
+    let pip_sum: u32 = production.iter().sum::<u32>() + lode_pips(board, corner);
     let new_resources = production
         .iter()
         .zip(existing)
@@ -137,13 +154,15 @@ fn in_network(board: &Board, seat: Seat, corner: CornerId) -> bool {
         .building(corner)
         .is_some_and(|building| building.seat == seat)
         || board.touches_road(seat, corner)
+        || board.touches_ship(seat, corner, None)
 }
 
-/// A free site touching an own road: a settlement can go there once it is paid.
+/// A free site touching an own road or ship: a settlement can go there once it is paid.
 pub(crate) fn has_open_site(board: &Board, seat: Seat) -> bool {
-    board
-        .corner_ids()
-        .any(|corner| board.is_settlement_site(corner) && board.touches_road(seat, corner))
+    board.corner_ids().any(|corner| {
+        board.is_settlement_site(corner)
+            && (board.touches_road(seat, corner) || board.touches_ship(seat, corner, None))
+    })
 }
 
 /// Worth of the best free site reachable from the new end of `edge`, halved per extra road.
@@ -213,7 +232,10 @@ fn open_neighbors(board: &Board, corner: CornerId, built: EdgeId) -> Vec<CornerI
     location
         .edges
         .iter()
-        .filter(|edge| **edge != built && board.road(**edge).is_none())
+        .filter(|edge| {
+            **edge != built && board.road(**edge).is_none() && board.ship(**edge).is_none()
+        })
+        .filter(|edge| board.edge_touches(**edge, TileKind::is_land))
         .filter_map(|edge| board.edge(*edge))
         .filter_map(|edge| edge.other_end(corner))
         .collect()

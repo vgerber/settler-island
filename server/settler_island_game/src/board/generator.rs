@@ -2,64 +2,136 @@ use rand::seq::SliceRandom;
 use rand::Rng;
 use rand_chacha::ChaCha8Rng;
 
-use crate::board::{topology, Board, BoardLayout, Corner, Edge, Port, Tile, TileId};
+use crate::board::layout::{CellKind, FixedPort, LandPool, Ports, Terrain};
+use crate::board::{
+    topology, Board, BoardLayout, Corner, CornerId, Edge, IslandId, Port, Tile, TileId, TileKind,
+};
+use crate::coordinates::CubeCoordinates;
 use crate::resource::Resource;
 
-/// A board of `layout`: shuffled terrain (deserts anywhere), shuffled chips with no 6 or 8 touching, ports on the
-/// coast, robber on a desert.
+/// A board of `layout`: each pool's terrain and chips shuffled onto its cells (deserts anywhere) with no 6 or 8
+/// touching, ports on the coast, robber on a desert.
 pub(crate) fn generate(layout: &BoardLayout, rng: &mut ChaCha8Rng) -> Board {
-    let topology = topology::build(layout.rows);
-
-    let mut terrains: Vec<Option<Resource>> = layout
-        .terrain
+    let mut cells = layout.cells();
+    cells.sort_by_key(|cell| cell.coordinates);
+    let coordinates: Vec<CubeCoordinates> = cells.iter().map(|cell| cell.coordinates).collect();
+    let topology = topology::build(&coordinates);
+    let pools: Vec<Option<usize>> = cells
         .iter()
-        .flat_map(|(terrain, count)| std::iter::repeat_n(*terrain, *count))
+        .map(|cell| match cell.kind {
+            CellKind::Land { pool } => Some(pool),
+            CellKind::Sea | CellKind::Uncharted => None,
+        })
         .collect();
-    terrains.shuffle(rng);
+    let terrains = deal_terrain(layout.pools, &pools, rng);
 
     let mut tiles = Vec::with_capacity(topology.tiles.len());
     let mut robber = TileId(0);
-    for (index, (coordinates, corners)) in topology
+    for (index, ((coordinates, corners), cell)) in topology
         .tiles
         .iter()
         .zip(topology.tile_corners.iter())
+        .zip(&cells)
         .enumerate()
     {
-        let resource = terrains.get(index).copied().flatten();
-        if resource.is_none() {
+        let terrain = terrains.get(index).copied().flatten();
+        if terrain == Some(Terrain::Desert) {
             robber = TileId(index as u16);
         }
+        let (kind, resource) = match terrain {
+            Some(Terrain::Resource(resource)) => (TileKind::Land, Some(resource)),
+            Some(Terrain::Desert) => (TileKind::Land, None),
+            Some(Terrain::Lode) => (TileKind::Lode, None),
+            None if cell.kind == CellKind::Uncharted => (TileKind::Uncharted, None),
+            None => (TileKind::Sea, None),
+        };
         tiles.push(Tile {
             coordinates: *coordinates,
+            kind,
             resource,
             number: None,
             corners: *corners,
         });
     }
-    deal_chips(&mut tiles, layout.chips, rng);
+    deal_chips(&mut tiles, &terrains, &pools, layout.pools, rng);
 
     let mut corners = topology.corners;
     let mut edges = topology.edges;
-    place_ports(&mut corners, &mut edges, layout, rng);
+    match layout.ports {
+        Ports::Shuffled {
+            generic,
+            extra_specific,
+        } => place_ports(&mut corners, &mut edges, generic, extra_specific, rng),
+        Ports::Fixed(ports) => place_fixed_ports(&mut corners, &mut edges, &tiles, ports),
+    }
 
-    Board {
+    let mut board = Board {
         buildings: vec![None; corners.len()],
         roads: vec![None; edges.len()],
+        ships: Vec::new(),
         tiles,
         corners,
         edges,
         robber,
-    }
+        start_islands: None,
+        corsair: None,
+        walls: Vec::new(),
+        watchfires: Vec::new(),
+    };
+    board.start_islands = start_islands(&board, &pools, layout.pools);
+    board.corsair = layout
+        .corsair
+        .and_then(|(q, r)| board.tile_at(CubeCoordinates::from_qr(q, r)));
+    board
 }
 
-/// Shuffled chips on every land tile, dealt again until no 6 or 8 touches another (base rules, variable setup).
-fn deal_chips(tiles: &mut [Tile], chips: &[u8], rng: &mut ChaCha8Rng) {
-    let mut chips = chips.to_vec();
+/// Each pool's terrain shuffled onto its cells in tile order; `None` for sea.
+fn deal_terrain(
+    land_pools: &[LandPool],
+    pools: &[Option<usize>],
+    rng: &mut ChaCha8Rng,
+) -> Vec<Option<Terrain>> {
+    let mut terrains = vec![None; pools.len()];
+    for (pool_index, pool) in land_pools.iter().enumerate() {
+        let mut stack: Vec<Terrain> = pool
+            .terrain
+            .iter()
+            .flat_map(|(terrain, count)| std::iter::repeat_n(*terrain, *count))
+            .collect();
+        stack.shuffle(rng);
+        let mut remaining = stack.into_iter();
+        for (slot, pool) in terrains.iter_mut().zip(pools) {
+            if *pool == Some(pool_index) {
+                *slot = remaining.next();
+            }
+        }
+    }
+    terrains
+}
+
+/// Each pool's chips shuffled onto its tiles that take one, dealt again until no 6 or 8 touches another (base
+/// rules, variable setup). A retry shuffles the previous order again.
+fn deal_chips(
+    tiles: &mut [Tile],
+    terrains: &[Option<Terrain>],
+    pools: &[Option<usize>],
+    land_pools: &[LandPool],
+    rng: &mut ChaCha8Rng,
+) {
+    let mut stacks: Vec<Vec<u8>> = land_pools.iter().map(|pool| pool.chips.to_vec()).collect();
     loop {
-        chips.shuffle(rng);
-        let mut remaining = chips.iter().copied();
-        for tile in tiles.iter_mut() {
-            tile.number = tile.resource.and_then(|_| remaining.next());
+        for (pool_index, stack) in stacks.iter_mut().enumerate() {
+            stack.shuffle(rng);
+            let mut remaining = stack.iter().copied();
+            let dealt = tiles.iter_mut().zip(terrains).zip(pools);
+            for ((tile, terrain), pool) in dealt {
+                if *pool != Some(pool_index) {
+                    continue;
+                }
+                tile.number = terrain
+                    .filter(|terrain| terrain.takes_chip())
+                    .and_then(|_| remaining.next());
+            }
         }
         if !red_numbers_touch(tiles) {
             return;
@@ -77,6 +149,68 @@ fn red_numbers_touch(tiles: &[Tile]) -> bool {
             .iter()
             .any(|second| first.coordinates.distance(&second.coordinates) == 1)
     })
+}
+
+/// `None` when every pool is a start pool, so a board without sea keeps its stored form.
+fn start_islands(
+    board: &Board,
+    pools: &[Option<usize>],
+    land_pools: &[LandPool],
+) -> Option<Vec<IslandId>> {
+    if land_pools.iter().all(|pool| pool.start) {
+        return None;
+    }
+    let is_start = |pool: &Option<usize>| {
+        pool.and_then(|pool| land_pools.get(pool))
+            .is_some_and(|pool| pool.start)
+    };
+    let mut islands: Vec<IslandId> = board
+        .tile_ids()
+        .zip(pools)
+        .filter(|(_, pool)| is_start(pool))
+        .filter_map(|(tile, _)| board.island_of(tile))
+        .collect();
+    islands.sort();
+    islands.dedup();
+    Some(islands)
+}
+
+/// Each port on the edge its tile shares with the neighbour on its side; corner `i` of a tile lies between
+/// neighbours `i` and `i + 1`, so that edge joins corners `side - 1` and `side`.
+fn place_fixed_ports(
+    corners: &mut [Corner],
+    edges: &mut [Edge],
+    tiles: &[Tile],
+    ports: &[FixedPort],
+) {
+    for fixed in ports {
+        let coordinates = CubeCoordinates::from_qr(fixed.q, fixed.r);
+        let Ok(tile) = tiles.binary_search_by(|tile| tile.coordinates.cmp(&coordinates)) else {
+            continue;
+        };
+        let tile_corners = tiles[tile].corners;
+        let ends = [
+            tile_corners[(fixed.side + 5) % 6],
+            tile_corners[fixed.side % 6],
+        ];
+        let Some(edge) = edge_joining(corners, ends) else {
+            continue;
+        };
+        edges[edge].port = Some(fixed.port);
+        for corner in ends {
+            corners[usize::from(corner.0)].port = Some(fixed.port);
+        }
+    }
+}
+
+fn edge_joining(corners: &[Corner], [first, second]: [CornerId; 2]) -> Option<usize> {
+    let corner = corners.get(usize::from(first.0))?;
+    corner
+        .neighbors
+        .iter()
+        .zip(&corner.edges)
+        .find(|(neighbour, _)| **neighbour == second)
+        .map(|(_, edge)| usize::from(edge.0))
 }
 
 /// Coast edges (one land tile on both corners) in order around the island.
@@ -116,21 +250,23 @@ fn coast_ring(corners: &[Corner], edges: &[Edge]) -> Vec<usize> {
     ring
 }
 
-/// The layout's ports on shuffled coast edges with at least one free coast edge between.
+/// `generic` 3:1 ports, one 2:1 port per resource and `extra_specific` 2:1 ports on shuffled coast edges with at
+/// least one free coast edge between.
 fn place_ports(
     corners: &mut [Corner],
     edges: &mut [Edge],
-    layout: &BoardLayout,
+    generic: usize,
+    extra_specific: usize,
     rng: &mut ChaCha8Rng,
 ) {
     let ring = coast_ring(corners, edges);
-    let port_count = layout.port_count();
-    let extra_specific: Vec<Port> = (0..layout.extra_specific_ports)
+    let port_count = generic + Resource::ALL.len() + extra_specific;
+    let extra_ports: Vec<Port> = (0..extra_specific)
         .map(|_| Port::Specific(Resource::ALL[rng.random_range(0..Resource::ALL.len())]))
         .collect();
-    let mut ports: Vec<Port> = std::iter::repeat_n(Port::Generic, layout.generic_ports)
+    let mut ports: Vec<Port> = std::iter::repeat_n(Port::Generic, generic)
         .chain(Resource::ALL.into_iter().map(Port::Specific))
-        .chain(extra_specific)
+        .chain(extra_ports)
         .collect();
     ports.shuffle(rng);
 
@@ -157,6 +293,7 @@ mod tests {
     use super::*;
     use crate::board::layout::BoardSize;
     use crate::board::CornerId;
+    use crate::board::{MISTY_REACH, OUTER_REEFS, SCATTERED_ISLES};
 
     const SIZES: [BoardSize; 2] = [BoardSize::Small, BoardSize::Large];
 
@@ -168,28 +305,68 @@ mod tests {
         board_of(BoardSize::Small, seed)
     }
 
+    fn port_count(layout: &BoardLayout) -> usize {
+        match layout.ports {
+            Ports::Shuffled {
+                generic,
+                extra_specific,
+            } => generic + Resource::ALL.len() + extra_specific,
+            Ports::Fixed(ports) => ports.len(),
+        }
+    }
+
+    fn terrain_of(tile: &Tile) -> Option<Terrain> {
+        match (tile.kind, tile.resource) {
+            (TileKind::Land, Some(resource)) => Some(Terrain::Resource(resource)),
+            (TileKind::Land, None) => Some(Terrain::Desert),
+            (TileKind::Lode, _) => Some(Terrain::Lode),
+            _ => None,
+        }
+    }
+
     #[test]
     fn chips_and_terrain_are_exactly_the_layouts_set() {
-        for size in SIZES {
-            let layout = size.layout();
-            let board = board_of(size, 7);
+        let layouts = [
+            BoardSize::Small.layout(),
+            BoardSize::Large.layout(),
+            &OUTER_REEFS,
+            &MISTY_REACH,
+            &SCATTERED_ISLES,
+        ];
+        for layout in layouts {
+            let board = generate(layout, &mut ChaCha8Rng::seed_from_u64(7));
             let mut chips: Vec<u8> = board
                 .tiles()
                 .iter()
                 .filter_map(|tile| tile.number)
                 .collect();
             chips.sort();
-            let count = |resource: Option<Resource>| {
+            let mut expected_chips: Vec<u8> = layout
+                .pools
+                .iter()
+                .flat_map(|pool| pool.chips.iter().copied())
+                .collect();
+            expected_chips.sort();
+            let count = |terrain: Terrain| {
                 board
                     .tiles()
                     .iter()
-                    .filter(|tile| tile.resource == resource)
+                    .filter(|tile| terrain_of(tile) == Some(terrain))
                     .count()
             };
+            let expected_count = |terrain: Terrain| -> usize {
+                layout
+                    .pools
+                    .iter()
+                    .flat_map(|pool| pool.terrain.iter())
+                    .filter(|(pooled, _)| *pooled == terrain)
+                    .map(|(_, count)| count)
+                    .sum()
+            };
 
-            assert_eq!(chips, layout.chips.to_vec(), "{size:?}");
-            for (terrain, expected) in layout.terrain {
-                assert_eq!(count(*terrain), *expected, "{size:?}");
+            assert_eq!(chips, expected_chips, "{layout:?}");
+            for (terrain, _) in layout.pools.iter().flat_map(|pool| pool.terrain.iter()) {
+                assert_eq!(count(*terrain), expected_count(*terrain), "{terrain:?}");
             }
         }
     }
@@ -204,7 +381,7 @@ mod tests {
                     .iter()
                     .filter(|edge| edge.port.is_some())
                     .collect();
-                assert_eq!(port_edges.len(), size.layout().port_count());
+                assert_eq!(port_edges.len(), port_count(size.layout()));
                 let mut from_edges: Vec<CornerId> = Vec::new();
                 for edge in &port_edges {
                     for corner in edge.corners {
@@ -383,5 +560,237 @@ mod tests {
         extra_resources.sort();
         extra_resources.dedup();
         assert_eq!(extra_resources.len(), 5, "the seed picks every resource");
+    }
+
+    fn island_size(board: &Board, island: IslandId) -> usize {
+        board
+            .tile_ids()
+            .filter(|tile| board.island_of(*tile) == Some(island))
+            .count()
+    }
+
+    /// What a scenario map must deal for every seed.
+    struct MapSpec {
+        name: &'static str,
+        layout: &'static BoardLayout,
+        tiles: usize,
+        sea: usize,
+        uncharted: usize,
+        lodes: usize,
+        deserts: usize,
+        /// Sorted.
+        island_sizes: &'static [usize],
+        /// Sorted.
+        start_island_sizes: &'static [usize],
+        ports: usize,
+        ports_on_start_islands: usize,
+        /// Islands with a lode, by size, sorted.
+        lode_island_sizes: &'static [usize],
+        /// The corsair starts on a sea tile.
+        corsair: bool,
+    }
+
+    const MAPS: [MapSpec; 3] = [
+        MapSpec {
+            name: "outer reefs",
+            layout: &OUTER_REEFS,
+            tiles: 99,
+            sea: 71,
+            uncharted: 0,
+            lodes: 1,
+            deserts: 1,
+            island_sizes: &[2, 3, 3, 4, 16],
+            start_island_sizes: &[16],
+            ports: 8,
+            ports_on_start_islands: 8,
+            lode_island_sizes: &[4],
+            corsair: true,
+        },
+        MapSpec {
+            name: "misty reach",
+            layout: &MISTY_REACH,
+            tiles: 77,
+            sea: 45,
+            uncharted: 12,
+            lodes: 1,
+            deserts: 1,
+            island_sizes: &[1, 19],
+            start_island_sizes: &[19],
+            ports: 9,
+            ports_on_start_islands: 9,
+            lode_island_sizes: &[1],
+            corsair: false,
+        },
+        MapSpec {
+            name: "scattered isles",
+            layout: &SCATTERED_ISLES,
+            tiles: 117,
+            sea: 85,
+            uncharted: 0,
+            lodes: 2,
+            deserts: 2,
+            island_sizes: &[6, 6, 10, 10],
+            start_island_sizes: &[10, 10],
+            ports: 10,
+            ports_on_start_islands: 8,
+            lode_island_sizes: &[6, 6],
+            corsair: true,
+        },
+    ];
+
+    fn sizes_of(board: &Board, islands: impl Iterator<Item = IslandId>) -> Vec<usize> {
+        let mut sizes: Vec<usize> = islands.map(|island| island_size(board, island)).collect();
+        sizes.sort();
+        sizes
+    }
+
+    /// The acceptance of the scenario maps: tile, sea, lode and desert counts, island and start island sizes, every
+    /// land tile but the deserts with a chip and no red neighbours, the robber on a start island's desert, fixed
+    /// ports on coast edges with no shared corner, and ids that fit `u16`.
+    #[test]
+    fn a_thousand_boards_of_each_scenario_map_meet_the_map() {
+        for map in &MAPS {
+            for seed in 0..1000 {
+                let board = generate(map.layout, &mut ChaCha8Rng::seed_from_u64(seed));
+                assert_map(&board, map, seed);
+            }
+        }
+    }
+
+    fn assert_map(board: &Board, map: &MapSpec, seed: u64) {
+        let name = map.name;
+        let kinds = |kind: TileKind| {
+            board
+                .tiles()
+                .iter()
+                .filter(|tile| tile.kind == kind)
+                .count()
+        };
+        assert_eq!(board.tiles().len(), map.tiles, "{name} seed {seed}");
+        assert_eq!(
+            (
+                kinds(TileKind::Sea),
+                kinds(TileKind::Uncharted),
+                kinds(TileKind::Lode)
+            ),
+            (map.sea, map.uncharted, map.lodes),
+            "{name} seed {seed}"
+        );
+        for tile in board.tiles() {
+            let expected_chip = tile.kind == TileKind::Lode || tile.resource.is_some();
+            assert_eq!(tile.number.is_some(), expected_chip, "{name} seed {seed}");
+            if !tile.kind.is_land() {
+                assert_eq!(tile.resource, None, "{name} seed {seed}");
+            }
+        }
+        let deserts = board
+            .tiles()
+            .iter()
+            .filter(|tile| tile.kind == TileKind::Land && tile.resource.is_none())
+            .count();
+        assert_eq!(deserts, map.deserts, "{name} seed {seed}");
+
+        let islands = board.islands();
+        let start: Vec<IslandId> = islands
+            .iter()
+            .copied()
+            .filter(|island| board.is_start_island(*island))
+            .collect();
+        assert_eq!(
+            sizes_of(board, islands.iter().copied()),
+            map.island_sizes,
+            "{name} seed {seed}"
+        );
+        assert_eq!(
+            sizes_of(board, start.iter().copied()),
+            map.start_island_sizes,
+            "{name} seed {seed}"
+        );
+        let lode_islands = board
+            .tile_ids()
+            .filter(|tile| board.tile(*tile).unwrap().kind == TileKind::Lode)
+            .filter_map(|tile| board.island_of(tile));
+        assert_eq!(
+            sizes_of(board, lode_islands),
+            map.lode_island_sizes,
+            "{name} seed {seed}"
+        );
+
+        let corsair_tile = board.corsair().and_then(|tile| board.tile(tile));
+        assert_eq!(corsair_tile.is_some(), map.corsair, "{name} seed {seed}");
+        assert!(
+            corsair_tile.is_none_or(|tile| tile.kind == TileKind::Sea),
+            "{name} seed {seed}"
+        );
+
+        assert_red_numbers_apart(board, seed);
+        let robber = board.tile(board.robber()).unwrap();
+        assert_eq!(
+            (robber.kind, robber.resource, robber.number),
+            (TileKind::Land, None, None),
+            "{name} seed {seed}"
+        );
+        let robber_island = board.island_of(board.robber()).unwrap();
+        assert!(start.contains(&robber_island), "{name} seed {seed}");
+
+        assert_fixed_ports(board, map, &start, seed);
+        assert!(board.edges().len() <= usize::from(u16::MAX), "seed {seed}");
+    }
+
+    fn assert_fixed_ports(board: &Board, map: &MapSpec, start: &[IslandId], seed: u64) {
+        let name = map.name;
+        let port_edges: Vec<&Edge> = board
+            .edges()
+            .iter()
+            .filter(|edge| edge.port.is_some())
+            .collect();
+        assert_eq!(port_edges.len(), map.ports, "{name} seed {seed}");
+        assert_eq!(
+            port_corners(board).len(),
+            map.ports * 2,
+            "{name} seed {seed}: two ports share a corner"
+        );
+        let mut on_start_islands = 0;
+        for edge in port_edges {
+            let [first, second] = edge.corners.map(|corner| board.corner(corner).unwrap());
+            let shared: Vec<TileId> = first
+                .tiles
+                .iter()
+                .copied()
+                .filter(|tile| second.tiles.contains(tile))
+                .collect();
+            let land: Vec<TileId> = shared
+                .iter()
+                .copied()
+                .filter(|tile| board.tile(*tile).unwrap().kind.is_land())
+                .collect();
+            assert_eq!(
+                (shared.len(), land.len()),
+                (2, 1),
+                "{name} seed {seed}: a port off the coast"
+            );
+            if board
+                .island_of(land[0])
+                .is_some_and(|island| start.contains(&island))
+            {
+                on_start_islands += 1;
+            }
+            assert!(edge
+                .corners
+                .iter()
+                .all(|corner| board.corner(*corner).unwrap().port == edge.port));
+        }
+        assert_eq!(
+            on_start_islands, map.ports_on_start_islands,
+            "{name} seed {seed}"
+        );
+    }
+
+    #[test]
+    fn a_board_without_sea_is_one_start_island() {
+        let board = board_for(3);
+        assert_eq!(board.islands(), vec![IslandId(0)]);
+        assert!(board.is_start_island(IslandId(0)));
+        assert!(board.tiles().iter().all(|tile| tile.kind == TileKind::Land));
     }
 }

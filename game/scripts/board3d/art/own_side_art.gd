@@ -30,6 +30,10 @@ const RACK_ROWS := {
 	"settlement": {"count": 5, "columns": 3, "pitch": Vector2(0.2, 0.2), "pad": Vector2(0.08, 0.07), "x": 0.15},
 	"city": {"count": 4, "columns": 2, "pitch": Vector2(0.34, 0.3), "pad": Vector2(0.16, 0.08), "x": 0.95},
 }
+## On a map with sea the rack grows a ship block on its left: the ship dock, a drawer of its own joined to the rack's
+## left end, holding 15 stowed ships (hulls only) in four columns, its cost cards on a ledge like the others.
+const SHIP_DOCK_HALF_WIDTH := 0.82
+const SHIP_ROW := {"count": 15, "columns": 4, "pitch": Vector2(0.38, 0.1), "pad": Vector2(0.17, 0.045), "x": -RACK_HALF_WIDTH - SHIP_DOCK_HALF_WIDTH}
 
 ## Hand tray: a sloped board between cheeks; five resource slots, a divider, then the dev section.
 const HAND_HALF_WIDTH := 1.65
@@ -50,6 +54,10 @@ static func supply_rack() -> ArrayMesh:
 	return _mesh("rack", _build_rack)
 
 
+static func ship_dock() -> ArrayMesh:
+	return _mesh("ship_dock", _build_ship_dock)
+
+
 static func hand_tray() -> ArrayMesh:
 	return _mesh("hand_tray", _build_hand_tray)
 
@@ -57,7 +65,7 @@ static func hand_tray() -> ArrayMesh:
 ## Where the piece of `kind` ("road", "settlement", "city") number `index` rests, in rack-local space. The pieces
 ## fill column by column, so the last indices are the right-hand columns.
 static func supply_slot(kind: String, index: int) -> Vector3:
-	var row: Dictionary = RACK_ROWS[kind]
+	var row := row_of(kind)
 	var rows := _rows(row)
 	var pitch: Vector2 = row["pitch"]
 	var column := index / rows
@@ -74,7 +82,7 @@ static func supply_piece(kind: String, index: int) -> Transform3D:
 
 ## The centre of the ledge in front of a block, on its top: the spot for the mini cost cards.
 static func supply_ledge(kind: String) -> Vector3:
-	var row: Dictionary = RACK_ROWS[kind]
+	var row := row_of(kind)
 	return Vector3(row["x"], RACK_BASE_HEIGHT, RACK_HALF_DEPTH - 0.04 - RACK_LEDGE_DEPTH * 0.5)
 
 
@@ -84,6 +92,41 @@ static func hand_slot(slot: int) -> Transform3D:
 	var basis := Basis(Vector3.RIGHT, HAND_TILT)
 	var origin := HAND_FRONT_TOP + basis * Vector3(0.0, 0.004, -(CardArt.HALF.y + 0.04))
 	return Transform3D(basis, Vector3(slot_x, origin.y, origin.z))
+
+
+## The raised back shelf of the Tide and Watchfires hand: its height above the tray's slope and how far it stands
+## behind the resource slots.
+const SHELF_RISE := 0.16
+const SHELF_SETBACK := 0.62
+
+
+## Where commodity `index` (0 to 2, track order) lies on the back shelf, left above the resources, in tray space.
+static func shelf_slot(index: int) -> Transform3D:
+	var front := hand_slot(index)
+	return Transform3D(front.basis, front.origin + front.basis * Vector3(0.0, SHELF_RISE, -SHELF_SETBACK))
+
+
+## The walnut ledge the commodity cards lean on, behind the left half of the tray.
+static func commodity_shelf() -> ArrayMesh:
+	return _mesh("commodity_shelf", _build_commodity_shelf)
+
+
+static func _build_commodity_shelf(result: ClayBuilder) -> void:
+	var first := shelf_slot(0)
+	var last := shelf_slot(2)
+	var slope := first.basis
+	var centre := (first.origin + last.origin) * 0.5 + slope * Vector3(0.0, -0.03, 0.0)
+	var half_width := (last.origin.x - first.origin.x) * 0.5 + CardArt.HALF.x + 0.06
+	_bar(result, centre, Vector3(half_width, 0.025, CardArt.HALF.y + 0.05), WALNUT, BEVEL, slope)
+	_bar(result, centre + slope * Vector3(0.0, 0.01, CardArt.HALF.y + 0.05), Vector3(half_width, 0.035, 0.016), WALNUT_TOP, 0.007, slope)
+	for side in [-1.0, 1.0]:
+		var post := Vector3(centre.x + side * (half_width - 0.05), centre.y * 0.5, centre.z)
+		_bar(result, post, Vector3(0.04, centre.y * 0.5, 0.04), WALNUT_GROOVE, 0.006)
+
+
+## The block of `kind`: a rack row, or the ship dock's for "ship".
+static func row_of(kind: String) -> Dictionary:
+	return SHIP_ROW if kind == "ship" else RACK_ROWS[kind]
 
 
 static func _rows(row: Dictionary) -> int:
@@ -118,6 +161,19 @@ static func _build_rack(result: ClayBuilder) -> void:
 		_add_block(result, kind, RACK_ROWS[kind])
 	for side in [-1.0, 1.0]:
 		_bar(result, Vector3(side * (RACK_HALF_WIDTH - 0.02), RACK_BASE_HEIGHT + 0.03, 0.0), Vector3(0.02, 0.03, RACK_HALF_DEPTH), WALNUT)
+
+
+## The ship dock: the rack's drawer, back rail and outer wall at the dock's width, with the ship block in it.
+static func _build_ship_dock(result: ClayBuilder) -> void:
+	var centre := float(SHIP_ROW["x"])
+	var half := SHIP_DOCK_HALF_WIDTH
+	_bar(result, Vector3(centre, RACK_BASE_HEIGHT * 0.5, 0.0), Vector3(half, RACK_BASE_HEIGHT * 0.5, RACK_HALF_DEPTH), WALNUT)
+	_bar(result, Vector3(centre, RACK_BASE_HEIGHT + 0.001, 0.0), Vector3(half - 0.03, 0.001, RACK_HALF_DEPTH - 0.03), WALNUT_TOP, 0.0)
+	var back := Vector3(centre, RACK_BASE_HEIGHT + 0.03, -RACK_HALF_DEPTH + 0.02)
+	_bar(result, back, Vector3(half, 0.03, 0.02), WALNUT)
+	_bar(result, back + Vector3(0.0, 0.035, 0.0), Vector3(half - 0.02, 0.006, 0.012), BRASS, 0.004)
+	_bar(result, Vector3(centre - half + 0.02, RACK_BASE_HEIGHT + 0.03, 0.0), Vector3(0.02, 0.03, RACK_HALF_DEPTH), WALNUT)
+	_add_block(result, "ship", SHIP_ROW)
 
 
 ## A dark socket under every piece of a block and a light ledge strip in front of it for the cost cards.

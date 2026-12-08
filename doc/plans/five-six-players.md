@@ -1,5 +1,7 @@
 # Five and six players
 
+Status: landed on feature/expansions.
+
 User request 2026-12-05, after the expansion research: games for 5 and 6 players. The turn structure and the supply
 numbers follow the published 5–6 player rules (paired players' turns, 24 cards per resource, a 34-card development
 deck); board shape text, chip lists, colours and names are ours.
@@ -43,7 +45,7 @@ players until the 3D table can show six seats.
 - **Seat colours** 5 and 6: two new clay colours chosen in the design wave (readable next to Crimson, Cobalt, Rose,
   Plum and every terrain, distinguishable for the common colour-vision deficiencies, with a keyline rule like Plum).
 
-- **Design (wave 5, approved by the user 2026-12-05;** drafts in `~/table-ui-drafts/six-seats/`): layout A, two
+- **Design (wave 5, approved by the user 2026-12-05;** drafts in `.build/drafts/six-seats/`): layout A, two
   stations on each long side and one at the far end (5 seats drop the far one), side stations 1.25 outside the coast
   at the island centre ±2.6 in depth, turned 15° more toward the camera and scaled 1.15; table mesh scaled 1.25 for
   the large island. Seat colours Jade `#2D9678` and Glacier `#60E4FC` (dark outline), seat shapes star and crescent.
@@ -64,7 +66,7 @@ players until the 3D table can show six seats.
   `PartnerTurnStarted { seat }`), on B's turn it advances to the next A (`TurnEnded`). `pending_seats` is the one seat
   to act, as today. Victory is checked for the seat whose turn it is.
 - `ClockKind` gets no new kind: B's turn uses `Turn` with the reduced length.
-- Server: a config value `max_seats` (default 4) caps lobby creation until wave 6 ships; tests and bot games use 6.
+- Server: a config value `max_seats` (default 6) caps lobby creation; tests and bot games use 6.
 - Protocol: `MIN_SEATS`/`MAX_SEATS` stay re-exported; regenerate the GDScript client with each protocol change.
 - Records: `RULES_VERSION` 3; version 1 and 2 records (all 3–4 seats) replay unchanged.
 
@@ -80,7 +82,7 @@ players until the 3D table can show six seats.
    benchmark 2000 games each at 5 and 6 seats.
 5. **Design pass** (design agent, read-only drafts, then the user decides): 6-seat table layout (where the stations
    sit, table size, camera fit, opponent scale), the two seat colours, HUD with six status cards, trade panel partner
-   row, the build-turn state ("Your build turn" plus the clock, and a marker on the partner seat during A's turn). Drafts in `~/table-ui-drafts/six-seats/`.
+   row, the build-turn state ("Your build turn" plus the clock, and a marker on the partner seat during A's turn). Drafts in `.build/drafts/six-seats/`.
 6. **3D client** (one agent per area, file-disjoint): table and seat stations (`board_art.gd`, `seat_anchors.gd`,
    `table_art.gd`), palette and clay materials, HUD/status cards/trade panel, build-turn HUD state, lobby seat
    choice up to 6. Then `max_seats` default 6. Screenshots to the user before merge.

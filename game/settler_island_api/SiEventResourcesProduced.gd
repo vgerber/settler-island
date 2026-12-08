@@ -6,11 +6,14 @@ const VARIANT := "ResourcesProduced"
 
 var seat: int = 0
 var resources: Array[int] = []
+## Tide and Watchfires only; classic events leave it out.
+var commodities: Variant = null
 
 static func from_dict(data: Variant) -> SiEventResourcesProduced:
 	var decoded := SiEventResourcesProduced.new()
 	decoded.seat = int(data.get("seat"))
 	decoded.resources.assign((data.get("resources") as Array).map(func(item0): return int(item0)))
+	decoded.commodities = (null if data.get("commodities") == null else (data.get("commodities") as Array).map(func(item0): return int(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -19,4 +22,6 @@ func to_dict() -> Dictionary:
 		"seat": seat,
 		"resources": resources.duplicate(),
 	}
+	if commodities != null:
+		encoded["commodities"] = commodities.duplicate()
 	return encoded

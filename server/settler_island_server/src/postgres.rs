@@ -145,6 +145,8 @@ impl PostgresStore {
                     // Stored as the same 64 bits.
                     seed: u64::from_ne_bytes(row.seed.to_ne_bytes()),
                     rules: row.settings.0.rules,
+                    scenario: row.settings.0.scenario,
+                    ruleset: row.settings.0.ruleset,
                 },
                 seats,
                 lobby: LobbyId(lobby),
@@ -212,7 +214,7 @@ impl PostgresStore {
                 Ok(RecordEntry {
                     index: u32::try_from(row.index).map_err(|_| corrupt(game, "action index"))?,
                     seat: Seat::try_from(row.seat).map_err(|_| corrupt(game, "seat"))?,
-                    action: row.action.0,
+                    action: Some(row.action.0),
                     events: row.events.0,
                 })
             })
@@ -240,6 +242,8 @@ impl GameStore for PostgresStore {
             seats: game.settings.seats,
             points_to_win: game.settings.points_to_win,
             rules: game.settings.rules,
+            scenario: game.settings.scenario,
+            ruleset: game.settings.ruleset,
         };
         let id = sqlx::query_scalar!(
             "INSERT INTO games (lobby_id, lobby_name, bot_difficulty, away_policy, turn_seconds, settings, seed)

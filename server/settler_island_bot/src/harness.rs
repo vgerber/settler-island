@@ -65,7 +65,7 @@ pub fn play_game(
         record.push_entry(RecordEntry {
             index: u32::try_from(record.entries.len()).unwrap_or(u32::MAX),
             seat,
-            action,
+            action: Some(action),
             events,
         });
         actions += 1;
@@ -86,7 +86,7 @@ pub fn play_game(
 mod tests {
     use super::*;
     use crate::{create_bot, Difficulty};
-    use settler_island_game::{replay, RuleOptions};
+    use settler_island_game::{replay, RuleOptions, Ruleset, Scenario};
 
     struct Fixed(Action);
 
@@ -102,6 +102,8 @@ mod tests {
             points_to_win: 10,
             seed,
             rules: RuleOptions::default(),
+            scenario: Scenario::Classic,
+            ruleset: Ruleset::Classic,
         }
     }
 

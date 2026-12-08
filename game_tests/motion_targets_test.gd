@@ -26,7 +26,18 @@ const CARD_EVENTS := {
 const NO_CARDS: Array[String] = [
 	"DiceRolled", "SettlementPlaced", "RoadPlaced", "CityBuilt", "RobberMoved", "LongestRoadChanged",
 	"LargestArmyChanged", "HarbourMasterChanged", "TradeOffered", "TradeAnswered", "TradeCancelled", "TurnStarted",
-	"PartnerTurnStarted", "PhaseChanged", "GameWon",
+	"PartnerTurnStarted", "PhaseChanged", "GameWon", "ShipBuilt", "ShipMoved", "LandfallEarned", "CorsairMoved",
+	# No flight yet: the lode's cards and the charting harvest appear in the hand at once until the 3D client draws
+	# lodes and the mist.
+	"LodeChosen", "TileCharted", "ShipStranded",
+	# No flight yet: commodities and track levels change at once until the 3D client draws them.
+	"TrackRaised", "LandmarkChanged",
+	# No flight yet: the tide, watchfires and walls change at once until the 3D client draws them.
+	"EventDieRolled", "TideRose", "TideArrived", "KeepersMarkTaken", "WatchfiresDarkened", "CityFlooded",
+	"WallBuilt", "WallLost", "WatchfireBuilt", "WatchfireRaised", "WatchfireLit", "WatchfireMoved",
+	"WatchfireDisplaced", "RobberChased",
+	# No flight yet: progress cards and the cards their effects move change at once until the 3D client draws them.
+	"ProgressCardDrawn", "ProgressCardPlayed", "ProgressCardDiscarded", "CardsTaken", "PedlarMoved",
 ]
 
 var _fixtures: Dictionary = {}

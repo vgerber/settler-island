@@ -1,7 +1,7 @@
 # UI style pass: one look in every corner
 
-The user approved the docked trade panel mockup (`~/table-ui-drafts/trade_concept_c2_offer.png`,
-`trade_concept_c2_bank.png`, source `~/table-ui-drafts/src_c/gen.py`) on 2026-11-29 and asked that the whole UI match
+The user approved the docked trade panel mockup (`.build/drafts/trade_concept_c2_offer.png`,
+`trade_concept_c2_bank.png`, source `.build/drafts/src_c/gen.py`) on 2026-11-29 and asked that the whole UI match
 it. Today the screens drift: connect and lobby screens are flat cream boxes on a plain brown background with teal and
 red buttons, settings and history are plain popups with teal switches, the trade mat is green felt, game over uses a
 teal button. Before shots: run `tools/game_screenshots.gd` and `tools/screenshot.gd` (see their headers).

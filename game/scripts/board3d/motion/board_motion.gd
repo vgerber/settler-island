@@ -6,12 +6,15 @@ extends Node3D
 
 var dice := DiceTray.new()
 var pieces := PieceMotion.new()
+var sea := SeaMotion.new()
 var cards := CardFlights.new()
 var pulses := BoardPulses.new()
 var awards := AwardBadges.new()
 var seat_pulses := SeatPulses.new()
 var deal := DealMotion.new()
 var celebration := WinCelebration.new()
+var tide := TideGauge.new()
+var tide_pieces := TideMotion.new()
 
 ## Events whose sound the layers time at the moment of contact, so `EventCues` stays silent for them.
 const CLAIMED_SOUNDS: Array[StringName] = [
@@ -25,7 +28,7 @@ var _player: EventPlayer = null
 var _scene: BoardScene = null
 var _layout: TableLayout = null
 var _ends: FlightEnds = null
-var _layers: Array[MotionLayer] = [dice, pieces, cards, pulses, awards, seat_pulses, celebration, deal]
+var _layers: Array[MotionLayer] = [dice, pieces, sea, cards, pulses, awards, seat_pulses, celebration, deal, tide, tide_pieces]
 var _keep_clear: Array[Rect2] = []
 var _keep_inside := Rect2()
 var _built_corners := -1
@@ -43,9 +46,11 @@ func bind(event_player: EventPlayer, board_scene: BoardScene, flight_ends: Fligh
 	_scene = board_scene
 	_ends = flight_ends
 	pieces.scene = board_scene
+	sea.scene = board_scene
 	deal.scene = board_scene
 	pulses.scene = board_scene
 	celebration.scene = board_scene
+	tide_pieces.scene = board_scene
 	seat_pulses.scene = board_scene
 	for layer in _layers:
 		layer.player = event_player
@@ -77,10 +82,13 @@ func commit(geometry: BoardGeometry) -> void:
 	for layer in _layers:
 		layer.layout = _layout
 	dice.place(_layout, new_game)
+	tide.show_tide(view.tide)
 	if view == _committed:
 		return
 	_committed = view
 	pieces.finish_all()
+	sea.finish_all()
+	tide_pieces.finish_all()
 
 
 ## Stands the tray clear of the other fixtures and on the screen (see `TableLayout.keep_clear`); they move with the window size.
@@ -91,6 +99,7 @@ func keep_tray_clear(rects: Array[Rect2], inside: Rect2) -> void:
 		return
 	_layout.set_keep_clear(rects, inside)
 	dice.place(_layout, false)
+	tide.show_tide(_player.shown_view.tide)
 
 
 ## The middle of the dice tray in world units, ZERO before the first commit.
@@ -117,6 +126,8 @@ func _on_event(event: SiEvent) -> void:
 	deal.finish_all()
 	if event is SiEventDiceRolled:
 		dice.roll(event as SiEventDiceRolled, _player.animated())
+	elif event is SiEventEventDieRolled:
+		dice.roll_event_die(event as SiEventEventDieRolled, _player.animated())
 	if not _player.animated():
 		_cue_without_motion(event)
 		return
@@ -144,5 +155,8 @@ func _on_event(event: SiEvent) -> void:
 		seat_pulses.turn_started(event as SiEventTurnStarted)
 	elif event is SiEventGameWon:
 		celebration.win(event as SiEventGameWon)
+	sea.on_event(event)
 	cards.on_event(event)
+	tide.on_event(event)
+	tide_pieces.on_event(event)
 

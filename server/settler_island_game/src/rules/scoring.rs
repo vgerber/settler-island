@@ -1,7 +1,11 @@
+use crate::action::Action;
 use crate::board::{Board, BuildingKind, CornerId, EdgeId, EdgeSet};
 use crate::event::Event;
 use crate::game::{DevelopmentCard, Game, PlayerState, Seat};
 use crate::phase::Phase;
+use crate::rules::improvements;
+use crate::rules::islands::LANDFALL_POINTS;
+use crate::tide::PEDLAR_POINTS;
 
 const MIN_LONGEST_ROAD: u8 = 5;
 /// Knights a player needs to hold the largest army.
@@ -24,7 +28,25 @@ pub(crate) fn public_points(game: &Game, seat: Seat) -> u8 {
         .into_iter()
         .filter(|holder| *holder == Some(seat))
         .count() as u8;
-    buildings + awards * AWARD_POINTS
+    let player = game.players.get(usize::from(seat));
+    let landfalls = player.map_or(0, |player| player.landfalls.len() as u8);
+    let works = player.and_then(|player| player.city_works.as_ref());
+    // Point cards are revealed when drawn, so they are public.
+    let mode_points = works.map_or(0, |works| {
+        works.keepers_marks + works.point_cards.len() as u8
+    });
+    let pedlar = game
+        .tide
+        .as_ref()
+        .and_then(|tide| tide.pedlar)
+        .filter(|pedlar| pedlar.seat == seat)
+        .map_or(0, |_| PEDLAR_POINTS);
+    buildings
+        + awards * AWARD_POINTS
+        + landfalls * LANDFALL_POINTS
+        + improvements::landmark_points(game, seat)
+        + mode_points
+        + pedlar
 }
 
 /// Public points plus the seat's hidden victory point cards.
@@ -45,12 +67,17 @@ fn victory_point_cards(player: &PlayerState) -> u8 {
         .count() as u8
 }
 
-/// Runs after every accepted action: awards, then the win check for the seat whose turn it is.
-pub(crate) fn after_action(game: &mut Game) -> Vec<Event> {
+/// Runs after every accepted action: awards, then the win check for the seat whose turn it is. `routes_changed` is
+/// false when the action left every road, ship and building where it was, so no trade route can have changed.
+pub(crate) fn after_action(game: &mut Game, routes_changed: bool) -> Vec<Event> {
     if matches!(game.phase, Phase::Finished { .. }) {
         return Vec::new();
     }
-    let mut events = update_longest_road(game);
+    let mut events = if routes_changed {
+        update_longest_road(game)
+    } else {
+        Vec::new()
+    };
     events.extend(update_largest_army(game));
     events.extend(update_harbour_master(game));
     let seat = game.current;
@@ -58,9 +85,54 @@ pub(crate) fn after_action(game: &mut Game) -> Vec<Event> {
     events
 }
 
+/// Whether `action` can change a trade route: it places or moves a road or ship, or puts a building on an empty corner
+/// (an opponent's settlement breaks a route, an own one lets roads and ships join). Upgrading to a city changes neither
+/// the corner's owner nor whether it holds a building. No wildcard, so a new action needs a decision here.
+pub(crate) fn changes_routes(action: &Action) -> bool {
+    match action {
+        Action::PlaceSettlement { .. }
+        | Action::PlaceRoad { .. }
+        | Action::BuildRoad { .. }
+        | Action::BuildSettlement { .. }
+        | Action::BuildShip { .. }
+        | Action::MoveShip { .. }
+        | Action::BuildWatchfire { .. }
+        | Action::MoveWatchfire { .. }
+        | Action::FloodCity { .. }
+        | Action::PlayProgress { .. } => true,
+        Action::RollDice
+        | Action::EndTurn
+        | Action::BuildCity { .. }
+        | Action::MoveRobber { .. }
+        | Action::Steal { .. }
+        | Action::MoveCorsair { .. }
+        | Action::ChooseLode { .. }
+        | Action::Discard { .. }
+        | Action::BankTrade { .. }
+        | Action::OfferTrade { .. }
+        | Action::AcceptTrade
+        | Action::RejectTrade
+        | Action::ConfirmTrade { .. }
+        | Action::CancelTrade
+        | Action::DiscardProgress { .. }
+        | Action::ChooseProgressDeck { .. }
+        | Action::BuyDevelopmentCard
+        | Action::PlayKnight
+        | Action::PlayRoadBuilding
+        | Action::PlayYearOfPlenty { .. }
+        | Action::PlayMonopoly { .. }
+        | Action::RaiseTrack { .. }
+        | Action::PlaceLandmark { .. }
+        | Action::BuildWall { .. }
+        | Action::RaiseWatchfire { .. }
+        | Action::LightWatchfire { .. }
+        | Action::ChaseRobber { .. } => false,
+    }
+}
+
 fn update_longest_road(game: &mut Game) -> Vec<Event> {
     let lengths: Vec<u8> = (0..game.settings.seats)
-        .map(|seat| road_length(&game.board, seat))
+        .map(|seat| route_length(&game.board, seat))
         .collect();
     let holder = longest_road_holder(game.longest_road, &lengths);
     if holder == game.longest_road {
@@ -112,7 +184,10 @@ fn update_harbour_master(game: &mut Game) -> Vec<Event> {
     if !game.settings.rules.harbour_master {
         return Vec::new();
     }
-    let mut holder = game.harbour_master;
+    // A holder that lost port points (a flooded city) below the minimum gives the award up.
+    let mut holder = game
+        .harbour_master
+        .filter(|current| port_points(&game.board, *current) >= MIN_HARBOUR_POINTS);
     for seat in 0..game.settings.seats {
         let needed = holder.map_or(MIN_HARBOUR_POINTS, |current| {
             port_points(&game.board, current).saturating_add(1)
@@ -144,59 +219,138 @@ fn port_points(board: &Board, seat: Seat) -> u8 {
         .sum()
 }
 
-/// Longest trail in the seat's road network: each road used once, corners may repeat, never passing a corner that
-/// holds an opponent's building.
-pub(crate) fn road_length(board: &Board, seat: Seat) -> u8 {
-    // Every search removes the roads it added, so one set serves all start corners.
-    let mut used = EdgeSet::for_edges(board.edges().len());
-    board
-        .corner_ids()
-        .map(|corner| longest_trail_from(board, seat, corner, &mut used))
-        .max()
-        .unwrap_or(0)
+/// A piece of a trade route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Piece {
+    Road,
+    Ship,
 }
 
-/// `used` holds the roads already on the trail; it is the same set again on return.
-fn longest_trail_from(board: &Board, seat: Seat, corner: CornerId, used: &mut EdgeSet) -> u8 {
-    let Some(data) = board.corner(corner) else {
-        return 0;
-    };
+/// Longest trail of the seat's roads and ships (the longest road on maps without sea): each piece used once, corners
+/// may repeat, roads and ships switch only at an own building, never passing a corner that holds an opponent's
+/// building.
+pub(crate) fn route_length(board: &Board, seat: Seat) -> u8 {
+    let network = Network::of(board, seat);
+    let all_pieces = u8::try_from(network.pieces).unwrap_or(u8::MAX);
+    // Every search removes the pieces it added, so one set serves all start corners.
+    let mut used = EdgeSet::for_edges(network.pieces);
     let mut longest = 0;
-    for edge in &data.edges {
-        let Some(next) = next_corner(board, seat, corner, *edge, used) else {
-            continue;
-        };
-        let length = if blocks(board, seat, next) {
-            1
-        } else {
-            used.insert(*edge);
-            let rest = longest_trail_from(board, seat, next, used);
-            used.remove(*edge);
-            1 + rest
-        };
-        longest = longest.max(length);
+    for corner in 0..network.corners.len() {
+        // No trail is longer than all the seat's pieces.
+        if longest >= all_pieces {
+            break;
+        }
+        longest = longest.max(network.longest_trail_from(corner, None, &mut used));
     }
     longest
 }
 
-/// The far end of `edge` when it is an unused road of `seat`.
-fn next_corner(
-    board: &Board,
-    seat: Seat,
-    corner: CornerId,
-    edge: EdgeId,
-    used: &EdgeSet,
-) -> Option<CornerId> {
-    if board.road(edge) != Some(seat) || used.contains(edge) {
-        return None;
-    }
-    board.edge(edge)?.other_end(corner)
+/// The seat's roads and ships as a small graph over the corners they touch, so the trail search reads no board.
+struct Network {
+    corners: Vec<NetworkCorner>,
+    pieces: usize,
 }
 
-fn blocks(board: &Board, seat: Seat, corner: CornerId) -> bool {
-    board
-        .building(corner)
-        .is_some_and(|building| building.seat != seat)
+#[derive(Default)]
+struct NetworkCorner {
+    links: Vec<Link>,
+    /// Holds a building, where roads and ships may join.
+    switches: bool,
+    /// Holds an opponent's building or watchfire, where a trail ends.
+    blocks: bool,
+}
+
+/// A piece leaving a corner; `piece` numbers it within the network (an id for `EdgeSet`), `to` is the far corner.
+#[derive(Clone, Copy)]
+struct Link {
+    piece: EdgeId,
+    kind: Piece,
+    to: usize,
+}
+
+impl Network {
+    fn of(board: &Board, seat: Seat) -> Network {
+        let mut network = Network {
+            corners: Vec::new(),
+            pieces: 0,
+        };
+        let mut local: Vec<Option<usize>> = vec![None; board.corners().len()];
+        for (index, edge) in board.edges().iter().enumerate() {
+            let id = EdgeId(index as u16);
+            // A road wins over a ship on the same edge, as one piece.
+            let kind = if board.road(id) == Some(seat) {
+                Piece::Road
+            } else if board.ship(id) == Some(seat) {
+                Piece::Ship
+            } else {
+                continue;
+            };
+            let [first, second] = edge
+                .corners
+                .map(|corner| network.corner_index(board, seat, corner, &mut local));
+            let piece = EdgeId(network.pieces as u16);
+            network.pieces += 1;
+            network.link(first, second, piece, kind);
+            network.link(second, first, piece, kind);
+        }
+        network
+    }
+
+    fn link(&mut self, from: usize, to: usize, piece: EdgeId, kind: Piece) {
+        if let Some(corner) = self.corners.get_mut(from) {
+            corner.links.push(Link { piece, kind, to });
+        }
+    }
+
+    fn corner_index(
+        &mut self,
+        board: &Board,
+        seat: Seat,
+        corner: CornerId,
+        local: &mut [Option<usize>],
+    ) -> usize {
+        let slot = usize::from(corner.0);
+        if let Some(index) = local.get(slot).copied().flatten() {
+            return index;
+        }
+        self.corners.push(NetworkCorner {
+            links: Vec::new(),
+            switches: board.building(corner).is_some(),
+            blocks: board.blocks_route(seat, corner),
+        });
+        let index = self.corners.len() - 1;
+        if let Some(entry) = local.get_mut(slot) {
+            *entry = Some(index);
+        }
+        index
+    }
+
+    /// `used` holds the pieces already on the trail, `arrived` the piece that reached `corner`; `used` is the same set
+    /// again on return.
+    fn longest_trail_from(&self, corner: usize, arrived: Option<Piece>, used: &mut EdgeSet) -> u8 {
+        let Some(here) = self.corners.get(corner) else {
+            return 0;
+        };
+        let mut longest = 0;
+        for link in &here.links {
+            if used.contains(link.piece) {
+                continue;
+            }
+            if !here.switches && arrived.is_some_and(|arrived| arrived != link.kind) {
+                continue;
+            }
+            let length = if self.corners.get(link.to).is_some_and(|far| far.blocks) {
+                1
+            } else {
+                used.insert(link.piece);
+                let rest = self.longest_trail_from(link.to, Some(link.kind), used);
+                used.remove(link.piece);
+                1 + rest
+            };
+            longest = longest.max(length);
+        }
+        longest
+    }
 }
 
 /// Ends the game when `seat` reached the target during its own turn.
@@ -216,9 +370,15 @@ mod tests {
     use proptest::prelude::*;
 
     use super::*;
-    use crate::board::Building;
+    use crate::board::{Building, Scenario};
     use crate::coordinates::CubeCoordinates;
-    use crate::rules::test_support::{new_game, put_road, put_settlement, wide_board};
+    use crate::game::{GameSettings, RuleOptions, Ruleset};
+    use crate::rules::test_support::{
+        coast_corner, land_edge, new_game, outer_reefs_main, put_road, put_settlement, put_ship,
+        sea_edge, walk, wide_board,
+    };
+    use rand::{Rng, SeedableRng};
+    use rand_chacha::ChaCha8Rng;
 
     /// A clean board (no pieces) in `Main` for seat 0.
     fn scoring_game() -> Game {
@@ -291,7 +451,7 @@ mod tests {
         let spur = line(&game, center[2], 3, &center);
         put_path(&mut game, 0, &spur);
 
-        assert_eq!(road_length(&game.board, 0), 6);
+        assert_eq!(route_length(&game.board, 0), 6);
     }
 
     #[test]
@@ -299,11 +459,11 @@ mod tests {
         let mut game = scoring_game();
         let center = ring(&game, 0, 0);
         put_path(&mut game, 0, &closed(center));
-        assert_eq!(road_length(&game.board, 0), 6);
+        assert_eq!(route_length(&game.board, 0), 6);
 
         let tail = line(&game, center[0], 1, &center);
         put_path(&mut game, 0, &tail);
-        assert_eq!(road_length(&game.board, 0), 7);
+        assert_eq!(route_length(&game.board, 0), 7);
     }
 
     #[test]
@@ -314,7 +474,7 @@ mod tests {
         let piece = closed(ring(&game, 1, 0));
         put_path(&mut game, 0, &piece);
 
-        assert_eq!(road_length(&game.board, 0), 11);
+        assert_eq!(route_length(&game.board, 0), 11);
     }
 
     #[test]
@@ -322,7 +482,7 @@ mod tests {
         let mut game = scoring_game();
         let center = ring(&game, 0, 0);
         put_path(&mut game, 0, &center);
-        let events = after_action(&mut game);
+        let events = after_action(&mut game, true);
         assert_eq!(
             longest_road_events(&events),
             vec![Event::LongestRoadChanged {
@@ -333,12 +493,12 @@ mod tests {
 
         put_settlement(&mut game, 0, center[3]);
         put_settlement(&mut game, 1, center[0]);
-        assert!(after_action(&mut game).is_empty());
-        assert_eq!(road_length(&game.board, 0), 5);
+        assert!(after_action(&mut game, true).is_empty());
+        assert_eq!(route_length(&game.board, 0), 5);
 
         put_settlement(&mut game, 1, center[2]);
-        let events = after_action(&mut game);
-        assert_eq!(road_length(&game.board, 0), 3);
+        let events = after_action(&mut game, true);
+        assert_eq!(route_length(&game.board, 0), 3);
         assert_eq!(
             longest_road_events(&events),
             vec![Event::LongestRoadChanged {
@@ -355,15 +515,15 @@ mod tests {
         let center = ring(&game, 0, 0);
         let far = ring(&game, 2, -2);
         put_path(&mut game, 0, &center);
-        after_action(&mut game);
+        after_action(&mut game, true);
         put_path(&mut game, 1, &far);
 
-        assert!(after_action(&mut game).is_empty());
+        assert!(after_action(&mut game, true).is_empty());
         assert_eq!(game.longest_road, Some(0));
         assert_eq!(public_points(&game, 0), 2);
 
         put_path(&mut game, 1, &[far[5], far[0]]);
-        let events = after_action(&mut game);
+        let events = after_action(&mut game, true);
         assert_eq!(
             events,
             vec![Event::LongestRoadChanged {
@@ -392,12 +552,12 @@ mod tests {
         put_path(&mut game, 0, &holder_road);
         put_path(&mut game, 1, &first);
         put_path(&mut game, 2, &second);
-        after_action(&mut game);
+        after_action(&mut game, true);
         assert_eq!(game.longest_road, Some(0));
-        assert_eq!(road_length(&game.board, 0), 7);
+        assert_eq!(route_length(&game.board, 0), 7);
 
         put_settlement(&mut game, 1, holder_road[3]);
-        let events = after_action(&mut game);
+        let events = after_action(&mut game, true);
         assert_eq!(
             events,
             vec![Event::LongestRoadChanged {
@@ -407,7 +567,7 @@ mod tests {
         );
 
         put_path(&mut game, 2, &[second[5], second[0]]);
-        after_action(&mut game);
+        after_action(&mut game, true);
         assert_eq!(game.longest_road, Some(2));
     }
 
@@ -419,24 +579,60 @@ mod tests {
         put_path(&mut game, 0, &center);
         let piece = line(&game, center[5], 1, &center);
         put_path(&mut game, 0, &piece);
-        after_action(&mut game);
+        after_action(&mut game, true);
         put_path(&mut game, 1, &far);
         put_settlement(&mut game, 1, center[1]);
-        assert_eq!(road_length(&game.board, 0), 5);
+        assert_eq!(route_length(&game.board, 0), 5);
 
-        assert!(after_action(&mut game).is_empty());
+        assert!(after_action(&mut game, true).is_empty());
         assert_eq!(game.longest_road, Some(0));
+    }
+
+    #[test]
+    fn trade_route_joins_roads_and_ships_only_at_an_own_building_and_breaks_at_an_opponent() {
+        let mut game = outer_reefs_main(3, 5);
+        let start = coast_corner(&game);
+        let roads = walk(&game, start, 3, &[], land_edge(&game));
+        let ships = walk(&game, start, 2, &roads[1..], sea_edge(&game));
+        put_path(&mut game, 0, &roads);
+        for pair in ships.windows(2) {
+            put_ship(&mut game, 0, pair[0], pair[1]);
+        }
+        assert_eq!(route_length(&game.board, 0), 3);
+        assert!(after_action(&mut game, true).is_empty());
+
+        put_settlement(&mut game, 0, start);
+        assert_eq!(
+            after_action(&mut game, true),
+            vec![Event::LongestRoadChanged {
+                holder: Some(0),
+                length: 5
+            }]
+        );
+        assert_eq!(public_points(&game, 0), 1 + AWARD_POINTS);
+
+        put_settlement(&mut game, 1, roads[2]);
+        assert_eq!(route_length(&game.board, 0), 4);
+        put_settlement(&mut game, 1, start);
+        assert_eq!(route_length(&game.board, 0), 2);
+        assert_eq!(
+            after_action(&mut game, true),
+            vec![Event::LongestRoadChanged {
+                holder: None,
+                length: 0
+            }]
+        );
     }
 
     #[test]
     fn largest_army_needs_three_and_strictly_more_to_take_over() {
         let mut game = scoring_game();
         game.players[1].knights_played = 2;
-        assert!(after_action(&mut game).is_empty());
+        assert!(after_action(&mut game, true).is_empty());
 
         game.players[1].knights_played = 3;
         assert_eq!(
-            after_action(&mut game),
+            after_action(&mut game, true),
             vec![Event::LargestArmyChanged {
                 holder: Some(1),
                 knights: 3
@@ -444,12 +640,12 @@ mod tests {
         );
 
         game.players[2].knights_played = 3;
-        assert!(after_action(&mut game).is_empty());
+        assert!(after_action(&mut game, true).is_empty());
         assert_eq!(game.largest_army, Some(1));
 
         game.players[2].knights_played = 4;
         assert_eq!(
-            after_action(&mut game),
+            after_action(&mut game, true),
             vec![Event::LargestArmyChanged {
                 holder: Some(2),
                 knights: 4
@@ -474,7 +670,7 @@ mod tests {
             vec![DevelopmentCard::VictoryPoint, DevelopmentCard::Knight];
         game.players[1].new_development_cards = vec![DevelopmentCard::VictoryPoint];
 
-        assert!(after_action(&mut game).is_empty());
+        assert!(after_action(&mut game, true).is_empty());
         assert_eq!(game.phase, Phase::Main);
         assert_eq!(game.view(Some(2)).players[1].points, 8);
         assert_eq!(game.view(None).players[1].points, 8);
@@ -482,7 +678,7 @@ mod tests {
 
         game.current = 1;
         assert_eq!(
-            after_action(&mut game),
+            after_action(&mut game, true),
             vec![
                 Event::GameWon {
                     seat: 1,
@@ -509,12 +705,161 @@ mod tests {
         let piece = ring(&game, 0, 0);
         put_path(&mut game, 0, &piece);
 
-        let events = after_action(&mut game);
+        let events = after_action(&mut game, true);
         assert!(events.contains(&Event::GameWon {
             seat: 0,
             points: 10
         }));
         assert_eq!(game.phase, Phase::Finished { winner: 0 });
+    }
+
+    /// The plain search over the whole board from every corner, as it was before the search ran on the seat's network.
+    fn full_route_length(board: &Board, seat: Seat) -> u8 {
+        let mut used = EdgeSet::for_edges(board.edges().len());
+        board
+            .corner_ids()
+            .map(|corner| full_trail_from(board, seat, corner, None, &mut used))
+            .max()
+            .unwrap_or(0)
+    }
+
+    fn full_trail_from(
+        board: &Board,
+        seat: Seat,
+        corner: CornerId,
+        arrived: Option<Piece>,
+        used: &mut EdgeSet,
+    ) -> u8 {
+        let switches = board.building(corner).is_some();
+        let mut longest = 0;
+        for edge in &board.corner(corner).unwrap().edges {
+            let Some((piece, next)) = next_piece(board, seat, corner, *edge, used) else {
+                continue;
+            };
+            if !switches && arrived.is_some_and(|arrived| arrived != piece) {
+                continue;
+            }
+            let length = if blocks(board, seat, next) {
+                1
+            } else {
+                used.insert(*edge);
+                let rest = full_trail_from(board, seat, next, Some(piece), used);
+                used.remove(*edge);
+                1 + rest
+            };
+            longest = longest.max(length);
+        }
+        longest
+    }
+
+    fn next_piece(
+        board: &Board,
+        seat: Seat,
+        corner: CornerId,
+        edge: EdgeId,
+        used: &EdgeSet,
+    ) -> Option<(Piece, CornerId)> {
+        if used.contains(edge) {
+            return None;
+        }
+        let piece = if board.road(edge) == Some(seat) {
+            Piece::Road
+        } else if board.ship(edge) == Some(seat) {
+            Piece::Ship
+        } else {
+            return None;
+        };
+        Some((piece, board.edge(edge)?.other_end(corner)?))
+    }
+
+    fn blocks(board: &Board, seat: Seat, corner: CornerId) -> bool {
+        board.blocks_route(seat, corner)
+    }
+
+    /// Everything a trade route reads: each edge's road and ship, each corner's building owner.
+    type RoutePieces = (Vec<(Option<Seat>, Option<Seat>)>, Vec<Option<Seat>>);
+
+    fn route_pieces(board: &Board) -> RoutePieces {
+        let edges = (0..board.edges().len() as u16)
+            .map(EdgeId)
+            .map(|edge| (board.road(edge), board.ship(edge)))
+            .collect();
+        let owners = board
+            .corner_ids()
+            .map(|corner| board.building(corner).map(|building| building.seat))
+            .collect();
+        (edges, owners)
+    }
+
+    /// Random play on one map: after every action each seat's route equals the full search, the award equals the one
+    /// recomputed from those lengths, and an action that skips the recompute left every route piece in place.
+    fn check_routes_in_random_game(scenario: Scenario, seats: u8, seed: u64, actions: usize) {
+        let mut game = Game::new(GameSettings {
+            seats,
+            points_to_win: scenario.points_to_win(),
+            seed,
+            rules: RuleOptions::default(),
+            scenario,
+            ruleset: Ruleset::Classic,
+        })
+        .unwrap();
+        let mut rng = ChaCha8Rng::seed_from_u64(seed);
+        let mut holder = None;
+        let mut lengths = vec![0; usize::from(seats)];
+        for step in 0..actions {
+            let pending = game.pending_seats();
+            if game.is_finished() || pending.is_empty() {
+                return;
+            }
+            let seat = pending[rng.random_range(0..pending.len())];
+            let legal = game.legal_actions(seat);
+            let action = legal[rng.random_range(0..legal.len())].clone();
+            let before = route_pieces(&game.board);
+            let recompute = changes_routes(&action);
+            game.apply(seat, action.clone()).unwrap();
+
+            let place = || format!("{scenario:?} seats {seats} seed {seed} step {step} {action:?}");
+            // Unchanged pieces give unchanged lengths, so the full search runs only after a recompute.
+            if !recompute {
+                assert!(route_pieces(&game.board) == before, "{}", place());
+            } else {
+                lengths = (0..seats)
+                    .map(|seat| full_route_length(&game.board, seat))
+                    .collect();
+                for seat in 0..seats {
+                    let length = route_length(&game.board, seat);
+                    assert_eq!(
+                        length,
+                        lengths[usize::from(seat)],
+                        "{} seat {seat}",
+                        place()
+                    );
+                }
+            }
+            holder = longest_road_holder(holder, &lengths);
+            assert_eq!(game.longest_road, holder, "{}", place());
+        }
+    }
+
+    #[test]
+    fn routes_and_the_longest_road_match_the_full_search_in_random_games_on_every_map() {
+        let maps = [
+            (Scenario::Classic, 3),
+            (Scenario::Classic, 4),
+            (Scenario::Classic, 5),
+            (Scenario::Classic, 6),
+            (Scenario::OuterReefs, 3),
+            (Scenario::OuterReefs, 4),
+            (Scenario::MistyReach, 3),
+            (Scenario::MistyReach, 4),
+            (Scenario::ScatteredIsles, 3),
+            (Scenario::ScatteredIsles, 4),
+        ];
+        for (scenario, seats) in maps {
+            for seed in 0..2 {
+                check_routes_in_random_game(scenario, seats, seed, 1500);
+            }
+        }
     }
 
     /// Brute force: the largest road subset that is one connected trail once every opponent-held corner is split into
@@ -583,7 +928,7 @@ mod tests {
             let mut game = scoring_game();
             random_network(&mut game.board, CornerId(start as u16), &steps, &blockers);
 
-            prop_assert_eq!(road_length(&game.board, 0), brute_force_length(&game.board, 0));
+            prop_assert_eq!(route_length(&game.board, 0), brute_force_length(&game.board, 0));
         }
 
         /// Roads beyond edge id 127, which no 128-bit mask can hold.
@@ -601,7 +946,7 @@ mod tests {
             random_network(&mut board, start, &steps, &blockers);
 
 
-            prop_assert_eq!(road_length(&board, 0), brute_force_length(&board, 0));
+            prop_assert_eq!(route_length(&board, 0), brute_force_length(&board, 0));
         }
     }
 
@@ -655,11 +1000,11 @@ mod tests {
         let ports = port_corners(&game);
         put_settlement(&mut game, 0, ports[0]);
         put_settlement(&mut game, 0, ports[2]);
-        assert!(after_action(&mut game).is_empty());
+        assert!(after_action(&mut game, true).is_empty());
 
         put_settlement(&mut game, 0, ports[4]);
         assert_eq!(
-            after_action(&mut game),
+            after_action(&mut game, true),
             vec![Event::HarbourMasterChanged { seat: Some(0) }]
         );
         assert_eq!(public_points(&game, 0), 3 + 2);
@@ -668,12 +1013,12 @@ mod tests {
         put_settlement(&mut game, 1, ports[6]);
         put_settlement(&mut game, 1, ports[8]);
         put_settlement(&mut game, 1, ports[10]);
-        assert!(after_action(&mut game).is_empty());
+        assert!(after_action(&mut game, true).is_empty());
         assert_eq!(game.harbour_master, Some(0));
 
         put_city(&mut game, 1, ports[6]);
         assert_eq!(
-            after_action(&mut game),
+            after_action(&mut game, true),
             vec![Event::HarbourMasterChanged { seat: Some(1) }]
         );
         assert_eq!(public_points(&game, 0), 3);
@@ -684,10 +1029,10 @@ mod tests {
         let mut game = harbour_game();
         let ports = port_corners(&game);
         put_city(&mut game, 0, ports[0]);
-        assert!(after_action(&mut game).is_empty());
+        assert!(after_action(&mut game, true).is_empty());
         put_settlement(&mut game, 0, ports[2]);
         assert_eq!(
-            after_action(&mut game),
+            after_action(&mut game, true),
             vec![Event::HarbourMasterChanged { seat: Some(0) }]
         );
     }
@@ -699,7 +1044,7 @@ mod tests {
         for corner in [ports[0], ports[2], ports[4]] {
             put_settlement(&mut game, 0, corner);
         }
-        assert!(after_action(&mut game).is_empty());
+        assert!(after_action(&mut game, true).is_empty());
         assert_eq!(game.harbour_master, None);
         assert_eq!(public_points(&game, 0), 3);
     }

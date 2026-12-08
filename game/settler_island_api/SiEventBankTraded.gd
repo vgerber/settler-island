@@ -7,12 +7,16 @@ const VARIANT := "BankTraded"
 var seat: int = 0
 var gave: Array[int] = []
 var received: Array[int] = []
+var gave_commodities: Variant = null
+var received_commodities: Variant = null
 
 static func from_dict(data: Variant) -> SiEventBankTraded:
 	var decoded := SiEventBankTraded.new()
 	decoded.seat = int(data.get("seat"))
 	decoded.gave.assign((data.get("gave") as Array).map(func(item0): return int(item0)))
 	decoded.received.assign((data.get("received") as Array).map(func(item0): return int(item0)))
+	decoded.gave_commodities = (null if data.get("gave_commodities") == null else (data.get("gave_commodities") as Array).map(func(item0): return int(item0)))
+	decoded.received_commodities = (null if data.get("received_commodities") == null else (data.get("received_commodities") as Array).map(func(item0): return int(item0)))
 	return decoded
 
 func to_dict() -> Dictionary:
@@ -22,4 +26,8 @@ func to_dict() -> Dictionary:
 		"gave": gave.duplicate(),
 		"received": received.duplicate(),
 	}
+	if gave_commodities != null:
+		encoded["gave_commodities"] = gave_commodities.duplicate()
+	if received_commodities != null:
+		encoded["received_commodities"] = received_commodities.duplicate()
 	return encoded

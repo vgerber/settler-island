@@ -38,6 +38,26 @@ pub enum GameError {
     InvalidVictim,
     #[error("the discard is invalid")]
     InvalidDiscard,
+    #[error("this ship cannot move now")]
+    ShipNotMovable,
+    #[error("the lode choice has the wrong number of cards")]
+    InvalidLodeChoice,
     #[error("the game is finished")]
     GameFinished,
+    #[error("this action belongs to another ruleset")]
+    NotInRuleset,
+    #[error("the track is at its top level")]
+    TrackComplete,
+    #[error("raising a track needs a city")]
+    NeedsCity,
+    #[error("the watchfire is dark or was lit or built this turn")]
+    WatchfireNotReady,
+    #[error("the watchfire cannot reach this rank")]
+    RankUnavailable,
+    #[error("the sea is calm until the tide first arrives")]
+    CalmSea,
+    #[error("this progress card's effect is not available yet")]
+    CardNotImplemented,
+    #[error("the card's targets do not fit its effect")]
+    InvalidTargets,
 }

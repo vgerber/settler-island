@@ -22,6 +22,10 @@ const HIDDEN_DROP := 40.0
 const ACTION_WIDTH := 104.0
 const ACTION_HEIGHT := 40.0
 const TILE_WIDTH := 140.0
+## Five partner chips and the bank tile share one row at 1280 px.
+const COMPACT_TILE_WIDTH := 120.0
+const COMPACT_BANK_TILE_WIDTH := 140.0
+const COMPACT_GAP := 6
 ## The bank tile's state line ("needs 2 more clay") is the longest.
 const BANK_TILE_WIDTH := 168.0
 const LABEL_WIDTH := 58.0
@@ -29,6 +33,9 @@ const LABEL_WIDTH := 58.0
 ## What the own seat gives and gets in the offer being built, per resource.
 var give: Array[int] = [0, 0, 0, 0, 0]
 var receive: Array[int] = [0, 0, 0, 0, 0]
+## The same in commodities (`SiCommodity.VALUES` order); only the Tide and Watchfires mode shows or sends them.
+var give_commodities: Array[int] = [0, 0, 0]
+var receive_commodities: Array[int] = [0, 0, 0]
 ## The seat the offer goes to, or `EVERYONE`.
 var recipient := EVERYONE
 var opened := false
@@ -50,11 +57,20 @@ var _give_well := HudUi.well("You give")
 var _get_well := HudUi.well("You get")
 var _give_slots: Array[TradeSlot] = []
 var _get_slots: Array[TradeSlot] = []
+var _give_commodity_slots: Array[TradeSlot] = []
+var _get_commodity_slots: Array[TradeSlot] = []
+var _commodity_rows: Array[Control] = []
+## Under the give commodities: the rate the bank takes them at, and that ports never apply to them.
+var _commodity_note := HudUi.label("", &"WellNote")
+var _pedlar_note := HudUi.label("", &"WellNote")
 var _bank_tile := ChoiceTile.new()
 var _player_tiles: Array[ChoiceTile] = []
 var _tile_seats: Array[int] = []
 var _tile_actions: Array[Callable] = []
 var _bank_action := Callable()
+var _partner_row: HBoxContainer = null
+## Stands in place of the partner chips on a build turn: why only the bank trades.
+var _reason := HudUi.label(HudText.BUILD_TURN_REASON, &"WellNote")
 var _primary := HudUi.button("", _press_primary, &"PrimaryButton")
 var _secondary := HudUi.button("", _press_secondary, &"SecondaryButton")
 var _primary_action := Callable()
@@ -70,6 +86,9 @@ var _was_offered := false
 var _edited := false
 ## The re-offer waiting for the withdrawal of the open offer to land; sent once, when the phase is back to main.
 var _queued_offer: SiActionOfferTrade = null
+
+
+const SETTLE_PASSES := 3
 
 
 func _init() -> void:
@@ -101,7 +120,7 @@ func _build_header() -> void:
 	_frame.header.add_child(auto_label)
 	_frame.header.add_child(_auto_decline)
 	_push_down = _frame.add_header_button(TradeIcons.chevron_down(), "Push down", _set_minimised.bind(true))
-	_close = _frame.add_header_button(TradeIcons.cross(), "Close trade", close)
+	_close = _frame.add_close_button("Close trade", close)
 
 
 ## Clicking the words flips the switch, as a label does for a switch of a form.
@@ -116,13 +135,19 @@ func _build_wells() -> HBoxContainer:
 	row.add_child(_give_well)
 	row.add_child(_arrow())
 	row.add_child(_get_well)
-	_fill_well(_give_well, _give_slots, false)
-	_fill_well(_get_well, _get_slots, true)
+	_fill_well(_give_well, _give_slots, _give_commodity_slots, false)
+	_fill_well(_get_well, _get_slots, _get_commodity_slots, true)
+	_commodity_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_commodity_note.custom_minimum_size.x = 300.0
+	_commodity_note.visible = false
+	_give_well.content.add_child(_commodity_note)
+	_pedlar_note.visible = false
+	_get_well.content.add_child(_pedlar_note)
 	return row
 
 
 ## Five slots in a row for what the own seat gets (`getting`) or gives; a click adds a card and the minus takes one back.
-func _fill_well(well: UiWell, slots: Array[TradeSlot], getting: bool) -> void:
+func _fill_well(well: UiWell, slots: Array[TradeSlot], commodity_slots: Array[TradeSlot], getting: bool) -> void:
 	var cards := HudUi.hbox(8)
 	well.content.add_child(cards)
 	for index in SiResource.VALUES.size():
@@ -131,6 +156,16 @@ func _fill_well(well: UiWell, slots: Array[TradeSlot], getting: bool) -> void:
 		slot.removed.connect(func() -> void: _change(getting, index, -1))
 		slots.append(slot)
 		cards.add_child(slot)
+	var commodities := HudUi.hbox(8)
+	commodities.visible = false
+	well.content.add_child(commodities)
+	_commodity_rows.append(commodities)
+	for index in SiCommodity.VALUES.size():
+		var slot := TradeSlot.new(SiCommodity.VALUES[index])
+		slot.added.connect(func() -> void: _change_commodity(getting, index, 1))
+		slot.removed.connect(func() -> void: _change_commodity(getting, index, -1))
+		commodity_slots.append(slot)
+		commodities.add_child(slot)
 
 
 func _arrow() -> Control:
@@ -143,6 +178,7 @@ func _build_partner_row() -> VBoxContainer:
 	var column := HudUi.vbox(10)
 	column.add_child(DashedRule.new())
 	var row := HudUi.hbox(10)
+	_partner_row = row
 	column.add_child(row)
 	var label := HudUi.label("Trade\nwith", &"WellLabel")
 	label.custom_minimum_size.x = LABEL_WIDTH
@@ -161,6 +197,13 @@ func _build_partner_row() -> VBoxContainer:
 		_tile_seats.append(-1)
 		_tile_actions.append(Callable())
 		row.add_child(tile)
+	_reason.name = &"BuildTurnReason"
+	_reason.text = "Players trade again on the next turn (no player trades on a build turn)."
+	_reason.visible = false
+	_reason.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_reason.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_reason.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_reason)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
@@ -194,12 +237,35 @@ func _process(delta: float) -> void:
 func _place() -> void:
 	var area := table_area if table_area.has_area() else Rect2(Vector2.ZERO, size)
 	var bottom := tray_top.call() as float if tray_top.is_valid() else size.y * 0.82
-	_frame.size = _frame.get_combined_minimum_size()
-	var left := clampf(size.x / 2.0 - _frame.size.x / 2.0, area.position.x, maxf(area.end.x - _frame.size.x, area.position.x))
+	_settle_frame()
+	var left := PanelDock.left(_frame.size.x, size.x, area)
 	var rest := bottom - _frame.size.y
 	_frame.position = Vector2(left, lerpf(size.y + HIDDEN_DROP, rest, smoothstep(0.0, 1.0, _slide)))
 	_tab.size = _tab.get_combined_minimum_size()
 	_tab.position = Vector2(area.get_center().x - _tab.size.x / 2.0, bottom - _tab.size.y)
+
+
+## Sizes the frame to its content in this very frame. A wrapped label that has not been laid out yet is one pixel wide and
+## reports the height of a character per line; sorting the tree gives it the width it will have, so the minimum is the
+## real one and the panel neither towers out of the window nor waits a frame to shrink.
+func _settle_frame() -> void:
+	var wanted := _frame.get_combined_minimum_size()
+	for _pass in SETTLE_PASSES:
+		_frame.size = wanted
+		_sort_tree(_frame)
+		var measured := _frame.get_combined_minimum_size()
+		if measured == wanted:
+			return
+		wanted = measured
+	_frame.size = wanted
+
+
+func _sort_tree(node: Control) -> void:
+	if node is Container:
+		node.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	for child in node.get_children():
+		if child is Control and (child as Control).visible:
+			_sort_tree(child as Control)
 
 
 func _apply_visibility() -> void:
@@ -270,6 +336,8 @@ func set_opened(value: bool) -> void:
 func reset_offer() -> void:
 	give = [0, 0, 0, 0, 0]
 	receive = [0, 0, 0, 0, 0]
+	give_commodities = [0, 0, 0]
+	receive_commodities = [0, 0, 0]
 	recipient = EVERYONE
 
 
@@ -347,8 +415,35 @@ func _show_build() -> void:
 	_keep_offer_valid()
 	_show_builder_slots()
 	_show_bank_tile()
+	_fit_tiles()
+	_reason.visible = _build_turn()
+	if _build_turn():
+		_show_bank_only()
+		return
 	_show_recipient_tiles()
 	_show_ask_button()
+
+
+## A build turn has no player trades: the partner row gives way to the reason and the bank is the one action.
+func _build_turn() -> bool:
+	return _player.shown_view.partner_turn
+
+
+func _show_bank_only() -> void:
+	for index in _player_tiles.size():
+		_tile_actions[index] = Callable()
+		_player_tiles[index].visible = false
+	_show_actions("Trade with bank", _bank_action, true, "", Callable())
+	_frame.note("Build turn: bank and ports only.")
+
+
+## Five chips fit beside the bank tile only when narrower.
+func _fit_tiles() -> void:
+	var compact := _player.shown_view.players.size() >= HudText.PAIRED_TURN_SEATS
+	_partner_row.add_theme_constant_override("separation", COMPACT_GAP if compact else 10)
+	_bank_tile.custom_minimum_size.x = COMPACT_BANK_TILE_WIDTH if compact else BANK_TILE_WIDTH
+	for tile in _player_tiles:
+		tile.custom_minimum_size.x = COMPACT_TILE_WIDTH if compact else TILE_WIDTH
 
 
 func _show_builder_slots() -> void:
@@ -358,11 +453,84 @@ func _show_builder_slots() -> void:
 		var rate := "%d:1" % rates[index]
 		_give_slots[index].show_counts(give[index], hand[index], rate, rates[index] < 4, give_room(index), give[index] > 0)
 		_get_slots[index].show_counts(receive[index], -1, SiResource.VALUES[index], false, receive_room(index), receive[index] > 0)
-	_show_notes(give, receive, "You give", "You get")
+	_show_commodity_slots()
+	_show_notes(_all(give, give_commodities), _all(receive, receive_commodities), "You give", "You get")
+
+
+## The three commodity cards of each well with the bank rates, only in the mode.
+func _show_commodity_slots() -> void:
+	var tide := _tide()
+	for row in _commodity_rows:
+		row.visible = tide
+	_commodity_note.visible = tide
+	_pedlar_note.visible = false
+	if not tide:
+		return
+	var view := _player.shown_view
+	var rates := TideText.own_commodity_rates(view)
+	var held := TideText.own_commodities(view)
+	for index in SiCommodity.VALUES.size():
+		var better := rates[index] < 4
+		_give_commodity_slots[index].show_counts(give_commodities[index], held[index], "%d:1" % rates[index], better, give_commodity_room(index), give_commodities[index] > 0)
+		_get_commodity_slots[index].show_counts(receive_commodities[index], -1, TideText.commodity_name(index), false, receive_commodity_room(index), receive_commodities[index] > 0)
+	var best: int = rates.min()
+	_commodity_note.text = "Harbour 3: commodities trade %d:1. Ports never apply to them." % best if best < 4 else "Commodities trade 4:1. Ports never apply to them."
+	_pedlar_note.visible = TideText.pedlar_holder(view) == _names.own_seat
+	if _pedlar_note.visible:
+		_pedlar_note.text = "Pedlar on your %s tile: it trades 2:1." % TideText.tile_name(view, view.tide.pedlar.tile).split(" ")[0]
+
+
+func _tide() -> bool:
+	return TideText.is_tide(_player.shown_view)
+
+
+## Resources then commodities as one list of eight, the order of `_kind_names`.
+func _all(resources: Array, commodities: Array) -> Array[int]:
+	var combined: Array[int] = []
+	combined.assign(resources)
+	if _tide():
+		combined.append_array(commodities)
+	return combined
+
+
+func _kind_names() -> Array[String]:
+	var kinds: Array[String] = []
+	for resource in SiResource.VALUES:
+		kinds.append(resource.to_lower())
+	if _tide():
+		for commodity in SiCommodity.VALUES:
+			kinds.append(commodity.to_lower())
+	return kinds
+
+
+func _rates() -> Array[int]:
+	var rates: Array[int] = []
+	rates.assign(_player.shown_view.own.bank_rates)
+	if _tide():
+		rates.append_array(TideText.own_commodity_rates(_player.shown_view))
+	return rates
+
+
+func give_commodity_room(index: int) -> bool:
+	return receive_commodities[index] == 0 and give_commodities[index] < TideText.own_commodities(_player.shown_view)[index]
+
+
+func receive_commodity_room(index: int) -> bool:
+	return give_commodities[index] == 0 and receive_commodities[index] < MAX_ASKED
+
+
+func _change_commodity(getting: bool, index: int, delta: int) -> void:
+	var counts := receive_commodities if getting else give_commodities
+	if delta > 0 and not (receive_commodity_room(index) if getting else give_commodity_room(index)):
+		return
+	counts[index] = maxi(counts[index] + delta, 0)
+	_touch()
+	refresh()
 
 
 ## The own open offer with a decline: its cards can be changed, which turns it into a draft that re-offers.
 func _show_edit(offer: SiTradeOffer) -> void:
+	_reason.visible = false
 	_keep_offer_valid()
 	_show_builder_slots()
 	if not _edited:
@@ -402,9 +570,18 @@ func _touch() -> void:
 	_edited = _edited or _can_edit()
 
 
+func _counts_or_zero(counts: Variant) -> Array[int]:
+	var result: Array[int] = [0, 0, 0]
+	if counts != null:
+		result.assign(counts)
+	return result
+
+
 func _mirror(offer: SiTradeOffer) -> void:
 	give = offer.give.duplicate()
 	receive = offer.receive.duplicate()
+	give_commodities = _counts_or_zero(offer.give_commodities)
+	receive_commodities = _counts_or_zero(offer.receive_commodities)
 	recipient = EVERYONE if offer.addressed == null else int(offer.addressed)
 
 
@@ -431,6 +608,11 @@ func _keep_offer_valid() -> void:
 		give[index] = mini(give[index], hand[index])
 		if give[index] > 0:
 			receive[index] = 0
+	var held := TideText.own_commodities(_player.shown_view)
+	for index in SiCommodity.VALUES.size():
+		give_commodities[index] = mini(give_commodities[index], held[index])
+		if give_commodities[index] > 0:
+			receive_commodities[index] = 0
 
 
 func _show_notes(gives: Array[int], gets: Array[int], give_title: String, get_title: String) -> void:
@@ -446,7 +628,7 @@ func _summary(counts: Array[int]) -> String:
 	if total == 0:
 		return ""
 	var kind := _only_resource(counts)
-	return "%d %s" % [total, SiResource.VALUES[kind].to_lower()] if kind >= 0 else "%d cards" % total
+	return "%d %s" % [total, _kind_names()[kind]] if kind >= 0 else "%d cards" % total
 
 
 func _show_bank_tile() -> void:
@@ -464,37 +646,43 @@ func _show_bank_tile() -> void:
 ## Why the stacks are no bank trade, as the bank tile's state line; empty when they are one: each given resource a
 ## whole multiple of its rate, one card got per multiple.
 func _bank_need() -> String:
-	var rates := _player.shown_view.own.bank_rates
-	if HudText.total(give) == 0:
+	var rates := _rates()
+	var giving := _all(give, give_commodities)
+	var getting := _all(receive, receive_commodities)
+	if HudText.total(giving) == 0:
 		return "pick cards to give"
-	if HudText.total(receive) == 0:
+	if HudText.total(getting) == 0:
 		return "needs a card back"
 	var paid_for := 0
-	for index in SiResource.VALUES.size():
-		var short := (rates[index] - give[index] % rates[index]) % rates[index]
+	for index in giving.size():
+		var short := (rates[index] - giving[index] % rates[index]) % rates[index]
 		if short > 0:
-			return "needs %d more %s" % [short, SiResource.VALUES[index].to_lower()]
+			return "needs %d more %s" % [short, _kind_names()[index]]
 		@warning_ignore("integer_division")
-		paid_for += give[index] / rates[index]
-	if HudText.total(receive) != paid_for:
+		paid_for += giving[index] / rates[index]
+	if HudText.total(getting) != paid_for:
 		return "get %d card%s" % [paid_for, "" if paid_for == 1 else "s"]
 	# A single-card bank trade is listed whenever the turn allows any; the bank's piles may still be short.
-	if not _legal.has(SiActionBankTrade) or not _bank_holds(receive):
+	if not _legal.has(SiActionBankTrade) or not _bank_holds(getting):
 		return "bank cannot trade"
 	return ""
 
 
 func _bank_holds(counts: Array[int]) -> bool:
+	var piles: Array[int] = []
+	piles.assign(_player.shown_view.bank)
+	if _tide():
+		piles.append_array(_player.shown_view.tide.commodity_bank)
 	for index in counts.size():
-		if counts[index] > _player.shown_view.bank[index]:
+		if counts[index] > piles[index]:
 			return false
 	return true
 
 
 ## The rate the bank takes the stacks at: "3:1" for one kind given, "this" for a mix.
 func _bank_rate_text() -> String:
-	var given := _only_resource(give)
-	return "this" if given < 0 else "%d:1" % _player.shown_view.own.bank_rates[given]
+	var given := _only_resource(_all(give, give_commodities))
+	return "this" if given < 0 else "%d:1" % _rates()[given]
 
 
 func _show_recipient_tiles() -> void:
@@ -521,6 +709,7 @@ func _show_player_tile(index: int, seat: int, state: ChoiceTile.State, line: Str
 	tile.avatar.queue_redraw()
 	tile.show_state(state, _names.name_of(seat), line, hint)
 	tile.disabled = not run.is_valid()
+	tile.mark_builds_next(seat == HudText.builds_next(_player.shown_view))
 
 
 func _other_seats(skipped: int) -> Array[int]:
@@ -533,9 +722,9 @@ func _other_seats(skipped: int) -> Array[int]:
 
 func _show_ask_button() -> void:
 	var target := "players" if recipient == EVERYONE else _names.name_of(recipient)
-	var giving := HudText.total(give) > 0
+	var giving := HudText.total(_all(give, give_commodities)) > 0
 	# Nothing asked back makes the offer a gift; the recipient still has to accept it.
-	var gift := giving and HudText.total(receive) == 0
+	var gift := giving and HudText.total(_all(receive, receive_commodities)) == 0
 	var withdraw := _first(SiActionCancelTrade)
 	var offerable := giving and (_legal.can_offer_trade() or (_drafting() and withdraw != null))
 	_show_actions(("Gift to %s" if gift else "Ask %s") % target, _send_offer if offerable else Callable(), true, "", Callable())
@@ -562,6 +751,8 @@ func _show_actions(primary_text: String, primary_run: Callable, primary_shown: b
 
 
 func _show_offer(offer: SiTradeOffer) -> void:
+	_reason.visible = false
+	_fit_tiles()
 	var own_seat := _names.own_seat
 	var mine := offer.offerer == own_seat
 	var addressed := offer.addressed == null or int(offer.addressed) == own_seat
@@ -573,7 +764,17 @@ func _show_offer(offer: SiTradeOffer) -> void:
 	for index in SiResource.VALUES.size():
 		_give_slots[index].show_counts(given[index], hand[index] if gives else -1, "", false, false, false)
 		_get_slots[index].show_counts(got[index], -1, SiResource.VALUES[index], false, false, false)
-	_show_notes(given, got, "You give" if gives else "%s wants" % offerer, "You get" if gives else "%s gives" % offerer)
+	var given_commodities := _counts_or_zero(offer.give_commodities if mine else offer.receive_commodities)
+	var got_commodities := _counts_or_zero(offer.receive_commodities if mine else offer.give_commodities)
+	var held := TideText.own_commodities(_player.shown_view)
+	for row in _commodity_rows:
+		row.visible = _tide()
+	_commodity_note.visible = false
+	_pedlar_note.visible = false
+	for index in SiCommodity.VALUES.size():
+		_give_commodity_slots[index].show_counts(given_commodities[index], held[index] if gives else -1, "", false, false, false)
+		_get_commodity_slots[index].show_counts(got_commodities[index], -1, TideText.commodity_name(index), false, false, false)
+	_show_notes(_all(given, given_commodities), _all(got, got_commodities), "You give" if gives else "%s wants" % offerer, "You get" if gives else "%s gives" % offerer)
 	_bank_tile.visible = mine
 	if mine:
 		_bank_tile.show_state(ChoiceTile.State.UNAVAILABLE, "Bank", "offer is open")
@@ -664,6 +865,9 @@ func _bank_trade() -> SiActionBankTrade:
 	var trade := SiActionBankTrade.new()
 	trade.give.assign(give)
 	trade.receive.assign(receive)
+	if _tide():
+		trade.give_commodities = give_commodities.duplicate()
+		trade.receive_commodities = receive_commodities.duplicate()
 	return trade
 
 
@@ -715,6 +919,9 @@ func _send_offer() -> void:
 	var action := SiActionOfferTrade.new()
 	action.give = give.duplicate()
 	action.receive = receive.duplicate()
+	if _tide():
+		action.give_commodities = give_commodities.duplicate()
+		action.receive_commodities = receive_commodities.duplicate()
 	action.to = null if recipient == EVERYONE else recipient
 	if _drafting():
 		# The server has no edit: withdraw first, the offer follows when the main phase is back.

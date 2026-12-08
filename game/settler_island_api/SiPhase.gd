@@ -16,6 +16,8 @@ static func from_dict(data: Variant) -> SiPhase:
 				return SiPhaseMain.from_dict(data)
 			"Discard":
 				return SiPhaseDiscard.from_dict(data)
+			"ChooseLode":
+				return SiPhaseChooseLode.from_dict(data)
 			"MoveRobber":
 				return SiPhaseMoveRobber.from_dict(data)
 			"Steal":
@@ -24,6 +26,16 @@ static func from_dict(data: Variant) -> SiPhase:
 				return SiPhaseRoadBuilding.from_dict(data)
 			"TradeOffered":
 				return SiPhaseTradeOffered.from_dict(data)
+			"PlaceLandmark":
+				return SiPhasePlaceLandmark.from_dict(data)
+			"Flooding":
+				return SiPhaseFlooding.from_dict(data)
+			"Displaced":
+				return SiPhaseDisplaced.from_dict(data)
+			"DiscardProgress":
+				return SiPhaseDiscardProgress.from_dict(data)
+			"ChooseProgressDeck":
+				return SiPhaseChooseProgressDeck.from_dict(data)
 			"Finished":
 				return SiPhaseFinished.from_dict(data)
 	push_warning("SiPhase: unknown variant %s" % [JSON.stringify(data)])

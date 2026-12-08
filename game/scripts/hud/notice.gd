@@ -9,32 +9,32 @@ const INFO_SECONDS := 5.0
 
 var _stripe := HudUi.panel()
 var _title := HudUi.label("")
-var _text := HudUi.label("", &"NoticeText")
+var _text := HudUi.label("", &"ToastText")
 var _timer := Timer.new()
 
 
 func _init() -> void:
-	super(Vector4(0.0, 0.0, 10.0, 0.0))
+	super(Vector4(UiCard.CARD_PADDING.x, UiCard.CARD_PADDING.y, UiSpacing.SPACE_M, UiCard.CARD_PADDING.w))
 	visible = false
 	custom_minimum_size.x = WIDTH
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 12)
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, int(UiSpacing.SCREEN_MARGIN))
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
-	var row := HudUi.hbox(14)
-	_stripe.custom_minimum_size.x = 8.0
+	var row := HudUi.hbox(UiSpacing.SPACE_M)
+	_stripe.custom_minimum_size.x = UiSpacing.SPACE_S
 	row.add_child(_stripe)
-	var words := HudUi.vbox(2)
+	var words := HudUi.vbox(UiSpacing.SPACE_XS)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	words.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	words.add_child(_title)
 	words.add_child(_text)
 	var padded := MarginContainer.new()
-	padded.add_theme_constant_override("margin_top", 12)
-	padded.add_theme_constant_override("margin_bottom", 12)
+	padded.add_theme_constant_override("margin_top", UiSpacing.SPACE_M)
+	padded.add_theme_constant_override("margin_bottom", UiSpacing.SPACE_M)
 	padded.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	padded.add_child(words)
 	row.add_child(padded)
-	var close := HudUi.button("", dismiss, &"IconButton")
+	var close := HudUi.button("", dismiss, &"HeaderButton")
 	close.icon = HudGlyphs.cross()
 	close.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	close.tooltip_text = "Close"
@@ -58,6 +58,7 @@ func show_notice(title: String, text: String, kind: StringName = &"error") -> vo
 	_title.theme_type_variation = &"NoticeTitleError" if is_error else &"NoticeTitleInfo"
 	_title.text = title
 	_text.text = text
+	_dock()
 	visible = true
 	if is_error:
 		_timer.stop()
@@ -68,3 +69,12 @@ func show_notice(title: String, text: String, kind: StringName = &"error") -> vo
 func dismiss() -> void:
 	_timer.stop()
 	visible = false
+
+
+## At the top of the window; at a table below the tide strip and the toasts, which the notice must not cover.
+func _dock() -> void:
+	var at_table := not get_tree().root.find_children("*", "TableStatusBar", true, false).is_empty()
+	var top: float = TableStatusBar.BELOW_TOASTS if at_table else UiSpacing.SCREEN_MARGIN
+	# The height follows the text; only the top edge moves.
+	offset_top = top
+	offset_bottom = top

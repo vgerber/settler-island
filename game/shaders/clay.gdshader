@@ -50,7 +50,10 @@ void fragment() {
 	vec3 albedo = vertex_albedo * tint.rgb;
 	// Curved ridges like a thumb pressed into clay: sin of a warped noise field.
 	float warp = value_noise(local_position * fingerprint_scale * 0.35) * 4.0;
-	float ridge = sin(value_noise(local_position * fingerprint_scale * 0.18) * 22.0 + warp) * 0.5;
+	float phase = value_noise(local_position * fingerprint_scale * 0.18) * 22.0 + warp;
+	// Ridges closer than about two pixels alias into a shimmer when the camera moves, so they fade out by screen size.
+	float ridge_fade = 1.0 - smoothstep(1.0, 2.5, fwidth(phase));
+	float ridge = sin(phase) * 0.5 * ridge_fade;
 	albedo *= 1.0 + ridge * fingerprint_strength;
 	float edge = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), rim_power);
 	float rim = edge * rim_strength;

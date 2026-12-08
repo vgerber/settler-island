@@ -11,6 +11,7 @@ var _failures: PackedStringArray = []
 func _initialize() -> void:
 	_check_stored_values()
 	_check_override()
+	_check_volumes()
 	SiTestSupport.finish(self, 0 if _failures.is_empty() else 1, "SETTINGS_OK" if _failures.is_empty() else "SETTINGS_FAILED " + "; ".join(_failures))
 
 
@@ -42,6 +43,37 @@ func _check_stored_values() -> void:
 
 	DirAccess.remove_absolute(SettingsScript.PATH)
 	settings.free()
+	again.free()
+
+
+## The master volume scales every bus and survives a reload; music plays by default, also for a settings file
+## saved before the master volume existed (those kept the old default of music off).
+func _check_volumes() -> void:
+	DirAccess.remove_absolute(SettingsScript.PATH)
+	var fresh := SettingsScript.new()
+	fresh._ready()
+	_expect(fresh.music_volume > 0.0, "music plays by default")
+	_expect(fresh.master_volume > 0.0 and fresh.master_volume < 1.0, "the master volume leaves headroom by default")
+	fresh.free()
+	var old := ConfigFile.new()
+	old.set_value("sound", "sound_enabled", true)
+	old.set_value("sound", "sfx_volume", 0.5)
+	old.set_value("sound", "music_volume", 0.0)
+	old.save(SettingsScript.PATH)
+	var migrated := SettingsScript.new()
+	migrated._ready()
+	_expect(migrated.music_volume > 0.0, "a file from before the master volume gets the music back")
+	_expect(is_equal_approx(migrated.sfx_volume, 0.5), "the stored effects volume stays")
+	migrated.update("master_volume", 0.3)
+	migrated.update("music_volume", 0.0)
+	var master := AudioServer.get_bus_index(&"Master")
+	_expect(is_equal_approx(AudioServer.get_bus_volume_db(master), linear_to_db(0.3)), "the master volume drives the Master bus")
+	var again := SettingsScript.new()
+	again._ready()
+	_expect(is_equal_approx(again.master_volume, 0.3), "the master volume survives a reload")
+	_expect(is_zero_approx(again.music_volume), "music turned down on purpose stays down")
+	DirAccess.remove_absolute(SettingsScript.PATH)
+	migrated.free()
 	again.free()
 
 

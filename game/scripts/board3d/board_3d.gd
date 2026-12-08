@@ -17,6 +17,15 @@ const TRADE_CHIP_REACH := 28.0
 
 ## Emitted once, when the board is on screen and the opening deal (if one plays) is over or skipped.
 signal board_shown
+## A corsair tile with several seats to rob was clicked: the HUD asks whom (one `SiActionMoveCorsair` per victim).
+## Without a listener the first move is sent.
+signal corsair_victim_wanted(moves: Array[SiAction])
+## A spot offered by `show_progress_options` was clicked: the HUD takes it as the progress card's next target
+## (`Hud.choose_progress_target`).
+signal progress_target_chosen(target: SiProgressTarget)
+
+## A picked ship rides this far above its edge while its target edges show.
+const PICKED_SHIP_LIFT := 0.22
 
 var player: EventPlayer = null
 ## Positions in hex units; built from the first view of the game.
@@ -52,6 +61,13 @@ var _targets: Array[BoardTarget] = []
 ## The action variants whose targets are shown; the HUD narrows it in build mode.
 var _filter: Array[Script] = BoardTarget.all_scripts
 var _hovered: BoardTarget = null
+## The edge of the ship picked to move, -1 when none: its moves' target edges show in place of the movable ships.
+var _picked_ship := -1
+## Watchfire moves and robber chases, picked in several clicks.
+var _stepped := SteppedPicks.new()
+## The board targets the HUD asks for while a progress card is played (`Hud.progress_pick_requested`), and its card.
+var _progress_options: Array[SiProgressTarget] = []
+var _progress_card := ""
 var _legal: HudLegal = null
 var _hovered_control: TableControl = null
 var _over_dice := false
@@ -69,7 +85,7 @@ func _ready() -> void:
 	_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_container)
 	_viewport.own_world_3d = true
-	_viewport.msaa_3d = Viewport.MSAA_2X
+	_viewport.msaa_3d = RenderSize.MSAA
 	_container.add_child(_viewport)
 	_viewport.size_2d_override_stretch = true
 	_viewport.add_child(scene)
@@ -129,9 +145,39 @@ func show_names(seat_names: SeatNames) -> void:
 
 
 func set_target_filter(kinds: Array[Script]) -> void:
+	if kinds != _filter:
+		_stepped.clear()
 	_filter = kinds
 	if geometry != null:
 		_sync()
+
+
+## Marks `options` (the tiles, corners and edges of a progress card's next target) in place of every other target;
+## a click on one emits `progress_target_chosen`. Connected to `Hud.progress_pick_requested`.
+func show_progress_options(card: String, options: Array[SiProgressTarget]) -> void:
+	_progress_card = card
+	_progress_options.clear()
+	var seen := {}
+	for option in options:
+		var step := SteppedPicks.step_of_target(option)
+		if step.is_empty() or seen.has(step):
+			continue
+		seen[step] = true
+		_progress_options.append(option)
+	if geometry != null:
+		_sync()
+
+
+## Drops the progress card's marks. Connected to `Hud.progress_pick_ended`.
+func end_progress_pick() -> void:
+	_progress_options.clear()
+	if geometry != null:
+		_sync()
+
+
+## The steps picked so far of a pick in several clicks, for the HUD and tests.
+func picked_steps() -> Array:
+	return _stepped.prefix.duplicate()
 
 
 ## The targets currently shown.
@@ -175,8 +221,18 @@ func clickables() -> Array[Dictionary]:
 	if _roll_due() and not table_controls.is_modal():
 		found.append({"label": "Roll dice", "enabled": true, "sends": true, "screen_point": to_global * camera_rig.project(motion.tray_center())})
 	for target in [] if table_controls.is_modal() else _targets:
-		found.append({"label": "target %s" % target.action.to_dict()["type"], "enabled": true, "sends": true, "screen_point": screen_point(target)})
+		found.append({"label": "target %s" % target.action.to_dict()["type"], "enabled": true, "sends": _sends(target), "screen_point": screen_point(target)})
 	return found
+
+
+## A ship pick, a step that does not finish its action and a corsair tile with several victims only arm or ask; every
+## other target sends its action.
+func _sends(target: BoardTarget) -> bool:
+	if target.progress_target != null:
+		return false
+	if not target.step.is_empty():
+		return target.sends
+	return target.kind != BoardTarget.Kind.SHIP and target.choices.size() <= 1
 
 
 ## The target under a pixel of this control, null when there is none (or a menu is held up).
@@ -195,16 +251,23 @@ func _sync() -> void:
 		camera_rig.frame(geometry)
 	markers.flat_tiles = flat_tiles
 	var built := scene.build(board, geometry, flat_tiles)
-	scene.sync(board, geometry)
+	scene.sync(board, geometry, player.shown_view.tide)
+	scene.sync_landfalls(player.shown_view, geometry)
 	motion.commit(geometry)
 	if built:
 		motion.deal.start_if_fresh(player.shown_view)
 	scene.sync_stands(player.shown_view, geometry)
 	_update_dice_glow()
-	_collect_targets()
+	_show_targets()
 	_place_fixtures()
-	markers.show_targets(_targets, board, geometry, player.seat)
 	_update_hover()
+
+
+## Collects and marks the targets again, after a commit or a ship pick.
+func _show_targets() -> void:
+	_collect_targets()
+	_lift_picked_ship()
+	markers.show_targets(_targets, player.shown_view.board, geometry, player.seat)
 	set_process(not _targets.is_empty() or scene.has_pulsing_stands())
 
 
@@ -212,17 +275,131 @@ func _sync() -> void:
 ## the camera, fixtures and picking in the control's own pixels.
 func _collect_targets() -> void:
 	_targets.clear()
+	if not _progress_options.is_empty():
+		_collect_progress_options()
+		return
+	var corsair_tiles := {}
 	for script: Script in _filter:
+		# Progress cards are picked step by step through `show_progress_options`.
+		if script == SiActionMoveShip or script == SiActionPlayProgress or SteppedPicks.scripts.has(script):
+			continue
 		for action in player.legal_of(script):
-			_targets.append(_target_of(action))
+			if action is SiActionMoveCorsair and corsair_tiles.has(action.get("tile")):
+				(corsair_tiles[action.get("tile")] as BoardTarget).choices.append(action)
+				continue
+			var target := _target_of(action)
+			_targets.append(target)
+			if action is SiActionMoveCorsair:
+				corsair_tiles[action.get("tile")] = target
+	_collect_stepped()
+	# A movable ship is the move's own control, so it shows whenever no other build kind is armed.
+	if _filter.is_empty() or _filter.has(SiActionMoveShip):
+		_collect_ship_moves(player.legal_of(SiActionMoveShip))
+	else:
+		_picked_ship = -1
+
+
+## Without a picked ship every movable ship is a SHIP target; with one, its target edges and the ship itself (a click
+## on it puts it back).
+func _collect_ship_moves(moves: Array[SiAction]) -> void:
+	var board := player.shown_view.board
+	var froms := {}
+	for move in moves:
+		if not froms.has(move.get("from")):
+			froms[move.get("from")] = move
+	if not froms.has(_picked_ship):
+		_picked_ship = -1
+	if _picked_ship < 0:
+		for edge: int in froms:
+			_targets.append(_ship_target(froms[edge], edge, board))
+		return
+	_targets.append(_ship_target(froms[_picked_ship], _picked_ship, board))
+	for move in moves:
+		if move.get("from") == _picked_ship:
+			_targets.append(_target_of(move))
+
+
+## The next steps of the multi-click picks in the filter; a displaced watchfire's start is picked for its owner.
+func _collect_stepped() -> void:
+	var actions: Array[SiAction] = []
+	for script: Script in SteppedPicks.scripts:
+		if _filter.has(script):
+			actions.append_array(player.legal_of(script))
+	var found := _stepped.candidates(actions)
+	if found.is_empty():
+		_stepped.clear()
+		return
+	var remaining := _stepped.skip_shared(found) if player.shown_view.phase is SiPhaseDisplaced else _stepped.matching(found)
+	for entry: Array in _stepped.targets(remaining):
+		var step: Array = entry[0]
+		var choices: Array[SiAction] = []
+		choices.assign(entry[1])
+		var target := BoardTarget.new(choices[0], step[0], _step_point(step))
+		target.choices = choices
+		target.step = step
+		target.sends = entry[2]
+		_targets.append(target)
+
+
+## One target per offered progress-card spot; its action is the card played on that spot alone, for the markers.
+func _collect_progress_options() -> void:
+	for option in _progress_options:
+		var step := SteppedPicks.step_of_target(option)
+		var action := SiActionPlayProgress.new()
+		action.card = _progress_card
+		action.targets.append(option)
+		var target := BoardTarget.new(action, step[0], _step_point(step))
+		target.progress_target = option
+		target.sends = false
+		_targets.append(target)
+
+
+func _step_point(step: Array) -> Vector2:
+	match step[0]:
+		BoardTarget.Kind.TILE:
+			return geometry.tile_centers[step[1]]
+		BoardTarget.Kind.EDGE:
+			return geometry.edge_midpoints[step[1]]
+	return geometry.corner_points[step[1]]
+
+
+func _ship_target(move: SiAction, edge: int, board: SiBoard) -> BoardTarget:
+	var pose := ShipPlacement.pose(board, geometry, edge, player.seat)
+	return BoardTarget.new(move, BoardTarget.Kind.SHIP, Vector2(pose.origin.x, pose.origin.z))
 
 
 func _target_of(action: SiAction) -> BoardTarget:
-	if action is SiActionMoveRobber:
-		return BoardTarget.new(action, BoardTarget.Kind.TILE, geometry.tile_centers[(action as SiActionMoveRobber).tile])
+	if action is SiActionMoveRobber or action is SiActionMoveCorsair:
+		return BoardTarget.new(action, BoardTarget.Kind.TILE, geometry.tile_centers[action.get("tile")])
 	if action is SiActionPlaceRoad or action is SiActionBuildRoad:
 		return BoardTarget.new(action, BoardTarget.Kind.EDGE, geometry.edge_midpoints[action.get("edge")])
+	if action is SiActionBuildShip or action is SiActionMoveShip:
+		var edge: int = action.get("edge") if action is SiActionBuildShip else action.get("to")
+		var pose := ShipPlacement.pose(player.shown_view.board, geometry, edge, player.seat)
+		return BoardTarget.new(action, BoardTarget.Kind.EDGE, Vector2(pose.origin.x, pose.origin.z))
 	return BoardTarget.new(action, BoardTarget.Kind.CORNER, geometry.corner_points[action.get("corner")])
+
+
+## The edge of the picked ship (-1 when none), for the HUD and tests.
+func picked_ship() -> int:
+	return _picked_ship
+
+
+## Picks the ship on `edge` to move, or puts it back when it is the picked one.
+func pick_ship(edge: int) -> void:
+	_picked_ship = -1 if edge == _picked_ship else edge
+	_show_targets()
+	_update_hover()
+
+
+func _lift_picked_ship() -> void:
+	var board := player.shown_view.board
+	for edge in ShipPlacement.ships_of(board).size():
+		var node := scene.node_of("s%d" % edge)
+		if node == null or board.ships[edge] == null:
+			continue
+		var rest := ShipPlacement.pose(board, geometry, edge, int(board.ships[edge])).origin.y
+		node.position.y = rest + (PICKED_SHIP_LIFT if edge == _picked_ship else 0.0)
 
 
 func _match_render_size() -> void:
@@ -271,8 +448,24 @@ func tray_front_pixel() -> Vector2:
 	return Vector2(INF, INF) if point == Vector3.INF else camera_rig.project(point)
 
 
+## The bank, the hand and the supply as rectangles in pixels of this control moved by `offset`: what a button must not stand on.
+func fixture_pixels(offset: Vector2) -> Array[Rect2]:
+	var found: Array[Rect2] = []
+	for footprint in _anchors.footprints():
+		var corners := PackedVector2Array()
+		for ground in [footprint.position, Vector2(footprint.end.x, footprint.position.y), footprint.end, Vector2(footprint.position.x, footprint.end.y)]:
+			corners.append(camera_rig.project(Vector3(ground.x, 0.0, ground.y)))
+		var bounds := Rect2(corners[0] + offset, Vector2.ZERO)
+		for corner in corners:
+			bounds = bounds.expand(corner + offset)
+		found.append(bounds)
+	return found
+
+
 func _place_fixtures() -> void:
 	seat_anchors.geometry = geometry
+	_anchors.large = geometry != null and geometry.tile_centers.size() > WaterArt.SMALL_TILES
+	_anchors.tide = player != null and player.shown_view != null and player.shown_view.tide != null
 	table_hud.place(_anchors, geometry.bounds if geometry != null else Rect2())
 	motion.keep_tray_clear(_anchors.footprints(), _anchors.tray_ground())
 
@@ -447,11 +640,45 @@ func _click(pixel: Vector2) -> void:
 		_roll_dice()
 		return
 	if target == null:
-		if table_controls.pick_disabled(pixel) != null:
+		if _picked_ship >= 0:
+			pick_ship(_picked_ship)
+		elif table_controls.pick_disabled(pixel) != null:
 			UiSounds.play(&"sfx_ui_disabled")
 		return
 	accept_event()
+	_activate(target)
+
+
+## A movable ship is picked (or put back); a corsair tile with several victims asks whom; anything else is sent.
+func _activate(target: BoardTarget) -> void:
+	if target.progress_target != null:
+		UiSounds.play(&"sfx_ui_click")
+		progress_target_chosen.emit(target.progress_target)
+		return
+	if not target.step.is_empty():
+		_activate_step(target)
+		return
+	if target.kind == BoardTarget.Kind.SHIP:
+		UiSounds.play(&"sfx_ui_click")
+		pick_ship(int(target.action.get("from")))
+		return
+	if target.choices.size() > 1 and not corsair_victim_wanted.get_connections().is_empty():
+		corsair_victim_wanted.emit(target.choices)
+		return
+	_picked_ship = -1
 	player.act(target.action)
+
+
+## A finishing step sends its action; any other step extends the pick (or takes the last one back).
+func _activate_step(target: BoardTarget) -> void:
+	UiSounds.play(&"sfx_ui_click")
+	if target.sends:
+		_stepped.clear()
+		player.act(target.choices[0])
+		return
+	_stepped.pick(target.step)
+	_show_targets()
+	_update_hover()
 
 
 func _on_pan_gesture(gesture: InputEventPanGesture) -> void:

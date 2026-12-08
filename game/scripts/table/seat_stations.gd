@@ -23,6 +23,7 @@ var holds := CountHolds.new()
 var life := CardLife.new()
 
 var _view: SiPlayerView = null
+var _names := SeatNames.new()
 var _layout := ""
 var _awards := ""
 var _stations_raised := 0
@@ -42,6 +43,12 @@ func show_view(view: SiPlayerView) -> void:
 	_view = view
 	_rebuild()
 	_set_lively()
+
+
+## The names on the tags of the stations.
+func show_names(seat_names: SeatNames) -> void:
+	_names = seat_names
+	_rebuild()
 
 
 ## Builds again when the layout changed under the same view.
@@ -103,6 +110,7 @@ func _rebuild() -> void:
 	for seat in _view.players.size():
 		if seat != _scene.own_seat:
 			_update_station(seat)
+			_update_marks(seat)
 	_update_awards()
 
 
@@ -135,6 +143,7 @@ func _build_station(seat: int) -> Node3D:
 	_add_mesh(tray, OwnSideArt.hand_tray(), ClayMaterials.terrain())
 	_add_holder(tray, "Hand")
 	_add_holder(tray, "Development")
+	_add_holder(tray, "Commodities")
 	root.add_child(_build_supply(seat))
 	if anchors.slot_of(seat) != 0:
 		root.add_child(_build_token_spot(seat))
@@ -145,7 +154,17 @@ func _build_station(seat: int) -> Node3D:
 func _update_station(seat: int) -> void:
 	var player := _player_of(seat)
 	_fit_cards(_holder(seat, "Hand"), player.resource_count, CardArt.card_back(), func(index: int) -> Transform3D: return anchors.hand_card_local(seat, index))
-	_fit_cards(_holder(seat, "Development"), player.development_card_count, CardArt.dev_back(), func(index: int) -> Transform3D: return anchors.dev_card_local(seat, index))
+	var works := player.city_works
+	# In Tide and Watchfires the dev spots hold the progress cards and the commodities follow the resource cards.
+	var cards := player.development_card_count if works == null else works.progress_card_count
+	var back := CardArt.dev_back() if works == null else CardArt.progress_back("")
+	_fit_cards(_holder(seat, "Development"), cards, back, func(index: int) -> Transform3D: return anchors.dev_card_local(seat, index))
+	var resources := player.resource_count
+	var commodities := _holder(seat, "Commodities")
+	if commodities.get_meta(&"after", -1) != resources:
+		commodities.set_meta(&"after", resources)
+		_fit_cards(commodities, 0, null, Callable())
+	_fit_cards(commodities, 0 if works == null else works.commodity_count, CardArt.commodity_back(), func(index: int) -> Transform3D: return anchors.hand_card_local(seat, resources + index))
 	var left := [player.roads_left, player.settlements_left, player.cities_left]
 	var meshes := [PieceArt.road(), PieceArt.settlement(), PieceArt.city()]
 	for kind_index in KINDS.size():
@@ -153,6 +172,46 @@ func _update_station(seat: int) -> void:
 	var spot := station(seat).get_node_or_null("Plate")
 	if spot != null:
 		_show_token(spot, _token_of(seat))
+
+
+## The seat that builds next after the seat on the move: -1 when there is none (fewer than five seats, or it is the
+## partner's own turn).
+func _partner_seat() -> int:
+	var seats := _view.players.size()
+	if seats < BoardArt.LARGE_SEATS or _view.partner_turn:
+		return -1
+	return (_view.current + 3) % seats
+
+
+## The name tag of `seat`, and the brass frame while it is on the move (strong) or builds next (thin); each is built
+## again only when its look changes.
+func _update_marks(seat: int) -> void:
+	var active := seat == _view.current
+	var root := station(seat)
+	_fit_mark(root, "Tag", "%s %s" % [_names.name_of(seat), active], func() -> Node3D: return SeatTag.tag(seat, _names.name_of(seat), active), anchors.ground_frame(seat).origin + Vector3(0.0, SeatTag.BACK_HEIGHT if anchors.side_of(seat) == "back" else SeatTag.HEIGHT, 0.0))
+	var framed := active or seat == _partner_seat()
+	var frame_origin := anchors.ground_frame(seat)
+	frame_origin.origin.y = WaterArt.HEIGHT + SeatAnchors.SEA_LIFT
+	_fit_mark(root, "Frame", str(active) if framed else "", func() -> Node3D: return SeatTag.frame(active), frame_origin)
+
+
+## Replaces the child `node_name` of `root` when `key` changes; an empty key removes it. `place` is a `Vector3` or a
+## `Transform3D`.
+func _fit_mark(root: Node3D, node_name: String, key: String, build: Callable, place: Variant) -> void:
+	var current := root.get_node_or_null(node_name)
+	if current != null and current.get_meta("key") == key:
+		return
+	if current != null:
+		_drop(current)
+	if key.is_empty():
+		return
+	var node: Node3D = build.call()
+	node.set_meta("key", key)
+	if place is Transform3D:
+		node.transform = place
+	else:
+		node.position = place
+	root.add_child(node)
 
 
 ## The public state of `seat` as the table shows it: counts and points wait for the flights that change them.

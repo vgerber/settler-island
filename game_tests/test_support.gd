@@ -48,3 +48,16 @@ static func missing_variants(base: String, samples: Array) -> PackedStringArray:
 		if not present.has(variant):
 			missing.append(variant)
 	return missing
+
+
+## `message` (a GameStarted dict of a four-seat game) as a game of six seats: two players copied from the last one,
+## `partner_turn` as asked.
+static func six_seats(message: Dictionary, partner_turn := false) -> Dictionary:
+	var result := message.duplicate(true)
+	var players: Array = result["view"]["players"]
+	while players.size() < 6:
+		var copy: Dictionary = (players.back() as Dictionary).duplicate(true)
+		copy["seat"] = players.size()
+		players.append(copy)
+	result["view"]["partner_turn"] = partner_turn
+	return result

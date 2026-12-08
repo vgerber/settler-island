@@ -60,6 +60,8 @@ func _notice_failure() -> String:
 		await process_frame
 		failure = _shown_failure(notice)
 		if failure.is_empty():
+			failure = await _reconnect_failure(notice)
+		if failure.is_empty():
 			failure = await _signed_out_failure(main, notice)
 	main.free()
 	net.client.free()
@@ -85,6 +87,18 @@ func _shown_failure(notice: Notice) -> String:
 	notice.show_notice("Heads up", "Info", &"info")
 	if not notice.visible or not _has_stripe(notice, &"NoticeStripeInfo"):
 		return "an info notice does not show with the neutral stripe"
+	return ""
+
+
+## Connecting again brings the game back: the old disconnect notice must not stay over it.
+func _reconnect_failure(notice: Notice) -> String:
+	var net := root.get_node("Net")
+	net.failed.emit(ErrorText.CONNECTION_LOST)
+	await process_frame
+	net.online.emit(SiUser.from_dict({"id": "u1", "name": "Ada", "kind": "Guest"}), 7)
+	await process_frame
+	if notice.visible:
+		return "the disconnect notice stays after the connection is back"
 	return ""
 
 

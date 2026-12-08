@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use common::{play_as, start, start_with, test_config, Client, Play, SharedStore};
 use settler_island_bot::create_bot;
-use settler_island_game::{Action, Event, Phase, Resource, ResourceCounts};
+use settler_island_game::{Action, CommodityCounts, Event, Phase, Resource, ResourceCounts};
 use settler_island_protocol::{
     ClientMessage, ClockKind, Difficulty, ErrorCode, LobbyDetails, LobbyId, SeatClock,
     ServerMessage,
@@ -33,6 +33,8 @@ fn create_lobby(turn_seconds: Option<u16>) -> impl FnOnce(u32) -> ClientMessage 
         away_policy: None,
         turn_seconds,
         rules: None,
+        scenario: None,
+        ruleset: None,
     }
 }
 
@@ -218,6 +220,8 @@ async fn an_open_offer_of_the_seat_whose_turn_ran_out_is_withdrawn() {
             give: ResourceCounts::single(held, 1),
             receive: ResourceCounts::single(wanted, 9),
             to: None,
+            give_commodities: CommodityCounts::EMPTY,
+            receive_commodities: CommodityCounts::EMPTY,
         },
     })
     .await;
