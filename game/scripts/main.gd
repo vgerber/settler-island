@@ -40,6 +40,11 @@ func _show(scene: PackedScene) -> Node:
 	_show_backdrop(scene != GAME_SCENE)
 	_screen = scene.instantiate()
 	_screen_parent.add_child(_screen)
+	if _backdrop != null:
+		_backdrop.show_game({})
+		# The create form and the lobby room show their game behind them.
+		if _screen.has_signal("backdrop_wanted"):
+			_screen.connect("backdrop_wanted", _backdrop.show_game)
 	Atmosphere.set_mood(Atmosphere.MOOD_TABLE if scene == GAME_SCENE else Atmosphere.MOOD_MENU)
 	return _screen
 
@@ -47,6 +52,8 @@ func _show(scene: PackedScene) -> Node:
 func _show_backdrop(wanted: bool) -> void:
 	if not wanted:
 		if _backdrop != null:
+			# Out of the tree at once, so its board builder stops before the game builds its table.
+			remove_child(_backdrop)
 			_backdrop.queue_free()
 			_backdrop = null
 		return

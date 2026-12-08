@@ -2,7 +2,9 @@ class_name LobbyBrowserScreen
 extends Control
 ## The lobby table (refreshed every few seconds, the server does not push the list) with a New lobby button that
 ## swaps the table for the create form until Cancel or Create. The server's `LobbyState` reply moves on to the
-## lobby room.
+## lobby room. The backdrop shows the game chosen in the open form.
+
+signal backdrop_wanted(entry: Dictionary)
 
 ## The seat choice a new form starts on: servers keep `max_seats` at 4 unless configured, and ask for more is refused.
 const DEFAULT_SEATS := 4
@@ -220,6 +222,7 @@ func _on_game_chosen() -> void:
 	_seats_option.select(maxi(_seat_choices.find(seats), 0))
 	_points_spin.value = game.points
 	_game_hint.text = game.hint
+	backdrop_wanted.emit(game)
 
 
 func _chosen_game() -> Dictionary:
@@ -260,6 +263,7 @@ func _show_form(shown: bool) -> void:
 	_create_frame.visible = shown
 	_create_problem.visible = false
 	_list_frame.visible = not shown
+	backdrop_wanted.emit(_chosen_game() if shown else {})
 	if shown:
 		_lobby_name_edit.grab_focus.call_deferred()
 

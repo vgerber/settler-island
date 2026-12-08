@@ -35,13 +35,17 @@ var _dimmed_tile := -1
 var flat_tiles := false
 
 
-func _ready() -> void:
+## The parts are children from the start, so a board built off the tree (the menu backdrop's worker) frees whole.
+func _init() -> void:
 	_island.name = "Island"
 	_pieces.name = "Pieces"
 	add_child(_island)
 	add_child(_pieces)
 	_stands.name = "Stands"
 	add_child(_stands)
+
+
+func _ready() -> void:
 	TableLight.add_to(self)
 
 

@@ -1,7 +1,9 @@
 class_name LobbyRoomScreen
 extends Control
 ## One lobby before its game: the seats, and for the owner bot seats and the start button. `main.gd`
-## passes every `LobbyState` to `show_lobby`.
+## passes every `LobbyState` to `show_lobby`. The backdrop shows the lobby's game.
+
+signal backdrop_wanted(entry: Dictionary)
 
 var _frame := UiFrame.create("Lobby")
 var _menu := MenuColumn.new()
@@ -57,6 +59,7 @@ func show_lobby(lobby: SiLobbyDetails) -> void:
 			rule_lines.append(line)
 	_rules_label.text = "  -  ".join(rule_lines)
 	_rules_label.visible = not _rules_label.text.is_empty()
+	backdrop_wanted.emit({"scenario": info.scenario, "ruleset": info.ruleset})
 	if _seat_rows.get_child_count() == 0:
 		_bot_difficulty_option.select(SiDifficulty.VALUES.find(info.bot_difficulty))
 	for row in _seat_rows.get_children():

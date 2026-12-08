@@ -1,6 +1,8 @@
 //! Generates the Godot client of the Settler Island protocol: `game/schema.json` from the protocol
-//! types and one GDScript class per schema type under `game/settler_island_api/`.
+//! types, one GDScript class per schema type under `game/settler_island_api/`, and the lobby backdrop
+//! boards under `game/assets/backdrops/`.
 
+pub mod backdrops;
 pub mod gdscript;
 pub mod limits;
 pub mod model;
@@ -26,6 +28,8 @@ pub enum GenerateError {
     Model(#[from] model::ModelError),
     #[error(transparent)]
     Render(#[from] gdscript::RenderError),
+    #[error(transparent)]
+    Backdrop(#[from] backdrops::BackdropError),
     #[error("{path}: {source}")]
     Io { path: PathBuf, source: io::Error },
 }
@@ -78,15 +82,33 @@ pub fn generate(schema: &Value) -> Result<BTreeMap<PathBuf, String>, GenerateErr
     for (name, content) in classes {
         files.insert(Path::new(API_DIRECTORY).join(name), content);
     }
+    files.extend(backdrops::backdrops()?);
     Ok(files)
 }
 
-/// Generated `.gd` files on disk that the current schema no longer produces.
-fn leftover_scripts(
+/// Generated files on disk that the current schema and game list no longer produce.
+fn leftovers(
     client_directory: &Path,
     files: &BTreeMap<PathBuf, String>,
 ) -> Result<Vec<PathBuf>, GenerateError> {
-    let directory = client_directory.join(API_DIRECTORY);
+    let mut found = leftovers_in(client_directory, files, API_DIRECTORY, "gd")?;
+    found.extend(leftovers_in(
+        client_directory,
+        files,
+        backdrops::BACKDROP_DIRECTORY,
+        backdrops::BACKDROP_EXTENSION,
+    )?);
+    Ok(found)
+}
+
+/// Files with `generated_extension` in `generated_directory` that `files` does not contain.
+fn leftovers_in(
+    client_directory: &Path,
+    files: &BTreeMap<PathBuf, String>,
+    generated_directory: &str,
+    generated_extension: &str,
+) -> Result<Vec<PathBuf>, GenerateError> {
+    let directory = client_directory.join(generated_directory);
     let entries = match fs::read_dir(&directory) {
         Ok(entries) => entries,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -98,9 +120,11 @@ fn leftover_scripts(
         let Some(name) = path.file_name() else {
             continue;
         };
-        let relative = Path::new(API_DIRECTORY).join(name);
-        let is_script = path.extension().is_some_and(|extension| extension == "gd");
-        if is_script && !files.contains_key(&relative) {
+        let relative = Path::new(generated_directory).join(name);
+        let is_generated = path
+            .extension()
+            .is_some_and(|extension| extension == generated_extension);
+        if is_generated && !files.contains_key(&relative) {
             leftovers.push(relative);
         }
     }
@@ -108,12 +132,12 @@ fn leftover_scripts(
     Ok(leftovers)
 }
 
-/// Writes every file and deletes scripts of types that no longer exist.
+/// Writes every file and deletes generated files that are no longer produced.
 pub fn write(
     client_directory: &Path,
     files: &BTreeMap<PathBuf, String>,
 ) -> Result<(), GenerateError> {
-    for leftover in leftover_scripts(client_directory, files)? {
+    for leftover in leftovers(client_directory, files)? {
         let path = client_directory.join(leftover);
         fs::remove_file(&path).map_err(io_error(&path))?;
     }
@@ -144,7 +168,7 @@ pub fn stale_paths(
             stale.push(relative.clone());
         }
     }
-    stale.extend(leftover_scripts(client_directory, files)?);
+    stale.extend(leftovers(client_directory, files)?);
     Ok(stale)
 }
 
@@ -178,5 +202,22 @@ mod tests {
         }
         assert!(files.contains_key(&Path::new(API_DIRECTORY).join("SiPlayerView.gd")));
         assert!(!files.contains_key(&Path::new(API_DIRECTORY).join("SiTileId.gd")));
+    }
+
+    #[test]
+    fn check_flags_a_changed_or_leftover_backdrop() {
+        let files = generate(&protocol_schema()).unwrap();
+        let directory = std::env::temp_dir().join(format!("backdrop-check-{}", std::process::id()));
+        write(&directory, &files).unwrap();
+        let backdrops = directory.join(backdrops::BACKDROP_DIRECTORY);
+        let reefs = Path::new(backdrops::BACKDROP_DIRECTORY).join("OuterReefs.json");
+        let dropped = Path::new(backdrops::BACKDROP_DIRECTORY).join("Dropped.json");
+        fs::write(directory.join(&reefs), "{}\n").unwrap();
+        fs::write(backdrops.join("Dropped.json"), "{}\n").unwrap();
+
+        let stale = stale_paths(&directory, &files).unwrap();
+        fs::remove_dir_all(&directory).unwrap();
+
+        assert_eq!(stale, vec![reefs, dropped]);
     }
 }
