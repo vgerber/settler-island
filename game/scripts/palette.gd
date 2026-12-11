@@ -93,6 +93,8 @@ const PLUM := Color("#5B3FA0")
 const PLUM_HOVER := Color("#6B4FB8")
 const PLUM_PRESSED := Color("#4C3390")
 const PLUM_DARK := Color("#34225F")
+## The on track: brighter than the plum buttons, since it must stand apart from the dark walnut off track.
+const SWITCH_ON := Color("#7454C8")
 const GLOW := Color("#FFE08A")
 const GLOW_FILL := Color("#FFF3C9")
 const PORT_TEAL := Color("#2F7A8A")

@@ -91,7 +91,7 @@ static func switch_track(on: bool, disabled: bool) -> DPITexture:
 	var knob := switch_knob_rect(on)
 	var border := UiPlate.BORDER
 	var radius := SWITCH_SIZE.y / 2.0
-	var track := Palette.PLUM if on else Palette.WALNUT_GROOVE
+	var track := Palette.SWITCH_ON if on else Palette.WALNUT_GROOVE
 	var shapes := [
 		_svg_box(Rect2(Vector2.ZERO, SWITCH_SIZE), radius, Palette.WALNUT_DARK),
 		_svg_box(Rect2(Vector2.ONE * 2, SWITCH_SIZE - Vector2i.ONE * 4), radius - 2.0, track),
