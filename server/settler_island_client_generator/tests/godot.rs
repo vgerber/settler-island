@@ -2385,6 +2385,39 @@ fn connect_screen_on_the_desktop_offers_sign_in_on_a_server_without_guests() {
 }
 
 #[test]
+fn connect_screen_offers_guest_play_and_sign_in_together_when_the_server_has_both() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let runtime = test_runtime();
+    let secret = || SessionSecret::new((0..32).collect::<Vec<u8>>()).unwrap();
+    let both = start_server_with(
+        &runtime,
+        Config {
+            keycloak: Some(KeycloakConfig {
+                // Never contacted: the desktop client only reads the published sign-in.
+                issuer: "http://127.0.0.1:1/realms/test".to_owned(),
+                audience: "settlers-island".to_owned(),
+                client_id: Some("settlers-island-web".to_owned()),
+                jwks_failure_backoff: Duration::from_secs(1),
+            }),
+            ..Config::new(Some(secret()))
+        },
+    );
+    let guests_only = start_server_with(&runtime, Config::new(Some(secret())));
+
+    for (server, expected) in [(&both, "account"), (&guests_only, "guest")] {
+        run_script_with(
+            &godot,
+            Project::Game,
+            "connect_guests_both_test.gd",
+            &[server, expected],
+            "CONNECT_BOTH_OK",
+        );
+    }
+}
+
+#[test]
 fn clay_kit_builds_every_piece_and_dice_faces_show_their_value() {
     let Some(godot) = godot_binary() else {
         return;

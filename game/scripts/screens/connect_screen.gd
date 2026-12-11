@@ -1,7 +1,7 @@
 class_name ConnectScreen
 extends Control
-## Server address, then the guest name or, when the server takes no guests, a Keycloak "Sign in". On
-## the desktop the sign-in waits for the system browser with a Cancel button. With a stored session it
+## Server address, then the guest name with "Play as guest" where the server takes guests, and the
+## Keycloak "Sign in" and "Create an account" where it offers them, both when it has both. On the desktop the sign-in waits for the system browser with a Cancel button. With a stored session it
 ## connects on its own, so a restarted client goes straight back into a running game; back from the
 ## realm's sign-in it connects with the new account.
 
@@ -22,10 +22,12 @@ var _name_edit := LineEdit.new()
 var _login_well: UiWell
 var _server_label := HudUi.label("Server", HudUi.SMALL)
 var _name_label := HudUi.label("Name", HudUi.SMALL)
-var _connect_button := HudUi.button("Connect", _on_connect, &"PrimaryButton")
+var _connect_button := HudUi.button("Play as guest", _on_connect, &"PrimaryButton")
 var _sign_in_button := HudUi.button("Sign in", _on_sign_in, &"PrimaryButton")
 var _register_button := HudUi.button("Create an account", _on_register, &"SecondaryButton")
 var _cancel_button := HudUi.button("Cancel", _on_cancel_sign_in, &"SecondaryButton")
+## Parts the two ways in, shown only when the server offers both.
+var _or_label := HudUi.label("or", &"MutedLabel")
 var _status_label := HudUi.label("", &"MutedLabel")
 ## The server whose config was asked for last, and whether it takes guests.
 var _config_server: String = ""
@@ -49,8 +51,9 @@ func _ready() -> void:
 		# A browser can drop a request made while the page is still starting; one more try decides.
 		if _config_server.is_empty():
 			get_tree().create_timer(STARTUP_RETRY_SECONDS).timeout.connect(_retry_config)
+	if await _resume_account():
+		return
 	if not _guests:
-		_resume_account()
 		return
 	if _tried_stored_session or Net.stored_token(_server_edit.text, _name_edit.text).is_empty():
 		return
@@ -92,6 +95,9 @@ func _build() -> void:
 	_name_edit.placeholder_text = "Your name"
 	login.content.add_child(_name_edit)
 	frame.body.add_child(_connect_button)
+	_or_label.visible = false
+	_or_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	frame.body.add_child(_or_label)
 	_sign_in_button.visible = false
 	frame.body.add_child(_sign_in_button)
 	_register_button.visible = false
@@ -131,8 +137,11 @@ func _load_config(server: String) -> void:
 	_name_label.visible = _guests
 	_name_edit.visible = _guests
 	_connect_button.visible = _guests
-	_sign_in_button.visible = not _guests and KeycloakLogin.is_supported() and config.has_keycloak()
+	_sign_in_button.visible = KeycloakLogin.is_supported() and config.has_keycloak()
 	_register_button.visible = _sign_in_button.visible
+	_or_label.visible = _guests and _sign_in_button.visible
+	# Next to the guest button the account is the second choice.
+	_sign_in_button.theme_type_variation = &"SecondaryButton" if _guests else &"PrimaryButton"
 	if _guests:
 		_show_status("")
 	elif not config.has_keycloak():
@@ -144,14 +153,14 @@ func _load_config(server: String) -> void:
 ## A signal connection rather than an await, so a screen freed meanwhile is not resumed.
 func _retry_config() -> void:
 	await _load_config(_server_edit.text.strip_edges())
-	if not _guests:
-		_resume_account()
+	_resume_account()
 
 
 ## Back from the realm, or reloaded while signed in: connects with the account on its own, once.
-func _resume_account() -> void:
+## True when it took over the screen, so a stored guest session does not connect as well.
+func _resume_account() -> bool:
 	if not _sign_in_button.visible:
-		return
+		return false
 	if Net.keycloak.has_redirect():
 		_set_busy(true)
 		_show_status("Signing in...")
@@ -160,13 +169,14 @@ func _resume_account() -> void:
 			_set_busy(false)
 			_sign_in_button.text = "Try again"
 			_show_status(error, true)
-			return
+			return true
 		_start_account()
-		return
+		return true
 	if _tried_stored_session or not Net.keycloak.is_signed_in():
-		return
+		return false
 	_tried_stored_session = true
 	_start_account()
+	return true
 
 
 func _on_sign_in() -> void:
