@@ -142,10 +142,11 @@ static func chevron(down: bool) -> ImageTexture:
 	return ImageTexture.create_from_image(image)
 
 
-## The ink cross of the close button, stroked like the chevrons with round ends. Like the down chevron it carries the
-## lip as empty rows below it, so the plate centres it on its face.
+## The ink cross of the close button, stroked like the chevrons with round ends. A button centres its icon inside the
+## style's content margins, whose bottom margin already holds the lip, so unlike the dropdown chevron the cross carries
+## no lip rows of its own: with them it sat 1.5 px too high.
 static func cross() -> ImageTexture:
-	var image := Image.create(CROSS_SIZE, CROSS_SIZE + UiPlate.LIP, false, Image.FORMAT_RGBA8)
+	var image := Image.create(CROSS_SIZE, CROSS_SIZE, false, Image.FORMAT_RGBA8)
 	var half := CHEVRON_STROKE / 2.0
 	var far := CROSS_SIZE - half
 	for y in image.get_height():

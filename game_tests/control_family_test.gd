@@ -177,6 +177,26 @@ func _drawn_plate_failure(image: Image, plate: Rect2i, label: String) -> String:
 	return ""
 
 
+## A button centres its icon between the content margins of its style; the cross must then sit in the middle of the
+## plate face, which is the button without the lip.
+func _cross_centring_failure(close: Button) -> String:
+	var style := close.get_theme_stylebox("normal")
+	var content_height := close.size.y - style.get_minimum_size().y
+	var image := close.icon.get_image()
+	var weight := 0.0
+	var moment := 0.0
+	for y in image.get_height():
+		for x in image.get_width():
+			weight += image.get_pixel(x, y).a
+			moment += image.get_pixel(x, y).a * (y + 0.5)
+	var icon_top := style.content_margin_top + (content_height - image.get_height()) / 2.0
+	var ink_centre := icon_top + moment / weight
+	var face_centre := (close.size.y - UiPlate.LIP) / 2.0
+	if absf(ink_centre - face_centre) > 1.0:
+		return "the cross is centred at %s on a plate face centred at %s" % [ink_centre, face_centre]
+	return ""
+
+
 func _heights_failure() -> String:
 	var box := VBoxContainer.new()
 	var controls: Array[Control] = []
@@ -222,7 +242,9 @@ func _close_button_failure() -> String:
 		failure = "the close button is centred at %s in a band centred at %s" % [button_rect.get_center().y, band_rect.get_center().y]
 	elif not is_equal_approx(band_rect.end.x - button_rect.end.x, title.global_position.x - band_rect.position.x):
 		failure = "the close button is %s from the band's right edge, the title %s from its left" % [band_rect.end.x - button_rect.end.x, title.global_position.x - band_rect.position.x]
-	elif close.icon == null or close.icon.get_image().get_pixel(close.icon.get_width() / 2, close.icon.get_height() / 2 - UiPlate.LIP / 2).a < 0.5:
+	elif close.icon == null or close.icon.get_image().get_pixel(close.icon.get_width() / 2, close.icon.get_height() / 2).a < 0.5:
 		failure = "the close button has no ink cross"
+	else:
+		failure = _cross_centring_failure(close)
 	frame.free()
 	return failure
