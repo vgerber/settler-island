@@ -1,0 +1,101 @@
+extends SceneTree
+## Runs inside a copy of the game project: a left-button drag on the empty backdrop turns the island (a screen width
+## is one turn), a drag that starts on a menu button does not, the automatic spin pauses while the button is held and
+## resumes from the new angle after the release, and dragging works with animations off.
+## Usage: godot --headless --path <copy of game> -s backdrop_drag_test.gd
+
+var _started := false
+
+
+func _process(_delta: float) -> bool:
+	if _started:
+		return false
+	_started = true
+	root.size = Vector2i(1600, 900)
+	_run()
+	return false
+
+
+func _run() -> void:
+	var settings := root.get_node("Settings")
+	var speed: int = settings.animation_speed
+	var failure := await _drag_failure(settings)
+	if failure.is_empty():
+		failure = await _spin_failure(settings)
+	settings.update("animation_speed", speed)
+	SiTestSupport.finish(self, 0 if failure.is_empty() else 1, "BACKDROP_DRAG_OK" if failure.is_empty() else "BACKDROP_DRAG_FAILED " + failure)
+
+
+func _backdrop(settings: Node, animation_speed: int) -> Control:
+	settings.update("animation_speed", animation_speed)
+	# Loaded at run time: the backdrop names autoloads, which a `-s` script cannot see while it compiles.
+	var backdrop: Control = (load("res://scripts/screens/welcome_backdrop.gd") as GDScript).new()
+	root.add_child(backdrop)
+	return backdrop
+
+
+func _click(position: Vector2, pressed: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = pressed
+	event.position = position
+	event.global_position = position
+	root.push_input(event)
+
+
+func _move(position: Vector2, relative: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = position
+	event.global_position = position
+	event.relative = relative
+	root.push_input(event)
+
+
+## Drags `distance` pixels right from `start`, releasing at the end.
+func _drag(start: Vector2, distance: float) -> void:
+	_click(start, true)
+	_move(start + Vector2(distance, 0.0), Vector2(distance, 0.0))
+	_click(start + Vector2(distance, 0.0), false)
+
+
+func _drag_failure(settings: Node) -> String:
+	# Animations off: the manual turn must still work while the auto spin stays off.
+	var backdrop := _backdrop(settings, 0)
+	var button := Button.new()
+	button.position = Vector2(20.0, 20.0)
+	button.size = Vector2(200.0, 60.0)
+	root.add_child(button)
+	await process_frame
+	var before: float = backdrop.get("yaw")
+	_drag(Vector2(900.0, 500.0), 400.0)
+	var turned: float = backdrop.get("yaw") - before
+	if not is_equal_approx(absf(turned), 400.0 / 1600.0 * TAU):
+		return "a 400 px drag turned the island by %s" % turned
+	before = backdrop.get("yaw")
+	_drag(Vector2(100.0, 50.0), 400.0)
+	if backdrop.get("yaw") != before:
+		return "a drag that began on a button turned the island"
+	if Input.get_current_cursor_shape() != Input.CURSOR_ARROW:
+		return "the drag cursor stays after the release"
+	button.free()
+	backdrop.free()
+	return ""
+
+
+func _spin_failure(settings: Node) -> String:
+	var backdrop := _backdrop(settings, 2)
+	await process_frame
+	_click(Vector2(900.0, 500.0), true)
+	var held: float = backdrop.get("yaw")
+	for frame in 5:
+		await process_frame
+	if backdrop.get("yaw") != held:
+		return "the island kept spinning under the held button"
+	_click(Vector2(900.0, 500.0), false)
+	var released: float = backdrop.get("yaw")
+	for frame in 30:
+		await process_frame
+	if backdrop.get("yaw") <= released:
+		return "the island did not spin on after the release"
+	backdrop.free()
+	return ""

@@ -2172,6 +2172,21 @@ fn lobby_backdrop_shows_the_board_of_every_game_choice_and_of_the_lobby() {
 }
 
 #[test]
+fn dragging_the_empty_backdrop_turns_the_island_and_menu_controls_do_not() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "backdrop_drag_test.gd",
+        "",
+        "BACKDROP_DRAG_OK",
+    );
+}
+
+#[test]
 fn welcome_backdrop_follows_the_window_pixels_and_leaving_asks_first() {
     let Some(godot) = godot_binary() else {
         return;

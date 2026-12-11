@@ -34,6 +34,8 @@ const FADE_SECONDS := 0.25
 const STEP_BUDGET_USEC := 3000
 ## A start angle that shows the island with its ports to the sides.
 const START_YAW := 0.35
+## Seconds the automatic spin takes to get back to full speed after a drag, so it never jumps.
+const SPIN_EASE_SECONDS := 1.0
 
 var _container := SubViewportContainer.new()
 var _viewport := SubViewport.new()
@@ -54,6 +56,9 @@ var _build_steps: Array[Callable] = []
 var yaw := START_YAW
 var _sea_clock := 0.0
 var _animated := true
+var _dragging := false
+## 0 while a hand holds the island, easing back to 1 (full automatic speed) after the release.
+var _spin_weight := 1.0
 
 
 func _ready() -> void:
@@ -90,10 +95,41 @@ func _notification(what: int) -> void:
 
 
 func _process(delta: float) -> void:
-	yaw += delta * TAU / ORBIT_SECONDS
+	_spin_weight = 0.0 if _dragging else minf(_spin_weight + delta / SPIN_EASE_SECONDS, 1.0)
+	yaw += delta * TAU / ORBIT_SECONDS * _spin_weight
 	_sea_clock += delta
 	_water.set_shader_parameter("clock", _sea_clock)
 	_place_camera()
+
+
+## Unhandled only: a press on a button, field or list is taken by the menu and never turns the island.
+func _unhandled_input(event: InputEvent) -> void:
+	var button := event as InputEventMouseButton
+	if button != null and button.button_index == MOUSE_BUTTON_LEFT and button.pressed:
+		_set_dragging(true)
+		get_viewport().set_input_as_handled()
+
+
+## Seen before the menu, so the release always ends a drag that began here, wherever the pointer is let go.
+func _input(event: InputEvent) -> void:
+	if not _dragging:
+		return
+	var button := event as InputEventMouseButton
+	if button != null and button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
+		_set_dragging(false)
+		return
+	var motion := event as InputEventMouseMotion
+	if motion != null:
+		# A full screen width is one turn; dragging right moves the near side right, as turning a globe does.
+		yaw -= motion.relative.x / maxf(size.x, 1.0) * TAU
+		_place_camera()
+		if not _animated:
+			_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+func _set_dragging(dragging: bool) -> void:
+	_dragging = dragging
+	Input.set_default_cursor_shape(Input.CURSOR_DRAG if dragging else Input.CURSOR_ARROW)
 
 
 ## The board file of a Game choice entry (`GameChoice.entries`); the empty entry is the welcome board.
