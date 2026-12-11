@@ -84,20 +84,30 @@ static func _plate_face(row: int, height: int) -> Color:
 	return Palette.BRASS.lerp(Palette.BRASS_LOW, (ratio - 0.55) / 0.45)
 
 
-## A switch: a sunk walnut track (plum when on) with a paper plate knob left (off) or right (on).
-static func switch_track(on: bool, disabled: bool) -> ImageTexture:
-	var image := Image.create(SWITCH_SIZE.x, SWITCH_SIZE.y, false, Image.FORMAT_RGBA8)
-	var radius := SWITCH_SIZE.y / 2.0
+## A switch: a sunk walnut track (plum when on) with a paper plate knob left (off) or right (on). It is a vector
+## texture: the game scales its 1600x900 canvas to the window, and a pixel-drawn switch resampled by 0.8 or 1.2 turned
+## soft and jagged, while a `DPITexture` is rasterised again at the real scale.
+static func switch_track(on: bool, disabled: bool) -> DPITexture:
 	var knob := switch_knob_rect(on)
+	var border := UiPlate.BORDER
+	var radius := SWITCH_SIZE.y / 2.0
 	var track := Palette.PLUM if on else Palette.WALNUT_GROOVE
-	for y in SWITCH_SIZE.y:
-		for x in SWITCH_SIZE.x:
-			var color := _over(Palette.CLEAR, Palette.WALNUT_DARK, _box_coverage(x, y, 0, 0, SWITCH_SIZE.x, SWITCH_SIZE.y, radius))
-			color = _over(color, track, _box_coverage(x, y, 2, 2, SWITCH_SIZE.x - 4, SWITCH_SIZE.y - 4, radius - 2.0))
-			color = _plate_pixel(color, x, y, knob, Palette.PAPER_LIGHT, Palette.WALNUT)
-			color.a *= 0.5 if disabled else 1.0
-			image.set_pixel(x, y, color)
-	return ImageTexture.create_from_image(image)
+	var shapes := [
+		_svg_box(Rect2(Vector2.ZERO, SWITCH_SIZE), radius, Palette.WALNUT_DARK),
+		_svg_box(Rect2(Vector2.ONE * 2, SWITCH_SIZE - Vector2i.ONE * 4), radius - 2.0, track),
+		_svg_box(Rect2(knob), UiPlate.RADIUS, Palette.WALNUT),
+		_svg_box(Rect2(knob.position + Vector2i.ONE * border, knob.size - Vector2i(2 * border, 2 * border + UiPlate.LIP)),
+			UiPlate.RADIUS - border, Palette.PAPER_LIGHT),
+	]
+	var opacity := 0.5 if disabled else 1.0
+	var source := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><g opacity="%s">%s</g></svg>' % [
+		SWITCH_SIZE.x, SWITCH_SIZE.y, opacity, "".join(shapes)]
+	return DPITexture.create_from_string(source)
+
+
+static func _svg_box(rect: Rect2, radius: float, color: Color) -> String:
+	return '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="#%s"/>' % [
+		rect.position.x, rect.position.y, rect.size.x, rect.size.y, radius, color.to_html(false)]
 
 
 static func switch_knob_rect(on: bool) -> Rect2i:

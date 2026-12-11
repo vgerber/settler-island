@@ -150,6 +150,9 @@ func _textures_failure() -> String:
 	if not failure.is_empty():
 		return failure
 	for icon in ["checked", "unchecked"]:
+		# The window scales the 1600x900 canvas by 0.8 or 1.2; only a vector texture is drawn crisp at those scales.
+		if not _theme.get_icon(icon, "CheckButton") is DPITexture:
+			return "the %s switch is a pixel texture and turns jagged when the window scales it" % icon
 		var track := _theme.get_icon(icon, "CheckButton").get_image()
 		var knob_rect := ThemeTextures.switch_knob_rect(icon == "checked")
 		failure = _drawn_plate_failure(track, knob_rect, "switch knob " + icon)
