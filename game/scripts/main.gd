@@ -39,6 +39,9 @@ func _show(scene: PackedScene) -> Node:
 		_screen.queue_free()
 	_show_backdrop(scene != GAME_SCENE)
 	_screen = scene.instantiate()
+	# A menu's full-window root lets presses on its empty area through to the island behind it.
+	if scene != GAME_SCENE:
+		(_screen as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_screen_parent.add_child(_screen)
 	if _backdrop != null:
 		_backdrop.show_game({})

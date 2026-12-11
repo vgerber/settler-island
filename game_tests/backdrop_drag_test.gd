@@ -1,7 +1,7 @@
 extends SceneTree
 ## Runs inside a copy of the game project: a left-button drag on the empty backdrop turns the island (a screen width
 ## is one turn), a drag that starts on a menu button does not, the automatic spin pauses while the button is held and
-## resumes from the new angle after the release, and dragging works with animations off.
+## resumes from the new angle after the release, dragging works with animations off, and the real connect screen and\n## lobby browser let a drag on their empty area through to the island.
 ## Usage: godot --headless --path <copy of game> -s backdrop_drag_test.gd
 
 var _started := false
@@ -22,6 +22,8 @@ func _run() -> void:
 	var failure := await _drag_failure(settings)
 	if failure.is_empty():
 		failure = await _spin_failure(settings)
+	if failure.is_empty():
+		failure = await _screens_failure(settings)
 	settings.update("animation_speed", speed)
 	SiTestSupport.finish(self, 0 if failure.is_empty() else 1, "BACKDROP_DRAG_OK" if failure.is_empty() else "BACKDROP_DRAG_FAILED " + failure)
 
@@ -98,4 +100,35 @@ func _spin_failure(settings: Node) -> String:
 	if backdrop.get("yaw") <= released:
 		return "the island did not spin on after the release"
 	backdrop.free()
+	return ""
+
+
+## Full-window screen roots must not swallow the press meant for the island behind them.
+func _screens_failure(settings: Node) -> String:
+	settings.update("animation_speed", 0)
+	var net := root.get_node("Net")
+	var original: SiClient = net.client
+	var client := SiRecordingClient.new()
+	net.client = client
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	await process_frame
+	var failure := _turn_failure(main, "connect screen")
+	if failure.is_empty():
+		net.online.emit(SiUser.from_dict({"id": "u1", "name": "Ada", "kind": "Guest"}), null)
+		await process_frame
+		failure = _turn_failure(main, "lobby browser")
+	main.free()
+	client.free()
+	net.client = original
+	return failure
+
+
+func _turn_failure(main: Node, screen: String) -> String:
+	var backdrop: Control = main.get("_backdrop")
+	var before: float = backdrop.get("yaw")
+	# The right edge: the menu column sits on the left.
+	_drag(Vector2(1300.0, 450.0), 200.0)
+	if backdrop.get("yaw") == before:
+		return "a drag on the empty %s did not turn the island" % screen
 	return ""
