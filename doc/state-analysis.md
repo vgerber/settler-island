@@ -161,6 +161,9 @@ packs were blocked for scripted download, see `game/audio/SOURCES.md`); the "You
 - **Client:** Godot now, maybe a web export later. JSON over WebSocket stays, and this repo owns the protocol.
 - **Persistence:** games survive a restart (Postgres, see Target architecture).
 - **Identity:** both guests and Keycloak accounts.
-- **Deploy:** Docker on the NAS, but only in the far future; the Godot client isn't ready either. Until then
-  everything runs locally (docker-compose Postgres and Keycloak), and nothing here claims NAS resources. When it
-  comes, read the shared infrastructure notes first (ports, pi firewall and proxy, backups, monitoring).
+- **Deploy:** Docker on the NAS at `vgerber.io/games/settlers-island` (`deploy/settlers-island/`); guests and Keycloak
+  accounts since 2026-12-11. Read the shared infrastructure notes before changing ports, proxy, backups or monitoring.
+
+## Decisions (2026-12-12)
+- **Dice stats popup:** stays a bare chart under its title, with no well or extra heading (HUD spacing finding 14).
+- **Sapper discards:** the discarded cards are shown to every seat, as at a real table.
