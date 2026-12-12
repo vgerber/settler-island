@@ -28,12 +28,12 @@ static func free_left() -> float:
 	return MARGIN * 2.0 + WIDTH
 
 
-## "Sign out" for a signed-in account and "Quit" side by side below the frames, so the column grows by
+## "Sign out" for a signed-in account or an online guest and "Quit" side by side below the frames, so the column grows by
 ## one row only; a web page has nothing to quit.
 func add_quit_button() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", GAP)
-	if Net.is_signed_in_with_account():
+	if Net.is_signed_in_with_account() or Net.is_online():
 		_add_to_row(row, HudUi.button("Sign out", Net.sign_out, &"SecondaryButton"), "SignOutButton")
 	if not OS.has_feature("web"):
 		_add_to_row(row, HudUi.button("Quit", func() -> void: get_tree().quit(), &"SecondaryButton"), "QuitButton")

@@ -2459,6 +2459,23 @@ fn net_goes_online_after_a_failed_start() {
 }
 
 #[test]
+fn a_guest_can_sign_out_and_is_not_connected_again() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+    let runtime = test_runtime();
+    let server = start_server(&runtime, None);
+
+    run_script(
+        &godot,
+        Project::Game,
+        "guest_sign_out_test.gd",
+        &server,
+        "GUEST_SIGN_OUT_OK",
+    );
+}
+
+#[test]
 fn net_replaces_a_refused_stored_token_with_a_fresh_guest_session() {
     let Some(godot) = godot_binary() else {
         return;

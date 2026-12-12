@@ -10,6 +10,8 @@ const SESSION_PATH := "user://session.cfg"
 const SESSION_SECTION := "session"
 const GUESTS_DISABLED := ErrorText.GUESTS_DISABLED
 const SIGNED_OUT := ErrorText.SIGNED_OUT
+## How long a guest signing out waits for the server to confirm leaving the lobby.
+const LEAVE_WAIT_SECONDS := 1.0
 
 var client: SiClient = SiClient.new()
 var user: SiUser = null
@@ -85,13 +87,33 @@ func start_account(new_server_http: String) -> void:
 	_open_socket()
 
 
-## Drops the connection and ends the Keycloak session; the web page leaves for the realm's logout,
-## the desktop goes back to the connect screen through `failed`.
+## Drops the connection and ends the sign-in: an account's Keycloak session (the web page leaves for the
+## realm's logout), or a guest's stored token. The desktop goes back to the connect screen through `failed`.
 func sign_out() -> void:
+	if not is_signed_in_with_account():
+		await _sign_out_guest()
+		return
 	_reset_connection()
 	_account = false
 	keycloak.sign_out()
 	failed.emit(SIGNED_OUT)
+
+
+## Leaves a lobby we sit in first, so the seat is released instead of held for a guest who cannot come back.
+func _sign_out_guest() -> void:
+	if lobby != null:
+		client.send_leave_lobby()
+		await _wait_for_lobby_left()
+	_reset_connection()
+	_forget_token()
+	failed.emit(SIGNED_OUT)
+
+
+## The server's `LobbyLeft` or a short timeout, whichever comes first.
+func _wait_for_lobby_left() -> void:
+	var timer := get_tree().create_timer(LEAVE_WAIT_SECONDS)
+	while lobby != null and timer.time_left > 0.0:
+		await get_tree().process_frame
 
 
 func is_signed_in_with_account() -> bool:
@@ -136,6 +158,18 @@ func _store_token() -> void:
 	var error := config.save(SESSION_PATH)
 	if error != OK:
 		push_warning("Net: could not save the session (%d)" % error)
+
+
+## Keeps server and name so the connect screen stays prefilled, but a start no longer finds a token to reuse.
+func _forget_token() -> void:
+	_token = ""
+	_token_is_stored = false
+	var config := ConfigFile.new()
+	config.set_value(SESSION_SECTION, "server", server_http)
+	config.set_value(SESSION_SECTION, "name", user_name)
+	var error := config.save(SESSION_PATH)
+	if error != OK:
+		push_warning("Net: could not forget the session (%d)" % error)
 
 
 func _on_guest_session(session: SiGuestSession) -> void:
