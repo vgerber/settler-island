@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.2.0](https://github.com/vgerber/settler-island/compare/v0.1.0...v0.2.0) (2026-12-12)
+
+
+### Features
+
+* Let guests sign out ([f5d9e06](https://github.com/vgerber/settler-island/commit/f5d9e063feccbf4f24e604058ead6faa12c5e728))
+* Let players turn the menu island by dragging ([15110ca](https://github.com/vgerber/settler-island/commit/15110ca02ca39c174a649f8352fc986bd421db36))
+* Merge the 5-6 seat, island map and tide expansions ([1b84a3d](https://github.com/vgerber/settler-island/commit/1b84a3dfcfe167ec5a13905324420787bb0b0342))
+* Offer guest play beside the account sign-in ([de803ab](https://github.com/vgerber/settler-island/commit/de803ab855d481d8989caca86e804ba36a738055))
+* Show the chosen game's board behind the create form and the lobby room ([51f0df8](https://github.com/vgerber/settler-island/commit/51f0df854183937642a48ea68848085901667bbf))
+
+
+### Bug Fixes
+
+* Brighten the switch's on track ([e368aa8](https://github.com/vgerber/settler-island/commit/e368aa8a031adee9c8165e162bfad20b40d9584b))
+* Centre the close cross on the plate face ([c7fa515](https://github.com/vgerber/settler-island/commit/c7fa51532f861022414cb3255804b53b954e46c3))
+* Draw the switches as vector textures so they stay smooth when the window scales ([55ff478](https://github.com/vgerber/settler-island/commit/55ff47845fc322a32e1be0984dd7d810deb7079c))
+* Keep Envoy off a road that ends at its owner's watchfire ([da49fa8](https://github.com/vgerber/settler-island/commit/da49fa86ae5ccb7a8b9f210124f98f72b4a0817f))
+* Let presses on empty menu screens reach the island behind them ([61f75e6](https://github.com/vgerber/settler-island/commit/61f75e6e6aabcaa70e76289d0168feb059ab7283))
+* Place a kept landmark claim on the city freed when another landmark is taken over ([00fb642](https://github.com/vgerber/settler-island/commit/00fb6428eccfe832abada662625e5ff5ab7a0bfd))
+* Return a ship stranded on land by charting the mist to its owner's supply ([df22932](https://github.com/vgerber/settler-island/commit/df22932dca51d21ee61169822bb430d547d2a9a9))
+* Stop roads and ships from continuing past an enemy watchfire like a rival building ([b495fac](https://github.com/vgerber/settler-island/commit/b495fac4498110ed3c9d7d4d50f1551fbb0f61ed))
+* Take the harbour master from a seat whose flooded port city leaves it below three port points ([7a19944](https://github.com/vgerber/settler-island/commit/7a19944fd94a163d8f4206611c59f73a37a8d7f9))
+
+
+### Documentation
+
+* Record the deploy state and the dice popup and Sapper decisions ([4db6024](https://github.com/vgerber/settler-island/commit/4db6024ef1a7b32cc08fdd0cdeedab2627ee8c8e))
+
+
+### Miscellaneous
+
+* Update serde_json for RUSTSEC-2026-0649 ([f245637](https://github.com/vgerber/settler-island/commit/f2456374fbda917472b409accaa4f442eef58c94))
+
 ## 0.1.0 (2026-12-05)
 
 
