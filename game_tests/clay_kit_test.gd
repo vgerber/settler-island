@@ -310,7 +310,7 @@ func _check_ore_mountain() -> void:
 	var expected := {
 		"plateau centre": [Vector2.ZERO, OreMountainArt.PLATEAU],
 		"plateau edge": [Vector2(0.0, OreMountainArt.PLATEAU_RADIUS - 0.06), OreMountainArt.PLATEAU],
-		"robber ledge": [TerrainPropsArt.ROBBER_SPOT, OreMountainArt.LEDGE_HEIGHT],
+		"robber ledge": [RobberArt.ORE_SPOT, OreMountainArt.LEDGE_HEIGHT],
 		"tool shelf": [OreMountainArt.SHELF_START.lerp(OreMountainArt.SHELF_END, 0.5), OreMountainArt.PLATEAU],
 	}
 	for label: String in expected:

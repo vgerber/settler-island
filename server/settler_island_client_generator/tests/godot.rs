@@ -2187,6 +2187,21 @@ fn dragging_the_empty_backdrop_turns_the_island_and_menu_controls_do_not() {
 }
 
 #[test]
+fn robber_pedlar_and_ships_stand_clear_of_terrain_props_and_shore() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "board_pieces_test.gd",
+        "",
+        "BOARD_PIECES_OK",
+    );
+}
+
+#[test]
 fn backdrop_boards_stay_in_the_free_area_at_every_island_angle() {
     let Some(godot) = godot_binary() else {
         return;

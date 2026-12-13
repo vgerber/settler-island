@@ -194,13 +194,14 @@ func _flood_look() -> StandardMaterial3D:
 
 ## The Pedlar hops from its old tile, or drops in on its first move.
 func _pedlar(event: SiEventPedlarMoved) -> void:
-	var end := layout.tile(event.tile) + _pedlar_offset()
+	var terrain := scene.terrain_of(event.tile)
+	var end := layout.tile(event.tile) + _pedlar_offset(terrain)
 	_hide(scene.node_of("pedlar"))
 	var start := end + Vector3(0.0, HOP_LIFT * 2.0, 0.0)
 	if event.from != null:
-		start = layout.tile(int(event.from)) + _pedlar_offset()
+		start = layout.tile(int(event.from)) + _pedlar_offset(scene.terrain_of(int(event.from)))
 	var node := _ghost(TideArt.pedlar(), ClayMaterials.terrain(), start)
-	node.scale = Vector3.ONE * TidePieces.PEDLAR_SCALE
+	node.scale = Vector3.ONE * TidePieces.pedlar_scale(terrain)
 	node.rotation.y = TidePieces.PEDLAR_YAW
 	var tween := _tween()
 	tween.tween_method(_hop.bind(node, start, end), 0.0, 1.0, ARC_SECONDS * 1.5)
@@ -208,8 +209,9 @@ func _pedlar(event: SiEventPedlarMoved) -> void:
 	tween.tween_callback(player.play_sound.bind(&"sfx_robber_move"))
 
 
-static func _pedlar_offset() -> Vector3:
-	return Vector3(TidePieces.PEDLAR_OFFSET.x, 0.0, TidePieces.PEDLAR_OFFSET.y)
+static func _pedlar_offset(terrain: String) -> Vector3:
+	var spot := TidePieces.pedlar_spot(terrain)
+	return Vector3(spot.x, TidePieces.pedlar_lift(terrain), spot.y)
 
 
 ## A pennant in the track colour rises over the seat's station and fades into the air.

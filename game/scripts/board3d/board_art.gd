@@ -7,7 +7,7 @@ extends RefCounted
 const SURFACE_HEIGHT := HexSlabArt.HEIGHT
 ## Height the camera fit keeps in view above the table (the tallest pieces).
 const PIECE_HEIGHT := 0.5
-const ROBBER_OFFSET := Vector2(-0.5, 0.05)
+const ROBBER_OFFSET := Vector2(-0.53, 0.05)
 const ROAD_SHADOW_RADIUS := 0.26
 const HOUSE_SHADOW_RADIUS := 0.2
 const SHADOW_STRENGTH := 0.4
@@ -180,7 +180,8 @@ static func city(seat: int, point: Vector2, grounded := true) -> Node3D:
 
 ## The robber stands beside the number chip of its tile, given the tile's centre and terrain.
 static func robber(tile_center: Vector2, terrain: String, grounded := true, flat := false) -> Node3D:
-	var node := _mesh(RobberArt.robber(), ClayMaterials.robber(), _world(tile_center + ROBBER_OFFSET, SURFACE_HEIGHT + HexSlabArt.robber_lift(terrain, flat)))
+	var node := _mesh(RobberArt.robber(), ClayMaterials.robber(), _world(tile_center + RobberArt.spot_on(terrain, flat), SURFACE_HEIGHT + HexSlabArt.robber_lift(terrain, flat)))
+	node.scale = Vector3.ONE * RobberArt.scale_on(terrain, flat)
 	if grounded:
 		node.add_child(BlobShadow.create(0.3, 0.45))
 	return node

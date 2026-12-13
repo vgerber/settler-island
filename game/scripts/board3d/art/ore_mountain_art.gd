@@ -13,7 +13,7 @@ const STRATUM := 0.085
 ## The chip plateau: three strata high, flat up to `PLATEAU_RADIUS`.
 const PLATEAU := STRATUM * 3.0
 const PLATEAU_RADIUS := 0.38
-## The robber's ledge (at `TerrainPropsArt.ROBBER_SPOT`) and the tool shelf, a flat strip at plateau height.
+## The robber's ledge (at `RobberArt.ORE_SPOT`) and the tool shelf, a flat strip at plateau height.
 const LEDGE_HEIGHT := STRATUM * 2.0
 const SHELF_START := Vector2(0.33, -0.3)
 const SHELF_END := Vector2(0.62, -0.08)

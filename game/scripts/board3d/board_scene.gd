@@ -221,8 +221,18 @@ func rest_point(point: Vector2) -> Vector3:
 
 ## Where the robber stands on tile `tile_index` (on the mountain ledge of an ore tile).
 func robber_point(tile_index: int, tile_center: Vector2) -> Vector3:
-	var point := rest_point(tile_center + BoardArt.ROBBER_OFFSET)
+	var point := rest_point(tile_center + RobberArt.spot_on(_terrains[tile_index], flat_tiles))
 	return point + Vector3(0.0, HexSlabArt.robber_lift(_terrains[tile_index], flat_tiles), 0.0)
+
+
+## The terrain of tile `tile_index` (`HexSlabArt.terrain_of`).
+func terrain_of(tile_index: int) -> String:
+	return _terrains[tile_index]
+
+
+## The scale of the robber on tile `tile_index`.
+func robber_scale(tile_index: int) -> float:
+	return RobberArt.scale_on(_terrains[tile_index], flat_tiles)
 
 
 ## The static piece node of a key (`c<corner>`, `e<edge>`, `robber`), or null.

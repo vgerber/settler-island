@@ -7,6 +7,7 @@ const LIBRARY := "props_sheep"
 const FENCE_POSTS := 4
 const FENCE_SPACING := 0.14
 const FENCE_DISTANCE := 0.62
+const FENCE_ROOM := 0.07
 
 
 static func add(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3]) -> void:
@@ -20,17 +21,30 @@ static func add(result: ClayBuilder, generator: RandomNumberGenerator, taken: Ar
 	_add_scatter(result, generator, taken, "flower_", 6, 0.05)
 
 
-## A fence run of posts and rails along a chord at the back of the tile: segments, then an end post.
+## A fence run of posts and rails along a chord at the back of the tile: segments, then an end post. It is turned until
+## no post stands in the robber's or the Pedlar's room.
 static func _add_fence(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3]) -> void:
 	var centre_angle := generator.randf_range(PI * 1.1, PI * 1.9)
+	for attempt in TerrainPropsArt.PLACEMENT_TRIES:
+		if _fence_posts(centre_angle).all(func(post: Vector2) -> bool: return TerrainPropsArt.is_free(post, FENCE_ROOM, taken)):
+			break
+		centre_angle = generator.randf_range(PI * 1.1, PI * 1.9)
 	var heading := centre_angle + PI * 0.5
-	var along := Vector2(cos(heading), sin(heading))
-	var middle := Vector2(cos(centre_angle), sin(centre_angle)) * FENCE_DISTANCE
-	for index in FENCE_POSTS:
-		var spot := middle + along * (index - (FENCE_POSTS - 1) * 0.5) * FENCE_SPACING
-		taken.append(Vector3(spot.x, 0.07, spot.y))
+	var posts := _fence_posts(centre_angle)
+	for index in posts.size():
+		var spot := posts[index]
+		taken.append(Vector3(spot.x, FENCE_ROOM, spot.y))
 		var prefix := "fence_segment_" if index < FENCE_POSTS - 1 else "fence_post"
 		TerrainPropsArt.add_variant(result, LIBRARY, prefix, generator, TerrainPropsArt.ground_at(SiResource.SHEEP, spot.x, spot.y), 1.0, -heading)
+
+
+static func _fence_posts(centre_angle: float) -> Array[Vector2]:
+	var along := Vector2.from_angle(centre_angle + PI * 0.5)
+	var middle := Vector2.from_angle(centre_angle) * FENCE_DISTANCE
+	var posts: Array[Vector2] = []
+	for index in FENCE_POSTS:
+		posts.append(middle + along * (index - (FENCE_POSTS - 1) * 0.5) * FENCE_SPACING)
+	return posts
 
 
 static func _add_scatter(result: ClayBuilder, generator: RandomNumberGenerator, taken: Array[Vector3], prefix: String, count: int, room: float) -> void:

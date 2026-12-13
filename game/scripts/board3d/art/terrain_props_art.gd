@@ -6,7 +6,7 @@ extends RefCounted
 ## with a quarry and mining tools, a terraced clay pit with a kiln, dunes with a cactus. The mesh origin is the tile centre on the
 ## slab top (y = `HexSlabArt.HEIGHT` on the table); every prop stands on `HexSlabArt.ground`. Props stay between
 ## radius `RING_MIN` and `RING_MAX` (the number chip owns the middle, the settlements the corners), tall ones
-## stay behind the chip (`TALL_FRONT_LIMIT`), and the robber's spot beside the chip is kept free.
+## stay behind the chip (`TALL_FRONT_LIMIT`), and the spots of the robber beside the chip and of the Pedlar are kept free.
 
 const RING_MIN := 0.44
 const RING_MAX := 0.7
@@ -18,9 +18,10 @@ const PLACEMENT_TRIES := 40
 ## Tall props nearer the camera shrink so their tops stay clear of the chip (about the camera's tilt).
 const FRONT_SLOPE := 1.6
 const FRONT_MIN_SCALE := 0.5
-## Where the robber stands (`BoardArt.ROBBER_OFFSET`) and how much room it needs.
-const ROBBER_SPOT := Vector2(-0.5, 0.05)
-const ROBBER_ROOM := 0.28
+## How much room the robber (`RobberArt.spot_on`) needs.
+const ROBBER_ROOM := 0.34
+## The Pedlar's spot (`TidePieces.pedlar_spot`) is kept free too, whether or not the tile ever holds it.
+const PEDLAR_ROOM := 0.26
 
 static var _cache: Dictionary = {}
 
@@ -35,7 +36,9 @@ static func props(terrain: String, q: int, r: int) -> ArrayMesh:
 static func builder(terrain: String, q: int, r: int) -> ClayBuilder:
 	var result := ClayBuilder.new()
 	var generator := ClayRandom.for_tile(q, r, terrain.hash())
-	var taken: Array[Vector3] = [Vector3(ROBBER_SPOT.x, ROBBER_ROOM, ROBBER_SPOT.y)]
+	var spot := RobberArt.spot_on(terrain)
+	var pedlar := TidePieces.pedlar_spot(terrain)
+	var taken: Array[Vector3] = [Vector3(spot.x, ROBBER_ROOM, spot.y), Vector3(pedlar.x, PEDLAR_ROOM, pedlar.y)]
 	match terrain:
 		SiResource.CLAY:
 			ClayPropsArt.add(result, generator, taken)

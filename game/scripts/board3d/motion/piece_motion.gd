@@ -108,13 +108,15 @@ func robber(event: SiEventRobberMoved) -> void:
 	var to := layout.robber(event.tile)
 	_hide(scene.node_of("robber"))
 	var node := _ghost(RobberArt.robber(), ClayMaterials.robber(), from)
+	var shown := Vector3.ONE * scene.robber_scale(event.tile)
+	node.scale = Vector3.ONE * scene.robber_scale(player.shown_view.board.robber)
 	var tween := _tween()
 	tween.tween_callback(player.play_sound.bind(&"sfx_robber_lift"))
 	tween.tween_property(node, "position:y", from.y + HOP_LIFT, LIFT_SECONDS).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_method(_hop.bind(node, from + Vector3(0.0, HOP_LIFT, 0.0), to), 0.0, 1.0, ARC_SECONDS)
 	tween.tween_callback(player.play_sound.bind(&"sfx_robber_move"))
-	tween.tween_property(node, "scale", Vector3(1.0, 0.9, 1.0), SQUASH_SECONDS).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	tween.tween_property(node, "scale", Vector3.ONE, SQUASH_SECONDS)
+	tween.tween_property(node, "scale", shown * Vector3(1.0, 0.9, 1.0), SQUASH_SECONDS).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tween.tween_property(node, "scale", shown, SQUASH_SECONDS)
 
 
 ## A seat-coloured, light and see-through coat that fades out over the rising city.

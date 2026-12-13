@@ -23,6 +23,8 @@ const WHEAT_SOIL_SHARE := 0.6
 
 ## The relief starts above the flat slab top so the two never fight for the same pixels.
 const RELIEF_LIFT := 0.004
+## Points round a base that `robber_lift` checks.
+const FOOTPRINT_SAMPLES := 12
 const FACET_SHADES: Array[float] = [0.86, 1.0, 1.12]
 const BEACH_SHARE := 0.4
 ## The flat slab top is lighter than the relief facets so the plain colour still reads as a tile.
@@ -144,11 +146,24 @@ static func chip_lift(terrain: String, flat := false) -> float:
 	return RELIEF_LIFT + OreMountainArt.PLATEAU if terrain == SiResource.ORE and not flat else 0.0
 
 
-## How far the robber stands above the slab top: on the ledge of an ore mountain, else on the slab.
+## How far the robber stands above the slab top: on the ledge of an ore mountain, else on the highest relief under its
+## base, so it never sinks into a bump.
 static func robber_lift(terrain: String, flat := false) -> float:
-	if terrain != SiResource.ORE or flat:
+	var spot := RobberArt.spot_on(terrain)
+	if flat:
 		return 0.0
-	return ground(terrain, TerrainPropsArt.ROBBER_SPOT.x, TerrainPropsArt.ROBBER_SPOT.y)
+	if terrain == SiResource.ORE:
+		return ground(terrain, spot.x, spot.y)
+	return standing_lift(terrain, spot, RobberArt.BASE_RADIUS)
+
+
+## The highest ground within `radius` of `spot` on a tile: a piece with a base that wide stands on it without sinking.
+static func standing_lift(terrain: String, spot: Vector2, radius: float) -> float:
+	var lift := ground(terrain, spot.x, spot.y)
+	for step in FOOTPRINT_SAMPLES:
+		var point := spot + Vector2.from_angle(TAU * step / FOOTPRINT_SAMPLES) * radius
+		lift = maxf(lift, ground(terrain, point.x, point.y))
+	return lift
 
 
 static func terrain_color(terrain: String) -> Color:
