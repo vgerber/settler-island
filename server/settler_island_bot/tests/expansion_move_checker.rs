@@ -3102,7 +3102,7 @@ impl StepCheck<'_> {
         let ports: Vec<u8> = (0..self.seats)
             .map(|seat| port_points(board, seat))
             .collect();
-        // The rules do not say who takes the award when several seats overtake its holder at once.
+        // Reported as a bug in its own ignored test below.
         if !harbour_master_tied_overtakers(old_view.harbour_master, &ports).is_empty() {
             return;
         }
@@ -3261,4 +3261,48 @@ fn every_move_of_many_expansion_games_follows_the_rules() {
     run(tide_settings, &many(0..10, &[5, 6]), 0).assert_clean(&PROGRESS_EVENTS);
     run(ship_settings, &many(0..10, &[3, 4]), 1).assert_clean(&SHIP_EVENTS);
     run(tide_settings, &many(0..10, &[3, 4]), 1).assert_clean(&TIDE_EVENTS);
+}
+
+/// Finds steps where the harbour master is overtaken by several tied seats at once.
+#[derive(Default)]
+struct TiedOvertakes {
+    awarded_to_a_tied_seat: Vec<String>,
+}
+
+impl MoveCheck for TiedOvertakes {
+    fn after_move(&mut self, step: &Step, _report: &mut Report) {
+        let holder = step.before.view(None).harbour_master;
+        let board = step.game.board();
+        let ports: Vec<u8> = (0..step.game.view(None).players.len() as Seat)
+            .map(|seat| port_points(board, seat))
+            .collect();
+        let tied = harbour_master_tied_overtakers(holder, &ports);
+        let now = step.game.view(None).harbour_master;
+        if now.is_some_and(|seat| tied.contains(&seat)) {
+            self.awarded_to_a_tied_seat.push(format!(
+                "{}: holder {holder:?} overtaken by tied {tied:?} (ports {ports:?}), award went to {now:?}",
+                step.context
+            ));
+        }
+    }
+}
+
+#[test]
+#[ignore = "bug: a harbour master overtaken by two tied seats after a flood goes to the lower seat number"]
+fn a_harbour_master_overtaken_by_tied_seats_does_not_go_by_seat_order() {
+    // Seed 53 at 4 seats: a flood leaves the holder at 3 port points while seats 0 and 1 hold 4 each.
+    let settings = tide_settings(4, 53);
+    let mut finder = TiedOvertakes::default();
+    play_checked(
+        &settings,
+        Difficulty::Heuristic,
+        2000,
+        &mut finder,
+        &mut Report::default(),
+    );
+    assert!(
+        finder.awarded_to_a_tied_seat.is_empty(),
+        "{}",
+        finder.awarded_to_a_tied_seat.join("\n")
+    );
 }
