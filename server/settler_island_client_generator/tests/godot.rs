@@ -2187,6 +2187,21 @@ fn dragging_the_empty_backdrop_turns_the_island_and_menu_controls_do_not() {
 }
 
 #[test]
+fn backdrop_boards_stay_in_the_free_area_at_every_island_angle() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "backdrop_fit_test.gd",
+        "",
+        "BACKDROP_FIT_OK",
+    );
+}
+
+#[test]
 fn welcome_backdrop_follows_the_window_pixels_and_leaving_asks_first() {
     let Some(godot) = godot_binary() else {
         return;

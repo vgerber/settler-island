@@ -9,13 +9,17 @@ extends Control
 ## Seconds for one turn of the camera around the island.
 const ORBIT_SECONDS := 90.0
 const CAMERA_PITCH := 36.0
-## At the base distance and a 900 px high window the island spans this many pixels across; the distance grows
-## until it fits the free area beside the menu column with a margin.
-const BASE_DISTANCE := 14.5
-const BASE_ISLAND_WIDTH := 1020.0
-const BASE_HEIGHT := 900.0
-const FIT_FILL := 0.82
+## The camera stands as near as keeps every point of the island, at every angle it turns to, this far (a share of the
+## free area's width and of the window's height) inside the free area beside the menu column.
+const FIT_MARGIN := 0.04
 const MIN_DISTANCE := 15.0
+## Angles tried when fitting: the island turns and can be dragged to any of them.
+const FIT_ANGLES := 24
+const FIT_STEPS := 18
+const FIT_FAR := 90.0
+## A city on a corner and a mountain top above the table: the heights the fit covers.
+const CORNER_HEIGHT := 0.45
+const PEAK_HEIGHT := 1.0
 const FIELD_OF_VIEW := 32.0
 ## Where the camera looks, slightly above the table so the island sits low in the window.
 const LOOK_HEIGHT := 0.0
@@ -40,14 +44,17 @@ const SPIN_EASE_SECONDS := 1.0
 var _container := SubViewportContainer.new()
 var _viewport := SubViewport.new()
 var _camera := Camera3D.new()
-## Key to `{scene: BoardScene, center: Vector3, extent: float}`; only the shown scene is in the tree, the others stay
+## Key to `{scene: BoardScene, center: Vector3, points: PackedVector3Array}` (the points the fit keeps in view, relative
+## to the centre); only the shown scene is in the tree, the others stay
 ## built for an instant swap.
 var _boards: Dictionary = {}
 var _shown_key := ""
 var _wanted_key := DEFAULT_KEY
 var _center := Vector3.ZERO
-## The shown board's radius over the welcome board's, so larger maps are framed whole.
-var _scale := 1.0
+## The shown board's points and the distance that fits them at `_fit_size`, which is measured again when the size changes.
+var _points := PackedVector3Array()
+var _fit_distance := MIN_DISTANCE
+var _fit_size := Vector2.ZERO
 var _fade: Tween = null
 var _water: ShaderMaterial = null
 ## The steps left of the board being built, a few per frame; empty when none is.
@@ -202,7 +209,8 @@ func _swap() -> void:
 	var shown: Dictionary = _boards[_shown_key]
 	_viewport.add_child(shown["scene"])
 	_center = shown["center"]
-	_scale = shown["extent"] / _reference_extent()
+	_points = shown["points"]
+	_fit_size = Vector2.ZERO
 	_place_camera()
 	if not _animated:
 		_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -279,36 +287,89 @@ func _build_scene(key: String, board: SiBoard, geometry: BoardGeometry) -> void:
 	# Walls and watchfires show only with a tide view; an empty one adds no landmark or Pedlar.
 	scene.sync(board, geometry, SiTideView.new() if key == SiRuleset.TIDE_AND_WATCHFIRES else null)
 	var middle := geometry.bounds.get_center()
-	_boards[key] = {"scene": scene, "center": Vector3(middle.x, LOOK_HEIGHT, middle.y), "extent": _radius(geometry, middle)}
+	_boards[key] = {"scene": scene, "center": Vector3(middle.x, LOOK_HEIGHT, middle.y), "points": _extent_points(geometry, middle)}
 
 
-## How far the land and ports reach from `middle`: the orbit turns every side of the board to the camera.
-static func _radius(geometry: BoardGeometry, middle: Vector2) -> float:
-	var radius := 0.0
+## What must stay in view as the island turns, relative to `middle`: land corners on the table and at a city's height,
+## land tile middles at mountain height, and each port's reach.
+static func _extent_points(geometry: BoardGeometry, middle: Vector2) -> PackedVector3Array:
+	var points := PackedVector3Array()
 	for corner in geometry.fit_corners:
-		radius = maxf(radius, middle.distance_to(geometry.corner_points[corner]))
+		var point := geometry.corner_points[corner] - middle
+		points.append(Vector3(point.x, 0.0, point.y))
+		points.append(Vector3(point.x, CORNER_HEIGHT, point.y))
+	for index in geometry.tile_centers.size():
+		if not geometry.sea[index]:
+			var point := geometry.tile_centers[index] - middle
+			points.append(Vector3(point.x, PEAK_HEIGHT, point.y))
 	for port in geometry.ports:
-		radius = maxf(radius, middle.distance_to(port["marker"]) + BoardGeometry.PORT_RADIUS)
-	return radius
+		for step in 8:
+			var point: Vector2 = port["marker"] - middle + Vector2.from_angle(TAU * step / 8.0) * BoardGeometry.PORT_RADIUS
+			points.append(Vector3(point.x, 0.0, point.y))
+	return points
 
 
-## The welcome board's radius, which the base distance was tuned for; `_ready` builds it first.
-func _reference_extent() -> float:
-	return _boards[DEFAULT_KEY]["extent"]
-
-
-## Centres the island in the area right of the menu column and fits its width there.
+## Centres the island in the area right of the menu column and keeps it whole in view at every angle.
 func _place_camera() -> void:
-	var free_width := maxf(size.x - MenuColumn.free_left(), 1.0)
-	var distance := _scale * maxf(MIN_DISTANCE, BASE_DISTANCE * BASE_ISLAND_WIDTH * size.y / (BASE_HEIGHT * free_width * FIT_FILL))
+	if _fit_size != size:
+		_fit_size = size
+		_fit_distance = _fitting_distance()
+	var pose := _pose(yaw, _fit_distance)
+	_camera.look_at_from_position(pose[0], pose[1])
+
+
+## The camera position and the point it looks at for an island turned to `angle`, `distance` away. Looking left of the
+## island moves it right on screen; one pixel is `units_per_pixel` table units at the island.
+func _pose(angle: float, distance: float) -> Array[Vector3]:
 	var pitch := deg_to_rad(CAMERA_PITCH)
-	var offset := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * distance
-	# Looking left of the island moves it right on screen; one pixel is this many table units at the island.
+	var offset := Vector3(sin(angle) * cos(pitch), sin(pitch), cos(angle) * cos(pitch)) * distance
+	var free_width := maxf(size.x - MenuColumn.free_left(), 1.0)
 	var shift_pixels := MenuColumn.free_left() + free_width / 2.0 - size.x / 2.0
 	var units_per_pixel := 2.0 * distance * tan(deg_to_rad(FIELD_OF_VIEW) / 2.0) / maxf(size.y, 1.0)
-	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	var right := Vector3(cos(angle), 0.0, -sin(angle))
 	var target := _center - right * shift_pixels * units_per_pixel
-	_camera.look_at_from_position(target + offset, target)
+	return [target + offset, target]
+
+
+## The nearest distance at which the island stays in the free area at every sampled angle.
+func _fitting_distance() -> float:
+	var distance := MIN_DISTANCE
+	for step in FIT_ANGLES:
+		var angle := TAU * step / FIT_ANGLES
+		if _fits(angle, distance):
+			continue
+		var near := distance
+		var far := FIT_FAR
+		for _bisection in FIT_STEPS:
+			var middle := (near + far) / 2.0
+			if _fits(angle, middle):
+				far = middle
+			else:
+				near = middle
+		distance = far
+	return distance
+
+
+## Whether every fit point projects inside the free area (and the window's height) for the island at `angle`.
+func _fits(angle: float, distance: float) -> bool:
+	var pose := _pose(angle, distance)
+	var forward := (pose[1] - pose[0]).normalized()
+	var right := forward.cross(Vector3.UP).normalized()
+	var up := right.cross(forward)
+	var tangent := tan(deg_to_rad(FIELD_OF_VIEW) / 2.0)
+	var aspect := size.x / maxf(size.y, 1.0)
+	var free_left := MenuColumn.free_left()
+	var margin := FIT_MARGIN * (size.x - free_left)
+	for point in _points:
+		var offset: Vector3 = _center + point - pose[0]
+		var depth := offset.dot(forward)
+		var screen_x := size.x / 2.0 * (1.0 + offset.dot(right) / (depth * tangent * aspect))
+		var screen_y := size.y / 2.0 * (1.0 - offset.dot(up) / (depth * tangent))
+		if screen_x < free_left + margin or screen_x > size.x - margin:
+			return false
+		if screen_y < FIT_MARGIN * size.y or screen_y > size.y * (1.0 - FIT_MARGIN):
+			return false
+	return true
 
 
 ## Darkens the menu column's side only, fading out before the island.
