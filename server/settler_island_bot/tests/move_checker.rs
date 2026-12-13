@@ -1,36 +1,23 @@
 //! Per-move checker for the base game: plays seeded bot games and, after every action, recomputes what the state
 //! must be from the rules and compares it with the engine.
 
-use std::collections::BTreeSet;
+mod common;
 
-use settler_island_bot::{bot_seed, create_bot, Bot, Difficulty};
+use common::{
+    cost, distance_rule_holds, expected_harbour_master, expected_longest_road, expected_rates,
+    gained, play_checked, port_points, road_connects, route_length, snapshot, MoveCheck, Report,
+    Step, AWARD_POINTS,
+};
+use settler_island_bot::Difficulty;
 use settler_island_game::{
-    replay, Action, Board, BuildingKind, CornerId, DevelopmentCard, EdgeId, Event, Game,
-    GameSettings, Phase, PlayerState, RecordEntry, Resource, ResourceCounts, RuleOptions, Ruleset,
-    Scenario, Seat, SetupRound, TileId, DISCARD_ABOVE_CARDS, MIN_LARGEST_ARMY,
+    Action, Board, BuildingKind, CornerId, DevelopmentCard, EdgeId, Event, Game, GameSettings,
+    Phase, PlayerState, Resource, ResourceCounts, RuleOptions, Ruleset, Scenario, Seat, SetupRound,
+    TileId, DISCARD_ABOVE_CARDS, MIN_LARGEST_ARMY,
 };
 
 const ROADS: u8 = 15;
 const SETTLEMENTS: u8 = 5;
 const CITIES: u8 = 4;
-const MIN_LONGEST_ROAD: u8 = 5;
-const AWARD_POINTS: u8 = 2;
-
-/// The engine's private state, read through its serde form.
-struct Snapshot {
-    players: Vec<PlayerState>,
-    bank: ResourceCounts,
-    deck: Vec<DevelopmentCard>,
-}
-
-fn snapshot(game: &Game) -> Snapshot {
-    let value = serde_json::to_value(game).expect("game serializes");
-    Snapshot {
-        players: serde_json::from_value(value["players"].clone()).expect("players"),
-        bank: serde_json::from_value(value["bank"].clone()).expect("bank"),
-        deck: serde_json::from_value(value["deck"].clone()).expect("deck"),
-    }
-}
 
 fn settings(seats: u8, seed: u64, rules: RuleOptions) -> GameSettings {
     GameSettings {
@@ -41,82 +28,6 @@ fn settings(seats: u8, seed: u64, rules: RuleOptions) -> GameSettings {
         scenario: Scenario::Classic,
         ruleset: Ruleset::Classic,
     }
-}
-
-fn cost(action: &Action) -> Option<ResourceCounts> {
-    // Order: clay, wood, sheep, wheat, ore.
-    let counts = |clay, wood, sheep, wheat, ore| {
-        ResourceCounts::EMPTY
-            .with(Resource::Clay, clay)
-            .with(Resource::Wood, wood)
-            .with(Resource::Sheep, sheep)
-            .with(Resource::Wheat, wheat)
-            .with(Resource::Ore, ore)
-    };
-    match action {
-        Action::BuildRoad { .. } => Some(counts(1, 1, 0, 0, 0)),
-        Action::BuildSettlement { .. } => Some(counts(1, 1, 1, 1, 0)),
-        Action::BuildCity { .. } => Some(counts(0, 0, 0, 2, 3)),
-        Action::BuyDevelopmentCard => Some(counts(0, 0, 1, 1, 1)),
-        _ => None,
-    }
-}
-
-/// Independent longest-trail search over the seat's roads; never passes a corner with an opponent's building.
-fn road_length(board: &Board, seat: Seat) -> u8 {
-    let roads: Vec<EdgeId> = board
-        .edge_ids()
-        .filter(|edge| board.road(*edge) == Some(seat))
-        .collect();
-    let mut best = 0;
-    for start in &roads {
-        let corners = board.edge(*start).expect("edge").corners;
-        // A longest trail has an end piece, so walking from each road towards either corner finds it.
-        for to in corners {
-            let mut used = BTreeSet::from([*start]);
-            best = best.max(trail(board, seat, to, &mut used));
-        }
-    }
-    best
-}
-
-fn trail(board: &Board, seat: Seat, corner: CornerId, used: &mut BTreeSet<EdgeId>) -> u8 {
-    let here = used.len() as u8;
-    if board
-        .building(corner)
-        .is_some_and(|building| building.seat != seat)
-    {
-        return here;
-    }
-    let mut best = here;
-    for edge in &board.corner(corner).expect("corner").edges {
-        if used.contains(edge) || board.road(*edge) != Some(seat) {
-            continue;
-        }
-        let next = board
-            .edge(*edge)
-            .expect("edge")
-            .other_end(corner)
-            .expect("end");
-        used.insert(*edge);
-        best = best.max(trail(board, seat, next, used));
-        used.remove(edge);
-    }
-    best
-}
-
-fn expected_longest_road(holder: Option<Seat>, lengths: &[u8]) -> Option<Seat> {
-    let longest = lengths.iter().copied().max().unwrap_or(0);
-    if longest < MIN_LONGEST_ROAD {
-        return None;
-    }
-    let leaders: Vec<Seat> = (0..lengths.len() as Seat)
-        .filter(|seat| lengths[usize::from(*seat)] == longest)
-        .collect();
-    if holder.is_some_and(|seat| leaders.contains(&seat)) {
-        return holder;
-    }
-    (leaders.len() == 1).then(|| leaders[0])
 }
 
 fn expected_largest_army(holder: Option<Seat>, knights: &[u8]) -> Option<Seat> {
@@ -197,53 +108,6 @@ fn expected_production(game: &Game, bank: ResourceCounts, total: u8) -> Vec<Reso
     paid
 }
 
-/// Whether the road on `edge` connects for `seat`: an own building at an end, or an own road at an end that holds no
-/// opponent building.
-fn road_connects(board: &Board, seat: Seat, edge: EdgeId) -> bool {
-    board
-        .edge(edge)
-        .expect("edge")
-        .corners
-        .iter()
-        .any(|corner| {
-            if let Some(building) = board.building(*corner) {
-                return building.seat == seat;
-            }
-            board
-                .corner(*corner)
-                .expect("corner")
-                .edges
-                .iter()
-                .any(|other| *other != edge && board.road(*other) == Some(seat))
-        })
-}
-
-fn distance_rule_holds(board: &Board, corner: CornerId) -> bool {
-    board.building(corner).is_none()
-        && board
-            .corner(corner)
-            .expect("corner")
-            .neighbors
-            .iter()
-            .all(|neighbor| board.building(*neighbor).is_none())
-}
-
-/// Problems found, each with the game seed and action index.
-#[derive(Default)]
-struct Report {
-    problems: Vec<String>,
-    actions: u64,
-    seen: std::collections::BTreeMap<String, u64>,
-}
-
-impl Report {
-    fn fail(&mut self, context: &str, message: String) {
-        if self.problems.len() < 200 {
-            self.problems.push(format!("{context}: {message}"));
-        }
-    }
-}
-
 struct Checker {
     game: Game,
     seats: u8,
@@ -252,10 +116,11 @@ struct Checker {
     played_cards: usize,
     development_cards: usize,
     setup_order: Vec<Seat>,
+    exhaustive: bool,
 }
 
 impl Checker {
-    fn new(settings: GameSettings) -> Checker {
+    fn new(settings: GameSettings, exhaustive: bool) -> Checker {
         let game = Game::new(settings.clone()).expect("settings");
         assert_eq!(
             snapshot(&game).deck.len(),
@@ -271,6 +136,7 @@ impl Checker {
             played_cards: 0,
             development_cards: snapshot(&game_for_deck).deck.len(),
             setup_order: Vec::new(),
+            exhaustive,
         }
     }
 
@@ -570,9 +436,9 @@ impl Checker {
                         }
                     }
                 }
-                let gained = diff(new_hand, old_hand);
-                if gained != expected {
-                    report.fail(context, format!("setup settlement (second {second}) gave {gained:?}, expected {expected:?}"));
+                let received = gained(new_hand, old_hand);
+                if received != expected {
+                    report.fail(context, format!("setup settlement (second {second}) gave {received:?}, expected {expected:?}"));
                 }
             }
             Action::PlaceRoad { edge } => {
@@ -596,7 +462,7 @@ impl Checker {
                 if board_before.road(*edge).is_some() {
                     report.fail(context, format!("road on occupied edge {edge:?}"));
                 }
-                if !road_connects(board_before, seat, *edge) {
+                if !road_connects(board_before, seat, *edge, None) {
                     report.fail(context, format!("road {edge:?} not connected"));
                 }
                 if old.players[usize::from(seat)].roads_left == 0 {
@@ -786,15 +652,15 @@ impl Checker {
                 } else {
                     let expected = expected_production(before, old.bank, total);
                     for other in 0..self.seats {
-                        let gained = diff(
+                        let received = gained(
                             new.players[usize::from(other)].hand,
                             old.players[usize::from(other)].hand,
                         );
-                        if gained != expected[usize::from(other)] {
+                        if received != expected[usize::from(other)] {
                             report.fail(
                                 context,
                                 format!(
-                                    "roll {total}: seat {other} got {gained:?}, expected {:?}",
+                                    "roll {total}: seat {other} got {received:?}, expected {:?}",
                                     expected[usize::from(other)]
                                 ),
                             );
@@ -994,7 +860,7 @@ impl Checker {
         let state = snapshot(&self.game);
         let board = self.game.board();
         let lengths: Vec<u8> = (0..self.seats)
-            .map(|seat| road_length(board, seat))
+            .map(|seat| route_length(board, seat))
             .collect();
         let knights: Vec<u8> = state
             .players
@@ -1017,7 +883,7 @@ impl Checker {
             let ports: Vec<u8> = (0..self.seats)
                 .map(|seat| port_points(board, seat))
                 .collect();
-            let harbour = expected_largest_army_like(old_view.harbour_master, &ports, 3);
+            let harbour = expected_harbour_master(old_view.harbour_master, &ports);
             if harbour != view.harbour_master {
                 report.fail(
                     context,
@@ -1043,55 +909,28 @@ impl Checker {
     }
 }
 
-fn port_points(board: &Board, seat: Seat) -> u8 {
-    board
-        .buildings_of(seat)
-        .filter(|(corner, _)| board.corner(*corner).expect("corner").port.is_some())
-        .map(|(_, building)| match building.kind {
-            BuildingKind::Settlement => 1,
-            BuildingKind::City => 2,
-        })
-        .sum()
-}
-
-/// The holder keeps the award unless another seat has strictly more; a newcomer needs `minimum`.
-fn expected_largest_army_like(holder: Option<Seat>, counts: &[u8], minimum: u8) -> Option<Seat> {
-    let most = counts.iter().copied().max().unwrap_or(0);
-    if most < minimum || holder.is_some_and(|seat| counts[usize::from(seat)] == most) {
-        return holder;
-    }
-    let leaders: Vec<Seat> = (0..counts.len() as Seat)
-        .filter(|seat| counts[usize::from(*seat)] == most)
-        .collect();
-    (leaders.len() == 1).then(|| leaders[0]).or(holder)
-}
-
-fn diff(after: ResourceCounts, before: ResourceCounts) -> ResourceCounts {
-    let mut counts = ResourceCounts::EMPTY;
-    for resource in Resource::ALL {
-        counts.set(
-            resource,
-            after.get(resource).saturating_sub(before.get(resource)),
-        );
-    }
-    counts
-}
-
-fn expected_rates(board: &Board, seat: Seat) -> ResourceCounts {
-    use settler_island_game::Port;
-    let mut rates = ResourceCounts::new([4; 5]);
-    for (corner, _) in board.buildings_of(seat) {
-        match board.corner(corner).expect("corner").port {
-            Some(Port::Generic) => {
-                for resource in Resource::ALL {
-                    rates.set(resource, rates.get(resource).min(3));
-                }
-            }
-            Some(Port::Specific(resource)) => rates.set(resource, 2),
-            None => {}
+impl MoveCheck for Checker {
+    fn before_move(&mut self, game: &Game, seat: Seat, report: &mut Report, context: &str) {
+        self.game = game.clone();
+        self.check_offers(report, context, self.exhaustive);
+        if self.exhaustive {
+            self.probe_unoffered(report, context, seat);
         }
     }
-    rates
+
+    fn after_move(&mut self, step: &Step, report: &mut Report) {
+        self.game = step.game.clone();
+        self.check_transition(
+            report,
+            step.context,
+            step.before,
+            step.seat,
+            step.action,
+            step.events,
+        );
+        self.check_state(report, step.context);
+        self.check_awards(report, step.context, step.before);
+    }
 }
 
 /// Plays one game, checking every step. `exhaustive` applies every offered action on a clone.
@@ -1104,81 +943,9 @@ fn check_game(
     exhaustive: bool,
     report: &mut Report,
 ) {
-    let mut checker = Checker::new(settings(seats, seed, rules));
-    let start = checker.game.clone();
-    let mut entries: Vec<RecordEntry> = Vec::new();
-    let mut bots: Vec<Box<dyn Bot>> = (0..seats)
-        .map(|seat| create_bot(difficulty, bot_seed(seed, usize::from(seat))))
-        .collect();
-    for index in 0..max_actions {
-        let context = format!("seats {seats} seed {seed} {difficulty:?} {rules:?} action {index}");
-        let pending = checker.game.pending_seats();
-        if pending.is_empty() {
-            break;
-        }
-        checker.check_offers(report, &context, exhaustive);
-        // Rotate through the pending seats so every discard and trade answer order is exercised.
-        let seat = pending[index as usize % pending.len()];
-        if exhaustive {
-            checker.probe_unoffered(report, &context, seat);
-        }
-        let legal = checker.game.legal_actions(seat);
-        if legal.is_empty() {
-            return;
-        }
-        let view = checker.game.view(Some(seat));
-        let action = bots[usize::from(seat)].choose(&view, &legal);
-        let before = checker.game.clone();
-        let events = match checker.game.apply(seat, action.clone()) {
-            Ok(events) => events,
-            Err(error) => {
-                report.fail(
-                    &context,
-                    format!("bot action {action:?} rejected: {error:?}"),
-                );
-                return;
-            }
-        };
-        report.actions += 1;
-        for event in &events {
-            let name = format!("{event:?}");
-            let name = name
-                .split([' ', '{'])
-                .next()
-                .unwrap_or_default()
-                .to_string();
-            *report.seen.entry(name).or_default() += 1;
-        }
-        checker.check_transition(report, &context, &before, seat, &action, &events);
-        entries.push(RecordEntry {
-            index: entries.len() as u32,
-            seat,
-            action: Some(action.clone()),
-            events: events.clone(),
-        });
-        checker.check_state(report, &context);
-        checker.check_awards(report, &context, &before);
-        // A restart reloads the stored game: it must be the same game and play on identically.
-        if index % 37 == 0 {
-            let stored = serde_json::to_string(&checker.game).expect("serialize");
-            let restored: Game = serde_json::from_str(&stored).expect("deserialize");
-            if restored != checker.game {
-                report.fail(&context, "game changed in a JSON round trip".into());
-            }
-            checker.game = restored;
-        }
-    }
-    match replay(start, &entries) {
-        Ok(replayed) if replayed == checker.game => {}
-        Ok(_) => report.fail(
-            &format!("seats {seats} seed {seed}"),
-            "replay ends in another state".into(),
-        ),
-        Err(error) => report.fail(
-            &format!("seats {seats} seed {seed}"),
-            format!("replay failed: {error}"),
-        ),
-    }
+    let settings = settings(seats, seed, rules);
+    let mut checker = Checker::new(settings.clone(), exhaustive);
+    play_checked(&settings, difficulty, max_actions, &mut checker, report);
     let expected_setup: Vec<Seat> = (0..seats).chain((0..seats).rev()).collect();
     let setup: Vec<Seat> = checker
         .setup_order
@@ -1228,30 +995,17 @@ fn run(seeds: std::ops::Range<u64>, exhaustive: bool, seat_counts: &[u8]) -> Rep
     report
 }
 
-fn assert_clean(report: Report) {
-    println!(
-        "{} actions checked, events {:?}",
-        report.actions, report.seen
-    );
-    assert!(
-        report.problems.is_empty(),
-        "{} problems:\n{}",
-        report.problems.len(),
-        report.problems.join("\n")
-    );
-}
-
 #[test]
 fn every_move_of_a_few_base_games_follows_the_rules() {
     // Seed 7 plays to 10 points.
-    assert_clean(run(7..8, true, &[3, 4]));
+    run(7..8, true, &[3, 4]).assert_clean(&[]);
 }
 
 /// Run with `cargo test --release -p settler_island_bot --test move_checker -- --ignored --nocapture`.
 #[test]
 #[ignore = "fuzz, minutes in release: per-move check of many base games"]
 fn every_move_of_many_base_games_follows_the_rules() {
-    assert_clean(run(0..60, false, &[3, 4]));
-    assert_clean(run(0..8, true, &[3, 4]));
-    assert_clean(run(0..30, false, &[5, 6]));
+    run(0..60, false, &[3, 4]).assert_clean(&[]);
+    run(0..8, true, &[3, 4]).assert_clean(&[]);
+    run(0..30, false, &[5, 6]).assert_clean(&[]);
 }
