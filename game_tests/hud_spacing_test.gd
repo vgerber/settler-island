@@ -19,6 +19,8 @@ func _failure() -> String:
 		if not theme.is_type_variation(variation, &"Label"):
 			return "theme lacks the label variation %s" % variation
 	var failure := _button_size_failure()
+	if failure.is_empty():
+		failure = await _baseline_failure()
 	if not failure.is_empty():
 		return failure
 	var controls := VBoxContainer.new()
@@ -74,3 +76,38 @@ func _button_size_failure() -> String:
 	if HudIconButton.SIZE != UiSpacing.ICON_BUTTON or UiFrame.HEADER_BUTTON != Vector2(UiSpacing.ICON_BUTTON_SMALL, UiSpacing.ICON_BUTTON_SMALL):
 		return "an icon button is not a named size"
 	return ""
+
+
+## The status text and the clock of a status card, in the calm and the urgent state, sit on one baseline (under half a pixel).
+func _baseline_failure() -> String:
+	var card := PlayerStatusCard.new(0)
+	root.add_child(card)
+	var status := card.find_child("Status", true, false) as Label
+	var clock := card.find_child("Clock", true, false) as Label
+	status.text = "rolling"
+	var seat_clock := SiSeatClock.new()
+	seat_clock.seat = 0
+	seat_clock.remaining_ms = 60000
+	seat_clock.kind = SiClockKind.TURN
+	var clocks := TurnClocks.new()
+	clocks.take([seat_clock] as Array[SiSeatClock], 0)
+	card.bind_clocks(clocks)
+	var failure := ""
+	for remaining in [60000, 1000]:
+		seat_clock.remaining_ms = remaining
+		clocks.take([seat_clock] as Array[SiSeatClock], 0)
+		card.bind_clocks(clocks)
+		await process_frame
+		await process_frame
+		var drift := absf(_baseline(status) - _baseline(clock))
+		if drift > 0.5:
+			failure = "status and clock baselines differ by %.1f px with %d ms left" % [drift, remaining]
+			break
+	card.free()
+	return failure
+
+
+func _baseline(label: Label) -> float:
+	var font := label.get_theme_font("font")
+	var font_size := label.get_theme_font_size("font_size")
+	return label.global_position.y + (label.size.y - font.get_height(font_size)) / 2.0 + font.get_ascent(font_size)

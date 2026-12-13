@@ -47,7 +47,8 @@ var _walls := HudStatIcon.new("wall")
 var _landmarks := HudStatIcon.new("star")
 var _status_label := HudUi.label("", &"MutedLabel")
 var _hourglass := HudHourglass.new()
-var _clock_label := HudUi.label("", &"SmallLabel")
+## The status text and the clock share one row, so they share one font size and one baseline.
+var _clock_label := HudUi.label("", &"CountLabel")
 var _clock_bar := HudClockBar.new()
 var _clocks: TurnClocks = null
 ## Only the compact card has one: the tag appears only at 5 and 6 seats.
@@ -167,7 +168,7 @@ func _show_clock() -> void:
 	if remaining < 0:
 		return
 	_clock_label.text = TurnClocks.format(remaining)
-	_clock_label.theme_type_variation = &"DangerLabel" if _clocks.is_urgent(seat) else &"SmallLabel"
+	_clock_label.theme_type_variation = &"DangerLabel" if _clocks.is_urgent(seat) else &"CountLabel"
 	var what := "turn" if _clocks.kind_of(seat) == SiClockKind.TURN else "discard"
 	_clock_label.tooltip_text = "Time left for the %s" % what
 
