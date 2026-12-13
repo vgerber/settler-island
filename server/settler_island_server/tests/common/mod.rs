@@ -628,6 +628,20 @@ pub async fn play_as(
                 play.legal = legal_actions;
                 play.updates += 1;
             }
+            // A client that reads slower than the bots play (a loaded machine) gets the newest view as a resync in
+            // place of the updates it fell behind on.
+            ServerMessage::GameStarted {
+                request_id,
+                view,
+                legal_actions,
+                ..
+            } => {
+                if request_id.is_some() && request_id == play.outstanding {
+                    play.outstanding = None;
+                }
+                play.view = view;
+                play.legal = legal_actions;
+            }
             ServerMessage::Error {
                 request_id,
                 code: ErrorCode::Game { .. },

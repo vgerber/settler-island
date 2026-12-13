@@ -345,8 +345,10 @@ fn restart_in_a_build_turn<I: IdentityStore, S: GameStore>(
         assert!(!legal.contains(&Action::RollDice));
         let remaining = owner_turn_clock(&clocks);
         let partner = milliseconds(second, PARTNER_SECONDS);
+        // A clock carried over from before the restart would have lost the deliberate 1 s wait; anything above that
+        // is fresh, however long a loaded machine took to answer.
         assert!(
-            (partner - 500..=partner).contains(&remaining),
+            (partner - 999..=partner).contains(&remaining),
             "{remaining} ms left of a fresh {partner} ms build turn"
         );
     });
