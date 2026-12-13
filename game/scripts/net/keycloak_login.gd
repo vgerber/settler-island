@@ -11,6 +11,8 @@ const STATE_KEY := "settler_island.pkce_state"
 const REDIRECT_KEY := "settler_island.redirect_uri"
 const REFRESH_KEY := "settler_island.refresh_token"
 const ID_TOKEN_KEY := "settler_island.id_token"
+## Set while the web page is away at the realm to turn a guest into an account, so its return finishes the upgrade.
+const UPGRADE_KEY := "settler_island.upgrade_pending"
 ## Query parameters the realm adds to the redirect; the cleaned URL drops them.
 const REDIRECT_PARAMETERS: PackedStringArray = ["code", "state", "session_state", "iss", "error", "error_description", "error_uri"]
 ## An access token this close to its expiry is refreshed before use, seconds.
@@ -220,14 +222,30 @@ func access_token() -> String:
 ## leaves the realm's own "logged out" page in the system browser, as no listener waits for it.
 func sign_out() -> void:
 	var id_token := browser.storage_get(ID_TOKEN_KEY)
-	for key in [REFRESH_KEY, ID_TOKEN_KEY, VERIFIER_KEY, STATE_KEY, REDIRECT_KEY]:
-		browser.storage_remove(key)
-	_access_token = ""
-	_access_expires_at = 0.0
+	forget_tokens()
 	var back := "" if browser.waits_in_app() else page_url(browser.origin(), browser.pathname(), browser.search())
 	var error := browser.assign(logout_url(issuer, client_id, back, id_token))
 	if error != OK:
 		push_warning("KeycloakLogin: cannot open the logout page (%d)" % error)
+
+
+## Drops the tokens without leaving the page, for an account that must not stay signed in.
+func forget_tokens() -> void:
+	for key in [REFRESH_KEY, ID_TOKEN_KEY, VERIFIER_KEY, STATE_KEY, REDIRECT_KEY, UPGRADE_KEY]:
+		browser.storage_remove(key)
+	_access_token = ""
+	_access_expires_at = 0.0
+
+
+func mark_upgrade_pending() -> void:
+	browser.storage_set(UPGRADE_KEY, "1")
+
+
+## True once for the return of a sign-in that started as an upgrade; reading it clears it.
+func take_upgrade_pending() -> bool:
+	var pending := not browser.storage_get(UPGRADE_KEY).is_empty()
+	browser.storage_remove(UPGRADE_KEY)
+	return pending
 
 
 func _request_tokens(form: Dictionary) -> String:

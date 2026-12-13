@@ -131,8 +131,8 @@ func _load_config(server: String) -> void:
 	_guests = config.guests or not config.error.is_empty()
 	if not config.error.is_empty():
 		_config_server = ""
-	if config.has_keycloak():
-		Net.keycloak.configure(config.keycloak_issuer, config.keycloak_client_id)
+	# A server without Keycloak must not leave the last one's realm behind: it would offer "Save as account".
+	Net.keycloak.configure(config.keycloak_issuer, config.keycloak_client_id)
 	_apply_login_visibility()
 	_name_label.visible = _guests
 	_name_edit.visible = _guests
@@ -164,11 +164,15 @@ func _resume_account() -> bool:
 	if Net.keycloak.has_redirect():
 		_set_busy(true)
 		_show_status("Signing in...")
+		var upgrading := Net.keycloak.take_upgrade_pending()
 		var error: String = await Net.keycloak.complete_redirect()
 		if not error.is_empty():
 			_set_busy(false)
 			_sign_in_button.text = "Try again"
 			_show_status(error, true)
+			return true
+		if upgrading:
+			await _finish_upgrade()
 			return true
 		_start_account()
 		return true
@@ -177,6 +181,17 @@ func _resume_account() -> bool:
 	_tried_stored_session = true
 	_start_account()
 	return true
+
+
+## The guest turned into an account at the realm; the player stays a guest when the server refuses the link.
+func _finish_upgrade() -> void:
+	_show_status("Saving your account...")
+	var failure: String = await Net.resume_upgrade(_server_edit.text)
+	if failure.is_empty():
+		_show_status("Connecting...")
+		return
+	_set_busy(false)
+	_show_status(failure, true)
 
 
 func _on_sign_in() -> void:

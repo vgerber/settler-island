@@ -19,6 +19,8 @@ var _notice := Notice.new()
 func _ready() -> void:
 	Net.online.connect(_on_online)
 	Net.failed.connect(_on_failed)
+	Net.upgrade_stopped.connect(_on_upgrade_stopped)
+	Net.upgraded.connect(_on_upgraded)
 	Net.client.lobby_state_received.connect(_on_lobby_state)
 	Net.client.game_started_received.connect(_on_game_started)
 	Net.client.lobby_left_received.connect(_on_lobby_left)
@@ -87,6 +89,16 @@ func _on_failed(reason: String) -> void:
 		show_notice("Signed out", "You can sign in again any time.", &"info")
 		return
 	show_notice("Disconnected", reason)
+
+
+func _on_upgrade_stopped(reason: String) -> void:
+	# Cancelling is no failure.
+	if not reason.is_empty():
+		show_notice("Could not save the account", reason)
+
+
+func _on_upgraded() -> void:
+	show_notice("Account saved", "Your games now belong to your account.", &"info")
 
 
 func _on_lobby_state(message: SiServerMessageLobbyState) -> void:

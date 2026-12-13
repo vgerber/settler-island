@@ -7,6 +7,7 @@ const FALLBACK := "Something went wrong. Please try again."
 const SERVER_UNREACHABLE := "The server can't be reached. Check the address and try again."
 const CONNECTION_LOST := "Lost the connection to the server."
 const SIGN_IN_EXPIRED := "The sign-in has expired. Sign in again."
+const UPGRADE_LOST := "The guest session is gone, so there is nothing to save. Play as a guest again first."
 const SIGNED_OUT := "Signed out."
 const GUESTS_DISABLED := "This server takes signed-in players only."
 

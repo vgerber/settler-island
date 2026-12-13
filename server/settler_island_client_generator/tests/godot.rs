@@ -2476,6 +2476,21 @@ fn a_guest_can_sign_out_and_is_not_connected_again() {
 }
 
 #[test]
+fn a_guest_can_save_the_games_as_an_account() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "guest_upgrade_test.gd",
+        "",
+        "GUEST_UPGRADE_OK",
+    );
+}
+
+#[test]
 fn net_replaces_a_refused_stored_token_with_a_fresh_guest_session() {
     let Some(godot) = godot_binary() else {
         return;

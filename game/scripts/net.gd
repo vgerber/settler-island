@@ -5,6 +5,10 @@ extends Node
 
 signal online(user: SiUser, running_lobby: Variant)
 signal failed(reason: String)
+## A guest's upgrade ended without an account: why, or "" when the player cancelled.
+signal upgrade_stopped(reason: String)
+## The upgraded account is online with the guest's games.
+signal upgraded
 
 const SESSION_PATH := "user://session.cfg"
 const SESSION_SECTION := "session"
@@ -22,6 +26,9 @@ var lobby: SiLobbyDetails = null
 ## The Keycloak login; configured by the connect screen from the server's config.
 var keycloak := KeycloakLogin.new()
 
+## Separate from the guest session client, whose failures end the connection; an upgrade failing leaves the guest online.
+var upgrade_client: SiSessionClient = SiSessionClient.new()
+
 var _session: SiSessionClient = SiSessionClient.new()
 var _token: String = ""
 ## True while the token came from the session file; the server may have forgotten it since.
@@ -38,11 +45,14 @@ var _account: bool = false
 var _attempt: int = 0
 ## True once the server said this session was taken over by a newer login; its close then explains itself.
 var _taken_over: bool = false
+## True from a finished upgrade until the account's welcome, which then tells the player.
+var _announce_upgrade: bool = false
 
 
 func _ready() -> void:
 	add_child(client)
 	add_child(_session)
+	add_child(upgrade_client)
 	add_child(keycloak)
 	_session.guest_session_received.connect(_on_guest_session)
 	_session.failed.connect(_on_session_failed)
@@ -114,6 +124,80 @@ func _wait_for_lobby_left() -> void:
 	var timer := get_tree().create_timer(LEAVE_WAIT_SECONDS)
 	while lobby != null and timer.time_left > 0.0:
 		await get_tree().process_frame
+
+
+## True for an online guest on a server with Keycloak, where the guest can keep their games as an account.
+func can_upgrade() -> bool:
+	if not is_online() or user.kind != SiUserKind.GUEST or _account:
+		return false
+	return KeycloakLogin.is_supported() and not keycloak.issuer.is_empty()
+
+
+## Signs in at the realm (its registration page first), then links the guest to that account. The web page
+## leaves and `resume_upgrade` finishes on its return; the desktop waits for the system browser here.
+func upgrade_guest() -> void:
+	var web := not keycloak.waits_in_app()
+	if web:
+		keycloak.mark_upgrade_pending()
+	var failure: String = keycloak.sign_in(true)
+	if not failure.is_empty():
+		keycloak.take_upgrade_pending()
+		upgrade_stopped.emit(failure)
+		return
+	if web:
+		return
+	var error: String = await keycloak.await_redirect()
+	if error == DesktopBrowser.CANCELLED:
+		upgrade_stopped.emit("")
+		return
+	if not error.is_empty():
+		upgrade_stopped.emit(error)
+		return
+	var upgrade_failure := await finish_upgrade(stored_token(server_http, user_name))
+	if not upgrade_failure.is_empty():
+		upgrade_stopped.emit(upgrade_failure)
+
+
+## Back from the realm on the web: the guest is the one stored for `server`. Returns "" or why not.
+func resume_upgrade(server: String) -> String:
+	var login := last_login()
+	server_http = server.strip_edges().trim_suffix("/")
+	user_name = str(login.get("name", ""))
+	return await finish_upgrade(stored_token(server_http, user_name))
+
+
+## Links the guest of `guest_token` to the signed-in account and continues as that account. Returns "" or why not;
+## a refused upgrade also drops the account's tokens, so the guest stays the player.
+func finish_upgrade(guest_token: String) -> String:
+	if guest_token.is_empty():
+		keycloak.forget_tokens()
+		return ErrorText.UPGRADE_LOST
+	var account_token: String = await keycloak.access_token()
+	if account_token.is_empty():
+		return ErrorText.SIGN_IN_EXPIRED
+	var failure := await _request_upgrade(guest_token, account_token)
+	if not failure.is_empty():
+		keycloak.forget_tokens()
+		return failure
+	_forget_token()
+	_announce_upgrade = true
+	start_account(server_http)
+	return ""
+
+
+func _request_upgrade(guest_token: String, account_token: String) -> String:
+	var outcome := {}
+	var on_done := func(_upgraded: SiUpgraded) -> void: outcome["failure"] = ""
+	var on_failed := func(_reason: String, error: SiHttpError) -> void:
+		outcome["failure"] = ErrorText.SERVER_UNREACHABLE if error == null else ErrorText.sentence(error.code)
+	upgrade_client.upgraded_received.connect(on_done)
+	upgrade_client.failed.connect(on_failed)
+	var sent := upgrade_client.request_upgrade(server_http, guest_token, account_token)
+	while sent == OK and not outcome.has("failure"):
+		await get_tree().process_frame
+	upgrade_client.upgraded_received.disconnect(on_done)
+	upgrade_client.failed.disconnect(on_failed)
+	return str(outcome.get("failure", ErrorText.SERVER_UNREACHABLE))
 
 
 func is_signed_in_with_account() -> bool:
@@ -233,6 +317,9 @@ func _on_welcome(message: SiServerMessageWelcome) -> void:
 	_authenticate_request = 0
 	user = message.user
 	online.emit(user, message.running_lobby)
+	if _announce_upgrade:
+		_announce_upgrade = false
+		upgraded.emit()
 
 
 func _on_error(message: SiServerMessageError) -> void:
@@ -254,6 +341,7 @@ func _on_error(message: SiServerMessageError) -> void:
 
 ## The single failure exit: no socket or flag survives it, so the next `start` begins clean.
 func _fail(reason: String) -> void:
+	_announce_upgrade = false
 	_reset_connection()
 	failed.emit(reason)
 
