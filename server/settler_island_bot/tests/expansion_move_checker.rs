@@ -290,12 +290,14 @@ fn road_neighbours(board: &Board, seat: Seat, corner: CornerId) -> Vec<CornerId>
 }
 
 /// Where a lit watchfire of `rank` at `from` may move along own roads: empty corners reached without passing another
-/// watchfire or a rival building, and corners of weaker enemy watchfires.
+/// watchfire or a rival building, and corners of weaker enemy watchfires. `vacated` counts as empty: the board is from
+/// before a move whose mover has left that corner.
 fn watchfire_destinations(
     board: &Board,
     seat: Seat,
     from: CornerId,
     rank: u8,
+    vacated: Option<CornerId>,
 ) -> BTreeSet<CornerId> {
     let mut seen = BTreeSet::from([from]);
     let mut frontier = vec![from];
@@ -305,7 +307,8 @@ fn watchfire_destinations(
             if !seen.insert(next) {
                 continue;
             }
-            if let Some(other) = board.watchfire(next) {
+            let watchfire = board.watchfire(next).filter(|_| Some(next) != vacated);
+            if let Some(other) = watchfire {
                 if other.seat != seat && other.rank < rank {
                     found.insert(next);
                 }
@@ -322,6 +325,17 @@ fn watchfire_destinations(
         }
     }
     found
+}
+
+/// Where a displaced watchfire of `owner` may go: free corners its roads reach from where it stood. Rank 0 because
+/// it displaces nothing in turn.
+fn relocation_spots(
+    board: &Board,
+    owner: Seat,
+    from: CornerId,
+    vacated: Option<CornerId>,
+) -> BTreeSet<CornerId> {
+    watchfire_destinations(board, owner, from, 0, vacated)
 }
 
 /// A road of `owner` on `edge` is open when one end continues into nothing of the owner's: no own building, ship,
@@ -1104,16 +1118,10 @@ impl Checker {
                     check.step.before.phase()
                 )
             });
-            // The rules put the displaced piece on a free corner at its owner's roads.
-            check.require(
-                report,
-                empty_corner(before, to) && touches_own_road(before, seat, to),
-                || {
-                    format!(
-                        "displaced watchfire relocated to {to:?}, not a free corner at an own road"
-                    )
-                },
-            );
+            let spots = relocation_spots(before, seat, from, None);
+            check.require(report, spots.contains(&to), || {
+                format!("displaced watchfire relocated to {to:?}, reachable {spots:?}")
+            });
             check.require(report, after.watchfire(to) == Some(*watchfire), || {
                 format!(
                     "relocated watchfire is {:?}, was {watchfire:?}",
@@ -1131,7 +1139,7 @@ impl Checker {
             mover.lit && !self.watchfires_new_this_turn.contains(&from),
             || format!("watchfire at {from:?} acted unlit or lit/built this turn ({mover:?})"),
         );
-        let destinations = watchfire_destinations(before, seat, from, mover.rank);
+        let destinations = watchfire_destinations(before, seat, from, mover.rank, None);
         check.require(report, destinations.contains(&to), || {
             format!("watchfire moved {from:?} to {to:?}, reachable {destinations:?}")
         });
@@ -1152,7 +1160,7 @@ impl Checker {
             },
         );
         if let Some(enemy) = before.watchfire(to) {
-            check.check_displacement(report, enemy, to);
+            check.check_displacement(report, enemy, to, Some(from));
         }
     }
 
@@ -1867,12 +1875,19 @@ impl StepCheck<'_> {
             "Whisper left the watchfire".into()
         });
         if let Some(enemy) = enemy {
-            self.check_displacement(report, enemy, corner);
+            self.check_displacement(report, enemy, corner, None);
         }
     }
 
-    /// A displaced watchfire goes to a free corner at its owner's roads, waits for its owner's choice, or is lost.
-    fn check_displacement(&self, report: &mut Report, enemy: Watchfire, from: CornerId) {
+    /// A displaced watchfire goes to the only free corner its owner's roads reach from `from`, waits for its owner's
+    /// choice among several, or is lost without one. `vacated` is the corner a moving watchfire left.
+    fn check_displacement(
+        &self,
+        report: &mut Report,
+        enemy: Watchfire,
+        from: CornerId,
+        vacated: Option<CornerId>,
+    ) {
         let landed = events_of(self.step.events, |event| match event {
             Event::WatchfireDisplaced {
                 seat,
@@ -1881,33 +1896,41 @@ impl StepCheck<'_> {
             } if *seat == enemy.seat && *displaced == from => Some(*to),
             _ => None,
         });
+        let spots = relocation_spots(self.before(), enemy.seat, from, vacated);
         if let Phase::Displaced {
             seat, watchfire, ..
         } = self.step.game.phase()
         {
             self.require(
                 report,
-                *seat == enemy.seat && *watchfire == enemy && landed.is_empty(),
-                || format!("displaced {enemy:?} waits as {:?}", self.step.game.phase()),
+                *seat == enemy.seat && *watchfire == enemy && landed.is_empty() && spots.len() > 1,
+                || {
+                    format!(
+                        "displaced {enemy:?} waits as {:?}, reachable {spots:?}",
+                        self.step.game.phase()
+                    )
+                },
             );
             return;
         }
         match landed.as_slice() {
             [Some(to)] => {
-                let free = empty_corner(self.before(), *to)
-                    && touches_own_road(self.before(), enemy.seat, *to);
                 self.require(
                     report,
-                    free && self.after().watchfire(*to) == Some(enemy),
+                    spots.len() == 1
+                        && spots.contains(to)
+                        && self.after().watchfire(*to) == Some(enemy),
                     || {
                         format!(
-                            "displaced {enemy:?} landed at {to:?} as {:?}",
+                            "displaced {enemy:?} landed at {to:?} as {:?}, reachable {spots:?}",
                             self.after().watchfire(*to)
                         )
                     },
                 );
             }
-            [None] => {}
+            [None] => self.require(report, spots.is_empty(), || {
+                format!("displaced {enemy:?} lost, reachable {spots:?}")
+            }),
             _ => self.fail(
                 report,
                 format!("displacement of {enemy:?} reported as {landed:?}"),
