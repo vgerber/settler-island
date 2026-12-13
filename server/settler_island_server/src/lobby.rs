@@ -121,7 +121,17 @@ impl LobbyHandle {
             .send(command(reply))
             .await
             .map_err(|_| ErrorCode::NotInLobby)?;
-        answer.await.map_err(|_| ErrorCode::NotInLobby)?
+        // A command that slips in while the lobby closes can stay queued, holding its reply, for as long as any handle
+        // lives; the closed receiver is what ends the wait.
+        let mut answer = answer;
+        tokio::select! {
+            result = &mut answer => result.map_err(|_| ErrorCode::NotInLobby)?,
+            () = self.sender.closed() => match answer.try_recv() {
+                // A lobby that replied and then closed has answered.
+                Ok(result) => result,
+                Err(_) => Err(ErrorCode::NotInLobby),
+            },
+        }
     }
 
     /// Fire and forget, for connections that are going away.
@@ -1534,6 +1544,33 @@ fn seat_player(occupant: &Occupant, fallback: Difficulty) -> SeatPlayer {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn a_call_ends_when_the_lobby_closes_with_its_command_still_queued() {
+        let (sender, mut commands) = mpsc::channel(4);
+        let handle = super::LobbyHandle { sender };
+        let (outbox, _) = Outbox::channel(Arc::new(Notify::new()));
+        let call = tokio::spawn(async move {
+            handle
+                .call(|reply| super::LobbyCommand::Leave {
+                    user: UserId("ada".to_string()),
+                    outbox,
+                    reply: Some(reply),
+                })
+                .await
+        });
+        // Holding the command keeps its reply alive, as a command stranded in a closed channel does.
+        let stranded = commands.recv().await.unwrap();
+        drop(commands);
+
+        let result = tokio::time::timeout(Duration::from_secs(2), call)
+            .await
+            .expect("the call hung on a closed lobby")
+            .unwrap();
+
+        assert_eq!(result, Err(ErrorCode::NotInLobby));
+        drop(stranded);
+    }
+
     use std::sync::Arc;
     use std::time::Duration;
 
