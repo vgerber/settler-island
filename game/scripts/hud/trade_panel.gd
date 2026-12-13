@@ -92,6 +92,7 @@ const SETTLE_PASSES := 3
 
 
 func _init() -> void:
+	add_to_group(PanelDock.GROUP)
 	name = "TradePanel"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)

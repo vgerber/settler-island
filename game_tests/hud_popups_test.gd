@@ -61,6 +61,28 @@ func _docked_failure(notice: Notice) -> String:
 	bar.free()
 	if top < TableStatusBar.BELOW_TOASTS - 0.5:
 		return "at a table the notice starts at %s, over the strip and toasts" % top
+	return await _panel_failure(notice)
+
+
+## A trade-panel-sized frame standing where the notice would: the notice moves above it, whole.
+func _panel_failure(notice: Notice) -> String:
+	var bar := TableStatusBar.new()
+	var panel := Control.new()
+	panel.add_to_group(PanelDock.GROUP)
+	var frame := UiFrame.create("Trade")
+	frame.custom_minimum_size = Vector2(873.0, 453.0)
+	panel.add_child(frame)
+	root.add_child(bar)
+	root.add_child(panel)
+	frame.position = Vector2(363.0, 292.0)
+	await process_frame
+	await process_frame
+	var notice_rect := notice.get_global_rect()
+	var frame_rect := frame.get_global_rect()
+	bar.free()
+	panel.free()
+	if notice_rect.intersects(frame_rect):
+		return "the notice %s covers the open panel %s" % [notice_rect, frame_rect]
 	return ""
 
 

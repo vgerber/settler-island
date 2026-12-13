@@ -27,6 +27,7 @@ var _confirm := HudUi.button("", confirm_requested.emit, &"PrimaryButton")
 
 
 func _init() -> void:
+	add_to_group(PanelDock.GROUP)
 	name = "DiscardPanel"
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_preset(Control.PRESET_FULL_RECT)

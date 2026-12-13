@@ -103,14 +103,7 @@ func column_rect() -> Rect2:
 ## Hides the column while the frame of one of `panels` (a visible `UiFrame` child) stands within a gap of it.
 func hide_under(panels: Array[Control]) -> void:
 	var column := column_rect().grow(GAP)
-	for panel in panels:
-		if not panel.is_visible_in_tree():
-			continue
-		for child in panel.get_children():
-			if child is UiFrame and (child as Control).visible and (child as Control).get_global_rect().intersects(column):
-				covered = true
-				return
-	covered = false
+	covered = PanelDock.frame_rects(panels).any(func(rect: Rect2) -> bool: return rect.intersects(column))
 
 
 func tracks_button() -> Button:

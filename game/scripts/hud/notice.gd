@@ -71,10 +71,21 @@ func dismiss() -> void:
 	visible = false
 
 
-## At the top of the window; at a table below the tide strip and the toasts, which the notice must not cover.
+## At the top of the window; at a table below the tide strip and the toasts, which the notice must not cover, and
+## above any open panel, which it must not cover either.
 func _dock() -> void:
 	var at_table := not get_tree().root.find_children("*", "TableStatusBar", true, false).is_empty()
 	var top: float = TableStatusBar.BELOW_TOASTS if at_table else UiSpacing.SCREEN_MARGIN
+	var frames := PanelDock.frame_rects(get_tree().get_nodes_in_group(PanelDock.GROUP))
+	var height := get_combined_minimum_size().y
+	for rect in frames:
+		if Rect2(global_position.x, top, size.x, height).intersects(rect):
+			top = maxf(rect.position.y - UiSpacing.GAP - height, UiSpacing.SCREEN_MARGIN)
 	# The height follows the text; only the top edge moves.
 	offset_top = top
 	offset_bottom = top
+
+
+func _process(_delta: float) -> void:
+	if visible:
+		_dock()
