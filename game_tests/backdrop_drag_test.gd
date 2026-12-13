@@ -1,8 +1,15 @@
 extends SceneTree
 ## Runs inside a copy of the game project: a left-button drag on the empty backdrop turns the island (a screen width
 ## is one turn), a drag that starts on a menu button does not, the automatic spin pauses while the button is held and
-## resumes from the new angle after the release, dragging works with animations off, and the real connect screen and\n## lobby browser let a drag on their empty area through to the island.
+## resumes from the new angle after the release, dragging works with animations off, and the real connect screen and
+## lobby browser and lobby room let a drag on their empty area through to the island.
 ## Usage: godot --headless --path <copy of game> -s backdrop_drag_test.gd
+
+const ROOM_INFO := {
+	"id": 7, "name": "Reach", "owner": {"id": "u1", "name": "Ada", "kind": "Guest"}, "has_password": false,
+	"started": false, "points_to_win": 13, "bot_difficulty": "Heuristic", "away_policy": "BotTakesOver", "turn_seconds": 0,
+	"rules": {"even_dice": false, "harbour_master": false, "newcomer_shelter": false}, "scenario": "Classic", "ruleset": "Classic",
+}
 
 var _started := false
 
@@ -118,6 +125,11 @@ func _screens_failure(settings: Node) -> String:
 		net.online.emit(SiUser.from_dict({"id": "u1", "name": "Ada", "kind": "Guest"}), null)
 		await process_frame
 		failure = _turn_failure(main, "lobby browser")
+	if failure.is_empty():
+		var details := {"info": ROOM_INFO, "seats": [{"type": "Open"}]}
+		client.lobby_state_received.emit(SiServerMessageLobbyState.from_dict({"lobby": details}))
+		await process_frame
+		failure = _turn_failure(main, "lobby room")
 	main.free()
 	client.free()
 	net.client = original

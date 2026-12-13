@@ -2476,6 +2476,21 @@ fn a_guest_can_sign_out_and_is_not_connected_again() {
 }
 
 #[test]
+fn signing_out_of_a_lobby_room_leaves_the_lobby_first() {
+    let Some(godot) = godot_binary() else {
+        return;
+    };
+
+    run_script(
+        &godot,
+        Project::Game,
+        "lobby_room_sign_out_test.gd",
+        "",
+        "LOBBY_ROOM_SIGN_OUT_OK",
+    );
+}
+
+#[test]
 fn a_guest_can_save_the_games_as_an_account() {
     let Some(godot) = godot_binary() else {
         return;
