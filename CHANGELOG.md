@@ -1,5 +1,67 @@
 # Changelog
 
+## [0.2.0](https://github.com/vgerber/settler-island/compare/v0.1.0...v0.2.0) (2026-12-13)
+
+
+### Features
+
+* Let a guest turn into a Keycloak account and keep their games ([ccc8275](https://github.com/vgerber/settler-island/commit/ccc827585fb5510a6cce57b3c2b5fdb5ee2e450a))
+* Let guests sign out ([f5d9e06](https://github.com/vgerber/settler-island/commit/f5d9e063feccbf4f24e604058ead6faa12c5e728))
+* Let players turn the menu island by dragging ([15110ca](https://github.com/vgerber/settler-island/commit/15110ca02ca39c174a649f8352fc986bd421db36))
+* Merge the 5-6 seat, island map and tide expansions ([1b84a3d](https://github.com/vgerber/settler-island/commit/1b84a3dfcfe167ec5a13905324420787bb0b0342))
+* Offer guest play beside the account sign-in ([de803ab](https://github.com/vgerber/settler-island/commit/de803ab855d481d8989caca86e804ba36a738055))
+* Show the chosen game's board behind the create form and the lobby room ([51f0df8](https://github.com/vgerber/settler-island/commit/51f0df854183937642a48ea68848085901667bbf))
+
+
+### Bug Fixes
+
+* Brighten the switch's on track ([e368aa8](https://github.com/vgerber/settler-island/commit/e368aa8a031adee9c8165e162bfad20b40d9584b))
+* Centre the close cross on the plate face ([c7fa515](https://github.com/vgerber/settler-island/commit/c7fa51532f861022414cb3255804b53b954e46c3))
+* Count a lobby's leave before the next registry command ([91d8b38](https://github.com/vgerber/settler-island/commit/91d8b3844e15cbd3d184ba147af138e6f827dbc1))
+* Draw the slider grabber, chevrons and close cross as vector textures ([d92aaae](https://github.com/vgerber/settler-island/commit/d92aaaee202bcc1caf12252dde757e62efac95e6))
+* Draw the switches as vector textures so they stay smooth when the window scales ([55ff478](https://github.com/vgerber/settler-island/commit/55ff47845fc322a32e1be0984dd7d810deb7079c))
+* End a lobby call when the lobby closes with the command still queued ([295372a](https://github.com/vgerber/settler-island/commit/295372a36f18af5114301e80da39bfb049a03903))
+* Fit the menu backdrop island in the free area at every angle ([52b0beb](https://github.com/vgerber/settler-island/commit/52b0bebaf4cd710eb22443c158e43fa5967fead1))
+* Give nobody the harbour master while tied seats overtake its holder ([a4e9e95](https://github.com/vgerber/settler-island/commit/a4e9e95113e90cf4678805fe61dca1960b5c1588))
+* Keep Envoy off a road that ends at its owner's watchfire ([da49fa8](https://github.com/vgerber/settler-island/commit/da49fa86ae5ccb7a8b9f210124f98f72b4a0817f))
+* Keep ships on the water beside the shore and off a harbour pier ([41c5cb8](https://github.com/vgerber/settler-island/commit/41c5cb8cec2e4021b20684528d95fe38322c1899))
+* Keep the notice clear of open panels ([fb65b50](https://github.com/vgerber/settler-island/commit/fb65b50942a2f58cba19ae5051cef0791491690a))
+* Let presses on empty menu screens reach the island behind them ([61f75e6](https://github.com/vgerber/settler-island/commit/61f75e6e6aabcaa70e76289d0168feb059ab7283))
+* Place a kept landmark claim on the city freed when another landmark is taken over ([00fb642](https://github.com/vgerber/settler-island/commit/00fb6428eccfe832abada662625e5ff5ab7a0bfd))
+* Put the status text and the clock on one baseline ([a8ec6a1](https://github.com/vgerber/settler-island/commit/a8ec6a156e80b00ed5921ca1b5b49c84dcbf362e))
+* Return a ship stranded on land by charting the mist to its owner's supply ([df22932](https://github.com/vgerber/settler-island/commit/df22932dca51d21ee61169822bb430d547d2a9a9))
+* Stand the robber and the Pedlar clear of the mountain and the tile props ([e363c97](https://github.com/vgerber/settler-island/commit/e363c976624d9a6d4214ddceddeb552b3bb45bc5))
+* Stop roads and ships from continuing past an enemy watchfire like a rival building ([b495fac](https://github.com/vgerber/settler-island/commit/b495fac4498110ed3c9d7d4d50f1551fbb0f61ed))
+* Take the harbour master from a seat whose flooded port city leaves it below three port points ([7a19944](https://github.com/vgerber/settler-island/commit/7a19944fd94a163d8f4206611c59f73a37a8d7f9))
+* Write resource and commodity names capitalised everywhere in the HUD ([cb44871](https://github.com/vgerber/settler-island/commit/cb4487116d623b081ac884be48bcfe8589106c04))
+
+
+### Refactoring
+
+* Share the move checker's game loop and rule helpers ([4fdd94b](https://github.com/vgerber/settler-island/commit/4fdd94b6ddfe4039b9071c03d02f1fb92b2a0fe7))
+* Take the button sizes from one named set ([1898107](https://github.com/vgerber/settler-island/commit/1898107cef6283fb6d921bd83c0934a6ad4ba33a))
+
+
+### Documentation
+
+* Describe the engine's progress cards, watchfire displacement and harbour master tie ([416fe33](https://github.com/vgerber/settler-island/commit/416fe33bef0a680b8dbbd87a683a1a056c32c001))
+* Record the closed HUD findings ([3deabe1](https://github.com/vgerber/settler-island/commit/3deabe1cdfe5227df4417424fc7f0ce3b400fe28))
+* Record the deploy state and the dice popup and Sapper decisions ([4db6024](https://github.com/vgerber/settler-island/commit/4db6024ef1a7b32cc08fdd0cdeedab2627ee8c8e))
+
+
+### Tests
+
+* Check displaced watchfires against the corners their owner's roads reach ([3bafb10](https://github.com/vgerber/settler-island/commit/3bafb10b2e14719be5387079f038b3177a7ee72d))
+* Check every move of ship, tide and progress card games ([95ef5d3](https://github.com/vgerber/settler-island/commit/95ef5d37c28f5c18bf657c46c99b9f8c2c960d66))
+* Cover signing out of and dragging the lobby room ([bbfd56f](https://github.com/vgerber/settler-island/commit/bbfd56f4055cf652f8dbdee8f4b8e0adca38cf6c))
+* Let a slow test client take a resync and wait out a loaded restart ([c86672c](https://github.com/vgerber/settler-island/commit/c86672c5d98a0cfbb4f45500f95204435e3eb7da))
+* Show the harbour master going by seat order when tied seats overtake it ([47b9f38](https://github.com/vgerber/settler-island/commit/47b9f381306874ee5218f271f1345e4ebd369819))
+
+
+### Miscellaneous
+
+* Update serde_json for RUSTSEC-2026-0649 ([f245637](https://github.com/vgerber/settler-island/commit/f2456374fbda917472b409accaa4f442eef58c94))
+
 ## 0.1.0 (2026-12-05)
 
 

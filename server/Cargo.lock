@@ -1797,7 +1797,7 @@ dependencies = [
 
 [[package]]
 name = "settler_island_bot"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "rand 0.9.5",
@@ -1811,7 +1811,7 @@ dependencies = [
 
 [[package]]
 name = "settler_island_client_generator"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "schemars",
  "serde",
@@ -1826,7 +1826,7 @@ dependencies = [
 
 [[package]]
 name = "settler_island_game"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "rand 0.9.5",
@@ -1839,7 +1839,7 @@ dependencies = [
 
 [[package]]
 name = "settler_island_protocol"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "schemars",
  "serde",
@@ -1850,7 +1850,7 @@ dependencies = [
 
 [[package]]
 name = "settler_island_server"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "axum",
