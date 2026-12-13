@@ -18,6 +18,9 @@ func _failure() -> String:
 	for variation in [&"ToastText", &"CardName", &"CardNameCompact", &"CardPoints"]:
 		if not theme.is_type_variation(variation, &"Label"):
 			return "theme lacks the label variation %s" % variation
+	var failure := _button_size_failure()
+	if not failure.is_empty():
+		return failure
 	var controls := VBoxContainer.new()
 	var edit := LineEdit.new()
 	var dropdown := OptionButton.new()
@@ -35,7 +38,7 @@ func _failure() -> String:
 		root.add_child(node)
 	await process_frame
 	await process_frame
-	var failure := _measure(edit, dropdown, frame, card, label)
+	failure = _measure(edit, dropdown, frame, card, label)
 	for node in [controls, frame, card]:
 		node.free()
 	return failure
@@ -53,4 +56,21 @@ func _measure(edit: LineEdit, dropdown: OptionButton, frame: UiFrame, card: UiCa
 	var inset := label.global_position.x - card.global_position.x
 	if not is_equal_approx(inset, 3.0 + UiCard.CARD_PADDING.x):
 		return "card content starts %s from the left edge" % inset
+	return ""
+
+
+## Every hand-sized button of the HUD takes one of the named sizes.
+func _button_size_failure() -> String:
+	var allowed := [UiSpacing.BUTTON_SIZE, UiSpacing.BUTTON_WIDE_SIZE, UiSpacing.BUTTON_ROLL_SIZE]
+	var groups := [TideButtons.new(), TableShipButtons.new()]
+	var sizes := {"roll": TableTurnButton.ROLL_SIZE, "end": TableTurnButton.END_SIZE, "build end": TableTurnButton.BUILD_END_SIZE}
+	for group: Node in groups:
+		for button in group.find_children("*", "Button", true, false):
+			sizes[button.name] = (button as Button).custom_minimum_size
+		group.free()
+	for label: String in sizes:
+		if not sizes[label] in allowed:
+			return "button %s is %s, not one of the named sizes" % [label, sizes[label]]
+	if HudIconButton.SIZE != UiSpacing.ICON_BUTTON or UiFrame.HEADER_BUTTON != Vector2(UiSpacing.ICON_BUTTON_SMALL, UiSpacing.ICON_BUTTON_SMALL):
+		return "an icon button is not a named size"
 	return ""

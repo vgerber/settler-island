@@ -9,7 +9,7 @@ signal cards_requested
 signal arm_requested(kind: Script)
 
 const GAP := float(UiSpacing.GAP)
-const BUTTON_SIZE := Vector2(104.0, 40.0)
+const BUTTON_SIZE := UiSpacing.BUTTON_SIZE
 static var _piece_kinds: Array = [
 	[SiActionBuildWatchfire, "Watchfire", "Build a torch on a free corner next to your road: 1 sheep and 1 ore"],
 	[SiActionLightWatchfire, "Light", "Light a watchfire for 1 wheat; a lit one defends and can act next turn"],

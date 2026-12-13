@@ -18,5 +18,12 @@ const GAP := 8
 const POPUP_WIDTH := 440
 ## Height of buttons, inputs and dropdowns.
 const MIN_CONTROL_HEIGHT := 40
+## The button sizes: one standard (End turn, ships, tide actions, trade actions), one wide for the longest text
+## ("End build turn" with its clock), the prominent roll button, and the two icon buttons (corner, title band).
+const BUTTON_SIZE := Vector2(120.0, MIN_CONTROL_HEIGHT)
+const BUTTON_WIDE_SIZE := Vector2(190.0, MIN_CONTROL_HEIGHT)
+const BUTTON_ROLL_SIZE := Vector2(170.0, 54.0)
+const ICON_BUTTON := 48.0
+const ICON_BUTTON_SMALL := 34.0
 ## Height of the title band of every frame.
 const BAND_MIN_HEIGHT := 48

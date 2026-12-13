@@ -3,7 +3,7 @@ extends PanelContainer
 ## The one surface of every popup, dialog and screen box: a walnut title band (title, one-line note, icon buttons
 ## at the right) over a paper body. Fill `body`; the look comes from the theme variations FramePanel and TitleBand.
 
-const HEADER_BUTTON := Vector2(34.0, 34.0)
+const HEADER_BUTTON := Vector2(UiSpacing.ICON_BUTTON_SMALL, UiSpacing.ICON_BUTTON_SMALL)
 ## Height of the one note line; a longer note is cut at the band's edge, never wrapped.
 const NOTE_HEIGHT := 24.0
 const BODY_MARGIN := Vector4(14.0, 10.0, 14.0, 12.0)

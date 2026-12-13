@@ -6,7 +6,7 @@ extends HBoxContainer
 signal arm_requested(kind: Script)
 
 const GAP := float(UiSpacing.GAP)
-const BUTTON_SIZE := Vector2(116.0, 40.0)
+const BUTTON_SIZE := UiSpacing.BUTTON_SIZE
 const COST_TIP := "Costs 1 wood and 1 sheep (key 4)"
 const MOVE_TIP := "Once a turn, move a ship from the open end of a route to another edge; not one built this turn"
 

@@ -19,8 +19,6 @@ const EVERYONE := -1
 const SLIDE_SECONDS := 0.25
 ## How far under the board's bottom edge the panel rests when pushed down.
 const HIDDEN_DROP := 40.0
-const ACTION_WIDTH := 104.0
-const ACTION_HEIGHT := 40.0
 const TILE_WIDTH := 140.0
 ## Five partner chips and the bank tile share one row at 1280 px.
 const COMPACT_TILE_WIDTH := 120.0
@@ -211,7 +209,7 @@ func _build_partner_row() -> VBoxContainer:
 	var actions := HudUi.vbox(6)
 	actions.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	for button: Button in [_primary, _secondary]:
-		button.custom_minimum_size = Vector2(ACTION_WIDTH, ACTION_HEIGHT)
+		button.custom_minimum_size = UiSpacing.BUTTON_SIZE
 		actions.add_child(button)
 	row.add_child(actions)
 	return column

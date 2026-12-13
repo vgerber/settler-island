@@ -5,10 +5,10 @@ extends Button
 
 const GAP := float(UiSpacing.GAP)
 ## Rolling is the move to find first, so its button is larger than End turn.
-const ROLL_SIZE := Vector2(170.0, 54.0)
-const END_SIZE := Vector2(120.0, 40.0)
+const ROLL_SIZE := UiSpacing.BUTTON_ROLL_SIZE
+const END_SIZE := UiSpacing.BUTTON_SIZE
 ## "End build turn" with its clock is the longest text.
-const BUILD_END_SIZE := Vector2(190.0, 40.0)
+const BUILD_END_SIZE := UiSpacing.BUTTON_WIDE_SIZE
 const ROLL_FONT := 22
 
 var _player: EventPlayer = null

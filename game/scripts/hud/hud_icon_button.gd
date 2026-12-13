@@ -4,7 +4,7 @@ extends Button
 
 enum Icon { GEAR, BOOK, CHART }
 
-const SIZE := 48.0
+const SIZE := UiSpacing.ICON_BUTTON
 ## Rows of the plate texture below the face (`ThemeTextures.PLATE_DROP`).
 const PLATE_DROP := 3.0
 
