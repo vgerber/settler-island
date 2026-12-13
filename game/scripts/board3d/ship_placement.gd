@@ -5,8 +5,11 @@ extends RefCounted
 ## camera turned a little toward the broadside so it never shows end-on. The scene, the target markers, picking and
 ## the motion all place ships through here, so a ghost lands exactly on the piece.
 
-## A ship on a coast edge rides this far toward the sea tile.
-const SEA_SHIFT := 0.07
+## A ship on a coast edge rides toward the sea tile until its hull clears the shore line by this much.
+const SHORE_CLEARANCE := 0.01
+## A port's pier runs out from the edge midpoint and a boat lies on one side of it; the ship stands off the other side, whose
+## planks reach this far from the pier's axis, and still keeps `SHORE_CLEARANCE` from the shore.
+const PIER_CLEAR_SIDE := 0.22
 ## Ships float a little into the sea tile top.
 const HEIGHT := SeaTileArt.HEIGHT - 0.012
 ## An edge whose direction has at most this much x runs toward the camera and is turned by `SKEW`.
@@ -28,7 +31,7 @@ static func carries_ships(kind: Variant) -> bool:
 static func pose(board: SiBoard, geometry: BoardGeometry, edge: int, seat: int) -> Transform3D:
 	var direction := bow_direction(board, geometry, edge, seat)
 	var yaw := atan2(-direction.y, direction.x)
-	var middle := geometry.edge_midpoints[edge] + sea_shift(board, geometry, edge)
+	var middle := geometry.edge_midpoints[edge] + sea_shift(board, geometry, edge, direction) + port_slide(board, geometry, edge, direction)
 	return Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * ShipArt.SHIP_SCALE), Vector3(middle.x, HEIGHT, middle.y))
 
 
@@ -51,8 +54,48 @@ static func bow_corner(board: SiBoard, geometry: BoardGeometry, edge: int, seat:
 	return corners[1] if toward_second else corners[0]
 
 
-## On a coast edge (land on one side, water on the other) the way toward the sea tile; zero elsewhere.
-static func sea_shift(board: SiBoard, geometry: BoardGeometry, edge: int) -> Vector2:
+## On a coast edge (land on one side, water on the other) the way toward the sea tile, far enough that a ship pointing
+## `direction` lies wholly on the water; zero elsewhere.
+static func sea_shift(board: SiBoard, geometry: BoardGeometry, edge: int, direction: Vector2) -> Vector2:
+	var normal := sea_normal(board, geometry, edge)
+	if normal == Vector2.ZERO:
+		return Vector2.ZERO
+	var along := Vector2(-normal.y, normal.x)
+	var reach := ShipArt.HULL_HALF_LENGTH * absf(direction.cross(along)) + ShipArt.HULL_HALF_BEAM * absf(direction.dot(along))
+	return normal * (reach + SHORE_CLEARANCE)
+
+
+## On a port's edge the way along the edge that leaves the pier free: the ship stands off its clear side, which pokes
+## past the corner, so it stays on the pier when another ship waits at that corner.
+static func port_slide(board: SiBoard, geometry: BoardGeometry, edge: int, direction: Vector2) -> Vector2:
+	if board.edges[edge].port == null:
+		return Vector2.ZERO
+	var normal := sea_normal(board, geometry, edge)
+	if normal == Vector2.ZERO:
+		return Vector2.ZERO
+	var clear_side := Vector2(normal.y, -normal.x)
+	if _ship_at_corner(board, geometry, edge, clear_side):
+		return Vector2.ZERO
+	var along := Vector2(-normal.y, normal.x)
+	var half_length := ShipArt.HULL_HALF_LENGTH * absf(direction.dot(along)) + ShipArt.HULL_HALF_BEAM * absf(direction.cross(along))
+	return clear_side * (PIER_CLEAR_SIDE + half_length)
+
+
+## Whether another ship lies on an edge at the corner of `edge` that lies toward `side`.
+static func _ship_at_corner(board: SiBoard, geometry: BoardGeometry, edge: int, side: Vector2) -> bool:
+	var ships := ships_of(board)
+	var middle := geometry.edge_midpoints[edge]
+	for corner in board.edges[edge].corners:
+		if (geometry.corner_points[corner] - middle).dot(side) <= 0.0:
+			continue
+		for other in board.corners[corner].edges:
+			if other != edge and other < ships.size() and ships[other] != null:
+				return true
+	return false
+
+
+## The unit vector from a coast edge's midpoint toward its sea tile; zero when the edge is not between land and water.
+static func sea_normal(board: SiBoard, geometry: BoardGeometry, edge: int) -> Vector2:
 	var tiles := edge_tiles(board, edge)
 	if tiles.size() != 2:
 		return Vector2.ZERO
@@ -61,7 +104,7 @@ static func sea_shift(board: SiBoard, geometry: BoardGeometry, edge: int) -> Vec
 	if first_water == second_water:
 		return Vector2.ZERO
 	var sea_tile: int = tiles[0] if first_water else tiles[1]
-	return (geometry.tile_centers[sea_tile] - geometry.edge_midpoints[edge]).normalized() * SEA_SHIFT
+	return (geometry.tile_centers[sea_tile] - geometry.edge_midpoints[edge]).normalized()
 
 
 ## The one or two tiles on either side of `edge`.
