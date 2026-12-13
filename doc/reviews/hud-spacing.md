@@ -67,6 +67,7 @@ Count: 21 (6 high, 9 medium, 6 low).
    column (`4p-13-notice-error`, `4p-14-notice-info`). Stripe has margin 0 on three sides so it touches the border
    (x=563) while text sits 14 right of it. Fix: dock the notice below the strip (`BELOW_TOASTS`) or let it replace it, give the
    stripe the card padding (8 left) and use 12 for both text margins.
+   Status 2026-12-13: closed, and the notice also stands above any open docked panel (`PanelDock.GROUP`, `notice.gd`), tested in `hud_popups_test.gd`.
 6. **Create-lobby form leaves Quit far below the frame.** Form frame ends at y=690 while Quit sits at 820 (browser frame
    still reserves its fill height; elsewhere the gap is 16): `4p-03-create-form`. Fix: hide or un-expand the lobby table
    frame when the form shows (`lobby_browser_screen.gd`, `fill_height()` use).
@@ -91,6 +92,7 @@ Count: 21 (6 high, 9 medium, 6 low).
     label has an 22 px override (`player_status_card.gd:92`) while `CountLabel` is 20 and the turn card's "Setup" uses 20.
     Compact name and points are overridden to 18 (`:92-94`). Fix: `vertical_alignment` baseline via `ALIGNMENT_CENTER` with
     equal row heights; add `CardName`/`CardNameCompact` and `CardPoints` variations and drop the overrides.
+    Status 2026-12-13: the status text and clock baseline is closed (clock is 20 px `CountLabel`, tested to half a pixel in `hud_spacing_test.gd`).
 11. **Progress cards popup header is cramped.** Title and a three line note share the band (77 high, others 46-49),
     note column about 170 wide, close button inside the wrapped note (`4p-24-progress-hand`). Fix: move the note into the body
     as a `WellNote` line, as the ledger does.
@@ -119,9 +121,11 @@ Count: 21 (6 high, 9 medium, 6 low).
     plus 1, 2, 3, 4. Fix: only 4, 8, 12 (convert 6 to 8, 10 to 8 or 12, 14 to 12, 1-3 to 4 inside cards).
 19. **Button sizes by hand.** Turn 170x54 (roll) and 120x40, build end 190x40, ship 116x40, tide 104x40, icon 48 and 34,
     trade action width (`trade_panel.gd`), `DevCardButton` 17 px. Fix: two sizes (40 high; 54 only for roll) and 18 px.
+    Status 2026-12-13: closed except the 18 px of the unused `DevCardButton` variation; named sizes `UiSpacing.BUTTON_SIZE` (120x40), `BUTTON_WIDE_SIZE`, `BUTTON_ROLL_SIZE`, `ICON_BUTTON`, `ICON_BUTTON_SMALL`.
 20. **Resource names inconsistent in case.** Trade panel "Clay, Wood" but "resin, sailcloth, ironware" (`4p-25-trade-panel`);
     Tide arrival text "You takes the Keeper's mark" for the own seat (`tide_arrival_panel.gd:84-95`; seen with the scratch fixture, the sentence builder takes
     a name, check the "You" case). Fix: one name function with capitalisation, verb agreement for "You".
+    Status 2026-12-13: the capitalisation is closed (every resource and commodity name is capitalised, as `HudText.counts` writes it); the "You takes" agreement stays open.
 21. **Disabled text contrast.** Disabled Connect and Add bot read faint on tan (`4p-05-room-full`, `4p-01-connect`); eyeballed, contrast ratio not
     measured. Fix: measure against the theme's disabled colours and raise to 4.5:1.
 
