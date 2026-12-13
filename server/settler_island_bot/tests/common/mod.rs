@@ -24,14 +24,27 @@ pub struct Snapshot {
     pub uncharted_left: usize,
 }
 
+/// The fields of the stored game the checkers read; the board is skipped, it has public accessors.
+#[derive(serde::Deserialize)]
+struct StoredGame {
+    players: Vec<PlayerState>,
+    bank: ResourceCounts,
+    deck: Vec<DevelopmentCard>,
+    #[serde(default)]
+    tide: Option<TideState>,
+    #[serde(default)]
+    uncharted: Vec<serde::de::IgnoredAny>,
+}
+
 pub fn snapshot(game: &Game) -> Snapshot {
-    let value = serde_json::to_value(game).expect("game serializes");
+    let stored = serde_json::to_string(game).expect("game serializes");
+    let game: StoredGame = serde_json::from_str(&stored).expect("game deserializes");
     Snapshot {
-        players: serde_json::from_value(value["players"].clone()).expect("players"),
-        bank: serde_json::from_value(value["bank"].clone()).expect("bank"),
-        deck: serde_json::from_value(value["deck"].clone()).expect("deck"),
-        tide: serde_json::from_value(value["tide"].clone()).expect("tide"),
-        uncharted_left: value["uncharted"].as_array().map_or(0, Vec::len),
+        players: game.players,
+        bank: game.bank,
+        deck: game.deck,
+        tide: game.tide,
+        uncharted_left: game.uncharted.len(),
     }
 }
 
@@ -202,15 +215,6 @@ pub fn gained(after: ResourceCounts, before: ResourceCounts) -> ResourceCounts {
         );
     }
     counts
-}
-
-/// `after - before` per kind, negative for losses.
-pub fn resource_delta(after: ResourceCounts, before: ResourceCounts) -> [i32; 5] {
-    Resource::ALL.map(|resource| i32::from(after.get(resource)) - i32::from(before.get(resource)))
-}
-
-pub fn counts_as_delta(counts: ResourceCounts, sign: i32) -> [i32; 5] {
-    Resource::ALL.map(|resource| sign * i32::from(counts.get(resource)))
 }
 
 /// Order: clay, wood, sheep, wheat, ore.
@@ -428,6 +432,22 @@ pub fn expected_award_kept(holder: Option<Seat>, counts: &[u8], minimum: u8) -> 
 pub fn expected_harbour_master(holder: Option<Seat>, ports: &[u8]) -> Option<Seat> {
     let holder = holder.filter(|seat| ports[usize::from(*seat)] >= MIN_HARBOUR_POINTS);
     expected_award_kept(holder, ports, MIN_HARBOUR_POINTS)
+}
+
+/// The seats tied for the most port points above a holder that still has the minimum: after a flood several seats can
+/// overtake the holder at once, and the rules do not say who takes the award then.
+pub fn harbour_master_tied_overtakers(holder: Option<Seat>, ports: &[u8]) -> Vec<Seat> {
+    let Some(holder) = holder.filter(|seat| ports[usize::from(*seat)] >= MIN_HARBOUR_POINTS) else {
+        return Vec::new();
+    };
+    let most = ports.iter().copied().max().unwrap_or(0);
+    let leaders: Vec<Seat> = (0..ports.len() as Seat)
+        .filter(|seat| ports[usize::from(*seat)] == most)
+        .collect();
+    if most <= ports[usize::from(holder)] || leaders.len() < 2 {
+        return Vec::new();
+    }
+    leaders
 }
 
 /// A settlement on a port corner counts 1, a city 2.
