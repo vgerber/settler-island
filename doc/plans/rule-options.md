@@ -20,8 +20,9 @@ Names and texts are our own; the variants are generic mechanics, not copies of a
   still produces two die values, so the dice animation and `dice_totals` keep working.
 - **Harbour master** (`harbour_master`): an award like longest road, worth `AWARD_POINTS`. Port points: a settlement
   on a port corner counts 1, a city 2. The first seat to reach 3 port points takes it; another seat takes it only by
-  having strictly more. Losing port points (a city cannot be lost today, so this only matters later) is not handled
-  beyond "the holder keeps it unless overtaken".
+  having strictly more. The same rule as longest road decides the cases where port points are lost (a flooded city
+  in the tide mode): a holder below 3 gives it up; when several seats tie for the lead above the holder, nobody holds
+  it until one seat leads alone with at least 3.
 
 ## Interfaces (wave 1 fixes them)
 - `settler_island_game`:
@@ -62,7 +63,7 @@ Names and texts are our own; the variants are generic mechanics, not copies of a
   combinations, minus the 5 discarded cards; same seed and actions give the same rolls; no client view or event
   reveals the deck order.
 - Harbour master: reaching 3 port points awards it with +2 public points; a tie does not take it away; a city on a
-  port counts 2.
+  port counts 2; a holder overtaken by several tied seats at once leaves it with nobody.
 - Options are visible in the lobby list and room, persist across a server restart, and appear in the game record.
 - Bot benchmark per option: no seat's win rate deviates more than 5 points from all-off, and no game stalls.
 - `tools/check.sh db` green; Godot suite green; the UI playtest plays a game with all three options on without script

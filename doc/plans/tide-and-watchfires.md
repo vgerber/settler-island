@@ -72,7 +72,8 @@ nothing changes for players until the 3D table can show it.
     built this turn cannot act this turn; a watchfire goes dark when it acts. A torch built is dark.
   - Actions of a lit watchfire: **move** along a path of own roads to an empty corner reachable without passing
     another watchfire, or onto a corner held by a weaker enemy watchfire, which is displaced: its owner moves it to a
-    free corner next to its own roads, or loses it if none exists; **chase the robber** from a corner next to the
+    free corner its own roads reach from where it stood (along a path of own roads that passes no other watchfire and
+    no rival building), it goes there by itself when only one such corner exists, and it is lost if none exists; **chase the robber** from a corner next to the
     robber's tile to any other tile (steal as after a 7; the newcomer shelter applies).
   - A watchfire occupies its corner (no settlement there) and breaks other seats' roads for the longest road like a
     settlement does.
@@ -92,22 +93,22 @@ nothing changes for players until the 3D table can show it.
 | Harbour | Pedlar | 6 | Place or move the Pedlar next to your building. |
 | Harbour | Sail Bargain | 2 | This turn, one named resource or commodity trades 2:1 with the bank. |
 | Harbour | Guild Factor | 2 | Take 2 random cards from a seat with more public points. |
-| Harbour | Harbour Exchange | 2 | Give each other seat 1 resource; each gives you 1 commodity of its choice if it has one. |
+| Harbour | Harbour Exchange | 2 | Give each other seat holding a commodity 1 resource; each gives you 1 of the commodity it holds most of. |
 | Lamplighters | Watch Patrol | 2 | Move the robber and steal 1 card from every seat with a building on that tile. |
 | Lamplighters | Sea Charter | 1 | 1 point, revealed when drawn. |
 | Lamplighters | Turncoat | 2 | Remove an enemy watchfire; place a free one of the same rank if you have one in supply. |
 | Lamplighters | Envoy | 2 | Remove an open-ended road of any seat, or move one of yours. |
 | Lamplighters | Whisper | 2 | Displace an enemy watchfire next to one of your roads, as if moving onto it. |
-| Lamplighters | Sapper | 2 | Every other seat with at least your public points discards half its hand (rounded down). |
-| Lamplighters | Lookout | 3 | Look at one seat's progress cards and take one. |
+| Lamplighters | Sapper | 2 | Every other seat with at least your public points discards half its hand (rounded down), drawn at random. |
+| Lamplighters | Lookout | 3 | Take one random progress card from a seat. |
 | Lamplighters | Muster | 2 | Light all your watchfires for free. |
-| Lamplighters | Banquet | 2 | Every seat with more public points gives you 2 cards of its choice. |
+| Lamplighters | Banquet | 2 | Every seat with more public points gives you 2 random cards. |
 | Foundry | Set the Dice | 2 | Before your roll, choose both production dice (pre-roll card; the event die still rolls). |
 | Foundry | Hoist | 2 | Raise one track by one level for 1 commodity less. |
 | Foundry | Stone Mason | 1 | Build a wall for free. |
 | Foundry | Swap Chips | 2 | Swap two number chips, neither a 2, 12, 6 or 8. |
 | Foundry | Good Harvest | 2 | Take 2 wheat per wheat tile next to your buildings (robber tile excluded). |
-| Foundry | Raise the Beams | 2 | Your next city this turn costs 2 ore and 1 wheat. |
+| Foundry | Raise the Beams | 2 | Upgrade one of your settlements to a city at once for 2 ore and 1 wheat. |
 | Foundry | Deep Seam | 2 | Take 2 ore per ore tile next to your buildings (robber tile excluded). |
 | Foundry | Cornerstone | 1 | 1 point, revealed when drawn. |
 | Foundry | Road Crew | 2 | Build 2 roads for free. |
@@ -117,6 +118,11 @@ The composition matches the published deck by type: 18 per track, two point card
 takers and two commodity takers, the pre-roll dice card twice, and the same split of robber, theft, road and
 promotion effects.
 
+Where the published cards let the giving seat choose, one action cannot wait for several seats' choices, so the engine
+picks instead: Harbour Exchange takes the commodity each seat holds most of (the first in commodity order on a tie),
+Sapper and Banquet draw the cards at random, and Lookout draws the taken card at random. `doc/state-analysis.md`
+lists this as a known limitation.
+
 - **Points:** settlement 1, city 2, landmark +2, Keeper's mark 1, Pedlar 1, Sea Charter and Cornerstone 1, longest
   road 2, harbour master 2 (option). Winning only on the own turn, as today. Target 13.
 - **Composition.**
@@ -124,7 +130,11 @@ promotion effects.
     18. On its build turn B may also play progress cards (not the pre-roll card), build walls and watchfires, raise and
     light watchfires, move or chase with them and raise tracks; the event die is rolled only on A's roll.
   - *Even dice:* the two production dice come from the deck; the event die always comes from the RNG, after them.
-  - *Newcomer shelter:* applies to every robber move (7, Watch Patrol, chasing). *Harbour master:* unchanged.
+  - *Newcomer shelter:* applies to every robber move (7, Watch Patrol, chasing). *Harbour master:* the rule is
+    unchanged, but floods can now lower port points: a holder below 3 gives it up, and when several seats tie for the
+    lead above the holder, nobody holds it until one seat leads alone (as longest road after a broken road).
+  - *Scenario maps:* not combined with the mode yet; `Game::new` rejects a scenario map with this ruleset
+    (`InvalidSettings`), so the mode plays on the classic island only.
   - The rule options stay independent switches; the mode is not an option, because it replaces whole subsystems
     (deck, award, phases, default target).
 
@@ -231,7 +241,7 @@ promotion effects.
   watchfires are dark, the gauge is 0 and the robber is free.
 - Watchfires: a torch needs an own road; at most 2 of each rank; rank 3 needs Lamplighters 3; a watchfire lit or built
   this turn cannot act; moving needs a path of own roads and cannot pass another watchfire; a stronger watchfire
-  displaces a weaker enemy one (the owner relocates it or loses it); chasing needs an adjacent robber; acting darkens
+  displaces a weaker enemy one (the owner relocates it to a free corner its roads reach from there, or loses it); chasing needs an adjacent robber; acting darkens
   the watchfire; a watchfire breaks an opponent's longest road.
 - Walls: 2 clay, at most 3, +2 discard limit each, lost with the city.
 - Pedlar: placed only next to the holder's building; 2:1 for that tile's resource; 1 point moves with it.

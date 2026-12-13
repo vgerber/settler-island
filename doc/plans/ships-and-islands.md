@@ -93,7 +93,8 @@ instead of adding a parallel board description.
     OuterReefs, MistyReach, ScatteredIsles }`, default `Classic`. The scenario picks the layout family; the seat count
     still picks the size (`BoardSize::for_seats`) inside it. It is not a `RuleOptions` flag: options are toggles that
     layer on any map (all three work on scenario maps; harbour master counts port corners as today), a scenario is
-    the map plus the rules that need sea (ships, landfall, corsair, charting, lode).
+    the map plus the rules that need sea (ships, landfall, corsair, charting, lode). Scenario maps are not combined
+    with the Tide and Watchfires ruleset: `Game::new` rejects that pair with `InvalidSettings` (a known limitation).
   - `PlayerState`: `ships_left: u8`, `landfalls: Vec<IslandId>`, `ship_moved_this_turn: bool`; ships built this turn
     tracked so they cannot move. `PublicPlayerView` gets `ships_left` and `landfalls`.
   - `Game` gets `#[serde(default)] uncharted: Vec<HiddenTile>` and `uncharted_chips: Vec<u8>` (hidden from every view

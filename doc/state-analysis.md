@@ -15,7 +15,10 @@ and the tide mode are on by default; `SETTLER_SCENARIOS=false` and `SETTLER_TIDE
 Known limitations of the expansions:
 - The island maps favour the first seat: about 29 % wins against 25 % at four seats.
 - Misty Reach has a low landfall rate (few games reach a second island early).
-- Some progress cards pick at random where the giver should choose: Sapper, Banquet, Lookout and Harbour Exchange.
+- Some progress cards pick automatically where the giver should choose: Sapper, Banquet and Lookout draw at random,
+  Harbour Exchange takes the commodity each seat holds most of.
+- Scenario maps cannot be combined with the Tide and Watchfires mode: `Game::new` rejects the pair with
+  `InvalidSettings`, and the create form offers the mode on the classic island only.
 - The Envoy can strand a seat without roads.
 - A breached arrival at six seats was not seen in the mouse playtest (it runs to a turn cap; the four-seat game reaches
   one).

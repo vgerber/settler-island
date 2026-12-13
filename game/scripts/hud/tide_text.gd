@@ -251,7 +251,7 @@ static func forced_prompt(state: EventPlayer) -> String:
 	if not state.legal_of(SiActionPlaceLandmark).is_empty():
 		return "Choose a city for the %s" % LANDMARK_NAMES.get((phase as SiPhasePlaceLandmark).track, "landmark")
 	if phase is SiPhaseDisplaced and not state.legal_of(SiActionMoveWatchfire).is_empty():
-		return "Your watchfire was pushed off: put it on a free corner"
+		return "Your watchfire was pushed off: put it on a free corner your roads reach"
 	if not state.legal_of(SiActionDiscardProgress).is_empty():
 		return "Give back a progress card: you may keep %d" % MAX_CARDS_IN_HAND
 	if not state.legal_of(SiActionChooseProgressDeck).is_empty():
