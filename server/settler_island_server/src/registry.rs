@@ -194,11 +194,24 @@ impl<S: GameStore> Registry<S> {
                 biased;
                 Some(notice) = notices.recv() => self.note(notice),
                 command = commands.recv() => match command {
-                    Some(command) => self.handle(command),
+                    Some(command) => self.serve(command, &mut notices),
                     None => break,
                 },
             }
         }
+    }
+
+    /// `select!` polls its branches one after the other, so a task preempted between them can see a command whose
+    /// preceding notice arrived after the notice branch was polled; taking the queued notices here restores the order.
+    fn serve(
+        &mut self,
+        command: RegistryCommand,
+        notices: &mut mpsc::UnboundedReceiver<LobbyNotice>,
+    ) {
+        while let Ok(notice) = notices.try_recv() {
+            self.note(notice);
+        }
+        self.handle(command);
     }
 
     // Replies are ignored throughout: a requester that went away needs no answer.
@@ -432,5 +445,52 @@ impl<S: GameStore> Registry<S> {
                 .map(|listing| listing.summary.clone())
                 .collect(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::SessionSecret;
+    use crate::store::MemoryStore;
+
+    #[test]
+    fn a_leave_noticed_before_a_command_counts_for_it() {
+        let secret = SessionSecret::new((0..64).collect::<Vec<u8>>()).unwrap();
+        let (notices, mut queued) = mpsc::unbounded_channel();
+        let mut registry = Registry {
+            lobbies: BTreeMap::new(),
+            memberships: HashMap::new(),
+            seated: BTreeMap::new(),
+            next_id: 0,
+            store: Arc::new(MemoryStore::default()),
+            config: Arc::new(Config::new(Some(secret))),
+            metrics: Arc::new(Metrics::new().unwrap()),
+            notices: notices.clone(),
+        };
+        let user = UserId("ada".to_string());
+        registry.memberships.insert(user.clone(), LobbyId(1));
+        notices
+            .send(LobbyNotice::Left {
+                lobby: LobbyId(1),
+                user: user.clone(),
+            })
+            .unwrap();
+        let (reply, answer) = oneshot::channel();
+
+        registry.serve(
+            RegistryCommand::Claim {
+                lobby: LobbyId(2),
+                user,
+                reply,
+            },
+            &mut queued,
+        );
+
+        // The user left lobby 1, so only the missing lobby 2 is left to refuse.
+        assert_eq!(
+            answer.blocking_recv().unwrap().err(),
+            Some(ErrorCode::LobbyNotFound)
+        );
     }
 }
