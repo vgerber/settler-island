@@ -134,7 +134,7 @@ fn update_longest_road(game: &mut Game) -> Vec<Event> {
     let lengths: Vec<u8> = (0..game.settings.seats)
         .map(|seat| route_length(&game.board, seat))
         .collect();
-    let holder = longest_road_holder(game.longest_road, &lengths);
+    let holder = award_holder(game.longest_road, &lengths, MIN_LONGEST_ROAD);
     if holder == game.longest_road {
         return Vec::new();
     }
@@ -143,14 +143,15 @@ fn update_longest_road(game: &mut Game) -> Vec<Event> {
     vec![Event::LongestRoadChanged { holder, length }]
 }
 
-/// The holder keeps the award while tied for the lead; otherwise it goes to the unique leader, or nobody on a tie.
-fn longest_road_holder(holder: Option<Seat>, lengths: &[u8]) -> Option<Seat> {
-    let longest = lengths.iter().copied().max().unwrap_or(0);
-    if longest < MIN_LONGEST_ROAD {
+/// One rule for every award: the holder keeps it while tied for the lead; otherwise it goes to the unique leader with at
+/// least `minimum`, or to nobody while several seats tie for the lead (a broken road, a flooded port city).
+fn award_holder(holder: Option<Seat>, counts: &[u8], minimum: u8) -> Option<Seat> {
+    let most = counts.iter().copied().max().unwrap_or(0);
+    if most < minimum {
         return None;
     }
-    let leaders: Vec<Seat> = (0..lengths.len() as Seat)
-        .filter(|seat| lengths[usize::from(*seat)] == longest)
+    let leaders: Vec<Seat> = (0..counts.len() as Seat)
+        .filter(|seat| counts[usize::from(*seat)] == most)
         .collect();
     if holder.is_some_and(|seat| leaders.contains(&seat)) {
         return holder;
@@ -162,21 +163,17 @@ fn longest_road_holder(holder: Option<Seat>, lengths: &[u8]) -> Option<Seat> {
 }
 
 fn update_largest_army(game: &mut Game) -> Vec<Event> {
-    let knights = |seat: Seat| game.players[usize::from(seat)].knights_played;
-    let mut holder = game.largest_army;
-    for seat in 0..game.settings.seats {
-        let needed = holder.map_or(MIN_LARGEST_ARMY, |current| {
-            knights(current).saturating_add(1)
-        });
-        if knights(seat) >= needed.max(MIN_LARGEST_ARMY) {
-            holder = Some(seat);
-        }
-    }
+    let knights: Vec<u8> = game
+        .players
+        .iter()
+        .map(|player| player.knights_played)
+        .collect();
+    let holder = award_holder(game.largest_army, &knights, MIN_LARGEST_ARMY);
     if holder == game.largest_army {
         return Vec::new();
     }
     game.largest_army = holder;
-    let knights = holder.map_or(0, knights);
+    let knights = holder.map_or(0, |seat| knights[usize::from(seat)]);
     vec![Event::LargestArmyChanged { holder, knights }]
 }
 
@@ -184,18 +181,10 @@ fn update_harbour_master(game: &mut Game) -> Vec<Event> {
     if !game.settings.rules.harbour_master {
         return Vec::new();
     }
-    // A holder that lost port points (a flooded city) below the minimum gives the award up.
-    let mut holder = game
-        .harbour_master
-        .filter(|current| port_points(&game.board, *current) >= MIN_HARBOUR_POINTS);
-    for seat in 0..game.settings.seats {
-        let needed = holder.map_or(MIN_HARBOUR_POINTS, |current| {
-            port_points(&game.board, current).saturating_add(1)
-        });
-        if port_points(&game.board, seat) >= needed.max(MIN_HARBOUR_POINTS) {
-            holder = Some(seat);
-        }
-    }
+    let ports: Vec<u8> = (0..game.settings.seats)
+        .map(|seat| port_points(&game.board, seat))
+        .collect();
+    let holder = award_holder(game.harbour_master, &ports, MIN_HARBOUR_POINTS);
     if holder == game.harbour_master {
         return Vec::new();
     }
@@ -836,7 +825,7 @@ mod tests {
                     );
                 }
             }
-            holder = longest_road_holder(holder, &lengths);
+            holder = award_holder(holder, &lengths, MIN_LONGEST_ROAD);
             assert_eq!(game.longest_road, holder, "{}", place());
         }
     }
@@ -1022,6 +1011,30 @@ mod tests {
             vec![Event::HarbourMasterChanged { seat: Some(1) }]
         );
         assert_eq!(public_points(&game, 0), 3);
+    }
+
+    #[test]
+    fn a_harbour_master_overtaken_by_tied_seats_goes_to_nobody_until_one_leads() {
+        let mut game = harbour_game();
+        let ports = port_corners(&game);
+        put_city(&mut game, 0, ports[0]);
+        put_settlement(&mut game, 0, ports[2]);
+        game.harbour_master = Some(0);
+        // A flood can lift two seats above the holder in one action.
+        for (seat, first, second) in [(1, ports[4], ports[6]), (2, ports[8], ports[10])] {
+            put_city(&mut game, seat, first);
+            put_city(&mut game, seat, second);
+        }
+        assert_eq!(
+            after_action(&mut game, true),
+            vec![Event::HarbourMasterChanged { seat: None }]
+        );
+
+        put_settlement(&mut game, 2, ports[12]);
+        assert_eq!(
+            after_action(&mut game, true),
+            vec![Event::HarbourMasterChanged { seat: Some(2) }]
+        );
     }
 
     #[test]

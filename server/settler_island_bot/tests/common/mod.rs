@@ -400,14 +400,15 @@ fn trail(
     best
 }
 
-/// The holder keeps the award while tied for the lead; otherwise the unique leader with at least the minimum takes it.
-pub fn expected_longest_road(holder: Option<Seat>, lengths: &[u8]) -> Option<Seat> {
-    let longest = lengths.iter().copied().max().unwrap_or(0);
-    if longest < MIN_LONGEST_ROAD {
+/// The holder keeps an award while tied for the lead; otherwise the unique leader with at least `minimum` takes it,
+/// and nobody holds it while several seats tie for the lead.
+pub fn expected_award(holder: Option<Seat>, counts: &[u8], minimum: u8) -> Option<Seat> {
+    let most = counts.iter().copied().max().unwrap_or(0);
+    if most < minimum {
         return None;
     }
-    let leaders: Vec<Seat> = (0..lengths.len() as Seat)
-        .filter(|seat| lengths[usize::from(*seat)] == longest)
+    let leaders: Vec<Seat> = (0..counts.len() as Seat)
+        .filter(|seat| counts[usize::from(*seat)] == most)
         .collect();
     if holder.is_some_and(|seat| leaders.contains(&seat)) {
         return holder;
@@ -415,27 +416,16 @@ pub fn expected_longest_road(holder: Option<Seat>, lengths: &[u8]) -> Option<Sea
     (leaders.len() == 1).then(|| leaders[0])
 }
 
-/// The holder keeps the award unless another seat has strictly more; a newcomer needs `minimum`.
-pub fn expected_award_kept(holder: Option<Seat>, counts: &[u8], minimum: u8) -> Option<Seat> {
-    let most = counts.iter().copied().max().unwrap_or(0);
-    if most < minimum || holder.is_some_and(|seat| counts[usize::from(seat)] == most) {
-        return holder;
-    }
-    let leaders: Vec<Seat> = (0..counts.len() as Seat)
-        .filter(|seat| counts[usize::from(*seat)] == most)
-        .collect();
-    (leaders.len() == 1).then(|| leaders[0]).or(holder)
+pub fn expected_longest_road(holder: Option<Seat>, lengths: &[u8]) -> Option<Seat> {
+    expected_award(holder, lengths, MIN_LONGEST_ROAD)
 }
 
-/// Harbour master: like `expected_award_kept`, but a holder whose port points fell below the minimum (a flooded city)
-/// gives the award up first.
 pub fn expected_harbour_master(holder: Option<Seat>, ports: &[u8]) -> Option<Seat> {
-    let holder = holder.filter(|seat| ports[usize::from(*seat)] >= MIN_HARBOUR_POINTS);
-    expected_award_kept(holder, ports, MIN_HARBOUR_POINTS)
+    expected_award(holder, ports, MIN_HARBOUR_POINTS)
 }
 
 /// The seats tied for the most port points above a holder that still has the minimum: after a flood several seats can
-/// overtake the holder at once, and the rules do not say who takes the award then.
+/// overtake the holder at once, and then nobody holds the award until one seat leads alone.
 pub fn harbour_master_tied_overtakers(holder: Option<Seat>, ports: &[u8]) -> Vec<Seat> {
     let Some(holder) = holder.filter(|seat| ports[usize::from(*seat)] >= MIN_HARBOUR_POINTS) else {
         return Vec::new();

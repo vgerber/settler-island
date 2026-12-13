@@ -3102,10 +3102,6 @@ impl StepCheck<'_> {
         let ports: Vec<u8> = (0..self.seats)
             .map(|seat| port_points(board, seat))
             .collect();
-        // Reported as a bug in its own ignored test below.
-        if !harbour_master_tied_overtakers(old_view.harbour_master, &ports).is_empty() {
-            return;
-        }
         let harbour = expected_harbour_master(old_view.harbour_master, &ports);
         self.require(report, harbour == view.harbour_master, || {
             format!(
@@ -3266,7 +3262,8 @@ fn every_move_of_many_expansion_games_follows_the_rules() {
 /// Finds steps where the harbour master is overtaken by several tied seats at once.
 #[derive(Default)]
 struct TiedOvertakes {
-    awarded_to_a_tied_seat: Vec<String>,
+    found: usize,
+    still_held: Vec<String>,
 }
 
 impl MoveCheck for TiedOvertakes {
@@ -3277,9 +3274,13 @@ impl MoveCheck for TiedOvertakes {
             .map(|seat| port_points(board, seat))
             .collect();
         let tied = harbour_master_tied_overtakers(holder, &ports);
+        if tied.is_empty() {
+            return;
+        }
+        self.found += 1;
         let now = step.game.view(None).harbour_master;
-        if now.is_some_and(|seat| tied.contains(&seat)) {
-            self.awarded_to_a_tied_seat.push(format!(
+        if now.is_some() {
+            self.still_held.push(format!(
                 "{}: holder {holder:?} overtaken by tied {tied:?} (ports {ports:?}), award went to {now:?}",
                 step.context
             ));
@@ -3288,8 +3289,7 @@ impl MoveCheck for TiedOvertakes {
 }
 
 #[test]
-#[ignore = "bug: a harbour master overtaken by two tied seats after a flood goes to the lower seat number"]
-fn a_harbour_master_overtaken_by_tied_seats_does_not_go_by_seat_order() {
+fn a_harbour_master_overtaken_by_tied_seats_goes_to_nobody() {
     // Seed 53 at 4 seats: a flood leaves the holder at 3 port points while seats 0 and 1 hold 4 each.
     let settings = tide_settings(4, 53);
     let mut finder = TiedOvertakes::default();
@@ -3301,8 +3301,12 @@ fn a_harbour_master_overtaken_by_tied_seats_does_not_go_by_seat_order() {
         &mut Report::default(),
     );
     assert!(
-        finder.awarded_to_a_tied_seat.is_empty(),
+        finder.found > 0,
+        "the seed no longer reaches a tied overtake"
+    );
+    assert!(
+        finder.still_held.is_empty(),
         "{}",
-        finder.awarded_to_a_tied_seat.join("\n")
+        finder.still_held.join("\n")
     );
 }
