@@ -145,6 +145,9 @@ func _focus_failure() -> String:
 
 ## The knob of the switch and the grabber of the slider: a plate face with the border all round and the lip below.
 func _textures_failure() -> String:
+	for icon in ["grabber", "grabber_highlight", "grabber_disabled"]:
+		if not _theme.get_icon(icon, "HSlider") is DPITexture:
+			return "the slider %s is a pixel texture and turns soft when the window scales it" % icon
 	var grabber := _theme.get_icon("grabber", "HSlider").get_image()
 	var failure := _drawn_plate_failure(grabber, Rect2i(Vector2i.ZERO, grabber.get_size()), "slider grabber")
 	if not failure.is_empty():
@@ -158,6 +161,25 @@ func _textures_failure() -> String:
 		failure = _drawn_plate_failure(track, knob_rect, "switch knob " + icon)
 		if not failure.is_empty():
 			return failure
+	return _chevron_failure()
+
+
+## Every chevron is a vector texture, and the down chevron's ink sits in the middle of the plate face: the control
+## centres the icon on its whole height, so the texture's lip rows must put the ink 1.5 px above the middle.
+func _chevron_failure() -> String:
+	for icon in [["arrow", "OptionButton"], ["up", "SpinBox"], ["down", "SpinBox"]]:
+		if not _theme.get_icon(icon[0], icon[1]) is DPITexture:
+			return "the %s chevron of %s is a pixel texture" % icon
+	var image := _theme.get_icon("arrow", "OptionButton").get_image()
+	var weight := 0.0
+	var moment := 0.0
+	for y in image.get_height():
+		for x in image.get_width():
+			weight += image.get_pixel(x, y).a
+			moment += image.get_pixel(x, y).a * (y + 0.5)
+	var face_centre := (image.get_height() - UiPlate.LIP) / 2.0
+	if absf(moment / weight - face_centre) > 1.0:
+		return "the down chevron ink is centred at %s on a plate face centred at %s" % [moment / weight, face_centre]
 	return ""
 
 
@@ -245,6 +267,8 @@ func _close_button_failure() -> String:
 		failure = "the close button is centred at %s in a band centred at %s" % [button_rect.get_center().y, band_rect.get_center().y]
 	elif not is_equal_approx(band_rect.end.x - button_rect.end.x, title.global_position.x - band_rect.position.x):
 		failure = "the close button is %s from the band's right edge, the title %s from its left" % [band_rect.end.x - button_rect.end.x, title.global_position.x - band_rect.position.x]
+	elif not close.icon is DPITexture:
+		failure = "the close cross is a pixel texture"
 	elif close.icon == null or close.icon.get_image().get_pixel(close.icon.get_width() / 2, close.icon.get_height() / 2).a < 0.5:
 		failure = "the close button has no ink cross"
 	else:

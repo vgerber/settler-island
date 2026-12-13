@@ -1,6 +1,6 @@
 extends RefCounted
 ## Small textures of the workshop theme (tools/build_theme.gd saves them beside the theme): the walnut title band, the
-## brass icon plate, the switch with its plate knob, the slider grabber plate, the ink chevrons and the dashed tile
+## brass icon plate, the switch with its plate knob, the slider grabber plate, the ink chevrons, the close cross and the dashed tile
 ## border. A StyleBoxFlat cannot draw stripes, gradients, dashes or glyphs, and a theme icon must be a texture.
 
 const Palette := preload("res://scripts/palette.gd")
@@ -100,9 +100,7 @@ static func switch_track(on: bool, disabled: bool) -> DPITexture:
 			UiPlate.RADIUS - border, Palette.PAPER_LIGHT),
 	]
 	var opacity := 0.5 if disabled else 1.0
-	var source := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><g opacity="%s">%s</g></svg>' % [
-		SWITCH_SIZE.x, SWITCH_SIZE.y, opacity, "".join(shapes)]
-	return DPITexture.create_from_string(source)
+	return _svg_texture(SWITCH_SIZE, '<g opacity="%s">%s</g>' % [opacity, "".join(shapes)])
 
 
 static func _svg_box(rect: Rect2, radius: float, color: Color) -> String:
@@ -115,60 +113,47 @@ static func switch_knob_rect(on: bool) -> Rect2i:
 	return Rect2i(Vector2i(left, SWITCH_INSET), SWITCH_KNOB)
 
 
-## The slider grabber: an upright plate in the face colour with the walnut edge and lip.
-static func grabber(face: Color) -> ImageTexture:
-	var image := Image.create(GRABBER_SIZE.x, GRABBER_SIZE.y, false, Image.FORMAT_RGBA8)
-	var plate := Rect2i(Vector2i.ZERO, GRABBER_SIZE)
-	for y in GRABBER_SIZE.y:
-		for x in GRABBER_SIZE.x:
-			image.set_pixel(x, y, _plate_pixel(Palette.CLEAR, x, y, plate, face, Palette.WALNUT))
-	return ImageTexture.create_from_image(image)
-
-
-## One pixel of a `UiPlate` drawn over `below`: the edge colour all round, the bottom edge thickened by the lip.
-static func _plate_pixel(below: Color, x: int, y: int, plate: Rect2i, face: Color, edge: Color) -> Color:
+## The slider grabber: an upright plate in the face colour with the walnut edge and lip, a vector texture like the switch.
+static func grabber(face: Color) -> DPITexture:
 	var border := UiPlate.BORDER
-	var outer := _box_coverage(x, y, plate.position.x, plate.position.y, plate.size.x, plate.size.y, UiPlate.RADIUS)
-	var inner := _box_coverage(x, y, plate.position.x + border, plate.position.y + border, plate.size.x - 2 * border,
-		plate.size.y - 2 * border - UiPlate.LIP, UiPlate.RADIUS - border)
-	return _over(_over(below, edge, outer), face, inner)
+	var shapes := [
+		_svg_box(Rect2(Vector2.ZERO, GRABBER_SIZE), UiPlate.RADIUS, Palette.WALNUT),
+		_svg_box(Rect2(Vector2.ONE * border, GRABBER_SIZE - Vector2i(2 * border, 2 * border + UiPlate.LIP)), UiPlate.RADIUS - border, face),
+	]
+	return _svg_texture(GRABBER_SIZE, "".join(shapes))
 
 
 ## An ink chevron pointing down (dropdowns, the lower stepper half) or up, stroked with round ends. A control centres
 ## its icon on its whole height, lip included, so the down chevron carries the lip as empty rows below it to sit in
 ## the middle of the plate face.
-static func chevron(down: bool) -> ImageTexture:
-	var image := Image.create(CHEVRON_SIZE.x, CHEVRON_SIZE.y + (UiPlate.LIP if down else 0), false, Image.FORMAT_RGBA8)
+static func chevron(down: bool) -> DPITexture:
 	var half := CHEVRON_STROKE / 2.0
 	var top := half if down else CHEVRON_SIZE.y - half
 	var tip := Vector2(CHEVRON_SIZE.x / 2.0, CHEVRON_SIZE.y - half if down else half)
-	var left := Vector2(half, top)
-	var right := Vector2(CHEVRON_SIZE.x - half, top)
-	for y in image.get_height():
-		for x in CHEVRON_SIZE.x:
-			var point := Vector2(x + 0.5, y + 0.5)
-			var distance := minf(_segment_distance(point, left, tip), _segment_distance(point, tip, right))
-			image.set_pixel(x, y, _over(Palette.CLEAR, Palette.INK, clampf(half + 0.5 - distance, 0.0, 1.0)))
-	return ImageTexture.create_from_image(image)
+	var size := Vector2i(CHEVRON_SIZE.x, CHEVRON_SIZE.y + (UiPlate.LIP if down else 0))
+	return _svg_texture(size, _svg_stroke([Vector2(half, top), tip, Vector2(CHEVRON_SIZE.x - half, top)]))
 
 
 ## The ink cross of the close button, stroked like the chevrons with round ends. A button centres its icon inside the
 ## style's content margins, whose bottom margin already holds the lip, so unlike the dropdown chevron the cross carries
 ## no lip rows of its own: with them it sat 1.5 px too high.
-static func cross() -> ImageTexture:
-	var image := Image.create(CROSS_SIZE, CROSS_SIZE, false, Image.FORMAT_RGBA8)
+static func cross() -> DPITexture:
 	var half := CHEVRON_STROKE / 2.0
 	var far := CROSS_SIZE - half
-	for y in image.get_height():
-		for x in CROSS_SIZE:
-			var point := Vector2(x + 0.5, y + 0.5)
-			var distance := minf(_segment_distance(point, Vector2(half, half), Vector2(far, far)), _segment_distance(point, Vector2(far, half), Vector2(half, far)))
-			image.set_pixel(x, y, _over(Palette.CLEAR, Palette.INK, clampf(half + 0.5 - distance, 0.0, 1.0)))
-	return ImageTexture.create_from_image(image)
+	var strokes := _svg_stroke([Vector2(half, half), Vector2(far, far)]) + _svg_stroke([Vector2(far, half), Vector2(half, far)])
+	return _svg_texture(Vector2i(CROSS_SIZE, CROSS_SIZE), strokes)
 
 
-static func _segment_distance(point: Vector2, from: Vector2, to: Vector2) -> float:
-	return point.distance_to(Geometry2D.get_closest_point_to_segment(point, from, to))
+## A DPITexture is rasterised at the real scale of the window; a pixel texture resampled by 0.8 or 1.2 goes soft.
+static func _svg_texture(size: Vector2i, shapes: String) -> DPITexture:
+	var source := '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">%s</svg>' % [size.x, size.y, shapes]
+	return DPITexture.create_from_string(source)
+
+
+static func _svg_stroke(points: Array[Vector2]) -> String:
+	var path := " ".join(points.map(func(point: Vector2) -> String: return "%s,%s" % [point.x, point.y]))
+	return '<polyline points="%s" fill="none" stroke="#%s" stroke-width="%s" stroke-linecap="round" stroke-linejoin="round"/>' % [
+		path, Palette.INK.to_html(false), CHEVRON_STROKE]
 
 
 ## A rounded border whose straight edges are dashed (the middle 16 px of each side repeat every 8 px).
