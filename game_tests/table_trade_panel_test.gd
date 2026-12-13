@@ -121,7 +121,7 @@ func _count_failure() -> String:
 	var wanted := panel._get_slots[3]
 	if wanted._count_label.text != "1" or not wanted._held_label.text.is_empty():
 		return "the get slot of wheat reads '%s' '%s', not '1' and no limit" % [wanted._count_label.text, wanted._held_label.text]
-	if panel._give_well.note_label.text != "3 clay" or panel._get_well.note_label.text != "1 wheat":
+	if panel._give_well.note_label.text != "3 Clay" or panel._get_well.note_label.text != "1 Wheat":
 		return "the wells say '%s' and '%s'" % [panel._give_well.note_label.text, panel._get_well.note_label.text]
 	await _reset()
 	return ""
@@ -176,7 +176,7 @@ func _bank_failure() -> String:
 	panel.add_give(0)
 	panel.add_receive(4)
 	var tile := panel._bank_tile
-	if tile.theme_type_variation != &"ChoiceTileUnavailable" or tile._line_label.text != "needs 2 more clay" or not tile.disabled:
+	if tile.theme_type_variation != &"ChoiceTileUnavailable" or tile._line_label.text != "needs 2 more Clay" or not tile.disabled:
 		return "the bank tile with 2 clay is %s '%s'" % [tile.theme_type_variation, tile._line_label.text]
 	panel.add_give(0)
 	panel.add_give(0)
@@ -208,7 +208,7 @@ func _bank_multiple_failure() -> String:
 	for click in 5:
 		panel.add_give(1)
 	panel.add_receive(4)
-	if tile._line_label.text != "needs 1 more wood" or not tile.disabled:
+	if tile._line_label.text != "needs 1 more Wood" or not tile.disabled:
 		return "the bank tile with 5 wood reads '%s'" % tile._line_label.text
 	panel.add_give(1)
 	if tile._line_label.text != "get 2 cards" or not tile.disabled:

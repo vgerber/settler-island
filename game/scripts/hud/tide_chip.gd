@@ -41,7 +41,7 @@ static func resource(index: int) -> TideChip:
 
 
 static func commodity(index: int) -> TideChip:
-	return TideChip.new(TideText.commodity_name(index).capitalize(), func(item: CanvasItem, face: Rect2) -> void:
+	return TideChip.new(TideText.commodity_name(index), func(item: CanvasItem, face: Rect2) -> void:
 		TideCanvas.commodity_chip(item, face, index))
 
 

@@ -2,7 +2,7 @@ class_name TideText
 extends RefCounted
 ## Names and plain sentences of the Tide and Watchfires mode: tracks, commodities, landmarks, the phases it adds and the
 ## log line of every event it adds. Index orders: tracks follow `SiTrack.VALUES` (Harbour, Lamplighters, Foundry), commodities
-## follow `SiCommodity.VALUES` (resin, sailcloth, ironware); `commodity_of` joins them.
+## follow `SiCommodity.VALUES` (Resin, Sailcloth, Ironware); `commodity_of` joins them.
 
 const TRACK_COMMODITY := {SiTrack.HARBOUR: SiCommodity.SAILCLOTH, SiTrack.LAMPLIGHTERS: SiCommodity.IRONWARE, SiTrack.FOUNDRY: SiCommodity.RESIN}
 const LANDMARK_NAMES := {SiTrack.HARBOUR: "Tide Exchange", SiTrack.LAMPLIGHTERS: "Lighthouse", SiTrack.FOUNDRY: "Bell Foundry"}
@@ -51,7 +51,7 @@ static func track_of_commodity(commodity_index: int) -> String:
 
 
 static func commodity_name(index: int) -> String:
-	return SiCommodity.VALUES[index].to_lower()
+	return SiCommodity.VALUES[index]
 
 
 static func own_commodities(view: SiPlayerView) -> Array[int]:
@@ -75,7 +75,7 @@ static func own_progress_cards(view: SiPlayerView) -> Array[String]:
 	return cards
 
 
-## "2 sailcloth, 1 resin" from counts in the order of `SiCommodity.VALUES`; empty for none.
+## "2 Sailcloth, 1 Resin" from counts in the order of `SiCommodity.VALUES`; empty for none.
 static func commodity_counts(counts: Variant) -> String:
 	var parts: PackedStringArray = []
 	if counts == null:
@@ -86,7 +86,7 @@ static func commodity_counts(counts: Variant) -> String:
 	return ", ".join(parts)
 
 
-## Resources and commodities in one phrase: "2 Wood, 1 sailcloth", "nothing" for none.
+## Resources and commodities in one phrase: "2 Wood, 1 Sailcloth", "nothing" for none.
 static func cards(resources: Array, commodities: Variant) -> String:
 	var parts: PackedStringArray = []
 	if HudText.total(resources) > 0:

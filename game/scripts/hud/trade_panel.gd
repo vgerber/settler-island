@@ -495,10 +495,10 @@ func _all(resources: Array, commodities: Array) -> Array[int]:
 func _kind_names() -> Array[String]:
 	var kinds: Array[String] = []
 	for resource in SiResource.VALUES:
-		kinds.append(resource.to_lower())
+		kinds.append(resource)
 	if _tide():
 		for commodity in SiCommodity.VALUES:
-			kinds.append(commodity.to_lower())
+			kinds.append(commodity)
 	return kinds
 
 
@@ -621,7 +621,7 @@ func _show_notes(gives: Array[int], gets: Array[int], give_title: String, get_ti
 	_get_well.note_label.text = _summary(gets)
 
 
-## "2 clay" for one kind, "5 cards" for several, empty for none.
+## "2 Clay" for one kind, "5 cards" for several, empty for none.
 func _summary(counts: Array[int]) -> String:
 	var total := HudText.total(counts)
 	if total == 0:

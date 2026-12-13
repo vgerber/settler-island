@@ -833,8 +833,8 @@ func _text_failure() -> String:
 		"ProgressCardPlayed": [{"type": "ProgressCardPlayed", "seat": 1, "card": "MarketBell"}, "Market Bell"],
 		"ProgressCardDrawn": [{"type": "ProgressCardDrawn", "seat": 1, "track": "Harbour"}, "Harbour progress card"],
 		"PedlarMoved": [{"type": "PedlarMoved", "seat": 1, "tile": 3}, "Pedlar"],
-		"CardsTaken": [{"type": "CardsTaken", "seat": 1, "resources": [2, 0, 0, 0, 0], "commodities": [0, 1, 0], "from": 0}, "2 Clay and 1 sailcloth"],
-		"ResourcesProduced": [{"type": "ResourcesProduced", "seat": 1, "resources": [1, 0, 0, 0, 0], "commodities": [0, 0, 1]}, "1 ironware"],
+		"CardsTaken": [{"type": "CardsTaken", "seat": 1, "resources": [2, 0, 0, 0, 0], "commodities": [0, 1, 0], "from": 0}, "2 Clay and 1 Sailcloth"],
+		"ResourcesProduced": [{"type": "ResourcesProduced", "seat": 1, "resources": [1, 0, 0, 0, 0], "commodities": [0, 0, 1]}, "1 Ironware"],
 	}
 	for type: String in cases:
 		var line := HudText.event_line(_event(cases[type][0]), names)
